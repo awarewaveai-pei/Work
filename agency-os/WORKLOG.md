@@ -1,4 +1,28 @@
 # Worklog
+## 2026-11-29（續14）— 影片工作台「故事片人物一致」批 3 上線實走、W9 驗收併入
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`。
+
+- 批 3 部署：第一次被 `/run/lock/sg-deploy-run.lock` 拒絕（另一 session 的 next-admin 部署 10:56–11:07Z）；重跑 11:28:38Z complete，deployed `1fca08d76`，healthy，smoke 全 OK。
+- 線上實走（專案「實測｜深夜的塔羅牌」）：
+  - W5：鏡頭 4 按「接上一鏡的最後一格」→ 畫面換成鏡頭 3 影片最後一格，標示「取自鏡頭 03 的最後一格（不是生成的）」，出現「從這張畫面開始」。
+  - W7：無核准版 → 問是否先存 → 存成 r1 → 報價「比對 6 組（4 個鏡頭，分 1 批）…約 NT$3.16」→ 每鏡列出畫面或影片中段／結尾的結果與理由。
+  - W8：Veo 3.1 重測 job `b9a05f2d`（NT$51.2）開頭的設定圖與黑邊消失、人物一致；**副作用**：剪紙專案生出真人實拍風。
+- 根因（W8 的副作用）：`castPreamble` 叫模型「只取臉、髮型、服裝」，參考圖帶的畫風一併丟掉；專案風格文字排在提示詞最後。W8 之前同兩張圖的 Veo 3.1（job `aeb523d9`）是剪紙風。
+- W9 `c478a1cce`（Opus 5.5）：cast 路提示詞改為 滿版句 → `Art style: <專案風格；本集覆寫>`＋「整支影片每一格都用這個畫風」→ 參考圖用途（沿用角色設計與設定圖的畫風質感；設定圖的背景與版面換成場景）→ 鏡頭文字、場景行、角色行；風格在 cast 路只出現一次；frame 路與生圖提示詞不變（測試守）。
+- 一起看 RISKS：
+  - R15 W9 是否讓 Veo 3.1 回到專案畫風 → 只有實測知道；部署後先 Gemini（約 NT$13）再 Veo 3.1（NT$51）。
+  - R16 一致性比對理由文字出現內部流水號（「與場景2相同畫面」）→ 未修，收尾卡。
+  - R17 `tests/backend.cjs` 在筆電同時跑多個 session 時整套 gate 內失敗一次，單獨兩次與重跑 gate 皆過 → 偶發；部署時 gate 在主機容器內跑，失敗即中止不上線；記錄。
+  - W9 無 Codex（額度）→ 書面自審；改動限於提示詞組字與測試；`ORACLE_WAIVED`。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=Bash | cmd=W9 工作樹 node tests/gate.cjs = gate ok（第一次 backend.cjs 失敗，單獨兩次 exit 0，重跑 gate ok）；w2-motion、w1-story-cast、w5-prev-frame 各 exit 0 | exit=0 | ms=400000
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench（批 3）→ healthy、smoke all OK、deployed 1fca08d76；線上 job b9a05f2d succeeded、一致性比對 6 組回傳 | exit=0 | ms=240000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/0n
+  - 監工（Fable 5.2，非作者）讀 W9 的 `castPreamble`／`motionPrompt`
+- ORACLE_WAIVED: codex quota blocked (scripts/oracle-quota.ps1 exit 3) -- W9 書面自審；改動只在提示詞組字
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=castPreamble | hits=7
 ## 2026-11-29（續13）— 影片工作台「故事片人物一致」批 3（W5＋W7＋W8）驗收併入
 
 派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`。
