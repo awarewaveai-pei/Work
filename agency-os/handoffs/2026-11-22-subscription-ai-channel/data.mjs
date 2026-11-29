@@ -115,7 +115,11 @@ export const STEPS = [
     gate: '全套測試通過；每個外部題目在帳本只有一列，顯示為訂閱 NT$0。', risk: 'Low', model: 'Opus 5.5', status: 'done', commit: '15dbe810b', depends: ['G4'], card: 'briefs/G5-external-ledger.md' },
   { n: 40, code: 'G6', group: 'B3d', title: 'GPT 交稿部署與實測', plain: '部署 next-admin 與交稿工具，主機補收件密鑰和網站對照。用 MCP 和網頁各實交一篇，逐項看封面、圖位、SEO、社群草稿、帳本、沒有公開。MCP 那條 11-30 已測過；網頁那條等你登入後監工測。',
     gate: '兩個入口各交一篇都完整，沒有任何東西公開。', risk: 'High', model: 'Opus 5.5', status: 'done', commit: '8c9562579', depends: ['G5'], card: 'PLAN-GPT-INTAKE.md' },
-  { n: 41, code: 'W1', group: 'B3d', title: '網頁交稿入口：content.aware-wave.com 與 app 的題目頁', plain: '在題目頁加一個「交付外部稿件」區塊：貼文章、上傳圖片、填各頻道的社群文字，送出就建題目。各公司的人只看得到自己的網站；你用員工身分可以操作全部。產品門和員工頁共用同一個畫面。',
+  { n: 41, code: 'S1', group: 'B3d', title: '十站擴充：站點清單合一，加 get_brief', plain: '網站清單只留一份（網站設定），交稿工具不再存各站的金鑰。新增 get_brief：GPT 寫稿前先讀這個網站的語氣、禁用詞、已連頻道、近期題目，以及今天還能交幾篇。由 SDK API 工人做。',
+    gate: '全套測試通過；get_sites 只列出有開交稿的自家網站，回傳內容不含任何金鑰。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['G6'], card: 'briefs/S1-S2-site-list-and-brief.md' },
+  { n: 42, code: 'S3', group: 'B3d', title: '十站擴充：網站設定加「接受外部交稿」「每天幾篇」', plain: '每個網站可以分別決定要不要讓 ChatGPT 交稿、每天收幾篇。只管 MCP 那條路，網頁表單不受影響。由 SDK API 工人做。',
+    gate: '全套測試通過；沒開的網站 MCP 交稿被擋；當天篇數滿了被擋。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['G6'], card: 'briefs/S3-site-intake-settings.md' },
+  { n: 43, code: 'W1', group: 'B3d', title: '網頁交稿入口：content.aware-wave.com 與 app 的題目頁', plain: '在題目頁加一個「交付外部稿件」區塊：貼文章、上傳圖片、填各頻道的社群文字，送出就建題目。各公司的人只看得到自己的網站；你用員工身分可以操作全部。產品門和員工頁共用同一個畫面。',
     gate: '全套測試通過；別的公司的網站看不到也交不了；兩邊都能實際交一篇。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'dd88dc7a7', depends: ['G3'], card: 'briefs/W1-W2-web-submit.md' },
 ];
 
