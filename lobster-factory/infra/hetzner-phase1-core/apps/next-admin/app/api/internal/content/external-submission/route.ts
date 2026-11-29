@@ -5,12 +5,12 @@
 //        -> 202 { ok, topicId, status, created, missingSocial, note? }
 //   GET  ?site_id=&request_id=  -> 200 { ok, topicId, status, lastError }
 // site_id is the probe's own name for a site. CONTENT_INTAKE_SITE_MAP (JSON { "<probe site_id>": "<wp_sites.id>" })
-// turns it into ours: env, not a table, because S1 replaces it with one site list and this needs no migration until then.
+// turns it into ours (lib/content/topics/intake-sites.ts, shared with the S1 site list).
 import { NextResponse } from "next/server";
-import { timingSafeEqual } from "@/lib/security/timingSafeEqual";
 import { getSupabaseWriteClient } from "@/lib/supabase-server";
 import { acceptExternalSubmission, EXTERNAL_FORMATS, type AcceptResult, type ExternalInput } from "@/lib/content/topics/external-submission";
 import { externalTopicByRequest } from "@/lib/content/topics/store";
+import { intakeAuthorized as authorized, ourSiteId } from "@/lib/content/topics/intake-sites";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,24 +21,6 @@ const HTTP: Record<Extract<AcceptResult, { ok: false }>["code"], number> =
   { invalid: 400, site_not_found: 404, forbidden: 403, duplicate_keyword: 409, blocked: 409 };
 const refuse = (status: number, code: string, error: string) => NextResponse.json({ ok: false, code, error }, { status });
 
-/** An unset secret matches nobody (fail closed). */
-function authorized(req: Request): boolean {
-  const secret = process.env.CONTENT_INTAKE_SECRET?.trim();
-  const token = (req.headers.get("authorization") ?? "").match(/^Bearer\s+(.+)$/i)?.[1].trim();
-  return !!secret && !!token && timingSafeEqual(token, secret);
-}
-
-/** Our wp_sites.id for the probe's site_id; null = not listed (an unset or unreadable map lists nothing). */
-function ourSiteId(probeSiteId: unknown): string | null {
-  try {
-    const map = JSON.parse(process.env.CONTENT_INTAKE_SITE_MAP || "{}") as Record<string, unknown>;
-    const id = typeof probeSiteId === "string" && Object.hasOwn(map, probeSiteId) ? map[probeSiteId] : null;
-    return typeof id === "string" && id ? id : null;
-  } catch (e) {
-    console.error("[content/external-submission] CONTENT_INTAKE_SITE_MAP is not JSON:", e);
-    return null;
-  }
-}
 const unlisted = () => refuse(404, "site_not_found", "這個 site_id 不在交稿網站清單（CONTENT_INTAKE_SITE_MAP）");
 
 export async function POST(req: Request): Promise<Response> {
