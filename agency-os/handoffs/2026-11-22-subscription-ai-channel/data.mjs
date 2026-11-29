@@ -101,6 +101,10 @@ export const STEPS = [
     gate: '全套測試通過；缺權限的題目在開始前就停下來，什麼都沒花。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'f3b3c621a', depends: ['K30'], card: 'briefs/K30b-start-checks-every-feature.md' },
   { n: 33, code: 'K31', group: 'B3d', title: '人按開始的影片題目，排程沒開也要做完', plain: '你 11-27 說手動產文章也會勾影片。現在影片題目一定要先開「自動內容管線」排程才能開始，因為影片做好、發 YouTube、放連結回文章都靠排程每 5 分鐘接著做。改成：人按開始的題目，系統一定接著做完；排程開關只管自動的部分（自動規劃、自動開始、自動發布）。',
     gate: '全套測試通過；排程關著的網站，人按開始的影片題目能一路做到 YouTube 發出、文章放好連結；不會自動開始或自動發布任何題目。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: '384577ffc', depends: ['K30b'], card: 'briefs/K31-video-followup-without-schedule.md' },
+  { n: 34, code: 'G0', group: 'B3d', title: '文章內文圖改成 3:2', plain: '你 11-29 說內文圖一直是 3:2、封面 4:3。自動產文現在的內文圖是 4:3，這張卡改成 3:2，跟 GPT 交稿那條路一致。封面不變。',
+    gate: '全套測試通過；下一篇自動文章的內文圖是 3:2。', risk: 'Low', model: 'Opus 5.5', status: 'in_progress', depends: ['K31'], card: 'briefs/G0-inline-images-3x2.md' },
+  { n: 35, code: 'G1', group: 'B3d', title: 'GPT 交稿第一步：文章製作拆成「寫」和「收尾」', plain: 'GPT 用訂閱交來的文章和圖，要能直接走自動產文的後半段：封面套版、SEO、檢查、WP 草稿，而且不花任何 API 費用。這張卡只把流程拆開，行為不變。完整方案在 PLAN-GPT-INTAKE.md。',
+    gate: '全套測試通過；收尾那段改用假的圖片來源時，付費生圖呼叫 0 次。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['K31'], card: 'briefs/G1-makearticle-split.md' },
 ];
 
 const ASK = (yes, no) => [{ k: '同意', t: yes, pick: true }, { k: '先不要', t: no }];
