@@ -121,9 +121,7 @@ export const COMMITS = {
 };
 
 // 等你決定：高風險卡驗收過、要推上線前停在這裡。{ card, what: 白話風險, rollback: 怎麼退回 }。卡併入後刪掉該列。
-export const GO = [
-  { card: 'M4', what: '程式已併 main（c03ff185b、42f68a35d）。上線要：發版 wp-bridge 0.24.0 與店面外掛 1.5.0 到 aware-wave.com，確認該站有 FluentCRM，再由員工按一次同步 8 個單位。同步只動 AW· 開頭的標籤；新建的聯絡人是「交易通知用」，不會收群發。', rollback: 'bridge 回 0.23.0、店面外掛回 1.4.0 並移除 aw_test 角色；刪掉 AW· 開頭的標籤即復原，手加標籤從來不會被動。' },
-];
+export const GO = [];
 
 // 風險：工人交回的 RISKS 與處置。{ card, said: 工人回報的, handling: 怎麼處理的 }。
 export const RISKS = [
@@ -369,6 +367,11 @@ export const RISKS = [
   { card: 'M4', said: '正式站 bridge 若還是 0.23 會只加不拿；要先確認 aware-wave.com 有 FluentCRM 並登記 bridge；外掛版本清單 releaseVersion 還是 0.23.0。', handling: '上線順序寫進「等你決定」：先發版 bridge 0.24.0 再同步；舊版會報 bridge_ignores_managed_prefix，不算成功。推 tag 時一起改 lib/wp-plugin-stack-catalog.ts:81。' },
   { card: 'M4', said: '會員改 email 後，舊聯絡人身上的 AW· 標籤會留著。', handling: '待辦，不在本卡修：目前 8 個單位、改 email 罕見。日後以 WordPress 使用者 id 對聯絡人（FluentCRM user_id）時一併清。' },
   { card: 'M4', said: '防重送用 transient，查與寫不是原子動作；同一請求同時送兩次可能都過。', handling: '接受：兩次效果相同（設定同一組角色），依序重送舊請求已會被擋。' },
+  { card: 'M4', said: '正式站 wp-member-7 的 WordPress 角色是 subscriber 不是 customer，守衛會跳過。', handling: '已修：店面外掛 1.5.1，只處理角色 ⊆ {customer, subscriber, aw_test} 且含 customer 或 subscriber 的帳號（只有 read 權限）；其他一律跳過，測試＋突變。' },
+  { card: 'M4', said: 'wp-member-2 在 WordPress 已不存在，app 的會員連結還在（M10 上線前刪的），同步報 no_wp_user。', handling: '待操作者決定：刪會員資料是 High，本卡不動。' },
+  { card: 'M4', said: '換成 Kadence 後表頭少了服務條款、範例頁面、隱私權政策、帳號圖示），twentytwentyfive 的頁尾連結不見。', handling: '待辦：把原選單指定給 Kadence 表頭與頁尾，另開一張小卡（SDK 派工），不重做版面。' },
+  { card: 'M4', said: 'Kadence Pro 沒有授權碼，收不到更新。', handling: '待操作者：授權碼由操作者在 WordPress 後台自己輸入。' },
+  { card: 'M4', said: '日後若在 aware-wave.com 建「標籤加上時」觸發的自動化，同步掛標籤可能觸發寄信。', handling: '記下：目前正式站沒有任何自動化；建自動化時避開 AW· 標籤。' },
   { card: 'M7', said: '邀請是伺服器端代做，紀錄上的身分是「管理員（監工代做）」，沒有員工帳號。', handling: '記下：這次是操作者同意後由監工代做。' },
 ];
 
