@@ -1,6 +1,6 @@
-# Aware Wave Image Probe 0.2.0 — AW-WP-05
+# Aware Wave Image Probe 0.3.0 — AW-WP-05 / AW-WP-06
 
-來源：ks-aw-01 `/root/aw-image-probe/server.mjs`（映像 0.1.2；原 package/SDK 自報 0.1.0）。保留 `receive_image`、`receive_images`、`log_note`。新增工具只供持有現有秘密 MCP URL 的操作者測試，不是收費產品或自動文章引擎。
+來源：ks-aw-01 `/root/aw-image-probe/server.mjs`（映像 0.1.2；原 package/SDK 自報 0.1.0）。保留 `receive_image`、`receive_images`、`log_note`。工具只供持有現有秘密 MCP URL 的操作者測試；文章與原生圖片由 ChatGPT 聊天產出，主機不呼叫付費 AI 生成 API。
 
 ## ChatGPT 呼叫
 
@@ -8,7 +8,7 @@
 
 | 參數 | 契約 |
 |---|---|
-| `site_id` | `aware-wave`；網站由主機允許清單決定，拒絕任意網址及未核准客戶 |
+| `site_id` | 先呼叫 `get_sites`；本輪核准 `aware-wave`、`soulful`，拒絕任意網址及未核准客戶 |
 | `request_id` | 8–100 字元，英數、底線、連字號；每次新提交唯一，重試必須沿用 |
 | `title` | 1–300 字元 |
 | `html` | HTML 內文，最多 400,000 字元 |
@@ -16,7 +16,17 @@
 
 `images` 使用已驗證 `_meta["openai/fileParams"]: ["images"]`。每個檔案物件宣告 `download_url`、`file_id`（必要）與 `mime_type`、`file_name`（選填）。ChatGPT 必須傳**對話中的檔案本身**，不要手填假網址、sandbox 連結或路徑。
 
-比例不同會置中裁切；封面起始 1280×960、內文 1200×800。沿用現有 150 KiB 壓縮階梯，額外強制輸出與 WordPress 實際媒體均 `<200,000 bytes`。圖片可能降解析度以符合容量。封面設特色圖，其餘經既有 BlockLibrary 產生 Kadence 圖片區塊，附在 HTML 之後。狀態固定 `draft`；沒有公開發布參數。預覽須登入 WordPress；媒體檔本身和既有 WordPress 媒體庫一樣可公開存取。
+比例不同會置中裁切；封面起始 1280×960、內文 1200×800。沿用現有 150 KiB 壓縮階梯，額外強制輸出與 WordPress 實際媒體均 `<200,000 bytes`。圖片可能降解析度以符合容量。封面設特色圖；內文經既有 Bridge 媒體流程上傳，使用網站可編輯的區塊附在 HTML 之後：Aware Wave 未裝 Kadence Blocks，使用原生 core/image；Soulful 已有 Kadence，沿用 BlockLibrary。狀態固定 `draft`；沒有公開發布參數。預覽須登入 WordPress；媒體檔本身和既有 WordPress 媒體庫一樣可公開存取。
+
+## 查詢工具
+
+| 工具 | 參數與結果 |
+|---|---|
+| `get_sites` | 無參數；只回核准站點 ID／名稱／網址、草稿與圖片規則；不回密碼、key_id 或私鑰 |
+| `get_article_history` | `site_id`、`limit`（1–50，預設20）；讀真 WordPress 的近期公開文章＋最新30篇草稿，並非完整歷史或獨立內容策略資料庫 |
+| `get_job_status` | `site_id`＋`request_id`；讀持久提交階段、已知 Post／Media ID 與原始結果；不重送、不代表持續監控後續公開狀態 |
+
+這輪是兩站草稿分流；沒有新增公開發布、WordPress 定時公開或 AI 定時生成。不能把站點查詢當成十站內容策略已全部接入。
 
 回傳：`post_id`、`status`、`featured_media_id`、`media_ids`、`images[]`（容量、原始容量、WordPress 容量、尺寸、比例、角色）、`preview_url`、`edit_url`、`errors`。失敗提供 `error`、階段與已知 Post/Media ID；`needs_reconciliation` 表示先查主機紀錄與 WordPress，不能換 request_id 盲重送。
 
@@ -24,10 +34,10 @@
 
 - `existing-runtime.mjs` 是 `build-shared.mjs` 從 `next-admin/lib/studio/wp-web-image.ts` 與 `lib/storage/r2.ts` 產生的套件；不另維護壓縮或 R2 邏輯。來源修改後跑 `npm run build:shared`；測試對照來源 SHA-256（統一 LF）。
 - WordPress 走現有 Ed25519 `/aware-wave-bridge/v1/post`、`/post/read`、`/draft/update`、`/drafts`；沿用 PostCreator、MediaSideloader、BlockLibrary、CAS 草稿更新。沒有安裝第二個 WordPress 系統，也沒有修改外掛。
-- `.env` 只在 ks-aw-01：`PROBE_SECRET`、`PROBE_SITES_JSON`（網站 ID → `base_url/key_id/private_key`）、`R2_API_TOKEN`、`R2_ACCOUNT_ID`、`R2_DESIGNS_BUCKET`、`R2_DESIGNS_PUBLIC_BASE`。不得輸出或提交。
+- `.env` 只在 ks-aw-01：`PROBE_SECRET`、`PROBE_SITES_JSON`（網站 ID → `base_url/key_id/private_key`，可加 `name`、`image_blocks: core|kadence`；預設沿用 Kadence）、`R2_API_TOKEN`、`R2_ACCOUNT_ID`、`R2_DESIGNS_BUCKET`、`R2_DESIGNS_PUBLIC_BASE`。不得輸出或提交。Soulful 本輪只授權手動觸發測試草稿，沒有開啟自動發文。
 - 舊 `.secret`、`.url`、inbox、cloudflared 與 tunnel.sh 原地保留，均排除 Git。原生檔、log、提交紀錄不進映像／Git。MCP URL 路徑是憑證，不放 README、WORKLOG 或 GitHub。
 - 下載只允許 OpenAI 圖片來源，逐跳檢查轉址，上限 20 MiB／檔、30 秒；單圖 25 MP 解碼上限。動畫拒絕。`PROBE_ALLOW_HTTP=1` 只允許 loopback，僅隔離 E2E 使用，正式 compose 不設定。
-- 提交 ID 固定內容意圖；圖片原始 SHA-256＋網站＋標題＋HTML 再做去重。`/data/inbox/test-post-state` 的排他 claim 和遠端寫入前紀錄跨重啟持續存在。結果不確定時保留失敗與已知 ID，禁止自動重建；不刪操作者草稿，也不自動發布。
+- `site_id`＋提交 ID 固定內容意圖；同一 ID 可在不同站獨立提交。圖片原始 SHA-256＋網站＋標題＋HTML 再做去重。`/data/inbox/test-post-state` 的排他 claim 和遠端寫入前紀錄跨重啟持續存在；讀取舊0.2紀錄時先驗網站歸屬，避免升級重建舊草稿或跨站洩漏結果。結果不確定時保留失敗與已知 ID，禁止自動重建；不刪操作者草稿，也不自動發布。
 
 ## 測試、部署與回復
 
@@ -43,6 +53,8 @@ npm test --prefix lobster-factory/infra/hetzner-phase1-core/apps/aw-image-probe
 
 回復：主機 `/root/lobster-phase1/scripts/rollback-phase1.sh restore aw-image-probe <快照標籤>`。第一次部署的快照是已接管的原 0.1.2。回退不刪 inbox／提交紀錄，也不刪測試草稿。
 
-`e2e.mjs` 只在隔離候選容器執行：唯讀掛載已接收的原生圖片為 `/fixtures`，透過 loopback 傳檔，實際呼叫 HTTP MCP→既有 R2→真 WordPress Bridge；可設 `E2E_IMAGE_COUNT=4|10`，同一 ID 再呼叫必須回同一 Post ID。它不證明新一輪 ChatGPT 前景檔案交付；該步由操作者回 ChatGPT 直接測試。
+`e2e.mjs` 只在隔離候選容器執行：唯讀掛載已接收的原生圖片為 `/fixtures`，透過 loopback 傳檔，實際呼叫 HTTP MCP→既有 R2→真 WordPress Bridge。可設 `E2E_IMAGE_COUNT=4|10`、`E2E_SITE_ID`、`E2E_RUN_KEY`、`E2E_FIXTURE_OFFSET`；兩站使用相同 run key、不同文章與圖片驗證分流。同站再呼叫必須回同一 Post ID，並驗證任務／文章查詢。它不冒充新一輪 ChatGPT 前景交付；已另觀察到真實原生來源提交 `AW-WP-05-001` → 草稿96。
+
+`node repair-owned-draft.mjs <site_id> <request_id>` 預設只預覽；加 `--apply` 只可修本 MCP 成功紀錄所屬的草稿，先在 state/repair-backups 保存完整內容，再以 CAS 將已知尾端圖片 wrapper 換成 core/image。文章文字與既有圖片替代文字保留，圖片 ID／來源必須逐一相符；拒絕已公開文章、非本工具紀錄，以及含額外文字／區塊或媒體不符的尾段。
 
 目前沿用原臨時 Cloudflare Tunnel；程序或主機重開可能換公開網址。這次不另建網域、排程或 AI 引擎。正式 MCP 仍沿用原秘密路徑與三個舊工具。

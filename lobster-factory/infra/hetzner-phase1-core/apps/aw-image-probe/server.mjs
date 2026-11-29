@@ -9,6 +9,8 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { fetchImage } from "./download.mjs";
 import { createTestPost, TestPostInput, configuredSites } from "./test-post.mjs";
+import { getSites, getArticleHistory, getJobStatus } from "./site-tools.mjs";
+const VERSION = "0.3.0";
 
 const PORT = Number(process.env.PORT || 8787);
 const SECRET = process.env.PROBE_SECRET || "";          // URL path secret: /mcp/<SECRET>
@@ -56,10 +58,29 @@ const FileObject = z.object({
 });
 
 function buildServer() {
-  const server = new McpServer({ name: "aw-image-probe", version: "0.2.0" });
+  const server = new McpServer({ name: "aw-image-probe", version: VERSION });
+  const readTool = (name, description, inputSchema, run) => server.registerTool(name, {
+    description, inputSchema, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  }, async args => {
+    try {
+      const result = await run(args);
+      return { isError: !result.ok, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+    } catch (e) {
+      const error = /^[a-z][a-z0-9_]{1,100}$/.test(e.message || '') ? e.message : 'read_unavailable';
+      const result = { ok: false, error };
+      return { isError: true, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+    }
+  });
+  readTool('get_sites', 'List authorized WordPress test sites and image rules. Returns no passwords or signing keys. Use before selecting site_id. This deployment supports draft creation only.', {}, () => getSites());
+  readTool('get_article_history', 'Read recent published posts and up to the latest 30 drafts from ONE authorized site to check recent topic duplication. This is a bounded recent history, not a complete archive.', {
+    site_id: TestPostInput.shape.site_id, limit: z.number().int().min(1).max(50).default(20),
+  }, getArticleHistory);
+  readTool('get_job_status', 'Look up a submission using BOTH site_id and request_id. Returns persisted processing result and known post/media IDs; no writes or retries are performed.', {
+    site_id: TestPostInput.shape.site_id, request_id: TestPostInput.shape.request_id,
+  }, getJobStatus);
   server.registerTool("create_test_post", {
     title: "Create WordPress test draft with 4-10 images",
-    description: "AW-WP-05. Creates a DRAFT ONLY on a configured test website. Pass 4-10 native ChatGPT image FILES in images (not paths or descriptions). First = 4:3 featured cover; remaining 3-9 = 3:2 Kadence inline images after the HTML body. Centre-crops other ratios; compresses every image to WebP under 200 KB. Use site_id aware-wave. Reuse request_id on retries; never change it after an uncertain result. Preview requires WordPress login. No AI API is called.",
+    description: "AW-WP-05/06. Creates a DRAFT ONLY on ONE authorized WordPress site from get_sites. Pass 4-10 native ChatGPT image FILES in images (not paths or descriptions). First = 4:3 featured cover; remaining 3-9 = 3:2 inline images after the HTML body, using blocks compatible with that site. Centre-crops other ratios; compresses every image to WebP under 200 KB. Reuse BOTH site_id and request_id on retries; never change them after an uncertain result. Preview requires WordPress login. No AI generation API is called.",
     inputSchema: TestPostInput.shape,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     _meta: { "openai/fileParams": ["images"] },
@@ -192,7 +213,7 @@ function buildServer() {
 
 const app = express();
 app.use(express.json({ limit: "1mb" }));
-app.get("/health", (_req, res) => res.json({ ok: true, version: "0.2.0" }));
+app.get("/health", (_req, res) => res.json({ ok: true, version: VERSION }));
 
 // Stateless Streamable HTTP: a fresh server + transport per request.
 app.all(`/mcp/${SECRET}`, async (req, res) => {

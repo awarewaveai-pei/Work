@@ -6,7 +6,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-test('real HTTP MCP: secret gate, four tools, fileParams contract, validation and old text tool', async t => {
+test('real HTTP MCP: secret gate, seven tools, fileParams contract, validation and old text tool', async t => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'aw-wp05-http-'));
   const secret = 'a'.repeat(48);
   const child = spawn(process.execPath, ['server.mjs'], {
@@ -27,9 +27,10 @@ test('real HTTP MCP: secret gate, four tools, fileParams contract, validation an
   };
   assert.equal((await fetch(origin + '/mcp/wrong', { method: 'POST' })).status, 404);
   assert.equal((await fetch(origin + '/mcp/' + secret)).status, 405);
-  assert.equal((await (await fetch(origin + '/health')).json()).version, '0.2.0');
+  assert.equal((await (await fetch(origin + '/health')).json()).version, '0.3.0');
   const tools = (await call('tools/list')).result.tools;
-  assert.deepEqual(tools.map(x => x.name).sort(), ['create_test_post', 'log_note', 'receive_image', 'receive_images']);
+  assert.deepEqual(tools.map(x => x.name).sort(), ['create_test_post', 'get_article_history', 'get_job_status', 'get_sites', 'log_note', 'receive_image', 'receive_images']);
+  assert.deepEqual((await call('tools/call', { name: 'get_sites', arguments: {} })).result.structuredContent.sites, []);
   const tool = tools.find(x => x.name === 'create_test_post');
   assert.deepEqual(tool._meta['openai/fileParams'], ['images']);
   assert.equal(tool.inputSchema.properties.images.minItems, 4); assert.equal(tool.inputSchema.properties.images.maxItems, 10);
