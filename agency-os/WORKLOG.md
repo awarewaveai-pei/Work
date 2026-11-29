@@ -1,4 +1,15 @@
 # Worklog
+## 2026-11-29（續8）— oracle：會員的算命結果存進帳號（外掛 0.5.5「我的解讀」）上線；深度報告重做（Z2b）進行中
+
+- [根因] 操作者 2026-11-29：「那會員的算命結果會存在哪裡？」——查實只存出生資料（`aworacle_charts`／`aworacle_persons`），AI 解讀文字從未保存。另：深度報告「一點幫助都沒有，而且沒有解析」（一條 fact 一小段、術語無白話、建議通用）→ 派 Z2b 重做（十章以人生問題為軸，進行中，未併入）。
+- [步驟] 工人 `oracle-my-readings`（Opus 5.5）：外掛 `8645578b1`（新表 `{prefix}aworacle_readings`，`Members\Readings`；明文欄只有 id／user_id／tier／digest／time，其餘以 Vault 加密；REST `aworacle/v1/readings`；父頁 `awOracleSaveReading`／`awOracleLoginUrl`；`[aw_oracle_my_readings]`；`[aw_oracle_my_charts]`＝我的出生資料→我的解讀→我的命盤；隱私匯出／清除／刪帳號／解除安裝涵蓋）、引擎 `538512da6`（`lib/ai/saveReading.ts`、`components/SaveReading.tsx`，只在同源父頁出現）、審查修正 `00e145b65`。監工 cherry-pick → 發佈 `v0.5.5`（鏡像 sha `b4cadf3e…`）→ oracle 站安裝 → `sg-deploy.sh oracle-web`（`f545d738e`，`DEPLOY_HOLD_OVERRIDE=1` 只部署 oracle-web）。
+- [驗證] 引擎 `npx tsc --noEmit` exit 0、`npx vitest run` 633 過；外掛 release CI 過（工人 phpunit 51、本機 WordPress `readings-check.php` 20/20、擁有權與擦除各一次突變）。正式站：外掛 active 0.5.5、`aworacle_readings` 表存在、`/`、`/my-charts/`、`/tools/ziwei/`、`/daily-letter/`、`/wp-json/` 200、無 PHP Fatal、smoke all OK。
+- [未驗／剩餘風險] 正式站未以登入會員實點「存到我的帳號」→ 會員頁看到 → 刪除；請求只能建立免費簡批，付費深度由 Z3 伺服器端 `Reading::withPurchase` 掛上；上限簡批 100 筆、深度 500 筆、單筆 40,000 字。Z2b 會改 `TwoStageReading.tsx`，併入時留意 `538512da6` 加的兩行（第 7、64 行）。
+- [rollback] 外掛裝回鏡像 `v0.5.4`（表留著無害）；引擎映像 `oracle-web:rollback-20261129-061222`。
+- REALTEST_EVIDENCE: tool=SSH | cmd=wp plugin install v0.5.5；sg-deploy.sh oracle-web（smoke all OK）；wp eval SHOW TABLES aworacle_readings | exit=0 | ms=300000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/4n
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,Projects | grep=awOracleSaveReading | hits=6
+- ORACLE_WAIVED: 工人 critic 一輪（4 minor 已修）＋擁有權、擦除兩個守衛各一次突變；監工讀 commit 說明、跑合併後引擎全套測試、正式站檢查。
 ## 2026-11-29（續7）— 平台：批 13／14 併 main；W6 aware-wave.com 店面外掛正式開啟；M9 關訪客結帳
 
 - [根因] P2 剩下的程式卡（U25、U24、U26、U18）與第一批正式站卡（W6＝ADR 021 G8、M9＝G6）。
