@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { INIT, IN_FLIGHT, PRESETS, designSig, enterSize, pushHistory, restoreSnapshot, toggleSizePick, variantOf, withSizeBackgrounds, type PresetKey, type State } from "./banner-state";
 import { EMPTY_VIEW, imageNtd, otherSizesLabel, otherSizesNtd, sceneFlow, type FlowView, type OkCell, type PictureOps, type SceneSource } from "./scene-flow";
 import { areaOnCanvas, layoutBanner, REF_PX } from "./banner-layout";
+import { applyBannerCanvasReturn } from "./banner-canvas-return";
 
 const PRODUCT = "data:image/png;base64,PPPP", SCENE = "data:image/png;base64,SSSS", DRAWN = "data:image/png;base64,DRAWN";
 const areaOf: Record<string, { x0: number; y0: number; x1: number; y1: number }> = {
@@ -535,5 +536,23 @@ describe("R4-G Codex 第二輪 切成純色後候選不在畫面上", () => {
     expect(await h.flow.placeAdded(c)).toBe(false);
     expect(h.generate).not.toHaveBeenCalled();
     expect(h.state().bgMode).toBe("color");
+  });
+});
+
+describe("R4-G Codex 第三輪 主尺寸從畫布編輯器傳回背景不改其他尺寸", () => {
+  it("after a canvas return to the main size every other picked size's background fields are unchanged; a tweaked size keeps its edit", async () => {
+    const h = harness(design);
+    const c = await drawAndPick(h);
+    const st = h.state(), EDITED = "data:image/png;base64,EDITED";
+    const before = { r9x16: bgOf(st, "r9x16"), r16x9: bgOf(st, "r16x9") };
+    const back = applyBannerCanvasReturn(st, "bg", EDITED)!;
+    expect(back).toMatchObject({ bgImage: EDITED, bgCanvasEdited: true });
+    expect(bgOf(back, "r9x16")).toEqual(before.r9x16);
+    expect(bgOf(back, "r16x9")).toEqual(before.r16x9);
+    // a size being tweaked: the edit is its own, the main size and the other size keep theirs
+    const tweaked = enterSize(applyBannerCanvasReturn(enterSize(st, "r16x9"), "bg", EDITED)!, "r4x5");
+    expect(variantOf(tweaked, "r16x9")).toMatchObject({ bgImage: EDITED, bgCanvasEdited: true });
+    expect(tweaked.bgImage).toBe(c.image);
+    expect(bgOf(tweaked, "r9x16")).toEqual(before.r9x16);
   });
 });

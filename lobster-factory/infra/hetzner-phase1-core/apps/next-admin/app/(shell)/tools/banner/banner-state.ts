@@ -398,7 +398,7 @@ export function backgroundFields(image: string | null, hasProduct: boolean, area
 /** R4-G invariant: a background write aimed at one size never changes what another size shows. A size without its own
  *  background fields shows the main size's, so before a write gives the main size a picture of its own (not a background
  *  every size shares) every picked size still inheriting them gets them written into its override as it shows them now. */
-function pinInherited(m: State): State["sizeOverrides"] {
+export function pinInherited(m: State): State["sizeOverrides"] {
   const sizeOverrides = { ...m.sizeOverrides };
   for (const k of selectedSizes(m)) {
     if (k === m.preset) continue;
