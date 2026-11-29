@@ -63,7 +63,7 @@ export const PROGRESS = {
   U26: 'done',
   U18: 'done',
   W6: 'done',
-  M9: 'review',
+  M9: 'done',
 };
 export const COMMITS = {
   K1: 'd2201ecf7',
@@ -111,6 +111,7 @@ export const COMMITS = {
   U26: '1289bc7bc',
   U18: '94fa67469',
   W6: 'f13e9e7f2',
+  M9: '727de6d22',
   M6: '71b50a370',
   M8: '3a721e688',
   U13: '1eff89930',
