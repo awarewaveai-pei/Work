@@ -31,17 +31,34 @@ async function call(fetchImpl, env, url, init = {}) {
 /** Starts one prediction; returns its id. imageUrl = one data URL (the first frame); referenceImageUrls = two or more (subject references). */
 async function create({ model, prompt, imageUrl, referenceImageUrls, ratio, seconds, env, fetchImpl, signal }) {
   const config = MOTION_MODELS[model];
+  // A picture type the vendor refuses is refused here, before anything is sent or charged (Kling: png / jpeg only).
+  const types = config.imageTypes || ["png", "jpeg", "webp"];
+  for (const url of [imageUrl, ...(referenceImageUrls || [])].filter(Boolean)) {
+    const type = /^data:image\/([a-z]+);/.exec(url)?.[1];
+    if (type && !types.includes(type))
+      throw Object.assign(Error("這個影片模型只接受 " + types.map((t) => t.toUpperCase()).join("、") + " 圖片；請把 " + type.toUpperCase() + " 圖片換成 PNG 或 JPEG 再送出。"), { status: 400 });
+  }
   const input = config.buildInput({ imageUrl, referenceImageUrls, prompt, aspectRatio: ratio, durationSec: seconds, resolution: "720p" });
   const prediction = await call(fetchImpl, env, API + "/models/" + config.slug + "/predictions", { method: "POST", body: JSON.stringify({ input }), signal });
   if (typeof prediction.id !== "string") throw Error("Replicate 沒有回傳任務編號");
   return prediction.id;
 }
 
-/** { status: queued|running|succeeded|failed, output?, error? }; output = the result URL (gemini-video.cjs: same contract). */
-async function status({ id, env, fetchImpl }) {
+// Vendor errors a first-time user cannot read, in plain words: the one table, by model (E005 is Replicate's generic
+// "flagged as sensitive" code, so the sentence is only true for the model it names). Matched on the prediction's error.
+// Seedance 2.0 Mini refuses a reference picture that looks like a real person: "flagged as sensitive ... (E005)", not billed.
+// E005 also covers a flagged prompt or output (no picture at all), so the sentence names the common cause, not the only one.
+const PLAIN_ERRORS = Object.freeze([
+  ["seedance-2-0-mini", /flagged as sensitive|\bE005\b/i, "Seedance 拒絕了這次的圖片或內容。最常見的原因：Seedance 不接受看起來像真人的角色圖，請改用 Gemini Omni 或 Kling。"],
+]);
+const plainError = (model, text) => PLAIN_ERRORS.find(([m, re]) => m === model && re.test(text))?.[2] || null;
+
+/** { status: queued|running|succeeded|failed, output?, error? }; output = the result URL (gemini-video.cjs: same contract).
+ *  model = the job's MOTION_MODELS id (job.video.id), for PLAIN_ERRORS. */
+async function status({ id, model, env, fetchImpl }) {
   const p = await call(fetchImpl, env, API + "/predictions/" + encodeURIComponent(id));
   const s = { starting: "queued", processing: "running", succeeded: "succeeded" }[p.status] || "failed";
-  if (s === "failed") return { status: s, error: "影片供應商狀態：" + p.status + (p.error ? "（" + String(p.error).slice(0, 200) + "）" : "") };
+  if (s === "failed") return { status: s, error: plainError(model, String(p.error || "")) || "影片供應商狀態：" + p.status + (p.error ? "（" + String(p.error).slice(0, 200) + "）" : "") };
   if (s !== "succeeded") return { status: s };
   const outputUrl = Array.isArray(p.output) ? p.output[0] : p.output;
   // Only a Replicate output host, https only (replicate-run.cjs isReplicateOutputUrl = next-admin lib/ai/replicate-output.ts).

@@ -1125,7 +1125,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     const vendor = generationPolicy.videoVendor(job.video?.provider);
     // A finishing job's vendor run is done (finishBreakout owns it now): nothing to ask the vendor.
     if (job.providerId && vendor && job.stage !== "finishing" && ["queued", "running"].includes(job.status)) {
-      const result = await vendor.status({ id: job.providerId, env, fetchImpl });
+      const result = await vendor.status({ id: job.providerId, model: job.video?.id, env, fetchImpl });
       if (job.status === "cancelled") return job; // cancelled while this poll was in flight: the cancel wins
       job.status = result.status === "succeeded" ? "running" : result.status;
       if (result.error) job.error = publicError(result.error);

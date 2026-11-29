@@ -24,16 +24,19 @@ const RETIRED_VIDEO_MODELS = Object.freeze({ "sora-2": "Sora 2", "sora-2-pro": "
 // One line per video model under its button, for someone choosing for the first time (operator 2026-11-10: 「當作使用者是第一次使用」).
 // The 聲音 setting picks between the two kinds: 有聲 = a model with sound, 靜音 = one without (scripts/index-0.js).
 const VIDEO_NOTES = Object.freeze({
-  "gemini-omni-1.2-flash": "預設。影片自帶現場聲音（關不掉），比較便宜。會自己分成幾個鏡頭；要一個鏡頭拍到底，請在描述寫「一鏡到底，不要切鏡頭」。",
+  "gemini-omni-1.2-flash": "預設。真人風最好，影片自帶現場聲音（關不掉），有聲音的模型裡最便宜。剪紙等插畫風會變得比較柔和。會自己分成幾個鏡頭；要一個鏡頭拍到底，請在描述寫「一鏡到底，不要切鏡頭」。",
   "veo-3-1-fast": "沒有聲音。要配自己的旁白或音樂時用：把聲音選「靜音」就會自動換成它。",
   "veo-3-1": "沒有聲音。Veo 3.1 Fast 的完整版，價格是兩倍。",
   "runway-gen4-turbo": "沒有聲音。最便宜，但一定要放一張圖當第一格畫面。",
   "luma-ray-3-2": "沒有聲音。只能做 5 秒。",
+  "seedance-2-0-mini": "有聲音。插畫風（例如剪紙）最照角色圖的畫風，人物前後一致。最多放 9 張角色圖。不接受看起來像真人的角色圖；真人請用 Gemini Omni 或 Kling。",
+  "kling-v4-flash": "有聲音（關不掉）。人物前後一致、動作最自然；畫風偏一般動畫，不照剪紙。最多放 10 張角色圖。真人可以，但開頭會照抄角色圖的姿勢。",
 });
 // Models whose image input is the video's first frame (input schemas in next-admin lib/ai/video-motion-models.ts header:
-// Runway "image", Veo "image" = start frame, Luma "start_image"). Gemini Omni takes the image as a reference among its
-// inputs, not as frame 1, so it is false. Tools that need frame 1 exact (破框貼文動畫, shared/breakout-rules.js) read this.
-const FIRST_FRAME_MODELS = Object.freeze(new Set(["runway-gen4-turbo", "veo-3-1-fast", "veo-3-1", "luma-ray-3-2"]));
+// Runway "image", Veo "image" = start frame, Luma / Kling "start_image", Seedance "image"). Gemini Omni takes the image as a
+// reference among its inputs, not as frame 1, so it is false. Tools that need frame 1 exact (破框貼文動畫,
+// shared/breakout-rules.js) read this.
+const FIRST_FRAME_MODELS = Object.freeze(new Set(["runway-gen4-turbo", "veo-3-1-fast", "veo-3-1", "luma-ray-3-2", "seedance-2-0-mini", "kling-v4-flash"]));
 // Video vendor modules by job.video.provider (each: token, create, status, download, cancel); null = none (an old Sora job).
 const VIDEO_VENDORS = Object.freeze({ Google: geminiVideo, Replicate: replicateVideo });
 const videoVendor = (provider) => (Object.hasOwn(VIDEO_VENDORS, provider) ? VIDEO_VENDORS[provider] : null);

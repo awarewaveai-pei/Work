@@ -59,7 +59,7 @@ const video = (model, extra = {}) => ({ type: "video", mode: "reference", prompt
     }
     assert.equal(caps.videoModels.find((m) => m.id === OMNI).available, false);
     // Each model carries its vendor's own picture limit; the top-level number is the default model's.
-    assert.deepEqual(Object.fromEntries(caps.videoModels.map((m) => [m.id, m.maxImages])), { "veo-3-1-fast": 1, [OMNI]: 6, "runway-gen4-turbo": 1, "veo-3-1": 3, "luma-ray-3-2": 1 });
+    assert.deepEqual(Object.fromEntries(caps.videoModels.map((m) => [m.id, m.maxImages])), { "veo-3-1-fast": 1, [OMNI]: 6, "runway-gen4-turbo": 1, "veo-3-1": 3, "luma-ray-3-2": 1, "seedance-2-0-mini": 9, "kling-v4-flash": 10 });
     assert.deepEqual(caps.videoModels.find((m) => m.id === "veo-3-1").multiImageDurations, [8]);
     assert.equal(caps.maxVideoImages, 1);
     console.log("PASS capabilities（無 Gemini 金鑰）：預設 Veo 3.1 Fast，Omni 列出但不可用，價格出自 cost-model.ts");
@@ -85,7 +85,29 @@ const video = (model, extra = {}) => ({ type: "video", mode: "reference", prompt
     assert.deepEqual(job.result.origin, { kind: "ai_generated", model: m.slug, provider: "Replicate", costUsd: Math.round(VIDEO_MOTION_RATES[id].usdPerSec * seconds * 1e6) / 1e6 });
     assert.equal(fake.calls.some((c) => c.url.startsWith("https://api.openai.com")), false, "Replicate 任務呼叫了 OpenAI");
   }
-  console.log("PASS 四個 Replicate 模型：送出欄位＝NA buildInput、成品存檔、origin 與成本正確");
+  console.log("PASS 每個 Replicate 模型：送出欄位＝NA buildInput、成品存檔、origin 與成本正確");
+  // 2b. Seedance refusing a real-person reference picture (E005) reads in plain words; other failures keep the vendor text.
+  {
+    const failed = (model, error) => require("../backend/replicate-video.cjs").status({ id: "pred-x", model, env, fetchImpl: async () => Response.json({ id: "pred-x", status: "failed", error }) });
+    const E005 = "Prediction failed: Async prediction failed: ModelError: The input or output was flagged as sensitive. Please try again with different inputs. (E005) (uIJ6l3ruRD)";
+    assert.deepEqual(await failed("seedance-2-0-mini", E005), { status: "failed", error: "Seedance 拒絕了這次的圖片或內容。最常見的原因：Seedance 不接受看起來像真人的角色圖，請改用 Gemini Omni 或 Kling。" });
+    // Another model's E005 is not about Seedance: the vendor text stays.
+    assert.match((await failed("veo-3-1", E005)).error, /^影片供應商狀態：failed（.*E005/);
+    assert.match((await failed("seedance-2-0-mini", "CUDA out of memory")).error, /^影片供應商狀態：failed（CUDA out of memory）$/);
+  }
+  console.log("PASS Seedance E005（真人角色圖被拒）顯示白話；其他失敗照舊顯示供應商原文");
+  // 2c. Kling takes png / jpeg only: a WebP picture is refused before anything is sent; Seedance still takes it.
+  {
+    const webp = "data:image/webp;base64,AAAA", sent = [];
+    const create = (model, pics) => require("../backend/replicate-video.cjs").create({ model, prompt: "p", ratio: "16:9", seconds: 5, env, ...pics,
+      fetchImpl: async (url) => (sent.push(url), Response.json({ id: "pred-w" })) });
+    for (const model of ["kling-v4-flash"])
+      for (const pics of [{ imageUrl: webp }, { referenceImageUrls: ["data:image/png;base64,AAAA", webp] }])
+        await assert.rejects(create(model, pics), (e) => e.status === 400 && /只接受 PNG、JPEG/.test(e.message), model);
+    assert.equal(sent.length, 0, "WebP 被拒前就呼叫了 Replicate");
+    assert.equal(await create("seedance-2-0-mini", { imageUrl: webp }), "pred-w");
+  }
+  console.log("PASS Kling 收到 WebP 圖：送出前就拒、不呼叫供應商；Seedance 照收");
   // 3. Old and unknown model values (an old Sora task resent, an old project's value, none) run the default model.
   for (const model of ["sora-2", "VideoWorkbench V3", undefined]) {
     const fake = fakeProviders();

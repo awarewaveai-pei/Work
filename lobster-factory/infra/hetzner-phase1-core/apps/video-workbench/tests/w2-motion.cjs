@@ -22,10 +22,12 @@ assert.equal(C.motionSeconds(runway, 30), 10, "longer than allowed -> the longes
   const p = { assets: { character: [{ id: "a", refs: many }], scene: [{ id: "s", refs: ["/s"] }], prop: [] } };
   const { rows, reason } = C.castMotion(p, { characterIds: ["a"], sceneId: "s", seconds: 4 }, models);
   assert.equal(reason, "");
-  assert.deepEqual(rows.map((r) => r.model.id).sort(), ["gemini-omni-1.2-flash", "veo-3-1"]);
+  assert.deepEqual(rows.map((r) => r.model.id).sort(), ["gemini-omni-1.2-flash", "kling-v4-flash", "seedance-2-0-mini", "veo-3-1"]);
   for (const r of rows) assert.ok(r.refs.length <= r.model.maxImages && r.refs.length >= 1, r.model.id + " " + r.refs.length);
   assert.equal(rows.find((r) => r.model.id === "veo-3-1").seconds, 8);
   assert.equal(rows.find((r) => r.model.id === "gemini-omni-1.2-flash").seconds, 4);
+  // W10: Seedance (4-15 s) and Kling (3-20 / 3-15 s) take the shot's own 4 s and up to their picture limit (here 9 + 1 = 10).
+  assert.deepEqual(rows.filter((r) => /seedance|kling/.test(r.model.id)).map((r) => [r.model.id, r.seconds, r.refs.length]).sort(), [["kling-v4-flash", 4, 10], ["seedance-2-0-mini", 4, 9]]);
   // one picture: Gemini takes it as a reference, Veo 3.1 would read it as a first frame -> not offered
   const one = C.castMotion({ assets: { character: [{ id: "a", refs: ["/a"] }] } }, { characterIds: ["a"] }, models);
   assert.deepEqual(one.rows.map((r) => r.model.id), ["gemini-omni-1.2-flash"]);

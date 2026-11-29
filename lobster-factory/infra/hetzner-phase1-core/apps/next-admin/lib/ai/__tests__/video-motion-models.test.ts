@@ -30,8 +30,26 @@ describe("video-motion-models", () => {
     expect(MOTION_MODELS["veo-3-1"].buildInput({ ...base, imageUrl: "u", referenceImageUrls: ["a", "b"] })).toMatchObject({ reference_images: ["a", "b"] });
     expect(MOTION_MODELS["veo-3-1"].buildInput({ ...base, imageUrl: "u", referenceImageUrls: ["a", "b"] })).not.toHaveProperty("image");
     expect(MOTION_MODELS["veo-3-1-fast"].buildInput({ ...base, referenceImageUrls: ["a", "b"] })).not.toHaveProperty("reference_images");
-    expect(Object.fromEntries(Object.entries(MOTION_MODELS).map(([id, m]) => [id, m.maxReferenceImages]))).toEqual({ "runway-gen4-turbo": 1, "veo-3-1-fast": 1, "veo-3-1": 3, "luma-ray-3-2": 1 });
+    expect(Object.fromEntries(Object.entries(MOTION_MODELS).map(([id, m]) => [id, m.maxReferenceImages]))).toEqual({ "runway-gen4-turbo": 1, "veo-3-1-fast": 1, "veo-3-1": 3, "luma-ray-3-2": 1, "seedance-2-0-mini": 9, "kling-v4-flash": 10 });
     expect(isVideoMotionModel("sora-2")).toBe(false);
     expect(isVideoMotionModel("toString")).toBe(false);
+  });
+
+  it("the four older models send exactly what they sent before the 2026-11-30 three were added", () => {
+    const o = { imageUrl: "u", referenceImageUrls: ["a", "b"], prompt: "p", aspectRatio: "9:16" as const, durationSec: 8, resolution: "720p" as const };
+    expect(MOTION_MODELS["runway-gen4-turbo"].buildInput(o)).toEqual({ image: "u", prompt: "p", aspect_ratio: "9:16", duration: 8 });
+    expect(MOTION_MODELS["veo-3-1-fast"].buildInput(o)).toEqual({ image: "u", prompt: "p", aspect_ratio: "9:16", duration: 8, generate_audio: false, resolution: "720p" });
+    expect(MOTION_MODELS["veo-3-1"].buildInput(o)).toEqual({ reference_images: ["a", "b"], prompt: "p", aspect_ratio: "9:16", duration: 8, generate_audio: false, resolution: "720p" });
+    expect(MOTION_MODELS["luma-ray-3-2"].buildInput(o)).toEqual({ start_image: "u", prompt: "p", aspect_ratio: "9:16", duration: 8, resolution: "720p" });
+  });
+
+  it("Seedance / Kling: character pictures replace the first frame and are named in the prompt's first line", () => {
+    const base = { prompt: "p", aspectRatio: "16:9" as const, durationSec: 5 };
+    const both = { ...base, imageUrl: "u", referenceImageUrls: ["a", "b"] };
+    expect(MOTION_MODELS["seedance-2-0-mini"].buildInput(both)).toEqual({ reference_images: ["a", "b"], prompt: "[Image1] [Image2] are the character reference images.\np", aspect_ratio: "16:9", duration: 5, resolution: "720p", generate_audio: true });
+    expect(MOTION_MODELS["seedance-2-0-mini"].buildInput({ ...base, imageUrl: "u" })).toEqual({ image: "u", prompt: "p", aspect_ratio: "16:9", duration: 5, resolution: "720p", generate_audio: true });
+    expect(MOTION_MODELS["kling-v4-flash"].buildInput(both)).toEqual({ reference_images: ["a", "b"], prompt: "@image_1 @image_2 are the character reference images.\np", aspect_ratio: "16:9", duration: 5 });
+    expect(MOTION_MODELS["kling-v4-flash"].buildInput({ ...base, imageUrl: "u" })).toEqual({ start_image: "u", prompt: "p", aspect_ratio: "16:9", duration: 5 });
+    for (const id of ["seedance-2-0-mini", "kling-v4-flash"] as const) expect(MOTION_MODELS[id].audio).toBe(true);
   });
 });

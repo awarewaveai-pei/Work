@@ -170,6 +170,8 @@ export const MEDIA_MODELS: Record<string, MediaModel> = {
   "runwayml/gen4-turbo":               { vendor: "Replicate", kind: "video", status: "active", verifiedAt: "2026-10-28" },
   "google/veo-3.1-fast":               { vendor: "Replicate", kind: "video", status: "active", verifiedAt: "2026-10-28" },
   "google/veo-3.1":                    { vendor: "Replicate", kind: "video", status: "active", verifiedAt: "2026-10-28" },
+  "bytedance/seedance-2.0-mini":       { vendor: "Replicate", kind: "video", status: "active", verifiedAt: "2026-11-30" },
+  "kwaivgi/kling-v4-flash":            { vendor: "Replicate", kind: "video", status: "active", verifiedAt: "2026-11-30" },
   // Luma Ray 2 / Flash 2 left Replicate (404 on 2026-10-28; only luma/ray-3.2 is listed), so they left the motion picker.
   "luma/ray-flash-2-720p":             { vendor: "Replicate", kind: "video", status: "retired" },
   "luma/ray-2-720p":                   { vendor: "Replicate", kind: "video", status: "retired" },
@@ -188,6 +190,7 @@ export const MEDIA_MODELS: Record<string, MediaModel> = {
  * AI 影片動態（image-to-video）每秒 USD 價格。keys = lib/ai/video-motion-models.ts MOTION_MODELS。
  * 價格來源：2026-09-12 直接讀 replicate.com/<slug> 頁面內嵌 JSON 的 "or N seconds for $X" 換算，
  * 非猜測（Runway/Luma/Google 官方直連 API 定價與 Replicate 轉售價不同，此表只適用走 Replicate）。
+ * 2026-11-30 兩筆（Seedance 2.0 Mini、Kling 4.0 Flash，皆 720p 有聲）＝Replicate 帳單實扣／頁面標價。
  */
 // Record 鍵型別釘死 VideoMotionModel（非 string）：新增動態模型時，忘記在這裡補對應費率會直接
 // TS 編譯失敗，而不是靜默漏記那個模型的真實花費（IMAGE_RATES/TOOL_RATES 用 string 鍵的舊模式
@@ -198,6 +201,10 @@ export const VIDEO_MOTION_RATES: Record<import("./video-motion-models").VideoMot
   "veo-3-1":            { usdPerSec: 0.20, label: "Google Veo 3.1",     vendor: "Google/Replicate", defaultDurationSec: 8 },
   // Billed per video, not per second: 720p SDR 5s = $0.30 (replicate.com/luma/ray-3.2, 2026-10-28) -> 0.06/s at 5s only.
   "luma-ray-3-2":       { usdPerSec: 0.06, label: "Luma Ray 3.2",       vendor: "Luma/Replicate",   defaultDurationSec: 5 },
+  // 5 s 720p with sound billed $0.45 (Replicate bill 2026-11-30).
+  "seedance-2-0-mini":  { usdPerSec: 0.09,  label: "Seedance 2.0 Mini",  vendor: "ByteDance/Replicate", defaultDurationSec: 5 },
+  // Page price $0.094/s; a 5.04 s run billed $0.47 (2026-11-30).
+  "kling-v4-flash":     { usdPerSec: 0.094, label: "Kling 4.0 Flash",    vendor: "Kuaishou/Replicate",  defaultDurationSec: 5 },
 };
 
 /**

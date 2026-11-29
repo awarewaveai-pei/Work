@@ -614,7 +614,7 @@ async function panel(p) {
     if (generatorVideoMode()) {
       const seconds = Number(generatorVideoSeconds()), count = state.mode === "director" ? 1 : generatorRatios().length;
       return pop(
-        '<h3>影片模型</h3><p class="small-note">不知道選哪個：要影片自帶聲音，選 Gemini Omni；要配自己的旁白或音樂，選 Veo 3.1 Fast。</p>' +
+        '<h3>影片模型</h3><p class="small-note">不知道選哪個：真人風選 Gemini Omni（有聲音的模型裡最便宜）；插畫風（例如剪紙）選 Seedance 2.0 Mini（有聲音，不收真人照片當角色圖）；要配自己的旁白或音樂、不要影片的聲音，選 Veo 3.1 Fast。</p>' +
           '<p class="small-note">按鈕上是這次設定的費用（' + (count > 1 ? count + " 種比例、" : "") + "長度不支援時改用該模型的預設長度）。</p>" +
           VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities).map((vm) => {
             const s = vm.durations.includes(seconds) ? seconds : vm.defaultDurationSec || vm.durations[0];
