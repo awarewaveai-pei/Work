@@ -1,8 +1,9 @@
 // R4-E (named tests): the 16:9 master frame puts the measured product at x 75% / y 57% / 45% tall; every size's crop
-// holds the whole product, stays on the picture, and puts the product where the operator's numbers say.
+// holds the whole product, stays on the picture, and puts the product where the operator's numbers say. R4-H: the frame
+// never reaches outside the picture (nothing is outpainted); phone sizes are the tallest crop of their ratio.
 import { describe, expect, it } from "vitest";
 import { PRESETS, type PresetKey } from "./banner-state";
-import { MASTER_TARGET, WIDE_PRODUCT_X, frameMaster, masterCrop, masterCrops, placementOf } from "./master-crop";
+import { MASTER_TARGET, WIDE_PRODUCT_X, frameMaster, masterCrop, masterCrops, phoneCrop, placementOf } from "./master-crop";
 import { areaOnCanvas } from "./banner-layout";
 
 // the R4-E run-2 master: 5097 x 2867, product at 75% / 56.9% / 45.1%
@@ -11,16 +12,15 @@ const p = { x: 0.75 * W - 131, y: 0.569 * H - 0.451 * H / 2, w: 262, h: 0.451 * 
 const ALL = Object.keys(PRESETS) as PresetKey[];
 
 describe("R4-E 底圖框到 75% / 57% / 45%", () => {
-  it("frameMaster puts the measured product at the target; a too-big product reaches outside (outpaint)", () => {
-    const big = { x: 1800, y: 225, w: 360, h: 1280 }; // run 2: the AI drew it 84% tall on 2752 x 1536
-    const { frame, outside } = frameMaster(2752, 1536, big)!;
-    expect(big.h / frame.h).toBeCloseTo(MASTER_TARGET.h, 5);
-    expect((big.x + big.w / 2 - frame.x) / frame.w).toBeCloseTo(MASTER_TARGET.cx, 5);
-    expect((big.y + big.h / 2 - frame.y) / frame.h).toBeCloseTo(MASTER_TARGET.cy, 5);
-    expect(frame.w / frame.h).toBeCloseTo(16 / 9, 5);
-    expect(outside).toBe(true);
-    // a small product: the frame sits inside the picture, no outpaint
-    expect(frameMaster(2752, 1536, { x: 1950, y: 700, w: 120, h: 400 })!.outside).toBe(false);
+  it("frameMaster puts a product that fits at the target; a too-big one gets the biggest 16:9 frame ON the picture", () => {
+    const small = { x: 1950, y: 700, w: 120, h: 400 }, frame = frameMaster(2752, 1536, small)!;
+    expect(small.h / frame.h).toBeCloseTo(MASTER_TARGET.h, 5);
+    expect((small.x + small.w / 2 - frame.x) / frame.w).toBeCloseTo(MASTER_TARGET.cx, 5);
+    expect((small.y + small.h / 2 - frame.y) / frame.h).toBeCloseTo(MASTER_TARGET.cy, 5);
+    const big = frameMaster(2752, 1536, { x: 1800, y: 225, w: 360, h: 1280 })!; // run 2: the AI drew it 84% tall
+    expect(big.w / big.h).toBeCloseTo(16 / 9, 5);
+    expect(big.h).toBeCloseTo(1536, 5);
+    expect(big.x).toBeGreaterThanOrEqual(0); expect(big.x + big.w).toBeLessThanOrEqual(2752);
   });
 });
 
@@ -63,14 +63,25 @@ describe("R4-E critic m2/m3/m4 -- 不是真的框就不裁；差幾 px 不付費
     expect(masterCrop("r1x1", 0, 0, { x: 0, y: 0, w: 0, h: 0 })).toMatchObject({ ok: false, reason: "bad_box" });
     expect(masterCrop("r9x16", 5097, 2867, { x: 5000, y: 500, w: 300, h: 1000 })).toMatchObject({ ok: false, reason: "bad_box" });
   });
-  it("a frame passing the edge by a few px is pulled inside (no paid outpaint); a real overrun still outpaints", () => {
-    const near = frameMaster(1920, 1080, { x: 1340, y: 372, w: 200, h: 487 })!; // 487 vs 486 target: ~3 px over
-    expect(near.outside).toBe(false);
-    expect(near.frame.x).toBeGreaterThanOrEqual(0);
-    expect(near.frame.y).toBeGreaterThanOrEqual(0);
-    expect(near.frame.x + near.frame.w).toBeLessThanOrEqual(1920);
-    expect(near.frame.y + near.frame.h).toBeLessThanOrEqual(1080);
-    expect(frameMaster(1920, 1080, { x: 1300, y: 300, w: 200, h: 560 })!.outside).toBe(true);
+  it("R4-H: a frame never passes the picture's edge, by a few px or by a lot", () => {
+    for (const p of [{ x: 1340, y: 372, w: 200, h: 487 }, { x: 1300, y: 300, w: 200, h: 560 }]) {
+      const f = frameMaster(1920, 1080, p)!;
+      expect(f.x).toBeGreaterThanOrEqual(0); expect(f.y).toBeGreaterThanOrEqual(0);
+      expect(f.x + f.w).toBeLessThanOrEqual(1920 + 1e-9); expect(f.y + f.h).toBeLessThanOrEqual(1080 + 1e-9);
+      expect(f.w / f.h).toBeCloseTo(16 / 9, 5);
+    }
+  });
+  it("R4-H phoneCrop: the tallest crop of the ratio on the 16:9 picture, product centred across and wholly inside", () => {
+    const p = { x: 1256, y: 500, w: 240, h: 691 }; // 45% of 1536 tall, mid-picture (near an edge the crop stops at it)
+    for (const k of ["r9x16", "r2x3", "r3x4", "r4x5", "r1x1"] as PresetKey[]) {
+      const c = phoneCrop(k, 2752, 1536, p);
+      if (!c.ok) throw new Error(k);
+      expect(c.crop.h).toBe(1536);
+      expect(c.crop.w / c.crop.h).toBeCloseTo(PRESETS[k].w / PRESETS[k].h, 2);
+      expect((p.x + p.w / 2 - c.crop.x) / c.crop.w).toBeCloseTo(0.5, 2);
+      expect(c.crop.x + c.crop.w).toBeLessThanOrEqual(2752);
+    }
+    expect(phoneCrop("r9x16", 2752, 1536, { x: 100, y: 100, w: 900, h: 600 })).toMatchObject({ ok: false, reason: "product_too_wide" });
   });
 });
 

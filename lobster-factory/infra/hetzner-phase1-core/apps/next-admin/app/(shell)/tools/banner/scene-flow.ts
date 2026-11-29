@@ -1,12 +1,12 @@
 // R4-D (operator 2026-11-27「照三點改」): the one scene flow behind AI 一鍵設計 and 畫面「AI 合成進場景」. Invariants:
 // money is spent only on a priced button; every size of one design is the same scene; both entries run this module
-// (steps/SceneFlow.tsx is its React side). R4-F1 (operator 2026-11-30): every candidate is a 16:9 picture with its own
-// composition direction; with a product ONE paid candidate = generate -> measure the product -> outpaint the master
-// canvas (master-crop.ts masterCanvas), so a click (free) puts that finished master on every size through its own
-// placement and the preview IS the result. A size no crop holds is offered its own priced drawing (R4-D extend).
+// (steps/SceneFlow.tsx is its React side). R4-H (operator 2026-11-30「沒有要擴圖!!!! 只有要生成16:9的圖!!!!」): a candidate
+// is ONE generated 16:9 picture with its own composition direction (+ with a product one paid measure of it); nothing is
+// ever outpainted. A click (free) puts that picture on every size through its own crop (master-crop.ts); a size no crop
+// holds is offered its own priced drawing (R4-D extend).
 import { roleHeader } from "@/lib/ops-role";
 import { fetchAwaitingCodex } from "@/lib/studio/codex-wait";
-import { STUDIO_MODEL_OPTIONS, modelCompositesProduct, modelsFor, type ModelAspectRatio, type StudioModel } from "@/lib/studio/model-options";
+import { STUDIO_MODEL_OPTIONS, modelCompositesProduct, type ModelAspectRatio, type StudioModel } from "@/lib/studio/model-options";
 import { boxOnPicture, compositePrompt, extendPrompt, ntdLabel, scenePrompt, type PicArea } from "./banner-design";
 import { bannerLayout, loadImage, renderBannerLayers } from "./banner-layers";
 import { reservedAreas } from "./banner-layout";
@@ -17,7 +17,7 @@ import {
   withSizeBackgrounds, type BakedPicture, type PresetKey, type State,
 } from "./banner-state";
 import { locateNtd } from "@/lib/studio/locate-product";
-import { MASTER_KEY, masterCanvas, masterPlacements, type PxRect } from "./master-crop";
+import { MASTER_KEY, MASTER_TARGET, masterPlacements, type PxRect } from "./master-crop";
 
 /** NT$ of one picture from `model` (the 圖片模型 button's price). */
 export const imageNtd = (model: StudioModel): number => STUDIO_MODEL_OPTIONS.find((m) => m.value === model)?.costNt ?? 0;
@@ -66,10 +66,10 @@ export const otherSizesLabel = (n: number, model: StudioModel, mode: OtherSizesM
 
 /** What the candidates are drawn from. `model` is already the one that runs (compositeModel with a product). */
 export interface SceneSource { scene: string; product: string | null; model: StudioModel; styleRefs: string[] }
-/** One candidate cell: drawing, drawn (with a product: the finished 16:9 master, `area` = the MEASURED product box as
- *  shares of it, `product` = the product picture it was drawn with; a plain scene: the picture, null, null), or failed
- *  (the message with the at-most-billed amount). */
-export type SceneCell = { state: "wait" } | { state: "ok"; image: string; product: string | null; area: PicArea | null } | { state: "err"; error: string };
+/** One candidate cell: drawing, drawn (the 16:9 picture; with a product `area` = the MEASURED product box as shares of
+ *  it, `product` = the product picture it was drawn with; a plain scene: null, null), or failed (`error` = plain 繁中 with
+ *  what was billed, `code` = the route's own code, shown only as a tooltip). */
+export type SceneCell = { state: "wait" } | { state: "ok"; image: string; product: string | null; area: PicArea | null } | { state: "err"; error: string; code?: string };
 export type OkCell = Extract<SceneCell, { state: "ok" }>;
 export interface FlowView { cells: SceneCell[]; picked: number | null; sizeJobs: Partial<Record<PresetKey, string>>; src: SceneSource | null }
 export const EMPTY_VIEW: FlowView = { cells: [], picked: null, sizeJobs: {}, src: null };
@@ -80,12 +80,27 @@ const TEXT_ELEMS = ["headline", "subtext", "price", "trust"] as const;
 
 /** NT$ ceiling of measuring the product on a picture (lib/studio/locate-product.ts, the route's own call). */
 export const LOCATE_NTD = locateNtd();
-/** NT$ of one outpaint (bria-expand: the master canvas past the picture's edge). */
-export const EXPAND_NTD = modelsFor("outpaint").find((m) => m.value === "bria-expand")?.costNt ?? 0;
-/** NT$ of one candidate: with a product composited the most it spends (picture + measure + outpaint), else the picture. */
-export const candidateNtd = (model: StudioModel, composited: boolean): number => imageNtd(model) + (composited ? LOCATE_NTD + EXPAND_NTD : 0);
-/** `ntd` as printed on a candidate price: 「最多」 when a product is composited (the outpaint runs only when needed). */
-export const candidateLabel = (ntd: number, composited: boolean): string => (composited ? `最多 ${ntdLabel(ntd).replace(/^約 /, "")}` : ntdLabel(ntd));
+/** NT$ of one candidate: the picture, + measuring the product when one is composited. */
+export const candidateNtd = (model: StudioModel, composited: boolean): number => imageNtd(model) + (composited ? LOCATE_NTD : 0);
+
+/** The one wording of a failed candidate step (no provider codes on the card; the code goes to the tooltip). */
+export function plainError(code: string): string {
+  if (/429|rate.?limit|too many/i.test(code)) return "服務忙線，請稍後再試";
+  if (/timeout|timed out|逾時/i.test(code)) return "生成逾時，請再試一次";
+  if (/no_credits|點數不足/.test(code)) return "點數不足";
+  if (/content_policy|moderation|refus|safety|內容安全/i.test(code)) return "內容被模型拒絕，請調整描述後再試";
+  if (code === "product_not_found") return "圖上找不到商品";
+  return "生成失敗";
+}
+
+/** R4-H: the product area a product candidate ASKS for -- MASTER_TARGET.h / 2.2 tall around MASTER_TARGET's centre, the
+ *  layout's column kept (the AI over-draws 2-2.4x: handoffs/2026-11-26-banner-pro-design/t2/run2/run.json), so it lands
+ *  near 45%. The shown band is told the same height x 2 (zoning asks half of it). The measured box decides every crop. */
+export const ASKED_PRODUCT_H = MASTER_TARGET.h / 2.2;
+export function askedZone(a: PicArea, visible: PicArea): { productArea: PicArea; visible: PicArea } {
+  const h = ASKED_PRODUCT_H, cy = MASTER_TARGET.cy;
+  return { productArea: { ...a, y0: cy - h / 2, y1: cy + h / 2 }, visible: { ...visible, y0: cy - h, y1: cy + h } };
+}
 
 /** R4-F1: the composition direction candidate `i` adds to the shared prompt, so N candidates are N different pictures of
  *  the one scene (scene words, product area and text area stay the same). */
@@ -101,12 +116,8 @@ export const withComposition = (prompt: string, i: number): string =>
 /** The picture work a product candidate needs (browser defaults below; the tests pass their own). */
 export interface PictureOps {
   size(src: string): Promise<{ w: number; h: number }>;
-  /** Rect `r` (px) of `src` as a JPEG data URL, at most `maxSide` px a side. */
-  crop(src: string, r: PxRect, maxSide?: number): Promise<string>;
   /** Paid (LOCATE_NTD): the product's box on `image`, shares of it. Throws the route's message. */
   locate(image: string, product: string | null): Promise<PicArea>;
-  /** Paid (EXPAND_NTD): `image` placed at x / y on a W x H canvas, the rest outpainted. Throws the route's message. */
-  expand(image: string, canvas: { W: number; H: number; x: number; y: number }): Promise<string>;
 }
 async function postJson(url: string, body: unknown): Promise<Record<string, unknown>> {
   const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...roleHeader("operator") }, body: JSON.stringify(body) });
@@ -126,41 +137,27 @@ const cropPicture = async (src: string, r: PxRect, maxSide = Infinity): Promise<
 const pictureSize = async (src: string) => { const i = await loadImage(src); return { w: i.naturalWidth, h: i.naturalHeight }; };
 export const browserPictures: PictureOps = {
   size: pictureSize,
-  crop: cropPicture,
   async locate(image, product) {
     const { w, h } = await pictureSize(image); // the box comes back in shares: a 1024 px copy measures the same
     const data = await postJson("/api/tools/studio/locate-product", { image: await cropPicture(image, { x: 0, y: 0, w, h }, 1024), product });
     return data.box as PicArea;
   },
-  async expand(image, canvas) {
-    return (await postJson("/api/tools/studio/genfill", { image, model: "bria-expand", expandTo: canvas })).image as string;
-  },
 };
 
-/** Paid part of one product candidate after its picture: the product measured on `image`, the master canvas outpainted
- *  when it passes the picture (masterCanvas). Throws naming `billed` (the picture's charge first) plus what it ran. */
-export async function finishMaster(image: string, product: string | null, pics: PictureOps, billed: string[]):
-  Promise<{ image: string; area: PicArea; w: number; h: number }> {
-  const fail = (what: string, err?: unknown) => new Error(`${what}${err ? `（${errText(err)}）` : ""}；最多已計費${billed.join("＋")}`);
-  let W: number, H: number;
-  try { ({ w: W, h: H } = await pics.size(image)); } catch (err) { throw fail("讀不到生成的圖", err); }
-  billed.push(`量商品${ntdLabel(LOCATE_NTD)}`);
+/** Paid part of one product candidate after its picture: the product measured on `image` (one locate, no outpaint).
+ *  Throws an Error whose message is plain 繁中 naming `billed` (the picture's charge first) plus the measure, `code` the
+ *  route's own code. */
+export async function measureCandidate(image: string, product: string | null, pics: PictureOps, billed: string):
+  Promise<{ area: PicArea; w: number; h: number }> {
+  const fail = (what: string, err?: unknown) => Object.assign(new Error(`${what}；已計費最多${billed}`), { code: err === undefined ? undefined : errText(err) });
+  let size: { w: number; h: number };
+  try { size = await pics.size(image); } catch (err) { throw fail("讀不到生成的圖", err); }
+  billed += `＋量商品${ntdLabel(LOCATE_NTD)}`;
   let a: PicArea;
-  try { a = await pics.locate(image, product); } catch (err) { throw fail("量不到商品", err); }
-  let box: PxRect = { x: a.x0 * W, y: a.y0 * H, w: (a.x1 - a.x0) * W, h: (a.y1 - a.y0) * H };
-  const plan = masterCanvas(W, H, box);
-  if (!plan) throw fail("量到的商品框不在圖上");
-  let master = image;
-  if (plan.expand) {
-    const c = plan.expand;
-    billed.push(`擴圖${ntdLabel(EXPAND_NTD)}`);
-    let got: { w: number; h: number };
-    try { master = await pics.expand(await pics.crop(image, { x: 0, y: 0, w: W, h: H }), c); got = await pics.size(master); }
-    catch (err) { throw fail("底圖擴圖失敗", err); }
-    const k = got.w / c.W; // bria shrinks a canvas over 5000 px: follow its scale
-    box = { x: (box.x + c.x) * k, y: (box.y + c.y) * k, w: box.w * k, h: box.h * k }; W = got.w; H = got.h;
-  }
-  return { image: master, area: { x0: box.x / W, y0: box.y / H, x1: (box.x + box.w) / W, y1: (box.y + box.h) / H }, w: W, h: H };
+  try { a = await pics.locate(image, product); } catch (err) { throw fail(`量不到商品（${plainError(errText(err))}）`, err); }
+  const ok = [a.x0, a.y0, a.x1, a.y1].every(Number.isFinite) && a.x0 >= 0 && a.y0 >= 0 && a.x1 <= 1 && a.y1 <= 1 && a.x1 > a.x0 && a.y1 > a.y0;
+  if (!ok) throw fail("量到的商品框不在圖上");
+  return { area: a, ...size };
 }
 
 /** Contrast on `st` as the renderer draws it: every picked size rendered for its text boxes, the background measured from
@@ -214,7 +211,7 @@ function stillShows(st: State, cell: OkCell, k: PresetKey): boolean {
 
 /** The flow's actions on the page's state (`current` / `apply`) and its own view. Picks and other-size runs share one
  *  guardLane: the newest claim wins (contrast-run.ts), so an older pick's late pictures are dropped. `blocked` = why a
- *  product candidate (it also measures and outpaints) may not run on this account; null / absent = it may. */
+ *  product candidate (it also measures the product) may not run on this account; null / absent = it may. */
 export function sceneFlow(deps: {
   current(): State; apply(fn: (prev: State) => State): void; view(fn: (v: FlowView) => FlowView): void;
   check(st: State): Promise<GuardResult>; generate?: Generate; areas?: DrawnAreas; pictures?: PictureOps;
@@ -242,12 +239,12 @@ export function sceneFlow(deps: {
   };
 
   /** Paid: `n` 16:9 candidates (MASTER_KEY's layout), each with its own composition direction; with a product each one
-   *  is finished into its master (finishMaster). false = refused (a paid run is still in progress), nothing sent. */
+   *  has its product measured (measureCandidate). false = refused (a paid run is still in progress), nothing sent. */
   function draw(st: State, n: number, src: SceneSource): Promise<boolean> { return paid(() => drawNow(st, n, src)); }
   async function drawNow(st: State, n: number, src: SceneSource): Promise<void> {
     // refused before anything changes: the candidates already on the page stay
     const blocked = src.product ? deps.blocked?.(src) ?? null : null;
-    if (blocked) { deps.apply((prev) => ({ ...prev, error: `${blocked}（合成商品要量商品、擴圖），未生成、未計費` })); return; }
+    if (blocked) { deps.apply((prev) => ({ ...prev, error: `${blocked}（合成商品要量商品），未生成、未計費` })); return; }
     const id = ++drawId;
     lane.claim(); // a pick still checking or other sizes still drawing belong to the old candidates
     forget();
@@ -260,19 +257,19 @@ export function sceneFlow(deps: {
       if (src.product && !a.product) throw new Error("no_product_area");
     } catch (err) { all(`版面讀取失敗（${errText(err)}），未生成、未計費`); return; } // nothing was sent
     const prompt = src.product
-      ? compositePrompt({ scene: src.scene, productArea: a.product!, textArea: a.text, visible: a.visible })
+      ? compositePrompt({ scene: src.scene, textArea: a.text, ...askedZone(a.product!, a.visible) })
       : scenePrompt({ subject: src.scene, vibe: "", textArea: a.text, productArea: null });
     const refs = src.product ? [src.product, ...src.styleRefs].slice(0, maxRefs(src.model)) : [];
     await Promise.all(Array.from({ length: n }, async (_, i) => {
       let image: string;
       try { image = await generate({ model: src.model, prompt: withComposition(prompt, i), aspect: a.aspect, refs }); }
-      catch (err) { cell(i, { state: "err", error: `${errText(err)}（最多已計費${ntdLabel(imageNtd(src.model))}）` }); return; }
+      catch (err) { cell(i, { state: "err", error: `${plainError(errText(err))}（最多已計費${ntdLabel(imageNtd(src.model))}）`, code: errText(err) }); return; }
       if (!src.product) { cell(i, { state: "ok", image, product: null, area: null }); return; }
       try {
-        const mf = await finishMaster(image, src.product, pics, [`圖片${ntdLabel(imageNtd(src.model))}`]);
-        if (id === drawId) sizeOf.set(mf.image, { w: mf.w, h: mf.h });
-        cell(i, { state: "ok", image: mf.image, product: src.product, area: mf.area });
-      } catch (err) { cell(i, { state: "err", error: errText(err) }); }
+        const mc = await measureCandidate(image, src.product, pics, `圖片${ntdLabel(imageNtd(src.model))}`);
+        if (id === drawId) sizeOf.set(image, { w: mc.w, h: mc.h });
+        cell(i, { state: "ok", image, product: src.product, area: mc.area });
+      } catch (err) { cell(i, { state: "err", error: errText(err), code: (err as { code?: string }).code }); }
     }));
   }
 
@@ -288,7 +285,7 @@ export function sceneFlow(deps: {
     const token = lane.claim();
     let before: number | null = null;
     deps.view((v) => { before = v.picked; return { ...v, picked: i, sizeJobs: {} }; });
-    // an unreadable master shows centred on every size (free)
+    // an unreadable picture shows centred on every size (free)
     const pic = bg.bgImageHasProduct && cell.area
       ? sizeOf.get(cell.image) ?? await pics.size(cell.image).then((p) => { sizeOf.set(cell.image, p); return p; }).catch(() => null)
       : null;

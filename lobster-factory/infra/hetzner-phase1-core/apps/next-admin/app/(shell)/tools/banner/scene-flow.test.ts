@@ -1,10 +1,10 @@
 // Card R4-D (named tests): a candidate click spends nothing; the other-sizes button's price; the other sizes extend the
-// picked picture into each size's product area; both entries run the one scene flow. R4-F1: every candidate a finished
-// 16:9 master (generate -> locate -> outpaint), a click puts it on every size (the preview is the result).
+// picked picture into each size's product area; both entries run the one scene flow. R4-H: every candidate ONE 16:9
+// picture (generate + locate, never outpainted), a click puts it on every size through its own crop.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { INIT, IN_FLIGHT, PRESETS, designSig, enterSize, pushHistory, restoreSnapshot, toggleSizePick, variantOf, withSizeBackgrounds, type PresetKey, type State } from "./banner-state";
+import { INIT, IN_FLIGHT, PRESETS, designSig, enterSize, pushHistory, restoreSnapshot, sceneTextOf, toggleSizePick, variantOf, withSizeBackgrounds, type PresetKey, type State } from "./banner-state";
 import { EMPTY_VIEW, imageNtd, otherSizesLabel, otherSizesNtd, sceneFlow, type FlowView, type OkCell, type PictureOps, type SceneSource } from "./scene-flow";
 import { areaOnCanvas, layoutBanner, REF_PX } from "./banner-layout";
 import { applyBannerCanvasReturn } from "./banner-canvas-return";
@@ -22,18 +22,14 @@ const src: SceneSource = { scene: "spa counter", product: PRODUCT, model: "nano-
 const BIG = { x0: 1800 / 2752, y0: 225 / 1536, x1: 2160 / 2752, y1: 1505 / 1536 };
 // a product wider than any crop of its master: every size is left to its own drawing
 const WIDE = { x0: 0.05, y0: 0.4, x1: 0.95, y1: 0.6 };
-/** Picture work without a browser: sizes by name; an outpaint answers at its canvas, shrunk past 5000 px as bria does. */
+// R4-H: a product 45% of the picture tall (what the halved ask aims for), centre x 75% / y 57%
+const MID = { x0: 0.75 - 120 / 2752, y0: 0.57 - 0.225, x1: 0.75 + 120 / 2752, y1: 0.57 + 0.225 };
+/** Picture work without a browser: sizes by name. */
 function fakePictures(box = BIG) {
   const sizes = new Map<string, { w: number; h: number }>([[SCENE, { w: 2752, h: 1536 }], ["data:image/png;base64,OTHER", { w: 2752, h: 1536 }]]);
-  let n = 0;
   const pics = {
     size: vi.fn(async (s: string) => { const got = sizes.get(s); if (!got) throw new Error("unknown picture"); return got; }),
-    crop: vi.fn(async (_s: string, r: { w: number; h: number }) => { const out = `data:image/jpeg;base64,CROP${++n}`; sizes.set(out, { w: Math.round(r.w), h: Math.round(r.h) }); return out; }),
     locate: vi.fn(async () => box),
-    expand: vi.fn(async (_s: string, c: { W: number; H: number }) => {
-      const k = Math.min(1, 5000 / Math.max(c.W, c.H)), out = `data:image/png;base64,EXP${++n}`;
-      sizes.set(out, { w: Math.round(c.W * k), h: Math.round(c.H * k) }); return out;
-    }),
   } satisfies PictureOps;
   return { pics, sizes };
 }
@@ -68,7 +64,6 @@ describe("R4-D 點縮圖＝免費預覽", () => {
     expect(await h.flow.pick(0, c)).toBe(true);
     expect(h.generate).not.toHaveBeenCalled();
     expect(h.pics.locate).not.toHaveBeenCalled();
-    expect(h.pics.expand).not.toHaveBeenCalled();
     expect(h.state()).toMatchObject({ bgImage: c.image, bgImageHasProduct: true, bgProductArea: c.area });
     expect(variantOf(h.state(), "r9x16").bgImage).toBe(c.image);
     expect(h.view().picked).toBe(0);
@@ -301,39 +296,64 @@ const drawn = (a: { x0: number; y0: number; x1: number; y1: number }, pic: { w: 
   return { x: left + a.x0 * sw, y: top + a.y0 * sh, w: (a.x1 - a.x0) * sw, h: (a.y1 - a.y0) * sh };
 };
 
-describe("R4-F1 候選＝各自構圖、各自量好補齊的 16:9 底圖", () => {
-  it("3 candidates: 3 distinct prompts with the same scene / product-area text; each one generate, locate and expand", async () => {
+describe("R4-H 候選＝一張 16:9 圖，不擴圖", () => {
+  it("a product candidate asks aspect 16:9, calls generate once and locate once, never genfill; the product asked ~20% tall", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
     const h = harness(design);
-    expect(await h.flow.draw(h.state(), 3, src)).toBe(true);
-    const prompts = (h.generate.mock.calls as unknown as [{ prompt: string; aspect: string }][]).map(([o]) => o);
-    expect(new Set(prompts.map((o) => o.prompt)).size).toBe(3);
-    const shared = prompts.map((o) => o.prompt.slice(0, o.prompt.indexOf(" Composition of this version:")));
-    expect(new Set(shared).size).toBe(1);
-    expect(shared[0]).toContain("spa counter");
-    const a = areaOf.r16x9, pc = (v: number) => `${Math.round(v * 100)}%`;
-    expect(shared[0]).toContain(`x ${pc(a.x0)}-${pc(a.x1)}`);
-    expect(prompts.every((o) => o.aspect === "16:9")).toBe(true);
-    expect(h.pics.locate).toHaveBeenCalledTimes(3);
-    expect(h.pics.expand).toHaveBeenCalledTimes(3);
-    const cells = h.view().cells as OkCell[];
-    expect(cells.map((c) => c.state)).toEqual(["ok", "ok", "ok"]);
-    for (const c of cells) expect(c.image).toMatch(/EXP/); // the finished master, not the raw picture
+    expect(await h.flow.draw(h.state(), 1, src)).toBe(true);
+    expect(h.generate).toHaveBeenCalledTimes(1);
+    expect(h.pics.locate).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.mock.calls.some(([u]) => String(u).includes("genfill"))).toBe(false);
+    fetchSpy.mockRestore();
+    const [o] = (h.generate.mock.calls as unknown as [{ prompt: string; aspect: string }][])[0];
+    expect(o.aspect).toBe("16:9");
+    expect(o.prompt).toContain("about 20% of the picture height tall");
+    expect((h.view().cells[0] as OkCell).image).toBe(SCENE); // the generated picture itself, never a reworked copy
   });
-  it("locate fails: that candidate is an err cell naming what was billed, its outpaint is never called", async () => {
-    const h = harness(design);
-    h.pics.locate.mockRejectedValueOnce(new Error("product_not_found"));
-    await h.flow.draw(h.state(), 1, src);
-    const c = h.view().cells[0];
-    expect(c.state).toBe("err");
-    expect(c.state === "err" && c.error).toMatch(/^量不到商品（product_not_found）；最多已計費圖片.*＋量商品/);
-    expect(h.pics.expand).not.toHaveBeenCalled();
-  });
-  it("a plain scene is drawn 16:9 too, with no locate / expand", async () => {
+  it("a plain-scene candidate: generate only", async () => {
     const h = harness({ ...design, productImage: null });
     await h.flow.draw(h.state(), 2, { ...src, product: null });
     expect((h.generate.mock.calls as unknown as [{ aspect: string }][]).map(([o]) => o.aspect)).toEqual(["16:9", "16:9"]);
     expect(h.pics.locate).not.toHaveBeenCalled();
-    expect(h.pics.expand).not.toHaveBeenCalled();
+    expect(h.pics.size).not.toHaveBeenCalled();
+  });
+  it("3 candidates -> 3 distinct prompts sharing the scene text, which carries the design topic", async () => {
+    const st: State = { ...design, aiBgSubject: "spa counter", copyBrief: "精油芳療+藝術治療" };
+    const h = harness(st);
+    await h.flow.draw(h.state(), 3, { ...src, scene: sceneTextOf(st) });
+    const prompts = (h.generate.mock.calls as unknown as [{ prompt: string }][]).map(([o]) => o.prompt);
+    expect(new Set(prompts).size).toBe(3);
+    const shared = prompts.map((p) => p.slice(0, p.indexOf(" Composition of this version:")));
+    expect(new Set(shared).size).toBe(1);
+    expect(shared[0]).toContain("spa counter");
+    expect(shared[0]).toContain("精油芳療+藝術治療");
+  });
+  it("both entries' scene text is sceneTextOf (typed scene + copyBrief); StepAi keeps no private sceneOf", () => {
+    expect(sceneTextOf({ ...INIT, copyBrief: "精油芳療+藝術治療" })).toContain("精油芳療+藝術治療");
+    expect(sceneTextOf({ ...INIT, aiBgPromptTouched: true, aiBgPromptOvr: "a quiet studio", copyBrief: "芳療" })).toMatch(/a quiet studio.*芳療/);
+    const read = (f: string) => readFileSync(join(__dirname, f), "utf8");
+    expect(read("steps/StepAi.tsx")).toMatch(/scene: sceneTextOf\(/);
+    expect(read("steps/StepAi.tsx")).not.toMatch(/sceneOf\b(?!.*TextOf)/);
+    expect(read("steps/StepCanvas.tsx")).toMatch(/scene: sceneTextOf\(s\)/);
+  });
+  it("429: the card says the plain sentence with what was billed; the provider code only in `code` (tooltip)", async () => {
+    const h = harness(design);
+    h.generate.mockRejectedValueOnce(new Error("replicate_429"));
+    await h.flow.draw(h.state(), 1, src);
+    const c = h.view().cells[0];
+    if (c.state !== "err") throw new Error("not err");
+    expect(c.error).toMatch(/^服務忙線，請稍後再試（最多已計費.*NT\$/);
+    expect(c.error).not.toContain("replicate_429");
+    expect(c.code).toBe("replicate_429");
+  });
+  it("locate fails: that candidate is an err cell in plain words naming what was billed", async () => {
+    const h = harness(design);
+    h.pics.locate.mockRejectedValueOnce(new Error("product_not_found"));
+    await h.flow.draw(h.state(), 1, src);
+    const c = h.view().cells[0];
+    if (c.state !== "err") throw new Error("not err");
+    expect(c.error).toMatch(/^量不到商品（圖上找不到商品）；已計費最多圖片.*＋量商品/);
+    expect(c.code).toBe("product_not_found");
   });
 });
 
@@ -355,25 +375,28 @@ describe("R4-F1 點一張＝每個尺寸的商品框完整在畫面內", () => {
     expect(await h.flow.pick(0, c)).toBe(true);           // Codex round 2: clicking it again keeps the drag
     expect(variantOf(h.state(), "r16x9").bgImgX).toBe(0.01);
   });
-  it("all 12 sizes (R4-E run-2 picture: 2752x1536, product x1800 y225 w360 h1280) through their own placement", async () => {
-    const h = harness({ ...design, multiSizes: ALL_SIZES.filter((k) => k !== "r4x5") });
-    const c = await drawAndPick(h);
-    expect(h.generate).toHaveBeenCalledTimes(1); // the click spent nothing
-    const st = h.state(), pic = h.sizes.get(c.image)!;
-    expect(h.flow.leftOf(st, c)).toEqual([]);
-    for (const k of ALL_SIZES) {
-      const v = variantOf(st, k), size = PRESETS[k];
-      expect(v).toMatchObject({ bgImage: c.image, bgImageHasProduct: true });
-      const b = drawn(v.bgProductArea!, pic, v, size);
-      expect(b.x).toBeGreaterThanOrEqual(-0.5); expect(b.y).toBeGreaterThanOrEqual(-0.5);
-      expect(b.x + b.w).toBeLessThanOrEqual(size.w + 0.5); expect(b.y + b.h).toBeLessThanOrEqual(size.h + 0.5);
+  it("all 12 sizes hold the whole measured product or are listed for their own drawing (run-2 84% product; a 45% one)", async () => {
+    for (const [box, mostHeld] of [[BIG, false], [MID, true]] as const) {
+      const h = harness({ ...design, multiSizes: ALL_SIZES.filter((k) => k !== "r4x5") }, box);
+      const c = await drawAndPick(h);
+      expect(h.generate).toHaveBeenCalledTimes(1); // the click spent nothing
+      const st = h.state(), pic = h.sizes.get(c.image)!, left = h.flow.leftOf(st, c);
+      for (const k of ALL_SIZES) {
+        const v = variantOf(st, k), size = PRESETS[k];
+        expect(v).toMatchObject({ bgImage: c.image, bgImageHasProduct: true });
+        if (left.includes(k)) continue; // shown centred, offered its own priced drawing
+        const b = drawn(v.bgProductArea!, pic, v, size);
+        expect(b.x, k).toBeGreaterThanOrEqual(-0.5); expect(b.y, k).toBeGreaterThanOrEqual(-0.5);
+        expect(b.x + b.w, k).toBeLessThanOrEqual(size.w + 0.5); expect(b.y + b.h, k).toBeLessThanOrEqual(size.h + 0.5);
+      }
+      if (mostHeld) expect(left.length).toBeLessThanOrEqual(2); // a 45% product: only the thinnest strips can miss it
     }
   });
-  it("phone sizes with a full word stack: no text box over the product, everything inside; 9:16 inside 14-65%", async () => {
+  it("phone sizes with a 45%-tall product and a full word stack: no text box over the product, everything inside", async () => {
     const full: State = { ...design, multiSizes: ["r9x16", "r2x3", "r3x4", "r1x1"],
       headline: "不會畫畫也能被療癒的週末午後", subtext: "週末兩小時，跟著老師畫出第一幅作品", showPrice: true, priceNow: "NT$1,280", priceWas: "NT$1,600",
       ctaText: "立即報名", trustType: "stars", trustStars: 5, trustText: "4.9 分" };
-    const h = harness(full);
+    const h = harness(full, MID);
     const c = await drawAndPick(h);
     const pic = h.sizes.get(c.image)!;
     const measure = { text: (font: string, t: string) => { const px = Number(/(\d+)px/.exec(font)?.[1] ?? REF_PX); return Array.from(t).reduce((n, ch) => n + (/[　-鿿]/.test(ch) ? px : px * 0.55), 0); },
@@ -388,7 +411,6 @@ describe("R4-F1 點一張＝每個尺寸的商品框完整在畫面內", () => {
         expect(b.x + b.w, k).toBeLessThanOrEqual(size.w + 1); expect(b.y + b.h, k).toBeLessThanOrEqual(size.h + 1);
       }
       for (const b of words) expect(hit(b, prod), `${k} word over the product`).toBe(false);
-      if (k === "r9x16") for (const b of [prod, ...words]) { expect(b.y).toBeGreaterThanOrEqual(0.14 * size.h - 1); expect(b.y + b.h).toBeLessThanOrEqual(0.65 * size.h + 1); }
     }
   });
 });
@@ -509,7 +531,6 @@ describe("R4-G F-c 主尺寸單獨生成後新加的尺寸仍免費套候選", (
     expect(await h.flow.placeAdded(c)).toBe(true);
     expect(h.generate).not.toHaveBeenCalled();
     expect(h.pics.locate).not.toHaveBeenCalled();
-    expect(h.pics.expand).not.toHaveBeenCalled();
     const st = h.state(), v = variantOf(st, "r1x1"), pic = h.sizes.get(c.image)!, size = PRESETS.r1x1;
     expect(st.sizeOverrides.r1x1).toMatchObject({ bgImage: c.image, bgProductArea: c.area });
     expect(st.sizeOverrides.r1x1?.bgImgScale).toBeDefined();

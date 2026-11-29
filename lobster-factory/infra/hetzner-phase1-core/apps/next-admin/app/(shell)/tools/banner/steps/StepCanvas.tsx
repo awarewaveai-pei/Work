@@ -10,10 +10,10 @@ import { ntdLabel, removeBgNtd } from "../banner-design";
 import type { GroundingOpts } from "../product-grounding";
 import { FIELD_RANGES } from "../field-ranges";
 import {
-  BG_PLACE_RESET, PRESETS, aiBgPromptOf, applyLayout, groundingOn, narrowedSizes, selectedSizes, withSharedBackground,
+  BG_PLACE_RESET, PRESETS, aiBgPromptOf, applyLayout, groundingOn, narrowedSizes, sceneTextOf, selectedSizes, withSharedBackground,
   type BgMode, type ProductPos, type State,
 } from "../banner-state";
-import { candidateLabel, candidateNtd, generateBgPicture, imageNtd } from "../scene-flow";
+import { candidateNtd, generateBgPicture, imageNtd } from "../scene-flow";
 import type { StepSlot } from "./order";
 import { SceneCountRow, ScenePicker, type SceneFlowHandle } from "./SceneFlow";
 import { AccordionSection, PresetChips, StepCard, SubHead, type StepCtx } from "./ui";
@@ -150,7 +150,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
     if (!effectiveBgPrompt.trim() && !compositing) return;
     if (compositing) {
       setS((prev) => ({ ...prev, error: null }));
-      void flow.draw(s, flow.count, { scene: effectiveBgPrompt, product: s.productImage, model: s.aiBgModel, styleRefs: styleRefs() });
+      void flow.draw(s, flow.count, { scene: sceneTextOf(s), product: s.productImage, model: s.aiBgModel, styleRefs: styleRefs() });
       return;
     }
     setS((prev) => ({ ...prev, generating: true, error: null }));
@@ -565,7 +565,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
             )}
           </div>
 
-          {compositing && <SceneCountRow flow={flow} eachNtd={candidateNtd(s.aiBgModel, true)} composited />}
+          {compositing && <SceneCountRow flow={flow} eachNtd={candidateNtd(s.aiBgModel, true)} />}
           <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4 }}>
             <button
               className="btn btn-primary"
@@ -575,7 +575,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
               {s.generating || flow.busy
                 ? "生成中…"
                 : compositing
-                  ? `合成產品到場景：候選 ${flow.count} 張（${candidateLabel(flow.count * candidateNtd(s.aiBgModel, true), true)}）`
+                  ? `合成產品到場景：候選 ${flow.count} 張（${ntdLabel(flow.count * candidateNtd(s.aiBgModel, true))}）`
                   : `${s.bgImage && s.bgMode === "ai" ? "重新生成" : "生成背景"}（${ntdLabel(imageNtd(s.aiBgModel))}）`}
             </button>
             {s.bgImage && s.bgMode === "ai" && (

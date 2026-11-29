@@ -458,7 +458,7 @@ export function withMasterOnSizes(st: State, master: BakedPicture, placed: Parti
 }
 /** R4-E: the one write of a 16:9 master over the `sizes` it was applied to. A size in `placed` shows the master (the
  *  product baked in at `master.area`) through its own placement -- no cropped copy, so it stays draggable / zoomable; a
- *  size in `own` holds its own picture (9:16's outpainted column, a size drawn on its own), centred. Every size of the
+ *  size in `own` holds its own picture (a size drawn on its own), centred. Every size of the
  *  run gets its placement written explicitly; one in neither (not croppable, waiting for its own drawing) shows the
  *  master centred -- never the main size's placement, which is made for another ratio. A size showing the master
  *  inherits the picture from the main size (one copy; a later shared background reaches it) unless the main size holds
@@ -879,12 +879,22 @@ export async function measureBackground(st: State, sizes: readonly PresetKey[]):
   return { ...bgStatsFromColors("color", st.bgColor), mode: st.bgMode };
 }
 
+/** The typed scene blocks (subject, vibe, lighting, style), joined; "" = none. */
+const sceneBlocks = (s: State): string => {
+  const styleStr = s.aiBgStyle ? resolveStylePrompt(s.aiBgStyle) : "";
+  return [s.aiBgSubject.trim(), s.aiBgVibe.trim(), s.aiBgLighting.trim(), styleStr].filter(Boolean).join(", ");
+};
 /** The AI background prompt: the typed override, else the blocks (subject, vibe, lighting, style) joined. */
 export function aiBgPromptOf(s: State): string {
   if (s.aiBgPromptTouched) return s.aiBgPromptOvr;
-  const styleStr = s.aiBgStyle ? resolveStylePrompt(s.aiBgStyle) : "";
-  const parts = [s.aiBgSubject.trim(), s.aiBgVibe.trim(), s.aiBgLighting.trim(), styleStr].filter(Boolean);
-  return parts.length ? parts.join(", ") + ", banner background image" : "";
+  const blocks = sceneBlocks(s);
+  return blocks ? blocks + ", banner background image" : "";
+}
+/** R4-H: the scene text every candidate of both entries (AI 一鍵設計, 畫面「AI 合成進場景」) is drawn from: the typed
+ *  scene (override or blocks) + the design topic (copyBrief) when there is one -- the scene must follow the topic. */
+export function sceneTextOf(s: State): string {
+  const scene = (s.aiBgPromptTouched ? s.aiBgPromptOvr : sceneBlocks(s)).trim(), topic = s.copyBrief.trim();
+  return [scene, topic && `The scene must fit this design topic: ${topic}`].filter(Boolean).join(". ");
 }
 
 // Calls a design door does not serve: AI copy and one-click design bill video.script through /api/tools/script-forge

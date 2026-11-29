@@ -14,16 +14,13 @@ import type { useBrandKit } from "../kit/useBrandKit";
 import { usePaidFeatures } from "@/lib/entitlements/use-paid-features";
 import { STUDIO_MODEL_OPTIONS } from "@/lib/studio/model-options";
 import {
-  COPY_TONES, PRESETS, applyLayout, groundingOn, leaveSize, mainOf, measureBackground, presetLabel, sanitizeDesign, selectedSizes,
+  COPY_TONES, PRESETS, applyLayout, groundingOn, leaveSize, mainOf, measureBackground, presetLabel, sanitizeDesign, sceneTextOf, selectedSizes,
   type BannerStaffApi, type CopyVariant, type PresetKey, type SizePatch, type State,
 } from "../banner-state";
-import { candidateLabel, candidateNtd, compositeModel, guardOnDrawn } from "../scene-flow";
+import { candidateNtd, compositeModel, guardOnDrawn } from "../scene-flow";
 import type { StepSlot } from "./order";
 import { SceneCountRow, ScenePicker, type SceneFlowHandle } from "./SceneFlow";
 import { StepCard, type StepCtx } from "./ui";
-
-/** The scene description every picture of one design shares (the AI's subject and vibe). */
-const sceneOf = (st: State): string => [st.aiBgSubject.trim(), st.aiBgVibe.trim()].filter(Boolean).join(", ");
 
 const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -114,7 +111,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
         if (applied && scenesWanted) {
           const am = mainOf(applied);
           await drawHere(applied, scenesWanted, {
-            scene: sceneOf(am), product: am.productImage, model: am.productImage ? compositeModel(am.aiBgModel) : am.aiBgModel, styleRefs: [],
+            scene: sceneTextOf(applied), product: am.productImage, model: am.productImage ? compositeModel(am.aiBgModel) : am.aiBgModel, styleRefs: [],
           });
         }
       } catch (err) {
@@ -208,12 +205,12 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
           <button title={scenesBlocked ?? why("video.script")} className="btn btn-primary" disabled={(s.designing || s.generating || flow.busy || s.copyGenerating || !s.copyBrief.trim() || brand.status === "loading") || !canUse("video.script") || !!scenesBlocked}
             onClick={generateFullDesign} data-testid="banner-ai-design">
             {aiRetrying === "design" ? "重試中…" : s.designing ? "設計中…" : flow.busy ? "場景生成中…" : brand.status === "loading" ? "正在載入品牌色…"
-              : `✨ AI 一鍵設計整張（${drawsScenes ? `設計 ${ntdLabel(bannerCallNtd(designModel, "design", picked.length))} ＋ 場景候選 ${flow.count} 張，每張 ${candidateLabel(sceneNtd, hasProduct)}` : ntdLabel(bannerCallNtd(designModel, "design", picked.length))}）`}
+              : `✨ AI 一鍵設計整張（${drawsScenes ? `設計 ${ntdLabel(bannerCallNtd(designModel, "design", picked.length))} ＋ 場景候選 ${flow.count} 張，每張 ${ntdLabel(sceneNtd)}` : ntdLabel(bannerCallNtd(designModel, "design", picked.length))}）`}
           </button>
         </div>
         {drawsScenes ? (
           <>
-            <SceneCountRow flow={flow} eachNtd={sceneNtd} composited={hasProduct} />
+            <SceneCountRow flow={flow} eachNtd={sceneNtd} />
             <span className="form-hint" style={{ margin: 0 }}>圖片模型：{STUDIO_MODEL_OPTIONS.find((mo) => mo.value === (hasProduct ? compositeModel(s.aiBgModel) : s.aiBgModel))?.label}（在「畫面」步驟換{hasProduct ? "；有商品圖時用會合成商品的模型" : ""}）</span>
           </>
         ) : (
