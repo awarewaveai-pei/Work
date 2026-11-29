@@ -1,4 +1,27 @@
 # Worklog
+## 2026-11-29（續9）— 影片工作台「故事片人物一致」批 0 上線實走、批 1（W1＋W3）驗收併入
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`（操作者 2026-11-29 授權監工派工、判風險、部署）。
+
+- 批 0 部署：`sg-deploy.sh video-workbench` 05:52:48Z complete（`DEPLOY_HOLD_OVERRIDE=1`，只限 video-workbench；橫幅暫停不動）。線上：`/generated/*.png` 200；Gemini Omni 3 張參考圖 job `3ba1e88a` succeeded（`task: "reference_to_video"` 對真供應商成立）；Runway 讓這鏡動起來 job `f369057f` succeeded。
+- 線上實走（專案「實測｜深夜的塔羅牌」）：角色頁建角色＋主圖 → 加入素材庫 → 專案角色帶入 → 鏡頭綁角色後生畫面，請求 `references.images` 1 張（先前 0 張），臉與髮型照主圖。
+- W1 `c3d1cd3ac`（Opus 5.5）：`shared/story-cast.js` 新增（綁定、提示詞、參考圖、帶入角色，純函式）；專案角色視窗「從我的角色帶入」；`noAi` → `aiShots`，接錯的「AI 生成參考圖」塊刪除；生圖與生影片共用 `shotPrompt`；AI 輔助有回饋。
+- W3 `937d9d4b6`＋`dacbac2ad`（Sonnet 5.5）：角色頁風格鈕改用 theme token、風格清單改讀 `visualStyles`（115 項，含剪紙）、三個 `<select>` 改按鈕、假表頭刪除、「AI 生成設定圖」預填名稱與角色設定。
+- 一起看 RISKS（監工判定）：
+  - R1 名稱是別人姓名的子字串會綁錯（專案只有「阿明」、鏡頭寫「阿明媽媽」）→ 可在鏡頭卡點掉；記錄，不開卡。
+  - R2 舊專案已綁角色的鏡頭，重新生圖時提示詞多一行「角色：」→ 這是 W1 的目的，接受。
+  - R3 W3 補充那一行（`characters-0.js` 預填）沒再跑 Codex → 監工讀 diff：值經 `esc()`，只是預設文字；接受。
+  - R4 W3 回報 verify-build-gates 324/325 → `check-claude-sync` 在 linked worktree 本來就拒絕（CLAUDE.md R1），非產品問題。
+  - R5 Veo 3.1 `reference_images` 未對真供應商測 → 等 W2 把按鈕接上專案頁後測（NT$51）。
+- 下一批：W2（讓這鏡動起來：用角色圖直接生、秒數照鏡頭、卡片進度、鏡頭數 2／3）、W4（生圖標價 NT$6.08 對實扣 NT$0.62–1.36；素材庫同圖兩筆；影片 job `costUsd` 交回時為空）。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=Bash | cmd=整合處（W1＋W3 同一工作樹）node tests/gate.cjs = gate ok；node tests/w1-story-cast.cjs PASS；node tests/w3-character-style.cjs PASS | exit=0 | ms=140000
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench（批 0）→ healthy 6s、smoke all OK；線上 fetch /generated/b1491399…png = 200 | exit=0 | ms=220000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/4m/0n
+  - external oracle = Codex CLI：W1 兩輪（`agency-os/reports/oracle/2026-11-29-review-c15e22b9.md` 3 項、`…-53f96f6d.md` 1 項；2 項修、1 項屬預期、1 項列 R1）；W3 兩輪（1 項修、第二輪 0 項）
+  - 監工本機 4192 實看：角色頁 0 個 select、115 個風格鈕字可讀、含剪紙；專案角色視窗有「從我的角色帶入」、無 `noAi`；AI 分鏡後鏡頭自動綁角色
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=data-action="noAi" | hits=0
 ## 2026-11-29（續8）— oracle：會員的算命結果存進帳號（外掛 0.5.5「我的解讀」）上線；深度報告重做（Z2b）進行中
 
 - [根因] 操作者 2026-11-29：「那會員的算命結果會存在哪裡？」——查實只存出生資料（`aworacle_charts`／`aworacle_persons`），AI 解讀文字從未保存。另：深度報告「一點幫助都沒有，而且沒有解析」（一條 fact 一小段、術語無白話、建議通用）→ 派 Z2b 重做（十章以人生問題為軸，進行中，未併入）。
