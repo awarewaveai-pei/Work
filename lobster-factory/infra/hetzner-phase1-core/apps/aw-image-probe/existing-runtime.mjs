@@ -22,8 +22,30 @@ function getR2Config() {
     publicBase: (process.env.R2_DESIGNS_PUBLIC_BASE || DEFAULT_PUBLIC_BASE).replace(/\/+$/, "")
   };
 }
+function getDesignsPublicBase() {
+  return (process.env.R2_DESIGNS_PUBLIC_BASE || DEFAULT_PUBLIC_BASE).replace(/\/+$/, "");
+}
+function isDesignsAsset(url) {
+  return isUnderBase(url, getDesignsPublicBase());
+}
+function isUnderBase(url, base) {
+  if (typeof url !== "string" || !base) return false;
+  if (!url.startsWith(base + "/")) return false;
+  try {
+    const u = new URL(url);
+    const b = new URL(base);
+    return u.protocol === "https:" && u.host === b.host;
+  } catch {
+    return false;
+  }
+}
 function sha256Hex(buffer) {
   return createHash("sha256").update(buffer).digest("hex");
+}
+function buildWebImageKey(now = /* @__PURE__ */ new Date()) {
+  const yyyy = now.getUTCFullYear();
+  const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
+  return `web/${yyyy}-${mm}/${randomUUID()}.webp`;
 }
 function r2Credentials() {
   const apiToken = process.env.R2_API_TOKEN;
@@ -62,6 +84,10 @@ async function r2PutObject(bucket, objectKey, body, contentType, opts = {}) {
     return { ok: false, error: "r2_network_error" };
   }
   return res.ok ? { ok: true } : { ok: false, error: `r2_put_failed_${res.status}`, status: res.status };
+}
+var DESIGN_KEY_RE = /^(designs|web)\/\d{4}-\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|jpeg|webp)$/;
+function isMintedDesignUrl(url) {
+  return isDesignsAsset(url) && DESIGN_KEY_RE.test(url.slice(getDesignsPublicBase().length + 1).split(/[?#]/)[0]);
 }
 async function putDesignObject(objectKey, body, contentType) {
   const config = getR2Config();
@@ -111,6 +137,8 @@ async function toWebUnder150KB(input) {
   return smallest;
 }
 export {
+  buildWebImageKey,
+  isMintedDesignUrl,
   putDesignObject,
   toWebUnder150KB
 };

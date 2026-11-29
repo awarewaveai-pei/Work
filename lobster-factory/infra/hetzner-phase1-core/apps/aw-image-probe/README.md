@@ -1,4 +1,4 @@
-# Aware Wave Image Probe 0.3.0 — AW-WP-05 / AW-WP-06
+# Aware Wave Image Probe 0.4.0 — AW-WP-05 / AW-WP-06 / G4
 
 來源：ks-aw-01 `/root/aw-image-probe/server.mjs`（映像 0.1.2；原 package/SDK 自報 0.1.0）。保留 `receive_image`、`receive_images`、`log_note`。工具只供持有現有秘密 MCP URL 的操作者測試；文章與原生圖片由 ChatGPT 聊天產出，主機不呼叫付費 AI 生成 API。
 
@@ -18,13 +18,33 @@
 
 比例不同會置中裁切；封面起始 1280×960、內文 1200×800。沿用現有 150 KiB 壓縮階梯，額外強制輸出與 WordPress 實際媒體均 `<200,000 bytes`。圖片可能降解析度以符合容量。封面設特色圖；內文經既有 Bridge 媒體流程上傳，使用網站可編輯的區塊附在 HTML 之後：Aware Wave 未裝 Kadence Blocks，使用原生 core/image；Soulful 已有 Kadence，沿用 BlockLibrary。狀態固定 `draft`；沒有公開發布參數。預覽須登入 WordPress；媒體檔本身和既有 WordPress 媒體庫一樣可公開存取。
 
+## 交稿：`submit_article`（G4）
+
+一站交一篇完成稿給 Aware Wave，由 next-admin 做成題目（文章＋社群貼文）。`create_test_post` 保留不動，G6 實測通過後再停用。
+
+| 參數 | 契約 |
+|---|---|
+| `site_id` | `get_sites` 的站點 ID；同時要在 next-admin `CONTENT_INTAKE_SITE_MAP` 對照到 `wp_sites.id`，否則回 `intake_site_not_found` |
+| `request_id` | 同 `create_test_post`：8–100 字元英數／底線／連字號；重試必須沿用 |
+| `markdown` | 全文，最多 400,000 字元；含 meta 區塊（`SEO_TITLE`、`META_DESC`、`FOCUS_KEYWORD`、`COVER_TITLE`、`COVER_SUBTITLE`）與每張內文圖一個 `IMAGE_PLACEHOLDER_N` |
+| `body_images` | 3–4 個原生圖片檔案，依佔位符順序；數量要等於佔位符數 |
+| `cover_image` | 1 個原生圖片檔案，16:9 底圖，圖上不要有字 |
+| `square_image` | 選填，1 個 1:1 原生圖片檔案；沒給由封面裁 |
+| `social` | 物件：頻道 → 文字（頻道鍵由 next-admin 檢查） |
+
+- 圖片照 `create_test_post` 收：`_meta["openai/fileParams"]: ["body_images", "cover_image", "square_image"]`，只收 OpenAI 圖片來源，沿用 150 KiB WebP 壓縮階梯（長邊最多 1280）且 `<200,000 bytes`。**不裁切**，原比例存；比例由 next-admin（G2）裁，只有一處。
+- R2 key 用 `buildWebImageKey`（`web/YYYY-MM/<uuid>.webp`），符合 next-admin `lib/storage/r2.ts` `DESIGN_KEY_RE`；不用 `web/aw-wp05/...`。`buildWebImageKey`／`isMintedDesignUrl` 也由 `build-shared.mjs` 從 next-admin 打包，不另寫。
+- 上傳後以 `Authorization: Bearer $CONTENT_INTAKE_SECRET` POST `http://next-admin:3000/api/internal/content/external-submission`（容器網路 `lobster-net`），body `{ site_id, request_id, markdown, body_images: url[], cover_image: url, square_image?: url, social }`。
+- 回傳成功：`topic_id`、`topic_status`、`created`、`missing_social`、`note?`（如每日上限）、`images[]`（角色、網址、容量、尺寸）。失敗：`error`（`intake_invalid`／`intake_forbidden`／`intake_site_not_found`／`intake_duplicate_keyword`／`intake_blocked` 為 next-admin 的明確拒絕，附中文 `message`）、`retryable`。
+- 重試：同 `site_id`＋`request_id` 沿用同一排他 claim（`test-post-state`）。已收到 202 或明確拒絕 → 只回原結果（`replayed: true`），不再上傳也不再送。下載／壓縮／上傳失敗 → 釋放 claim，`retryable: true`。已上傳但 next-admin 回應不明（連不上、401、5xx）→ `retryable: true`，重試只用已存網址重送；內部路由對同一 `request_id` 回同一題目，不會多建。內容改了卻沿用 ID → `request_id_conflict`。
+
 ## 查詢工具
 
 | 工具 | 參數與結果 |
 |---|---|
 | `get_sites` | 無參數；只回核准站點 ID／名稱／網址、草稿與圖片規則；不回密碼、key_id 或私鑰 |
 | `get_article_history` | `site_id`、`limit`（1–50，預設20）；讀真 WordPress 的近期公開文章＋最新30篇草稿，並非完整歷史或獨立內容策略資料庫 |
-| `get_job_status` | `site_id`＋`request_id`；讀持久提交階段、已知 Post／Media ID 與原始結果；不重送、不代表持續監控後續公開狀態 |
+| `get_job_status` | `site_id`＋`request_id`；讀持久提交階段、已知 Post／Media ID 與原始結果；`submit_article` 另以內部路由 GET 讀題目現況 `topic: { topic_id, status, last_error }`（沒有題目為 `null`，讀不到附 `topic_error`）；不重送、不代表持續監控後續公開狀態 |
 
 這輪是兩站草稿分流；沒有新增公開發布、WordPress 定時公開或 AI 定時生成。不能把站點查詢當成十站內容策略已全部接入。
 
@@ -34,7 +54,7 @@
 
 - `existing-runtime.mjs` 是 `build-shared.mjs` 從 `next-admin/lib/studio/wp-web-image.ts` 與 `lib/storage/r2.ts` 產生的套件；不另維護壓縮或 R2 邏輯。來源修改後跑 `npm run build:shared`；測試對照來源 SHA-256（統一 LF）。
 - WordPress 走現有 Ed25519 `/aware-wave-bridge/v1/post`、`/post/read`、`/draft/update`、`/drafts`；沿用 PostCreator、MediaSideloader、BlockLibrary、CAS 草稿更新。沒有安裝第二個 WordPress 系統，也沒有修改外掛。
-- `.env` 只在 ks-aw-01：`PROBE_SECRET`、`PROBE_SITES_JSON`（網站 ID → `base_url/key_id/private_key`，可加 `name`、`image_blocks: core|kadence`；預設沿用 Kadence）、`R2_API_TOKEN`、`R2_ACCOUNT_ID`、`R2_DESIGNS_BUCKET`、`R2_DESIGNS_PUBLIC_BASE`。不得輸出或提交。Soulful 本輪只授權手動觸發測試草稿，沒有開啟自動發文。
+- `.env` 只在 ks-aw-01：`PROBE_SECRET`、`PROBE_SITES_JSON`（網站 ID → `base_url/key_id/private_key`，可加 `name`、`image_blocks: core|kadence`；預設沿用 Kadence）、`R2_API_TOKEN`、`R2_ACCOUNT_ID`、`R2_DESIGNS_BUCKET`、`R2_DESIGNS_PUBLIC_BASE`、`CONTENT_INTAKE_SECRET`（與 next-admin 同名變數同值）。不得輸出或提交。Soulful 本輪只授權手動觸發測試草稿，沒有開啟自動發文。
 - 舊 `.secret`、`.url`、inbox、cloudflared 與 tunnel.sh 原地保留，均排除 Git。原生檔、log、提交紀錄不進映像／Git。MCP URL 路徑是憑證，不放 README、WORKLOG 或 GitHub。
 - 下載只允許 OpenAI 圖片來源，逐跳檢查轉址，上限 20 MiB／檔、30 秒；單圖 25 MP 解碼上限。動畫拒絕。`PROBE_ALLOW_HTTP=1` 只允許 loopback，僅隔離 E2E 使用，正式 compose 不設定。
 - `site_id`＋提交 ID 固定內容意圖；同一 ID 可在不同站獨立提交。圖片原始 SHA-256＋網站＋標題＋HTML 再做去重。`/data/inbox/test-post-state` 的排他 claim 和遠端寫入前紀錄跨重啟持續存在；讀取舊0.2紀錄時先驗網站歸屬，避免升級重建舊草稿或跨站洩漏結果。結果不確定時保留失敗與已知 ID，禁止自動重建；不刪操作者草稿，也不自動發布。

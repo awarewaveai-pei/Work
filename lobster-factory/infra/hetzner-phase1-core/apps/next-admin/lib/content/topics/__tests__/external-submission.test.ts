@@ -2,7 +2,7 @@
 // keyword): a good submission becomes one started external topic, the same request again returns it, and every refusal
 // writes nothing.
 import { describe, expect, it } from "vitest";
-import { acceptExternalSubmission, type AcceptPorts, type ExternalInput } from "../external-submission";
+import { acceptExternalSubmission, MAX_MARKDOWN_CHARS, type AcceptPorts, type ExternalInput } from "../external-submission";
 import type { NewTopic, Topic } from "../store";
 import type { TickDeps } from "../tick";
 
@@ -71,6 +71,7 @@ describe("acceptExternalSubmission (G3)", () => {
       [{ coverBase: "https://evil.example/designs/2026-11/00000005-0000-4000-8000-000000000000.webp" }, "invalid"],
       [{ bodyImages: [key(1), key(2), key(3), `${BASE}/private/a.webp`] }, "invalid"],
       [{}, "forbidden", { allowed: false }],
+      [{ markdown: markdown() + "字".repeat(MAX_MARKDOWN_CHARS) }, "invalid"],
     ];
     for (const [over, code, opts] of cases) {
       const w = world(opts);

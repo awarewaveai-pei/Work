@@ -43,7 +43,7 @@ export async function bridgeCall(site, route, payload) {
   if (!res.ok || !value || value.ok === false || ['refused', 'rolled_back'].includes(value.status)) throw new Error(`bridge_${res.status}_${value?.reason || value?.error || 'failed'}`);
   return value;
 }
-async function atomicJson(file, data) {
+export async function atomicJson(file, data) {
   const temp = file + '.' + randomUUID() + '.tmp';
   const f = await open(temp, 'wx', 0o600);
   try { await f.writeFile(JSON.stringify(data)); await f.sync(); } finally { await f.close(); }
@@ -65,7 +65,7 @@ export async function loadRequestJob(dir, siteId, requestId) {
   }
   return { request, job };
 }
-async function claim(file, value) {
+export async function claim(file, value) {
   try {
     const f = await open(file, 'wx', 0o600);
     try { await f.writeFile(JSON.stringify(value)); await f.sync(); } finally { await f.close(); }
@@ -86,12 +86,15 @@ export async function resolveMedia(site, name) {
   return found[0];
 }
 
-// One operation at a time bounds native decoder memory AND serialises claims in this process.
+// One operation at a time (every image tool) bounds native decoder memory AND serialises claims in this process.
 let queue = Promise.resolve();
-export function createTestPost(input, overrides = {}) {
-  const run = queue.then(() => execute(input, overrides));
+export function serialized(task) {
+  const run = queue.then(task);
   queue = run.catch(() => {});
   return run;
+}
+export function createTestPost(input, overrides = {}) {
+  return serialized(() => execute(input, overrides));
 }
 async function execute(input, overrides) {
   const args = TestPostInput.parse(input);

@@ -10,7 +10,8 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { fetchImage } from "./download.mjs";
 import { createTestPost, TestPostInput, configuredSites } from "./test-post.mjs";
 import { getSites, getArticleHistory, getJobStatus } from "./site-tools.mjs";
-const VERSION = "0.3.0";
+import { submitArticle, SubmitArticleInput } from "./submit-article.mjs";
+const VERSION = "0.4.0";
 
 const PORT = Number(process.env.PORT || 8787);
 const SECRET = process.env.PROBE_SECRET || "";          // URL path secret: /mcp/<SECRET>
@@ -75,7 +76,7 @@ function buildServer() {
   readTool('get_article_history', 'Read recent published posts and up to the latest 30 drafts from ONE authorized site to check recent topic duplication. This is a bounded recent history, not a complete archive.', {
     site_id: TestPostInput.shape.site_id, limit: z.number().int().min(1).max(50).default(20),
   }, getArticleHistory);
-  readTool('get_job_status', 'Look up a submission using BOTH site_id and request_id. Returns persisted processing result and known post/media IDs; no writes or retries are performed.', {
+  readTool('get_job_status', 'Look up a submission using BOTH site_id and request_id. Returns persisted processing result and known post/media IDs; for submit_article also the current topic status in Aware Wave. No writes or retries are performed.', {
     site_id: TestPostInput.shape.site_id, request_id: TestPostInput.shape.request_id,
   }, getJobStatus);
   server.registerTool("create_test_post", {
@@ -91,6 +92,23 @@ function buildServer() {
       return { isError: !result.ok, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
     } catch {
       const result = { ok: false, error: "test_post_unavailable", request_id: args.request_id };
+      return { isError: true, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+    }
+  });
+
+  server.registerTool("submit_article", {
+    title: "Hand in one finished article with its images",
+    description: "Hands ONE finished article for ONE site from get_sites to Aware Wave, which makes the article and social posts from it. Pass native ChatGPT image FILES (not paths or descriptions): body_images = 3-4 in IMAGE_PLACEHOLDER order, cover_image = one 16:9 background with no text, square_image = optional 1:1. Images keep their ratio and are compressed to WebP. Returns topic_id and topic_status. Reuse BOTH site_id and request_id on retries; never change them after an uncertain result. No AI generation API is called.",
+    inputSchema: SubmitArticleInput.shape,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    _meta: { "openai/fileParams": ["body_images", "cover_image", "square_image"] },
+  }, async (args) => {
+    try {
+      const result = await submitArticle(args);
+      await log({ result: "submit_article", request_id: args.request_id, ok: result.ok, topic_id: result.topic_id, error: result.error });
+      return { isError: !result.ok, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+    } catch {
+      const result = { ok: false, error: "submit_article_unavailable", request_id: args.request_id };
       return { isError: true, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
     }
   });

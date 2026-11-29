@@ -1,4 +1,5 @@
 import { configuredSites, bridgeCall, loadRequestJob, stateDir } from './test-post.mjs';
+import { getIntakeTopic } from './submit-article.mjs';
 
 function siteOf(id, sites) {
   if (!Object.hasOwn(sites, id)) throw Error('site_not_allowed');
@@ -17,6 +18,13 @@ export async function getJobStatus({ site_id, request_id }, deps = {}) {
   if (!stored) return { ok: false, site_id, request_id, error: 'job_not_found' };
   if (!stored.job) return { ok: false, site_id, request_id, error: 'submission_in_progress_or_unknown', needs_reconciliation: true };
   const j = stored.job;
+  if (j.tool === 'submit_article') {
+    // the topic's own state, read from next-admin once the hand-in may have reached it
+    let topic = null, topic_error;
+    if (j.payload) try { topic = await getIntakeTopic(site_id, request_id, deps.intake); } catch (e) { topic_error = /^[a-z][a-z0-9_]{1,100}$/.test(e.message || '') ? e.message : 'intake_unavailable'; }
+    return { ok: true, site_id, request_id, tool: j.tool, stage: j.stage, result: j.result || null, topic, ...(topic_error ? { topic_error } : {}),
+      needs_reconciliation: !j.result && !j.payload };
+  }
   return { ok: true, site_id, request_id, original_request_id: j.request_id, stage: j.stage,
     post_id: j.post_id, result: j.result || null, needs_reconciliation: !j.result || !!j.result.needs_reconciliation };
 }

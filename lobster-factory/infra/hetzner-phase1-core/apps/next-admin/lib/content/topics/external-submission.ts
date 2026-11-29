@@ -23,6 +23,8 @@ import { topicDeps, topicTargets } from "./make";
 /** First phase: an article and its social posts; a video is G7's. */
 export const EXTERNAL_FORMATS = ["article", "social"] as const;
 const REQUEST_ID_RE = /^[A-Za-z0-9_-]{8,100}$/;
+/** The longest body taken, the image probe's create_test_post html limit. */
+export const MAX_MARKDOWN_CHARS = 400_000;
 /** The body pictures an article carries (article-image.ts articleBodyImages: short 3, default 4). */
 const BODY_COUNTS = [articleBodyImages("short"), articleBodyImages()];
 
@@ -80,6 +82,7 @@ export function externalInputProblem(i: ExternalInput): string | null {
   if (!Array.isArray(i.formats) || i.formats.length !== EXTERNAL_FORMATS.length || !EXTERNAL_FORMATS.every((f) => i.formats.includes(f)))
     return `格式只能是 ${EXTERNAL_FORMATS.join(" + ")}（目前不收影片）`;
   if (typeof i.markdown !== "string" || !i.markdown.trim()) return "沒有正文（markdown）";
+  if (i.markdown.length > MAX_MARKDOWN_CHARS) return `正文超過 ${MAX_MARKDOWN_CHARS.toLocaleString("en-US")} 字`;
   const meta = parseArticleMeta(i.markdown);
   if (!meta) return "正文的 meta 區塊缺 SEO_TITLE 或 META_DESC";
   if (!meta.cover?.title || !meta.cover.subtitle) return "meta 區塊缺 COVER_TITLE 或 COVER_SUBTITLE";
