@@ -44,7 +44,8 @@
   // The one prompt of a shot (its picture and its video): words, scene line, one 「角色：名稱，外觀描述」 line per bound
   // cast member, shot size, style, the episode's style, project and episode video settings. `style` = the project's
   // style text (the page's styleText). A shot with no cast bound gives the lines the picture prompt had before W1.
-  function shotPrompt(p, episode, shot, style) {
+  // `withStyle` false (W9, the cast route) leaves the two style lines out: castPreamble carries them up front instead.
+  function shotLines(p, episode, shot, style, withStyle = true) {
     const assets = p?.assets || {},
       scene = (assets.scene || []).find((a) => a.id === shot?.sceneId),
       ids = Array.isArray(shot?.characterIds) ? shot.characterIds : [],
@@ -54,41 +55,47 @@
       scene && "場景：" + [scene.name, scene.descr, scene.time && "時間 " + scene.time].filter(Boolean).join("，"),
       ...cast.map((a) => "角色：" + [name(a), String(a.descr ?? "").trim()].filter(Boolean).join("，")),
       SHOT_SIZES[shot?.shotSize] && "鏡頭：" + SHOT_SIZES[shot.shotSize],
-      style,
-      episode?.styleOverride,
+      withStyle && style,
+      withStyle && episode?.styleOverride,
       p?.settings?.videoPrompt,
       episode?.videoPrompt,
     ]
       .filter(Boolean)
       .join("\n");
   }
+  const shotPrompt = (p, episode, shot, style) => shotLines(p, episode, shot, style, true);
 
-  // Card W8: the fixed opening line of a 「用角色圖直接生」 prompt. Without it Veo 3.1 played the character sheet itself
-  // (off-white full-body art, black side bars) for the first 3 of 8 s. Only the three measured faults are negated: a
-  // negated thing tends to be drawn. `ratio`: an N:N value is used as is, anything else falls back to 16:9. `sent` = which
-  // kinds of picture actually go out: the cast's are design sheets (looks only), the scene's is the shot's location.
-  function castPreamble(ratio, sent = { cast: true, scene: false }) {
-    const r = /^\d+:\d+$/.test(String(ratio ?? "")) ? String(ratio) : "16:9";
+  // The opening of a 「用角色圖直接生」 prompt, one line each, in this order (cards W8 + W9):
+  // 1. full-bleed: W8 -- without it Veo 3.1 played the character sheet itself (off-white art, black side bars) for 3 s.
+  // 2. style: W9 -- the project's style and the episode's, said once and first. With the style last and a "take only the
+  //    looks" opening, Veo 3.1 turned a paper-cut project into live action. Blank styles = no line at all.
+  // 3. what the pictures are for: the sheets give the characters' design AND their art style/texture (W9: never "looks
+  //    only"); their plain background and layout are not the picture. Only measured faults are negated: a negated thing
+  //    tends to be drawn.
+  // `ratio`: an N:N value is used as is, anything else 16:9. `sent` = which kinds of picture actually go out.
+  function castPreamble(ratio, sent = { cast: true, scene: false }, styles = []) {
+    const r = /^\d+:\d+$/.test(String(ratio ?? "")) ? String(ratio) : "16:9",
+      style = (Array.isArray(styles) ? styles : [styles]).map((t) => String(t ?? "").trim().replace(/[\s.。;；,，]+$/u, "")).filter(Boolean).join("; ");
     return [
-      sent.cast &&
-        "The character reference images are design sheets: take only each character's face, hairstyle, outfit and the objects they carry from them; the sheets' plain backgrounds and layouts belong to the sheets only.",
-      sent.scene && "The scene reference image shows this shot's location; keep its environment.",
       `Every frame, from the first to the last, is a full-bleed ${r} shot of the scene described below${sent.cast ? " with the characters in it" : ""}, with no black bars, no split screen and no text.`,
+      style && `Art style: ${style}. Every frame of the whole video is drawn in this art style.`,
+      sent.cast &&
+        "The character reference images are design sheets: keep each character's design (face, hairstyle, outfit, the objects they carry) and the sheets' art style and texture; the sheets' plain backgrounds and layouts are not part of the picture and are replaced entirely by the scene.",
+      sent.scene && "The scene reference image shows this shot's location; keep its environment.",
     ]
       .filter(Boolean)
-      .join(" ");
+      .join("\n");
   }
-  // Card W8: the prompt a shot's video sends. Route "cast" = castPreamble (told which of the sent `refs` are the bound
-  // cast's and which the scene's) first, then the shot prompt; route "frame" (the picture is the first frame) = the shot
-  // prompt unchanged.
+  // The prompt a shot's video sends. Route "cast" = castPreamble (told which of the sent `refs` are the bound cast's and
+  // which the scene's, and given the style) then the shot lines without style; route "frame" (the picture is the first
+  // frame) = the shot prompt unchanged.
   function motionPrompt(p, episode, shot, style, route, refs = []) {
-    const body = shotPrompt(p, episode, shot, style);
-    if (route !== "cast") return body;
+    if (route !== "cast") return shotPrompt(p, episode, shot, style);
     const urls = new Set((Array.isArray(refs) ? refs : []).map((r) => r?.url)), assets = p?.assets || {},
       ids = Array.isArray(shot?.characterIds) ? shot.characterIds : [],
       has = (list) => list.some((a) => (a.refs || []).some((u) => urls.has(u)));
     const sent = { cast: has((assets.character || []).filter((a) => ids.includes(a.id))), scene: has((assets.scene || []).filter((a) => a.id === shot?.sceneId)) };
-    return [castPreamble(p?.ratio, sent), body].join("\n");
+    return [castPreamble(p?.ratio, sent, [style, episode?.styleOverride]), shotLines(p, episode, shot, style, false)].filter(Boolean).join("\n");
   }
 
   // The reference pictures a shot's own picture uses, at most `max` (the workbench image model's limit): the bound

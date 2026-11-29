@@ -913,7 +913,7 @@ async function motionShot(index, modelId, route, shown) {
   const m = row.model, seconds = row.seconds;
   const job = await VideoWorkbench.generations.create({
     type: "video",
-    // Card W8: the cast route opens with what its pictures are for (design sheets, full-frame scene from frame one).
+    // Cards W8 + W9: the cast route opens with full frame, the style, then what its pictures are for (story-cast.js castPreamble).
     prompt: StoryCast.motionPrompt(p, e, shot, styleText(p), cast ? "cast" : "frame", row.refs),
     model: m.id,
     duration: seconds,

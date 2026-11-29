@@ -63,24 +63,41 @@ assert.equal(C.motionSeconds(runway, 30), 10, "longer than allowed -> the longes
   );
   assert.deepEqual(s, { a: { image: { busy: true }, video: { error: "額度不足" } } });
 }
-// Card W8: the cast route's prompt opens with the design-sheet line at the project's ratio; the frame route's prompt is
-// the shot prompt as before, word for word; motionShot sends the route it was pressed with.
+// Cards W8 + W9: the cast route's prompt = full-bleed line at the project's ratio, then the style (project + episode,
+// once), then what the pictures are for (design AND art style, never "looks only"), then the shot lines without style;
+// the frame route's prompt is the shot prompt as before, word for word; motionShot sends the route it was pressed with.
 {
-  const p = { ratio: "9:16", assets: { character: [{ id: "a", name: "阿明", descr: "短髮", refs: ["/a"] }], scene: [{ id: "k", name: "廚房", refs: ["/k"] }], prop: [] }, settings: {} };
-  const shot = { id: "s", text: "阿明推門", characterIds: ["a"] }, body = C.shotPrompt(p, {}, shot, "水彩");
+  const p = { ratio: "9:16", assets: { character: [{ id: "a", name: "阿明", descr: "短髮", refs: ["/a"] }], scene: [{ id: "k", name: "廚房", refs: ["/k"] }], prop: [] }, settings: { videoPrompt: "不要文字" } };
+  const e = { styleOverride: "紅燈籠", videoPrompt: "慢動作" };
+  const shot = { id: "s", text: "阿明推門", characterIds: ["a"], shotSize: "近景" }, body = C.shotPrompt(p, e, shot, "Paper-cut art.");
   const refsOf = (s) => C.castMotion(p, s, models).rows.find((r) => r.model.id === "veo-3-1" || r.model.id === "gemini-omni-1.2-flash").refs;
-  const cast = C.motionPrompt(p, {}, shot, "水彩", "cast", refsOf(shot));
-  assert.equal(cast, C.castPreamble("9:16", { cast: true, scene: false }) + "\n" + body);
-  assert.match(cast, /^The character reference images are design sheets[^\n]*full-bleed 9:16 shot/);
-  assert.doesNotMatch(cast.split("\n")[0], /scene reference image/);
-  assert.match(C.motionPrompt({ ...p, ratio: "16:9" }, {}, shot, "水彩", "cast", refsOf(shot)), /^[^\n]*full-bleed 16:9 shot/);
+  // frame route and the picture prompt: unchanged, word for word
+  assert.equal(body, ["阿明推門", "角色：阿明，短髮", "鏡頭：" + C.SHOT_SIZES.近景, "Paper-cut art.", "紅燈籠", "不要文字", "慢動作"].join("\n"));
+  assert.equal(C.motionPrompt(p, e, shot, "Paper-cut art.", "frame", refsOf(shot)), body);
+  // cast route: order full-bleed -> style -> pictures' use -> shot words -> character -> shot size -> video settings
+  const lines = C.motionPrompt(p, e, shot, "Paper-cut art.", "cast", refsOf(shot)).split("\n");
+  assert.match(lines[0], /^Every frame, from the first to the last, is a full-bleed 9:16 shot/);
+  assert.equal(lines[1], "Art style: Paper-cut art; 紅燈籠. Every frame of the whole video is drawn in this art style.");
+  assert.match(lines[2], /^The character reference images are design sheets: keep .*art style and texture/);
+  assert.doesNotMatch(lines.join("\n"), /take only/);
+  assert.deepEqual(lines.slice(3), ["阿明推門", "角色：阿明，短髮", "鏡頭：" + C.SHOT_SIZES.近景, "不要文字", "慢動作"]);
+  // the style text is said once only
+  const all = lines.join("\n");
+  assert.equal(all.split("Paper-cut art").length - 1, 1);
+  assert.equal(all.split("紅燈籠").length - 1, 1);
+  assert.match(C.motionPrompt({ ...p, ratio: "16:9" }, e, shot, "x", "cast", refsOf(shot)), /^[^\n]*full-bleed 16:9 shot/);
+  // no style at all (blank project style, no episode style): no style line, no empty line or empty sentence
+  const bare = C.motionPrompt({ ...p, settings: {} }, {}, shot, "  ", "cast", refsOf(shot));
+  assert.doesNotMatch(bare, /Art style|\n\n|^\n|\n$/);
+  assert.equal(bare.split("\n").length, 2 + 3);
   // cast + scene sent: both lines; scene only: no design-sheet line, the scene keeps its environment
   const both = { ...shot, sceneId: "k" }, place = { id: "s", text: "空廚房", sceneId: "k" };
-  assert.match(C.motionPrompt(p, {}, both, "", "cast", refsOf(both)).split("\n")[0], /design sheets.*scene reference image shows this shot's location/);
-  const only = C.motionPrompt(p, {}, place, "", "cast", refsOf(place)).split("\n")[0];
-  assert.match(only, /^The scene reference image shows this shot's location/);
-  assert.doesNotMatch(only, /design sheets/);
-  assert.equal(C.motionPrompt(p, {}, shot, "水彩", "frame", refsOf(shot)), body);
+  const bl = C.motionPrompt(p, {}, both, "", "cast", refsOf(both)).split("\n");
+  assert.match(bl[1], /design sheets/);
+  assert.match(bl[2], /^The scene reference image shows this shot's location/);
+  const only = C.motionPrompt(p, {}, place, "", "cast", refsOf(place));
+  assert.match(only.split("\n")[1], /^The scene reference image shows this shot's location/);
+  assert.doesNotMatch(only, /design sheets|with the characters in it/);
   const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../scripts/projects-0.js"), "utf8");
   assert.match(src, /prompt: StoryCast\.motionPrompt\(p, e, shot, styleText\(p\), cast \? "cast" : "frame", row\.refs\)/);
 }
