@@ -122,7 +122,7 @@ export const COMMITS = {
 
 // 等你決定：高風險卡驗收過、要推上線前停在這裡。{ card, what: 白話風險, rollback: 怎麼退回 }。卡併入後刪掉該列。
 export const GO = [
-  { card: 'M4', what: '程式已併 main（e191bb5a9、3d9c4a9b0）。上線要：發版 wp-bridge 0.24.0 與店面外掛 1.5.0 到 aware-wave.com，確認該站有 FluentCRM，再由員工按一次同步 8 個單位。同步只動 AW· 開頭的標籤；新建的聯絡人是「交易通知用」，不會收群發。', rollback: 'bridge 回 0.23.0、店面外掛回 1.4.0 並移除 aw_test 角色；刪掉 AW· 開頭的標籤即復原，手加標籤從來不會被動。' },
+  { card: 'M4', what: '程式已併 main（c03ff185b、42f68a35d）。上線要：發版 wp-bridge 0.24.0 與店面外掛 1.5.0 到 aware-wave.com，確認該站有 FluentCRM，再由員工按一次同步 8 個單位。同步只動 AW· 開頭的標籤；新建的聯絡人是「交易通知用」，不會收群發。', rollback: 'bridge 回 0.23.0、店面外掛回 1.4.0 並移除 aw_test 角色；刪掉 AW· 開頭的標籤即復原，手加標籤從來不會被動。' },
 ];
 
 // 風險：工人交回的 RISKS 與處置。{ card, said: 工人回報的, handling: 怎麼處理的 }。
