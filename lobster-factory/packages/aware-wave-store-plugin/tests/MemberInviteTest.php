@@ -99,7 +99,8 @@ final class MemberInviteTest extends TestCase {
 		$this->assertSame( array( $this->code() ), $this->held(), 'the code waits for the verify click' );
 		$html = MemberInvite::html( $invite->current( self::UID ), $this->ctx() );
 		$this->assertStringContainsString( '確認後會自動連上', $html );
-		$this->assertStringContainsString( '重寄確認信', $html );
+		$this->assertSame( 1, substr_count( $html, '重寄確認信' ), 'a page with no notice of its own (the invite landing) needs the link' );
+		$this->assertSame( 0, substr_count( MemberInvite::html( $invite->current( self::UID ), $this->ctx() + array( 'notice_shown' => true ) ), '重寄確認信' ) );
 	}
 
 	public function test_once_verified_the_signed_event_carries_the_member_and_the_code_and_the_code_is_dropped(): void {

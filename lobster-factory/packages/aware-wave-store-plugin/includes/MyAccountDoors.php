@@ -134,7 +134,9 @@ final class MyAccountDoors {
 				return '';
 			}
 			if ( $view === Summary::UNVERIFIED ) {
-				return ''; // the My Account page already shows EmailVerification::unverifiedNoticeHtml() -- one notice per page
+				// WordPress still unverified: the page already shows EmailVerification::unverifiedNoticeHtml() -- one notice per page.
+				// WordPress verified but the app not yet synced: nothing else speaks, so say so (no resend link).
+				return ( $ctx['wp_verified'] ?? false ) ? '<p class="awbridge-doors">信箱確認處理中，請稍後重新整理。</p>' : '';
 			}
 			if ( $view === Summary::UNLINKED ) {
 				return '<p class="awbridge-doors">尚未連結，請聯絡我們</p>';
@@ -212,8 +214,9 @@ final class MyAccountDoors {
 		if ( $uid < 1 || ! $this->settings->handoffReady() ) {
 			return;
 		}
-		$reseller = $this->settings->isReseller();
-		if ( ! EmailVerification::isUserVerified( $uid ) ) {
+		$reseller   = $this->settings->isReseller();
+		$wpVerified = EmailVerification::isUserVerified( $uid );
+		if ( ! $wpVerified ) {
 			$outcome = array( 'ok' => false, 'view' => Summary::UNVERIFIED, 'code' => 'email_unverified' );
 		} elseif ( $reseller ) {
 			$rows = array();
@@ -231,6 +234,7 @@ final class MyAccountDoors {
 				'nonce'     => wp_nonce_field( self::ACTION, '_wpnonce', true, false ),
 				'back'      => function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : home_url( '/' ),
 				'workspace' => ! $reseller,
+				'wp_verified' => $wpVerified,
 			)
 		); // phpcs:ignore WordPress.Security.EscapeOutput -- html() escapes every value
 	}
