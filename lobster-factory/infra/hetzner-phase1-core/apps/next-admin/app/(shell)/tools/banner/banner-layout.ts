@@ -244,6 +244,13 @@ function dropAt(want: { x: number; y: number }, w: number, h: number, W: number,
   return { x: fit(want.x * W - w / 2, w, W), y: fit(want.y * H - h / 2, h, H), w, h };
 }
 
+const STRONG_MARK = new Set(Array.from("，、。！？；："));
+/** Every title line but the last ends with a strong mark. */
+function breaksAfterMarks(L: BannerLayout): boolean {
+  const lines = (L.headline?.lines ?? []).map((l) => l.map((r) => r.text).join("").trimEnd());
+  return lines.slice(0, -1).every((l) => STRONG_MARK.has(l[l.length - 1]));
+}
+
 export function layoutBanner(f: BannerFields, size: LayoutSize, measure: LayoutMeasure): BannerLayout {
   const W = size.w, baseShare = COMPOSITION[size.group].textShare;
   const fixed = (k: "headlineSize" | "subtextSize") => clampField(k, f[k]) ?? (k === "headlineSize" ? 64 : 32);
@@ -276,6 +283,22 @@ export function layoutBanner(f: BannerFields, size: LayoutSize, measure: LayoutM
     return { ...L, belowMin: L.headlineSize < range.min ? range.min : null };
   }
   const at = (hs: number) => compose(f, size, measure, hs, subFor(hs), true, share);
+  // a title with a strong mark (，、。！？；：) is set at the largest size in range whose every line break falls right after one
+  // (「用香氣與色彩，／療癒自己」), not at the largest size that merely fits (「用香氣與／色彩，／療癒自己」); none = the rule below
+  if (f.headline && Array.from(f.headline).some((c, i, cs) => STRONG_MARK.has(c) && i < cs.length - 1)) {
+    // a coarse grid (<= ~24 layouts: the preview re-lays out on every drag frame), then the sizes just above the hit
+    const ok = (hs: number) => { const c = at(hs); return c.fits && !c.orphan && breaksAfterMarks(c.layout) ? c.layout : null; };
+    const step = Math.max(1, Math.floor((range.max - range.min) / 24));
+    for (let hs = range.max; ; hs -= step) {
+      hs = Math.max(hs, range.min);
+      const hit = ok(hs);
+      if (hit) {
+        for (let up = Math.min(range.max, hs + step - 1); up > hs; up--) { const better = ok(up); if (better) return better; }
+        return hit;
+      }
+      if (hs === range.min) break;
+    }
+  }
   let lo = range.min, hi = range.max;
   while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (at(mid).fits) lo = mid; else hi = mid; }
   if (at(hi).fits) lo = hi;

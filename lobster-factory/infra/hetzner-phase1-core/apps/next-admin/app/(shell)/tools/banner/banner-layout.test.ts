@@ -524,8 +524,16 @@ describe("R4-F2: a title breaks between words / phrases, a word only when it alo
     const f: BannerFields = { ...base, headline: TITLE, typeAuto: true, balanceTitle };
     return layoutBanner(f, SIZES[key], measure).headline!.lines.map((l) => l.map((r) => r.text).join(""));
   };
-  it("4:5 breaks after 「，」 (balanced title); no size breaks inside 色彩 / 療癒 / 自己", () => {
-    expect(lineStrs("r4x5", true)).toEqual(["用香氣與色彩，", "療癒自己"]);
+  it("automatic size: every line break falls after 「，」 at 2:3 / 3:4 / 4:5 / 9:16, size inside titleRange", () => {
+    for (const key of ["r2x3", "r3x4", "r4x5", "r9x16"]) {
+      const L = layoutBanner({ ...base, headline: TITLE, typeAuto: true }, SIZES[key], measure);
+      const r = titleRange(SIZES[key].w, SIZES[key].displayW);
+      expect(L.headline!.lines.map((l) => l.map((x) => x.text).join("")), key).toEqual(["用香氣與色彩，", "療癒自己"]);
+      expect(L.headlineSize).toBeGreaterThanOrEqual(r.min);
+      expect(L.headlineSize).toBeLessThanOrEqual(r.max);
+    }
+  });
+  it("no size breaks inside 色彩 / 療癒 / 自己", () => {
     for (const key of ["r2x3", "r3x4", "r4x5", "r9x16"]) for (const b of [false, true]) {
       const ls = lineStrs(key, b);
       for (const w of ["色彩", "療癒", "自己"]) expect(ls.some((l) => l.includes(w[0]) && !l.includes(w) ), `${key} ${b}: ${ls}`).toBe(false);
