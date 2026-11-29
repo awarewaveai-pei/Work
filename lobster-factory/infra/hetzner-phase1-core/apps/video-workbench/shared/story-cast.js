@@ -141,7 +141,23 @@
     return out;
   }
 
-  const api = { SHOT_SIZES, MAX_REFS, namedIn, bindShots, shotPrompt, shotReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs };
+  // Card W5 接上一鏡: shot `index` (the 2nd on) can take the last frame of the shot before it when that shot has a video:
+  // { index: <that shot's index>, video } | null. Old shots (no id, no steps) answer by the same rule.
+  function prevFrame(episode, index) {
+    const shots = Array.isArray(episode?.shots) ? episode.shots : [], before = index > 0 ? shots[index - 1] : null;
+    return typeof before?.video === "string" && before.video ? { index: index - 1, video: before.video } : null;
+  }
+  // Card W5: where the shot's current picture came from when it is a last frame taken by 接上一鏡 (the step setShot wrote,
+  // tool "last-frame", from = [{ slot: "shot:<id>" }]): { index } of that shot now, -1 = that shot was deleted; else null.
+  function frameSource(episode, shot) {
+    if (!shot?.id || !shot.image) return null;
+    const step = (Array.isArray(episode?.steps) ? episode.steps : []).findLast((s) => s?.target === "shot:" + shot.id && s.output?.url === shot.image);
+    if (step?.tool !== "last-frame") return null;
+    const slot = String(step.from?.[0]?.slot || "").replace(/^shot:/, "");
+    return { index: (episode.shots || []).findIndex((s) => s?.id && s.id === slot) };
+  }
+
+  const api = { SHOT_SIZES, MAX_REFS, namedIn, bindShots, shotPrompt, shotReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, frameSource };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.StoryCast = api;
 })(typeof self === "undefined" ? globalThis : self);

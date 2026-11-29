@@ -59,6 +59,7 @@ const tests = [
   "w1-story-cast",
   "w2-motion",
   "w4-image-price",
+  "w5-prev-frame",
 ];
 const checks = [
   "server.cjs",

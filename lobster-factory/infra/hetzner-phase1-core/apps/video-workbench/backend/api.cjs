@@ -1722,6 +1722,31 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         }));
         return true;
       }
+      // Card W5 接上一鏡: { url, parentAssetId? } -> the video's last frame as a PNG picture (local ffmpeg, no vendor, no
+      // charge). Only this org's own generated or stored video: localFile resolves inside this org's dataDir, so another
+      // org's file does not exist here. The picture is a render of that video (rights follow it: sources = [url]).
+      if (req.method === "POST" && route === "/tools/last-frame") {
+        const input = await body(req), url = String(input.url || "");
+        const file = (GENERATED_VIDEO.test(url) || /^\/media\/[a-f0-9]{64}\/original\.(mp4|webm|mov)$/.test(url)) && localFile(url);
+        if (!file || !fs.existsSync(file)) throw Object.assign(Error("找不到這支影片（只能取本組織自己的影片）"), { status: 400 });
+        const tmp = path.join(outputs, crypto.randomUUID() + ".tmp.png");
+        try {
+          // -sseof decodes only the last second; -update keeps overwriting one picture, so the file left is the last frame.
+          await mediaTools.run(["-y", "-hide_banner", "-sseof", "-1", "-i", file, "-map", "0:v:0", "-update", "1", "-f", "image2", tmp], AbortSignal.timeout(60000));
+          const buffer = fs.readFileSync(tmp);
+          if (buffer.length < 33 || buffer.readUInt32BE(0) !== 0x89504e47) throw Error("取不到最後一格");
+          const asset = {
+            id: crypto.randomUUID(), kind: "image", type: "image/png", url: output(buffer, "png"), size: buffer.length, name: "影片最後一格",
+            origin: { kind: "render", engine: "last-frame", sourceUrl: url, ...(typeof input.parentAssetId === "string" && input.parentAssetId ? { parentAssetId: input.parentAssetId.slice(0, 100) } : {}), costUsd: 0 },
+          };
+          json(res, 201, main ? { ...asset, ...(await register(asset.url, asset.origin, { sources: [url] })) } : asset);
+        } catch (e) {
+          throw Object.assign(Error("取最後一格失敗：" + publicError(e.message)), { status: e.status || 500 });
+        } finally {
+          fs.rmSync(tmp, { force: true });
+        }
+        return true;
+      }
       if (req.method === "POST" && route === "/compositor/stills") {
         json(res, 201, await registered(renders().still(await body(req))));
         return true;

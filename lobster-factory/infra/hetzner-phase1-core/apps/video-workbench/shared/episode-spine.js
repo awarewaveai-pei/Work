@@ -199,14 +199,16 @@
   }
   // Card U4: a picture put on a shot without a job (換圖 from the library, 圖庫素材) -- one step without a job (spec §1.2
   // Step.id), landed like a job's. Same in-place contract as settle; false = no such shot.
-  function setShot(projects, { projectId, episodeId, shotId, url, assetId = null, kind, tool }) {
+  // Card W5: `from` = what the picture was taken from ([{ slot: "shot:<id>", key: <its video url> }], 接上一鏡), else none.
+  function setShot(projects, { projectId, episodeId, shotId, url, assetId = null, kind, tool, from }) {
     const episode = (projects || []).find((p) => p.id === projectId)?.episodes?.find((e) => e.id === episodeId),
       shot = (episode?.shots || []).find((s) => s?.id === shotId);
     if (!shot || typeof url !== "string" || !url || !["image", "video"].includes(kind)) return false;
-    const output = { url, assetId: assetId ?? null, kind };
+    const output = { url, assetId: assetId ?? null, kind },
+      sent = (Array.isArray(from) ? from : []).filter((f) => typeof f?.slot === "string" && typeof f?.key === "string").slice(0, 4).map((f) => ({ slot: f.slot, key: f.key }));
     episode.steps = [
       ...(episode.steps || []),
-      { id: newId(), step: "shot", tool: tool ?? null, jobId: null, from: [], sources: [...localUrls(url)], settings: {}, target: "shot:" + shotId, output, at: new Date().toISOString() },
+      { id: newId(), step: "shot", tool: tool ?? null, jobId: null, from: sent, sources: [...localUrls(url)], settings: {}, target: "shot:" + shotId, output, at: new Date().toISOString() },
     ];
     land(shot, output);
     return true;
