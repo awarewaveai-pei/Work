@@ -68,6 +68,9 @@ export interface BridgeContactSpec {
   /** List / tag titles; the plugin creates the missing ones. */
   lists?: string[];
   tags?: string[];
+  /** Tags with this title prefix are the caller's: `tags` replaces them (missing ones detached); others untouched.
+   *  Needs wp-bridge >= 0.24.0; an older bridge ignores it and only adds (no tags_attached in the answer). */
+  managed_tag_prefix?: string;
 }
 
 export interface BridgeContactResponse {
@@ -76,6 +79,9 @@ export interface BridgeContactResponse {
   contact_id?: number;
   created?: boolean;
   contact_status?: string;
+  /** Only with managed_tag_prefix (wp-bridge >= 0.24.0): tags this call attached / detached. */
+  tags_attached?: number;
+  tags_detached?: number;
   reason?: string;
   detail?: unknown;
 }

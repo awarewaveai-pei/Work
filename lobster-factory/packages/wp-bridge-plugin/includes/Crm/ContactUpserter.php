@@ -6,6 +6,11 @@
  * already established consent); an existing contact keeps its status, so an unsubscribed person is never re-subscribed
  * by a sync. Lists and tags are matched by title and created when missing.
  *
+ * Managed tags: with `managed_tag_prefix`, the caller owns every tag whose title starts with that prefix. The given
+ * tags are the whole managed set: a prefixed tag the contact has but the call does not name is detached; tags outside
+ * the prefix (added by hand in FluentCRM) are never touched. Only missing tags are attached, so a repeat call writes
+ * nothing.
+ *
  * @package AwareWave\WpBridge\Crm
  */
 
@@ -25,6 +30,7 @@ final class ContactUpserter {
 	 *     @type string   $phone      Optional.
 	 *     @type string[] $lists      List titles to attach.
 	 *     @type string[] $tags       Tag titles to attach.
+	 *     @type string   $managed_tag_prefix Optional. Tags with this title prefix are replaced by `tags`, not added to.
 	 * }
 	 * @return array<string,mixed> status=committed|failed plus contact_id/created or reason.
 	 */
@@ -74,8 +80,33 @@ final class ContactUpserter {
 			if ( $listIds ) {
 				$contact->attachLists( $listIds );
 			}
-			if ( $tagIds ) {
-				$contact->attachTags( $tagIds );
+			$prefix   = isset( $spec['managed_tag_prefix'] ) ? trim( (string) $spec['managed_tag_prefix'] ) : '';
+			$attached = 0;
+			$detached = 0;
+			if ( $prefix === '' ) {
+				if ( $tagIds ) {
+					$contact->attachTags( $tagIds );
+				}
+			} else {
+				$current = array();   // id => title of the tags the contact has now
+				foreach ( $contact->tags()->get() as $t ) {
+					$current[ (int) $t->id ] = (string) $t->title;
+				}
+				$add = array_values( array_diff( $tagIds, array_keys( $current ) ) );
+				$drop = array();
+				foreach ( $current as $id => $title ) {
+					if ( strpos( $title, $prefix ) === 0 && ! in_array( $id, $tagIds, true ) ) {
+						$drop[] = $id;
+					}
+				}
+				if ( $add ) {
+					$contact->attachTags( $add );
+				}
+				if ( $drop ) {
+					$contact->detachTags( $drop );
+				}
+				$attached = count( $add );
+				$detached = count( $drop );
 			}
 		} catch ( \Throwable $e ) {
 			return array( 'status' => 'failed', 'reason' => 'upsert_failed', 'detail' => $e->getMessage() );
@@ -86,7 +117,7 @@ final class ContactUpserter {
 			'contact_id'     => (int) $contact->id,
 			'created'        => $created,
 			'contact_status' => (string) $contact->status,
-		);
+		) + ( $prefix === '' ? array() : array( 'tags_attached' => $attached, 'tags_detached' => $detached ) );
 	}
 
 	/**
