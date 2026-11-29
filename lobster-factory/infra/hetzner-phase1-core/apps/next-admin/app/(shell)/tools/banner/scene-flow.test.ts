@@ -408,3 +408,32 @@ describe("R4-E 舊設計載入不變", () => {
     }
   });
 });
+
+describe("R4-F Codex 第二輪 權限擋下不清候選／再點同一張", () => {
+  it("a refused draw (no studio.fill) keeps the candidates on the page, pays nothing and says why", async () => {
+    let st: State = design, view: FlowView = EMPTY_VIEW, refuse = false;
+    const generate = vi.fn(async () => SCENE);
+    const flow = sceneFlow({
+      current: () => st, apply: (fn) => { st = fn(st); }, view: (fn) => { view = fn(view); },
+      check: async () => ({ patch: {}, unmet: [] } as never), generate, areas, pictures: fakePictures().pics,
+      blocked: () => (refuse ? "需要 studio.fill" : null),
+    });
+    await flow.draw(st, 1, src);
+    const before = view.cells;
+    refuse = true;
+    await flow.draw(st, 2, src);
+    expect(view.cells).toBe(before);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(st.error).toMatch(/^需要 studio\.fill.*未生成、未計費$/);
+  });
+  it("clicking the picked candidate again re-applies it when one size shows another picture", async () => {
+    const h = harness(design);
+    const c = await drawAndPick(h);
+    const other = "data:image/png;base64,ELSE";
+    const st = h.state();
+    Object.assign(h.state(), { sizeOverrides: { ...st.sizeOverrides, r16x9: { ...st.sizeOverrides.r16x9, bgImage: other } } });
+    expect(variantOf(h.state(), "r16x9").bgImage).toBe(other);
+    expect(await h.flow.pick(0, c)).toBe(true);
+    expect(variantOf(h.state(), "r16x9").bgImage).toBe(c.image);
+  });
+});

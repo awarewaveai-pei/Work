@@ -244,14 +244,15 @@ export function sceneFlow(deps: {
    *  is finished into its master (finishMaster). false = refused (a paid run is still in progress), nothing sent. */
   function draw(st: State, n: number, src: SceneSource): Promise<boolean> { return paid(() => drawNow(st, n, src)); }
   async function drawNow(st: State, n: number, src: SceneSource): Promise<void> {
+    // refused before anything changes: the candidates already on the page stay
+    const blocked = src.product ? deps.blocked?.(src) ?? null : null;
+    if (blocked) { deps.apply((prev) => ({ ...prev, error: `${blocked}（合成商品要量商品、擴圖），未生成、未計費` })); return; }
     const id = ++drawId;
     lane.claim(); // a pick still checking or other sizes still drawing belong to the old candidates
     forget();
     deps.view(() => ({ ...EMPTY_VIEW, cells: Array.from({ length: n }, () => ({ state: "wait" })), src }));
     const cell = (i: number, c: SceneCell) => { if (id === drawId) deps.view((v) => ({ ...v, cells: v.cells.map((x, j) => (j === i ? c : x)) })); };
     const all = (error: string) => { if (id === drawId) deps.view((v) => ({ ...v, cells: v.cells.map(() => ({ state: "err", error })) })); };
-    const blocked = src.product ? deps.blocked?.(src) ?? null : null;
-    if (blocked) { all(`${blocked}（合成商品要量商品、擴圖），未生成、未計費`); return; }
     let a: Awaited<ReturnType<DrawnAreas>>;
     try {
       a = await areas(variantOf(mainOf(st), MASTER_KEY), MASTER_KEY, src.model);
@@ -279,9 +280,9 @@ export function sceneFlow(deps: {
    *  centred -- contrast checked. */
   async function pick(i: number, cell: OkCell): Promise<boolean> {
     if (paidRuns) return false;
-    // already on the design (a size still shows this master): clicking it again keeps every size's drag / zoom
+    // already on every picked size: clicking it again keeps each size's drag / zoom; else it is put on all of them anew
     const now = deps.current();
-    if (selectedSizes(now).some((k) => stillShows(now, cell, k))) { deps.view((v) => ({ ...v, picked: i })); return true; }
+    if (selectedSizes(now).every((k) => stillShows(now, cell, k))) { deps.view((v) => ({ ...v, picked: i })); return true; }
     const bg = sceneBackground(cell.image, cell.product, mainOf(deps.current()).productImage, cell.area);
     const token = lane.claim();
     let before: number | null = null;

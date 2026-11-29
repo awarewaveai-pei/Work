@@ -569,7 +569,8 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
           <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4 }}>
             <button
               className="btn btn-primary"
-              disabled={s.generating || flow.busy || !aiBgHasInput || (s.aiBgCompositeProduct && !!s.productImage && !modelCompositesProduct(s.aiBgModel))}
+              title={compositing ? flow.compositeBlocked ?? undefined : undefined}
+              disabled={s.generating || flow.busy || !aiBgHasInput || (s.aiBgCompositeProduct && !!s.productImage && !modelCompositesProduct(s.aiBgModel)) || (compositing && !!flow.compositeBlocked)}
               onClick={generateAiBg} data-testid="banner-ai-bg-generate">
               {s.generating || flow.busy
                 ? "生成中…"
