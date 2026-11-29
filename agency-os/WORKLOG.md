@@ -1,4 +1,27 @@
 # Worklog
+## 2026-11-29（續11）— 影片工作台「故事片人物一致」批 1 上線實走、批 2（W2＋W4）驗收併入
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`。
+
+- 批 1 部署：`sg-deploy.sh video-workbench` 06:29:12Z complete，deployed `ba2827f8b`。線上實看：角色頁 0 個 select、115 風格、選剪紙後主圖為紅色剪紙風；「AI 生成設定圖」預填；專案「從我的角色帶入」一次帶入名稱、設定、1 張圖。
+- W2 `c8224e5d6`（Opus 5.5）：`shared/story-cast.js` 加 `motionSeconds`／`frameMotion`／`castMotion`／`shotJobs`；鏡頭卡兩排生影片按鈕（從這張畫面開始／用角色圖直接生）、秒數取模型允許值中 ≥ 鏡頭時長的最小者、卡片顯示生成中或失敗原因、AI 分鏡鏡頭數加 2／3、建專案提示改成實際保存處。
+- W4 `5686b6935`（Opus 5.5，整合後 `9974ef2c5`）：
+  - 生圖標價：請求原本不送 `quality`（OpenAI auto），按鈕卻標 `openai-high`（US$0.19）。改成固定送 `generation-policy.cjs` `IMAGE_QUALITY="medium"`，按鈕與無 usage 時的估價讀 `openai-medium`（US$0.07）；價目數字未改，實扣仍照回覆的 usage。
+  - 影片成本：有記帳（線上 job `3ba1e88a`／`f369057f` 的 `result.origin.costUsd` 0.574763／0.25，`usageReported=true`，next-admin 有對應 `entitlement.usage`）；只是 `GET /generations/<id>` 沒回 `costUsd`。`statedCost()` 於 settle 與 GET 時補上。
+  - 素材庫：同一檔已在素材庫時「加入素材庫」不再增筆，改為替那一筆命名。
+- 一起看 RISKS（監工判定）：
+  - R6 用角色圖生影片的 job 沒有 `link.from`；執行中把鏡頭改綁別的角色，完成的影片仍會放上鏡頭（Codex r1 F3）→ 需在 60–120 秒內改綁才會發生，鏡頭卡此時顯示生成中；記錄，不開卡。
+  - R7 生圖品質由 auto 改固定 medium → 線上實扣 NT$0.62–1.36 表示 auto 原本就落在 medium 以下，成品不降；一個常數可改回；已告知操作者。
+  - R8 既有的素材庫重複筆不清除 → 卡片規定，接受。
+  - R5（批 1 留下）Veo 3.1 `reference_images` 未對真供應商測 → 本批部署後測。
+- 整合處：`D:\Worktrees\Work\bold-hertz-da06b9`；`tests/gate.cjs` 兩張卡各加一行，衝突解成兩行都留。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=Bash | cmd=整合處（W2＋W4）node tests/gate.cjs = gate ok；w1-story-cast、w2-motion、w4-image-price、replicate-video、p6-main-system、media-ledger、paid-price 各 exit 0；瀏覽器 u4-shot-card、w4-library-dedupe、w3-character-style 各 exit 0 | exit=0 | ms=420000
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench（批 1）→ healthy、smoke all OK、deployed ba2827f8b | exit=0 | ms=400000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/9m/0n
+  - external oracle = Codex CLI：W2 兩輪（`agency-os/reports/oracle/2026-11-29-review-e81dfda8.md` 3 項、`…-c1365dc9.md` 1 項；3 項修、1 項列 R6）；W4 兩輪（`…-45cbe63b.md` 2 項、`…-2392eea5.md` 3 項；4 項修、1 項列 R8）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=imageUsd( | hits=8
 ## 2026-11-29（續10）— AW-WP-05 原生圖片 MCP 草稿工具
 
 - 根因：既有 Image Probe 0.1.2 只在 ks-aw-01 `/root/aw-image-probe`，未納 Work；只有接收／記錄測試，缺少原生圖片到 WordPress 草稿的可重送邊界。
