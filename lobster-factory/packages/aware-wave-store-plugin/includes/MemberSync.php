@@ -3,8 +3,8 @@
  * Member sync (M4, ADR 021 D3): next-admin lib/entitlements/member-crm-sync.ts tells this site which members belong to a
  * TEST unit. One way, app -> WordPress: POST /wp-json/aware-wave-store/v1/member-sync {members:[{wp_user_id, test}]}.
  * A TEST member gets the secondary role ROLE (its other roles stay); a member that is not TEST loses ROLE and nothing
- * else. Only a plain member is touched: roles include MEMBER_ROLE and are all within {MEMBER_ROLE, ROLE}; anyone else
- * (an administrator, an administrator who is also a customer) is reported in `skipped`, never written and its email
+ * else. Only a plain member is touched: roles include customer or subscriber and are all within {customer, subscriber,
+ * ROLE}; anyone else (an administrator, an editor who is also a subscriber) is reported in `skipped`, never written and its email
  * never answered. A signature is accepted once (replay within the time window = 401), so an old request cannot put a
  * role back. Idempotent: a member already right is not written. The answer names each member's email, which the app uses
  * as the FluentCRM contact key (customer_identities keeps only the WordPress user id). Signed with the payment secret
@@ -26,16 +26,19 @@ final class MemberSync {
 	const MAX_MEMBERS  = 500;
 	const ROLE         = 'aw_test';
 	const ROLE_NAME    = 'TEST';
-	/** The only users this route changes: WooCommerce's member role (the role M7 / sign-up give a member). */
-	const MEMBER_ROLE  = 'customer';
+	/** The member roles: WooCommerce's customer (M7, checkout sign-up) and WordPress's default subscriber (an account made
+	 *  before WooCommerce, e.g. aware-wave.com user 7). Neither holds a capability beyond read. */
+	const MEMBER_ROLES = array( 'customer', 'subscriber' );
 
 	public static function signature( string $secret, int $ts, string $body ): string {
 		return base64_encode( hash_hmac( 'sha256', "awarewave-member-sync-v1\n{$ts}\n" . hash( 'sha256', $body ), $secret, true ) );
 	}
 
-	/** A member and nothing more: MEMBER_ROLE present, every role within {MEMBER_ROLE, ROLE}. */
+	/** A member and nothing more (no capability beyond read): at least one MEMBER_ROLES role, every role within
+	 *  MEMBER_ROLES + ROLE. An editor, shop manager or administrator who is also a member is not one. */
 	public static function isPlainMember( array $roles ): bool {
-		return in_array( self::MEMBER_ROLE, $roles, true ) && array_diff( $roles, array( self::MEMBER_ROLE, self::ROLE ) ) === array();
+		return array_intersect( self::MEMBER_ROLES, $roles ) !== array()
+			&& array_diff( $roles, array_merge( self::MEMBER_ROLES, array( self::ROLE ) ) ) === array();
 	}
 
 	/**

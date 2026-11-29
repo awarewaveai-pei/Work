@@ -57,6 +57,19 @@ final class MemberSyncTest extends TestCase {
 		$this->assertSame( array(), $both->writes );
 	}
 
+	public function test_a_subscriber_is_a_member_but_a_subscriber_who_is_also_an_editor_is_not(): void {
+		$sub    = new MemberSyncFakeUser( array( 'subscriber' ), 'sub@example.com' );
+		$editor = new MemberSyncFakeUser( array( 'subscriber', 'editor' ), 'ed@example.com' );
+		$lookup = function ( int $id ) use ( $sub, $editor ) { return array( 4 => $sub, 5 => $editor )[ $id ] ?? false; };
+
+		$out = MemberSync::apply( array( 4 => true, 5 => true ), $lookup );
+
+		$this->assertSame( array( '+' . MemberSync::ROLE ), $sub->writes );
+		$this->assertSame( array( 4 ), array_column( $out['users'], 'wp_user_id' ) );
+		$this->assertSame( array( 5 ), $out['skipped'] );
+		$this->assertSame( array(), $editor->writes );
+	}
+
 	public function test_a_signature_is_accepted_once(): void {
 		$store = array();
 		$get   = function ( string $k ) use ( &$store ) { return $store[ $k ] ?? false; };
