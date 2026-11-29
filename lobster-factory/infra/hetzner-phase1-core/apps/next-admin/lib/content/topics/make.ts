@@ -25,10 +25,10 @@ import { updateWpPost } from "@/lib/content/publish/wp-post-core";
 import { runContentPipeline, type PipelineFailure } from "@/lib/content/pipeline";
 import { extractH1, parseArticleMeta } from "@/lib/content/article/meta";
 import { makeContentImage } from "@/lib/content/image/make-image";
-import { storeCoverOn } from "@/lib/content/cover/store";
+import { MAX_COVER_IMAGE_BYTES, storeCoverOn } from "@/lib/content/cover/store";
 import { SITE_COVER_SIZE, baseRatioFor, coverSizeFor, coverSizesFor, draftCoverSize, extraBaseRatios, isSiteSize, sizeKey, type CoverSize } from "@/lib/content/cover/sizes";
 import type { AspectRatio, TarotModel } from "@/lib/tarot/image-gen";
-import { isR2Configured } from "@/lib/storage/r2";
+import { getDesignObjectByUrl, isMintedDesignUrl, isR2Configured } from "@/lib/storage/r2";
 import { accountPlatforms, addImage, addVideo, getPost, listAccounts, savePost, type MediaInput } from "@/lib/social/store";
 import { applyAction } from "@/lib/social/actions";
 import { requiresReview } from "@/lib/social/review";
@@ -48,7 +48,7 @@ import { TOPIC_ARTICLE_IMAGES, TOPIC_COVER_IMAGES } from "./cost";
 import { ARTICLE_IMAGE_RATIO, articleImagesOff, articleStylePrompt, scheduleImageModel, imagePlaceholders, placeholderScene } from "@/lib/content/image/article-image";
 import { DEFAULT_TOPIC_CAP_TWD, reserveStep, settleStep, spentSince, stepUpperTwd, topicBudget, type TopicBudget } from "./budget";
 import { usdToNtd } from "@/lib/ai/cost-calculator";
-import { MakeError, NOW_FORMATS, brandDay, personAsked, waitsForVideo, type Made, type Published, type PublishRun, type TickDeps, type VideoArtifact, type VideoPoll } from "./tick";
+import { MakeError, NOW_FORMATS, brandDay, isExternal, personAsked, waitsForVideo, type Made, type Published, type PublishRun, type TickDeps, type VideoArtifact, type VideoPoll } from "./tick";
 import { publishSteps, type LinkInCommentPost, type PublishLog, type YoutubeLook } from "./publish-steps";
 import { youtubeDraftMissing } from "./lanes";
 import { linkInCommentChannel, linkInCommentTexts, withLinkInComment, type LinkInCommentChannel } from "@/lib/social/link-in-comment";
@@ -303,6 +303,82 @@ export async function finishArticle(t: Topic, site: SiteBrand, article: string, 
   };
 }
 
+/** G2: what an article handed in from outside carries, on its topic's source_ref beside via = "external" (source stays
+ *  'manual': no migration, the column's check allows it). body_images = the placeholders' pictures in order (3:2);
+ *  cover_base = the website cover's picture (16:9, no text: the layout adds COVER_TITLE / COVER_SUBTITLE), required;
+ *  square_base = the 1:1 social covers' picture, optional (absent = cut from cover_base); social = writer key -> text. */
+export interface ExternalSubmission {
+  request_id: string; markdown: string; body_images: string[]; cover_base: string; square_base?: string | null;
+  social: Record<string, string>;
+}
+
+/** The external topic's submission, or why it cannot be made. Every picture must be one of our bucket's minted keys
+ *  (isMintedDesignUrl): anything else is refused here, never fetched. */
+export function externalSubmission(t: Pick<Topic, "source_ref">): ExternalSubmission | string {
+  const r = (t.source_ref ?? {}) as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  if (!str(r.request_id)) return "外部交稿沒有 request_id";
+  if (!str(r.markdown).trim()) return "外部交稿沒有正文";
+  if (!str(r.cover_base)) return "外部交稿沒有封面底圖（16:9）";
+  if (r.body_images !== undefined && !Array.isArray(r.body_images)) return "外部交稿的內文圖不是清單";
+  const body = (r.body_images ?? []) as unknown[];
+  const square = r.square_base ?? null;
+  const bad = [...body, r.cover_base, ...(square === null ? [] : [square])].filter((u) => !isMintedDesignUrl(u));
+  if (bad.length) return `外部交稿的圖片不是自家 R2 存的圖（只收 designs/ 或 web/ 底下的 年-月/UUID.png|jpg|jpeg|webp），沒有製作：${bad.map(String).join("、")}`;
+  const social = r.social && typeof r.social === "object" && !Array.isArray(r.social) ? r.social as Record<string, unknown> : {};
+  return {
+    request_id: str(r.request_id), markdown: str(r.markdown), body_images: body as string[], cover_base: str(r.cover_base),
+    ...(square === null ? {} : { square_base: square as string }),
+    social: Object.fromEntries(Object.entries(social).filter((e): e is [string, string] => typeof e[1] === "string")),
+  };
+}
+
+/** A picture's width / height, read from our bucket (the url passed isMintedDesignUrl). */
+async function storedRatio(url: string): Promise<number | null> {
+  const got = await getDesignObjectByUrl(url, MAX_COVER_IMAGE_BYTES);
+  if (!got.ok) return null;
+  const { default: sharp } = await import("sharp");
+  const { width, height } = await sharp((got as { body: Buffer }).body).metadata();
+  return width && height ? width / height : null;
+}
+
+/** Off by at most 3% (1344x768 is 16:9; 1536x1024 is not). */
+const RATIO_SLACK = 0.03;
+const ratioValue = (r: AspectRatio) => { const [w, h] = r.split(":").map(Number); return w / h; };
+
+/** G2: the handed-in pictures as an ImageSource -- nothing drawn, nothing paid. A picture missing, unreadable or not in its
+ *  ratio is null, so finishArticle's own fallback applies (placeholder removed; cover on the first body image; a social
+ *  cover cut from the website's picture), and `notes` (a passing check each) says which. */
+export function submittedImages(s: ExternalSubmission, notes: ReviewCheck[]): ImageSource {
+  const note = (detail: string) => { notes.push({ name: "image", pass: true, detail }); };
+  const usable = async (url: string, ratio: AspectRatio, what: string) => {
+    const r = await storedRatio(url).catch(() => null);
+    if (r === null) { note(`${what}讀不到，沒有用`); return null; }
+    if (Math.abs(Math.log(r / ratioValue(ratio))) > RATIO_SLACK) { note(`${what}不是 ${ratio}，沒有用`); return null; }
+    return url;
+  };
+  return {
+    body: async (index) => {
+      const url = s.body_images[index];
+      if (!url) { note(`第 ${index + 1} 張內文圖沒有交，那一段沒有圖`); return null; }
+      return usable(url, ARTICLE_IMAGE_RATIO, `第 ${index + 1} 張內文圖`);
+    },
+    coverBase: async (ratio) => {
+      if (ratio === baseRatioFor(SITE_COVER_SIZE)) return usable(s.cover_base, ratio, "封面底圖");
+      // not handed in (or a ratio no submission carries): layChannelCovers cuts it from the website's picture and says so
+      return ratio === "1:1" && s.square_base ? usable(s.square_base, ratio, "1:1 社群底圖") : null;
+    },
+  };
+}
+
+/** G2: an external topic's article: finishArticle on the handed-in markdown and pictures; no model, no reservation. */
+async function finishSubmitted(t: Topic, site: SiteBrand, s: ExternalSubmission): Promise<NonNullable<TopicArtifacts["article"]>> {
+  const notes: ReviewCheck[] = [];
+  const a = await finishArticle(t, site, s.markdown, submittedImages(s, notes),
+    { bodyMax: Number.MAX_SAFE_INTEGER, cover: true, socialSizes: await socialCoverSizes(t) });
+  return { ...a, checks: [...a.checks, ...notes] };
+}
+
 /** K25: the article's featured image = the one cover layout (lib/content/cover) on the cover picture, or on the first
  *  body image when the cover picture was not made. Never fails the article: a layout that fails leaves the plain picture,
  *  no picture at all leaves none, and each says so as a passing check (a note on the topic, not a reason to hold it). */
@@ -405,7 +481,10 @@ async function missingFeature(organizationId: string, actor: string, formats: re
 export const socialBody = (summary: string | undefined, title: string, language: string) =>
   summary && inLanguage(summary, language) ? summary : title;
 
-async function makeSocial(t: Topic, site: SiteBrand, article: TopicArtifacts["article"], actor: string, guard: Guard): Promise<NonNullable<TopicArtifacts["social"]>> {
+/** submitted (G2) = an external topic's handed-in texts (writer key -> text): they are the writer's answer, so no model is
+ *  called and the same length, language and hashtag checks run on them. */
+async function makeSocial(t: Topic, site: SiteBrand, article: TopicArtifacts["article"], actor: string, guard: Guard,
+  submitted?: Record<string, string>): Promise<NonNullable<TopicArtifacts["social"]>> {
   const accounts = (await listAccounts(t.organization_id, { hydrateProfile: false }))
     .filter((a) => a.status === "connected" && topicTargets(t.formats, a.platform));
   const keys = writerKeysFor(accounts.map((a) => a.platform));
@@ -413,16 +492,7 @@ async function makeSocial(t: Topic, site: SiteBrand, article: TopicArtifacts["ar
   if (!keys.length) {
     return { post_id: null, checks: socialChecks({ texts: [], channels: accounts.length, problems: accounts.length ? ["已連接的頻道都不支援自動撰寫"] : [] }, forbidden) };
   }
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("ANTHROPIC_API_KEY not configured");
-  const writer = await claudeWriter(await grantFor("content.syndicate"), apiKey, "lib/content/topics/make", null, t.id);
-  const ask = async (prompt: string) => {
-    const upper = stepUpperTwd.socialCall(prompt), before = writer.spent.usd;
-    await guard(upper, "社群文案");
-    const answer = await writer.ask(prompt).catch((e) => { guard.exact(upper, 0); throw e; });   // a failed call gives it back
-    guard.exact(upper, usdToNtd(writer.spent.usd - before));
-    return answer;
-  };
+  const ask = submitted ? async () => JSON.stringify(submitted) : await paidAsk(t, guard);
   const source = article?.source || [t.title, t.angle ?? ""].filter(Boolean).join("\n\n");
   // No link yet: the article is still a draft. The post gets its link when the article is published.
   // a topic with a video gets posts written for one (the video is attached to this draft once it is rendered)
@@ -461,7 +531,7 @@ async function makeSocial(t: Topic, site: SiteBrand, article: TopicArtifacts["ar
     throw e;
   }
   const texts = Object.values(custom);
-  const problems = [...w.tooLong.map((x) => `${x.key} 太長（${x.length}/${x.limit}）`), ...w.missing.map((k) => `${k} 沒有寫出來`),
+  const problems = [...w.tooLong.map((x) => `${x.key} 太長（${x.length}/${x.limit}）`), ...w.missing.map((k) => (submitted ? `${k} 沒有交文字` : `${k} 沒有寫出來`)),
     ...w.wrongLanguage.map((k) => `${k} 不是${w.language}，沒有採用`)];
   if (!problems.length && texts.length < accounts.length) problems.push(`${accounts.length - texts.length} 個頻道沒有專屬貼文`);
   return { post_id: postId, ...(youtubePostId ? { youtube_post_id: youtubePostId } : {}), ...(linkInComment.length ? { link_in_comment: linkInComment } : {}),
@@ -503,6 +573,20 @@ export async function ensureYoutubeDraft(t: Topic, site: SiteBrand, artifacts: T
   return true;
 }
 
+/** The social writer's one paid call per prompt, each checked against and settled on the topic's cap. */
+async function paidAsk(t: Topic, guard: Guard): Promise<(prompt: string) => Promise<string>> {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) throw new Error("ANTHROPIC_API_KEY not configured");
+  const writer = await claudeWriter(await grantFor("content.syndicate"), apiKey, "lib/content/topics/make", null, t.id);
+  return async (prompt: string) => {
+    const upper = stepUpperTwd.socialCall(prompt), before = writer.spent.usd;
+    await guard(upper, "社群文案");
+    const answer = await writer.ask(prompt).catch((e) => { guard.exact(upper, 0); throw e; });   // a failed call gives it back
+    guard.exact(upper, usdToNtd(writer.spent.usd - before));
+    return answer;
+  };
+}
+
 /** Which draft each channel goes in (makeSocial): YouTube its own; Facebook and Instagram their own only when the topic
  *  has an article (its link is what goes in their comment), otherwise with the rest. */
 export function draftGroups<A extends { platform: string }>(accounts: A[], withArticle: boolean): Record<"other" | "youtube" | LinkInCommentChannel, A[]> {
@@ -532,9 +616,15 @@ async function makeDrafts(sb: SupabaseClient, t: Topic, actor: string, capTwd: n
   const guard = capGuard(t, artifacts, capTwd, (startedAt) => spentSince(sb, t.id, startedAt));
   const spentAtStart = artifacts.budget!.spentTwd;
   try {
+    // G2: an article handed in from outside: its own text and pictures, nothing paid; refused whole when unusable
+    const ext = isExternal(t) ? externalSubmission(t) : null;
+    if (typeof ext === "string") throw new Error(ext);
+    if (ext && waitsForVideo(t)) throw new Error("外部交稿只做文章和社群，不做影片（題目格式請拿掉影片）");
     if (waitsForVideo(t)) await youtubeChannels(t.organization_id);   // K30: before anything is paid for
-    if (t.formats.includes("article") && !artifacts.article) artifacts.article = await makeArticle(t, site, guard, maker, deadline);
-    if ((t.formats.includes("social") || t.formats.includes("video")) && !artifacts.social) artifacts.social = await makeSocial(t, site, artifacts.article, actor, guard);
+    if (t.formats.includes("article") && !artifacts.article) {
+      artifacts.article = ext ? await finishSubmitted(t, site, ext) : await makeArticle(t, site, guard, maker, deadline);
+    }
+    if ((t.formats.includes("social") || t.formats.includes("video")) && !artifacts.social) artifacts.social = await makeSocial(t, site, artifacts.article, actor, guard, ext?.social);
     // a topic made before K30, or a retry after its YouTube channel was connected: the draft its first making left out
     await ensureYoutubeDraft(t, site, artifacts, actor, async () => {});
     // K27: the cover is laid in makeArticle, the social drafts made after it; here both exist (also on a retry, and for a
@@ -606,6 +696,8 @@ async function publishDrafts(sb: SupabaseClient, t: Topic, actor: string, save: 
   // gate in tick.ts read the setting a moment ago; read again at every step's run, so a switch back to human review wins
   // over auto publish (never over a person's press).
   if (!autoPublishes(site.defaults) && !personAsked(t.artifacts)) throw new MakeError("網站是人工審核，沒有人按「發布」，沒有往下發布（還沒發的都還是草稿）", t.artifacts);
+  // G2: an external topic, only by a person's press whatever the site's mode (tick.ts publishReviewed holds it too)
+  if (isExternal(t) && !personAsked(t.artifacts)) throw new MakeError("外部交稿要有人按「發布」才發布，沒有往下發布（還沒發的都還是草稿）", t.artifacts);
   // N1b: paragraphs the site asks for now but this article was never checked for (added after it was made) stop it here,
   // before any step -- YouTube included -- goes out
   const a = (t.artifacts as TopicArtifacts).article;
