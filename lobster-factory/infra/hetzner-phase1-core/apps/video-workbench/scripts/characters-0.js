@@ -622,7 +622,7 @@ function returnEditor() {
 function extendedAI() {
   openModal(
     "AI 生成設定圖",
-    `<p class="smalltext">用文字描述，AI 產生人設與參考圖</p><textarea id="aiPrompt" class="input" rows="4" placeholder="用一句話描述這個角色，例如：二十歲雙馬尾少女，冷靜寡言"></textarea><div style="margin-top:14px"><button class="btn" id="ask" data-paid="video.script">問我幾個問題</button> <button class="btn" id="generateRole" data-paid="video.script">AI 產生人設（API 計費）</button></div><p><button class="btn primary" id="generateMain" data-paid="video.image">生成主圖（API 計費）</button></p>`,
+    `<p class="smalltext">用文字描述，AI 產生人設與參考圖</p><textarea id="aiPrompt" class="input" rows="4" placeholder="用一句話描述這個角色，例如：二十歲雙馬尾少女，冷靜寡言">${esc([draft.name, draft.description].filter(Boolean).join("，"))}</textarea><div style="margin-top:14px"><button class="btn" id="ask" data-paid="video.script">問我幾個問題</button> <button class="btn" id="generateRole" data-paid="video.script">AI 產生人設（API 計費）</button></div><p><button class="btn primary" id="generateMain" data-paid="video.image">生成主圖（API 計費）</button></p>`,
     `<button class="btn" id="backEdit">返回編輯</button>`,
   );
   $("modalInner").onclick = async (e) => {
