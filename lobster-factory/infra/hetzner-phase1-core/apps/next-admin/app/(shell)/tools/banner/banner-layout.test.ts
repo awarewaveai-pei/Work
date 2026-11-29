@@ -380,11 +380,14 @@ describe("R2-B2: every position button and template moves its element over a dra
     expect(next.sizeOverrides.r1x1).toEqual({ positions: {} });
   });
 
-  it("while a size is tweaked only that size's drag goes (the main design's stays)", () => {
+  // Codex R4-I F2: a template is design-wide even while a size is tweaked -- the main design gets it too
+  it("while a size is tweaked the layout reaches the main design too; the tweak stays open", () => {
     const st = enterSize({ ...dragged, multiSizes: ["r16x9"] }, "r16x9");
     const next = applyLayout(st, { productPos: "left" });
+    expect(next.editingSize?.key).toBe("r16x9");
     expect(next.positions.product).toBeUndefined();
-    expect(next.editingSize?.main.positions?.product).toEqual({ x: 0.02, y: 0.98 });
+    expect(next.editingSize?.main.positions?.product).toBeUndefined();
+    expect(next.editingSize?.main.productPos).toBe("left");
   });
 
   it("an opener keeps its fixed title size; any other template turns 自動字級 back on", () => {

@@ -672,22 +672,26 @@ export function templatePatch(t: (typeof TEMPLATES)[number], preset: PresetKey):
 }
 
 /** Every template and AI 一鍵設計 layout goes through here (R2-A applySemantic): the elements the patch moves lose their
- *  drag, so the layout always shows. A design-wide layout reaches every size (R4-I): on the main size each size's own
- *  value of a field the patch sets goes (a field editShown pinned included), with its drags of the moved elements --
- *  except type, which each size owns. In a size tweak only that size changes. Element edits use editShown. */
+ *  drag, so the layout always shows. A design-wide layout reaches every size (R4-I): it is applied to the main design
+ *  (a size tweak ended first, reopened after), and each size's own value of a field the patch sets goes (a field
+ *  editShown pinned included) with its drags of the moved elements -- where the main value then shows: a size whose
+ *  group layout sets the field (variantOf) keeps its own, and type stays each size's own. Element edits use editShown. */
 export function applyLayout(st: State, patch: Partial<State>): State {
-  const next = applySemantic(st, patch);
-  if (st.editingSize) return next;
-  const fields = SIZE_KEYS.filter((f) => f in patch && !(OWN_TYPE as readonly string[]).includes(f));
-  const moved = semanticElems(patch);
-  const sizeOverrides = { ...st.sizeOverrides };
-  for (const k of Object.keys(sizeOverrides) as PresetKey[]) {
-    const o: SizePatch = { ...sizeOverrides[k] };
-    for (const f of fields) delete o[f];
-    if (o.positions) o.positions = dropPositions(o.positions, moved);
-    sizeOverrides[k] = o;
-  }
-  return { ...next, sizeOverrides };
+  return onMain(st, (m) => {
+    const next = applySemantic(m, patch);
+    const fields = SIZE_KEYS.filter((f) => f in patch && !(OWN_TYPE as readonly string[]).includes(f));
+    const sizeOverrides = { ...m.sizeOverrides };
+    for (const k of Object.keys(sizeOverrides) as PresetKey[]) {
+      const held = sizeOverrides[k] ?? {}, o: SizePatch = { ...held };
+      for (const f of fields) delete o[f];
+      const shown = variantOf({ ...next, sizeOverrides: { ...sizeOverrides, [k]: o } }, k);
+      const reached = fields.filter((f) => sameField(shown[f], next[f]));
+      for (const f of fields) if (!reached.includes(f) && held[f] !== undefined) (o as Record<string, unknown>)[f] = held[f];
+      if (o.positions) o.positions = dropPositions(o.positions, semanticElems(Object.fromEntries(reached.map((f) => [f, true]))));
+      sizeOverrides[k] = o;
+    }
+    return { ...next, sizeOverrides };
+  });
 }
 
 export const BG_PLACE_RESET = { bgImgScale: 1, bgImgX: 0, bgImgY: 0 } as const satisfies Partial<State>;

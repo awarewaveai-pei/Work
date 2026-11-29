@@ -162,6 +162,13 @@ describe("R4-I 全設計動作仍套到每個尺寸", () => {
     const urgency = TEMPLATES.find((x) => x.key === "urgency")!;
     const after = applyLayout(editShown(multi, { badgePos: "tl", productScale: 0.6 }), templatePatch(urgency, multi.preset));
     for (const k of PICKED) expect(variantOf(after, k).badgePos).toBe(urgency.patch.badgePos);
+    // Codex R4-I round 2 F1: a size whose group layout sets the field keeps its own value (the template cannot reach it)
+    const lux = TEMPLATES.find((x) => x.key === "luxury-min")!;
+    const own = { ...multi, sizeOverrides: { ...multi.sizeOverrides, r16x9hero: { textAlignH: "center" as const } } };
+    expect(variantOf(applyLayout(own, templatePatch(lux, own.preset)), "r16x9hero").textAlignH).toBe("center");
+    // round 2 F2: a template picked inside a size tweak reaches every size
+    const inTweak = applyLayout(enterSize(editShown(multi, { badgePos: "tl" }), "r3x1"), templatePatch(urgency, multi.preset));
+    for (const k of PICKED) expect(variantOf(inTweak, k).badgePos).toBe(urgency.patch.badgePos);
     const words = { ...multi, headline: "冬日", textColor: "#123456" };
     for (const k of PICKED) expect(variantOf(words, k)).toMatchObject({ headline: "冬日", textColor: "#123456" });
   });
