@@ -5,6 +5,7 @@
 
 namespace AwareWave\Store\Tests;
 
+use AwareWave\Store\HeldDelivery;
 use AwareWave\Store\PaymentSender;
 use AwareWave\Store\Settings;
 use AwareWave\Store\Signature;
@@ -56,7 +57,8 @@ final class PaymentSenderTest extends TestCase {
 
 		// The last allowed send gives up with a note instead of scheduling a 21st.
 		$this->assertSame( 'gave_up', ( new PaymentSender( $http, $queue, $shop, $now ) )->deliver( $this->job( PaymentSender::MAX_ATTEMPTS - 1 ), $this->settings() ) );
-		$this->assertCount( 1, $queue->scheduled );
+		$this->assertCount( 2, $queue->scheduled, 'kept as a 6-hourly tail retry, not dropped' );
+		$this->assertSame( 1000 + HeldDelivery::TAIL_DELAY, $queue->scheduled[1][0] );
 
 		foreach ( array( 400, 409, 422, 413 ) as $s ) {
 			$this->assertSame( 'final', PaymentSender::classify( $s ) );
@@ -79,5 +81,32 @@ final class PaymentSenderTest extends TestCase {
 
 		$shop->subscriptions[101]['status'] = 'active';
 		$this->assertSame( 'done', ( new PaymentSender( $http, new FakeQueue(), $shop ) )->deliver( $job, $this->settings() ) );
+	}
+
+	public function test_a_payment_event_is_held_while_off_and_alerts_once_when_it_gives_up(): void {
+		$shop  = new FakeShop();
+		$queue = new FakeQueue();
+		$mails = array();
+		$held  = new HeldDelivery( function ( string $to, string $subject, string $body ) use ( &$mails ) {
+			$mails[] = $subject;
+		} );
+		$now   = function () {
+			return 1000;
+		};
+
+		$off = new Settings( false, 'https://app.aware-wave.com/', self::SECRET, '' );
+		$this->assertSame( 'disabled', ( new PaymentSender( new FakeHttp( 200 ), $queue, $shop, $now, null, $held ) )->deliver( $this->job(), $off ) );
+		$this->assertCount( 1, $queue->scheduled, 'held, not dropped' );
+		$this->assertSame( 1000 + HeldDelivery::HOLD_DELAY, $queue->scheduled[0][0] );
+		$this->assertSame( '{"x":1}', $queue->scheduled[0][1]['body'] );
+		( new PaymentSender( new FakeHttp( 200 ), $queue, $shop, $now, null, $held ) )->deliver( $queue->scheduled[0][1], $off );
+		$this->assertCount( 1, $shop->notes, 'noted once while held' );
+
+		$queue = new FakeQueue();
+		$send  = new PaymentSender( new FakeHttp( 503 ), $queue, $shop, $now, null, $held );
+		$this->assertSame( 'gave_up', $send->deliver( $this->job( PaymentSender::MAX_ATTEMPTS - 1 ), $this->settings() ) );
+		$this->assertSame( 'gave_up', $send->deliver( $queue->scheduled[0][1], $this->settings() ) );
+		$this->assertCount( 1, $mails, 'one alert per event' );
+		$this->assertCount( 2, $queue->scheduled );
 	}
 }

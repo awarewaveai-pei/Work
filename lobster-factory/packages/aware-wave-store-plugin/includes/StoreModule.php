@@ -60,6 +60,14 @@ final class StoreModule {
 			}
 		);
 
+		// WordPress deleted a user / changed an email -> the app knows (ADR 021 G10, M10). Registered while off too: the
+		// event is queued and held (HeldDelivery), never lost.
+		$memberEvents = new MemberEvents( $settings, $http );
+		$memberEvents->register();
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			\WP_CLI::add_command( 'aw-store resend-deleted', new ResendDeletedCommand( $memberEvents ) );
+		}
+
 		if ( ! $settings->enabled ) {
 			return;
 		}
@@ -119,8 +127,6 @@ final class StoreModule {
 		( new EmailVerification() )->register();
 		// Staff-invited members (ADR 021 D4): the code is sent only after the email is verified (MemberInvite).
 		( new MemberInvite( $settings, $http, new WpMembers(), new TransientSummaryCache() ) )->register();
-		// WordPress deleted a user / changed an email -> the app knows (ADR 021 G10, M10).
-		( new MemberEvents( $settings, $http ) )->register();
 		( new GoogleSignup() )->register();
 		( new WelcomeGift( $settings->welcomeProductId, $shop ) )->register();
 		( new CheckoutGate( $shop, $settings ) )->register();

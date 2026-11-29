@@ -1,7 +1,7 @@
 <?php
 /**
  * Delivers one queued payment event to next-admin POST <target>/api/webhooks/payments/woo, signed with
- * X-AwareWave-Payment-Signature (a reseller site with a key id adds X-AwareWave-Site and signs Ed25519, never HMAC). 2xx = done (order note). 404 (provider not switched on yet), 408, 429, 5xx and
+ * X-AwareWave-Payment-Signature (a reseller site with a key id adds X-AwareWave-Site and signs Ed25519, never HMAC). 2xx = done (order note). Never dropped: switch off = held and retried hourly, MAX_ATTEMPTS used up = 6-hourly tail + one admin e-mail (HeldDelivery). 404 (provider not switched on yet), 408, 429, 5xx and
  * 401 and network errors = retry with exponential backoff, at most MAX_ATTEMPTS sends. Any other 4xx
  * (400/409/422…) is final: the order gets a note with the error code (the server raises an ops incident for the
  * refusals it parsed). A subscription_paid whose subscription has ended by send time is dropped (job subscription_id).
@@ -30,9 +30,12 @@ final class PaymentSender {
 	private $clock;
 	/** @var SummaryCache|null */
 	private $cache;
+	/** @var HeldDelivery */
+	private $held;
 
-	public function __construct( HttpClient $http, Queue $queue, Shop $shop, ?callable $clock = null, ?SummaryCache $cache = null ) {
+	public function __construct( HttpClient $http, Queue $queue, Shop $shop, ?callable $clock = null, ?SummaryCache $cache = null, ?HeldDelivery $held = null ) {
 		$this->cache = $cache;
+		$this->held  = $held ?? new HeldDelivery();
 		$this->http  = $http;
 		$this->queue = $queue;
 		$this->shop  = $shop;
@@ -64,7 +67,12 @@ final class PaymentSender {
 		$noteId  = (int) ( $job['note_id'] ?? 0 );
 		$attempt = (int) ( $job['attempt'] ?? 0 );
 		if ( ! $settings->enabled || ! $settings->paymentsReady() ) {
-			$this->shop->addNote( $noteId, 'AwareWave：付款事件開關已關或密鑰未設，事件 ' . $eventId . ' 未送出；請人工對帳。' );
+			// Kept, not dropped: sent once the switch is on / the key is set (HeldDelivery).
+			if ( ! HeldDelivery::isHeld( $job ) ) {
+				$this->shop->addNote( $noteId, 'AwareWave：付款事件開關已關或密鑰未設，事件 ' . $eventId . ' 暫未送出，開關打開後會自動補送。' );
+			}
+			[ $at, $held ] = HeldDelivery::hold( $job, (int) call_user_func( $this->clock ) );
+			$this->queue->scheduleAt( $at, $held );
 			return 'disabled';
 		}
 		// A retry can land after the subscription ended (its cancel event already delivered); a late paid would reopen it.
@@ -102,7 +110,12 @@ final class PaymentSender {
 			return 'final';
 		}
 		if ( $attempt + 1 >= self::MAX_ATTEMPTS ) {
-			$this->shop->addNote( $noteId, 'AwareWave：付款事件 ' . $eventId . ' 已送 ' . self::MAX_ATTEMPTS . ' 次仍失敗（' . $why . '），停止重試；請人工登記。' );
+			// Kept, not dropped: a slow tail retry every 6 h and one e-mail per event (HeldDelivery).
+			if ( empty( $job['alerted'] ) ) {
+				$this->shop->addNote( $noteId, 'AwareWave：付款事件 ' . $eventId . ' 已送 ' . self::MAX_ATTEMPTS . ' 次仍失敗（' . $why . '），改為每 6 小時再送一次，已寄信通知管理員。' );
+			}
+			[ $at, $tail ] = $this->held->tail( $job, (int) call_user_func( $this->clock ), '付款事件', $why );
+			$this->queue->scheduleAt( $at, $tail );
 			return 'gave_up';
 		}
 		$job['attempt'] = $attempt + 1;
