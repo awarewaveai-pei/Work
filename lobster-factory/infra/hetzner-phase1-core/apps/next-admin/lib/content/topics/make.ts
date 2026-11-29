@@ -28,7 +28,7 @@ import { makeContentImage } from "@/lib/content/image/make-image";
 import { MAX_COVER_IMAGE_BYTES, storeCoverOn } from "@/lib/content/cover/store";
 import { SITE_COVER_SIZE, baseRatioFor, coverSizeFor, coverSizesFor, draftCoverSize, extraBaseRatios, isSiteSize, sizeKey, type CoverSize } from "@/lib/content/cover/sizes";
 import type { AspectRatio, TarotModel } from "@/lib/tarot/image-gen";
-import { getDesignObjectByUrl, isMintedDesignUrl, isR2Configured } from "@/lib/storage/r2";
+import { buildDesignKey, getDesignObjectByUrl, isMintedDesignUrl, isR2Configured, putDesignObject } from "@/lib/storage/r2";
 import { accountPlatforms, addImage, addVideo, getPost, listAccounts, savePost, type MediaInput } from "@/lib/social/store";
 import { applyAction } from "@/lib/social/actions";
 import { requiresReview } from "@/lib/social/review";
@@ -333,29 +333,48 @@ export function externalSubmission(t: Pick<Topic, "source_ref">): ExternalSubmis
   };
 }
 
-/** A picture's width / height, read from our bucket (the url passed isMintedDesignUrl). */
-async function storedRatio(url: string): Promise<number | null> {
-  const got = await getDesignObjectByUrl(url, MAX_COVER_IMAGE_BYTES);
-  if (!got.ok) return null;
-  const { default: sharp } = await import("sharp");
-  const { width, height } = await sharp((got as { body: Buffer }).body).metadata();
-  return width && height ? width / height : null;
-}
-
-/** Off by at most 3% (1344x768 is 16:9; 1536x1024 is not). */
+/** Off by at most 3% counts as the ratio (1344x768 is 16:9); anything further is cut to it. */
 const RATIO_SLACK = 0.03;
 const ratioValue = (r: AspectRatio) => { const [w, h] = r.split(":").map(Number); return w / h; };
 
-/** G2: the handed-in pictures as an ImageSource -- nothing drawn, nothing paid. A picture missing, unreadable or not in its
- *  ratio is null, so finishArticle's own fallback applies (placeholder removed; cover on the first body image; a social
- *  cover cut from the website's picture), and `notes` (a passing check each) says which. */
+/** The picture at `url` (our bucket: it passed isMintedDesignUrl) in `ratio`: itself when already in it, else centre-cut
+ *  to it and stored as a new designs object (as the image probe does: "比例不同會置中裁切"). Throws when it cannot be
+ *  read or stored. */
+async function inRatio(url: string, ratio: AspectRatio): Promise<{ url: string; cut?: string }> {
+  const got = await getDesignObjectByUrl(url, MAX_COVER_IMAGE_BYTES);
+  if (!got.ok) throw new Error((got as { error: string }).error);
+  const { default: sharp } = await import("sharp");
+  const body = (got as { body: Buffer }).body;
+  const { width, height } = await sharp(body).metadata();
+  if (!width || !height) throw new Error("no_size");
+  const want = ratioValue(ratio);
+  if (Math.abs(Math.log(width / height / want)) <= RATIO_SLACK) return { url };
+  const w = width / height > want ? Math.round(height * want) : width;
+  const h = width / height > want ? height : Math.round(width / want);
+  const out = await sharp(body).extract({ left: Math.floor((width - w) / 2), top: Math.floor((height - h) / 2), width: w, height: h })
+    .webp({ quality: 88 }).toBuffer();
+  const key = buildDesignKey("image/webp");
+  if (!key) throw new Error("key_failed");
+  const put = await putDesignObject(key, out, "image/webp");
+  if (!put.ok) throw new Error((put as { error: string }).error);
+  return { url: put.publicUrl, cut: `${width}×${height}` };
+}
+
+/** G2: the handed-in pictures as an ImageSource -- nothing drawn, nothing paid. A picture off its ratio (body 3:2, cover
+ *  16:9, the social one 1:1) is centre-cut to it and used. Only a picture missing or unreadable is null, so finishArticle's
+ *  own fallback applies (placeholder removed; cover on the first body image; a social cover cut from the website's
+ *  picture); `notes` (a passing check each) says what was cut or left out. */
 export function submittedImages(s: ExternalSubmission, notes: ReviewCheck[]): ImageSource {
   const note = (detail: string) => { notes.push({ name: "image", pass: true, detail }); };
   const usable = async (url: string, ratio: AspectRatio, what: string) => {
-    const r = await storedRatio(url).catch(() => null);
-    if (r === null) { note(`${what}讀不到，沒有用`); return null; }
-    if (Math.abs(Math.log(r / ratioValue(ratio))) > RATIO_SLACK) { note(`${what}不是 ${ratio}，沒有用`); return null; }
-    return url;
+    try {
+      const r = await inRatio(url, ratio);
+      if (r.cut) note(`${what}是 ${r.cut}，已置中裁成 ${ratio}`);
+      return r.url;
+    } catch (e) {
+      note(`${what}讀不到或存不了（${e instanceof Error ? e.message : String(e)}），沒有用`);
+      return null;
+    }
   };
   return {
     body: async (index) => {

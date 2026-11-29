@@ -13,6 +13,7 @@ const m = vi.hoisted(() => ({
   rendered: [] as Array<{ bg: string; size: { width: number; height: number } }>,
   saved: [] as Array<{ targets: Array<{ account_id: string; custom_body: string | null }> }>,
   stored: 0,
+  puts: [] as Buffer[],
 }));
 vi.mock("@/lib/entitlements/grant", () => ({ runForOrg: (_o: string, _a: string, fn: () => unknown) => fn(), grantFor: async () => ({ actor: "staff:x" }) }));
 vi.mock("@/lib/content/brand-voice-store", () => ({ loadSiteBrand: async () => ({ organizationId: "org1", defaults: {} }) }));
@@ -21,7 +22,7 @@ vi.mock("@/lib/storage/r2", async (orig) => ({
   isR2Configured: () => true,
   getDesignObjectByUrl: async (u: string) => (m.pictures.has(u) ? { ok: true, body: m.pictures.get(u)!, contentType: "image/png" } : { ok: false, error: "missing" }),
   buildDesignKey: () => "designs/2026-11/cover.webp",
-  putDesignObject: async () => ({ ok: true, publicUrl: `https://cdn/cover-${++m.stored}.webp` }),
+  putDesignObject: async (_k: string, body: Buffer) => { m.puts.push(body); return { ok: true, publicUrl: `https://cdn/cover-${++m.stored}.webp` }; },
 }));
 vi.mock("@/lib/content/cover/render", () => ({
   renderCover: async (bg: Buffer, _t: unknown, _s: unknown, size: { width: number; height: number }) => {
@@ -73,7 +74,7 @@ const make = (t: Topic) => topicDeps(sb as never, "org1", "staff:x", { capTwd: 1
 type Check = { name: string; pass: boolean; detail: string };
 
 beforeEach(async () => {
-  Object.assign(m, { paid: 0, articleStage: 0, writer: 0, published: [], rendered: [], saved: [], stored: 0 });
+  Object.assign(m, { paid: 0, articleStage: 0, writer: 0, published: [], rendered: [], saved: [], stored: 0, puts: [] });
   m.pictures = new Map([[key(1), await png(300, 200)], [key(2), await png(300, 200)], [key(3), await png(320, 180)]]);
   vi.stubEnv("SERPER_API_KEY", "");
 });
@@ -89,6 +90,15 @@ describe("G2: an external topic", () => {
     expect(bodies).toEqual(SOCIAL);
     const social = (made.artifacts.social as { checks: Check[] }).checks.find((c) => c.name === "social");
     expect(social?.pass).toBe(true);
+  });
+
+  it("a 1:1 body picture is centre-cut to 3:2, stored, and that cut goes into its paragraph", async () => {
+    m.pictures.set(key(2), await png(300, 300));
+    const made = await make(topic());
+    expect(m.paid).toBe(0);
+    expect(await sharp(m.puts[0]).metadata()).toMatchObject({ width: 300, height: 200, format: "webp" });
+    expect(String(m.published[0].markdown)).toContain(["第二段", "![二](https://cdn/cover-1.webp)"].join("\n\n"));
+    expect((made.artifacts.article as { checks: Check[] }).checks).toContainEqual({ name: "image", pass: true, detail: "第 2 張內文圖是 300×300，已置中裁成 3:2" });
   });
 
   it("a channel without a text: the social check fails and names it", async () => {
