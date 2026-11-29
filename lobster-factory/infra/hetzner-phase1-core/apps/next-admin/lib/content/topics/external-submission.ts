@@ -1,9 +1,10 @@
 // G3: the one place an article handed in from outside becomes a topic (PLAN-GPT-INTAKE). Both doors call it: the MCP
 // internal route (G4, via "mcp") and the web form route (W1, via "web", which checks the person itself). In order:
 // validate (nothing is written when anything fails) -> the site and its organization (an MCP submission only for an
-// organization the owner's subscription may serve) -> the same request again returns the same topic -> one 'manual'
-// topic with source_ref.via = "external" carrying what make.ts externalSubmission reads -> started as 「核准並開始」 starts
-// a topic (the topic's blocker incl. its features, the brand's daily cap), the making run after the answer.
+// organization the owner's subscription may serve) -> the same request again returns the same topic (and starts one
+// the daily cap held back) -> one 'manual' topic with source_ref.via = "external" carrying what make.ts
+// externalSubmission reads -> started as 「核准並開始」 starts a topic (the topic's blocker incl. its features, the
+// brand's daily cap), the making run after the answer.
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseWriteClient } from "@/lib/supabase-server";
@@ -114,7 +115,15 @@ export async function acceptExternalSubmission(input: ExternalInput, who: Submit
   const same = (t: Topic): AcceptResult => ({ ok: true, topicId: t.id, status: t.status, created: false, missingSocial });
 
   const earlier = await ports.byRequest(input.siteId, input.requestId);
-  if (earlier) return earlier.organization_id === orgId ? same(earlier) : { ok: false, code: "forbidden", error: "requestId 已被別的組織用過" };
+  if (earlier) {
+    if (earlier.organization_id !== orgId) return { ok: false, code: "forbidden", error: "requestId 已被別的組織用過" };
+    // approved and never started (the daily cap held it): the same request tries the start again. Any other state is only read.
+    if (earlier.status !== "approved" || earlier.started_on) return same(earlier);
+    const { deps, cap } = await ports.pipeline(orgId, who.actor);
+    const held = await deps.blocker(earlier);
+    if (held) return { ok: true, topicId: earlier.id, status: earlier.status, created: false, missingSocial, note: held };
+    return { ok: true, topicId: earlier.id, created: false, missingSocial, ...(await startNow(ports, deps, cap, earlier)) };
+  }
 
   const meta = parseArticleMeta(input.markdown)!;
   const row: NewTopic = {
@@ -141,10 +150,19 @@ export async function acceptExternalSubmission(input: ExternalInput, who: Submit
   }
   const approved = await ports.approve(created);
   if (!approved) return { ok: true, topicId: created.id, status: created.status, created: true, missingSocial, note: "題目剛被別處改動，沒有開始" };
-  const started = await deps.start(approved, cap);   // counted on the brand's own day
-  if (!started) return { ok: true, topicId: approved.id, status: approved.status, created: true, missingSocial,
-    note: `今天已經開始 ${cap} 題（每天上限），題目已核准，等排程或明天按「開始」` };
+  return { ok: true, topicId: approved.id, created: true, missingSocial, ...(await startNow(ports, deps, cap, approved)) };
+}
+
+/** Starts an approved topic under the daily cap (counted on the brand's own day); its making runs after the answer. */
+async function startNow(ports: AcceptPorts, deps: TickDeps, cap: number, approved: Topic): Promise<{ status: TopicStatus; note?: string }> {
+  const started = await deps.start(approved, cap);
+  if (!started) {
+    // null is also "another caller started it first" (the same request twice at once): read before blaming the cap
+    const now = await ports.byRequest(approved.site_id!, String(approved.source_ref.request_id));
+    if (now && (now.status !== "approved" || now.started_on)) return { status: now.status };
+    return { status: approved.status, note: `今天已經開始 ${cap} 題（每天上限），題目已核准，等排程或明天按「開始」` };
+  }
   ports.later(() => makeStarted(deps, started).then((r) => console.info(`[content/topics/external] ${started.id} ${r}`),
     (e) => console.error(`[content/topics/external] ${started.id} not recorded:`, e)));
-  return { ok: true, topicId: started.id, status: started.status, created: true, missingSocial };
+  return { status: started.status };
 }
