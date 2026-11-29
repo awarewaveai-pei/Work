@@ -108,7 +108,11 @@ export const STEPS = [
   { n: 36, code: 'G2', group: 'B3d', title: 'GPT 交稿第二步：交來的稿走收尾，不花錢、不自動發布', plain: 'GPT 交來的文章和圖直接走後半段：封面套版、圖放在對應段落、SEO、檢查、WP 草稿；社群貼文用 GPT 交的文字。不呼叫任何付費 AI。交進來的稿一律停在草稿，等你按發布。',
     gate: '全套測試通過；外部題目付費呼叫 0 次；網站設自動發布也停在已審核。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: '062238619', depends: ['G1'], card: 'briefs/G2-external-article-finish.md' },
   { n: 37, code: 'G3', group: 'B3d', title: 'GPT 交稿第三步：唯一的收件處', plain: 'MCP 和網頁表單之後都把稿交到同一個地方。它先檢查稿件（SEO、圖數對得上、圖片是自家儲存的），同一份稿重送不會建兩次，再建題目並開始。這張只做收件處本身，還沒有入口。',
-    gate: '全套測試通過；同一個交稿編號重送只有一筆題目。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['G2'], card: 'briefs/G3-accept-external-submission.md' },
+    gate: '全套測試通過；同一個交稿編號重送只有一筆題目。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'f41b1449b', depends: ['G2'], card: 'briefs/G3-accept-external-submission.md' },
+  { n: 38, code: 'G4', group: 'B3d', title: 'GPT 交稿入口：ChatGPT 用 MCP 交稿', plain: 'ChatGPT 用一個新工具 submit_article 交文章、內文圖、封面底圖、社群文字。圖片存到自家儲存空間，再交給收件處。原本的 create_test_post 先保留。',
+    gate: '全套測試通過；同一個交稿編號不會重送；沒有密鑰的呼叫被擋。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['G3'], card: 'briefs/G4-mcp-submit-article.md' },
+  { n: 39, code: 'W1', group: 'B3d', title: '網頁交稿入口：content.aware-wave.com 與 app 的題目頁', plain: '在題目頁加一個「交付外部稿件」區塊：貼文章、上傳圖片、填各頻道的社群文字，送出就建題目。各公司的人只看得到自己的網站；你用員工身分可以操作全部。產品門和員工頁共用同一個畫面。',
+    gate: '全套測試通過；別的公司的網站看不到也交不了；兩邊都能實際交一篇。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['G3'], card: 'briefs/W1-W2-web-submit.md' },
 ];
 
 const ASK = (yes, no) => [{ k: '同意', t: yes, pick: true }, { k: '先不要', t: no }];
@@ -305,5 +309,11 @@ export const RISKS = [
   { batch: 'G2（交來的稿走收尾）驗收', rows: [
     { card: 'G2', risk: '比例不對的圖被裁切後另存一份，原圖也留在儲存空間。', act: '不處理：量很小（每篇幾張、每張 200KB 內），原圖留著可以對照。' },
     { card: 'G2', risk: '封面底圖若不是 16:9，紀錄裡的底圖是裁過的那張。', act: '不處理：套版用的就是裁過的那張，紀錄跟實際一致。' },
+  ] },
+  { batch: 'G3（唯一收件處）驗收', rows: [
+    { card: 'G3', risk: '用交稿編號查題目的那段資料庫查詢只在假資料上測過。', act: 'G6 實測時用同一個編號重交一次，確認只有一筆題目。' },
+    { card: 'G3', risk: '碰到每日上限時題目已核准但沒開始，用同一個編號重交也不會再試。', act: '要處理：G4 加一條，重交時題目若還卡在「已核准未開始」就再試一次開始。' },
+    { card: 'G3', risk: '漏交某個頻道的社群文字不會擋下來。', act: '不處理：題目上會出現不通過的檢查並寫明是哪個頻道，人看了再補。' },
+    { card: 'G3', risk: '外部稿不花錢，仍然要有文章與社群改寫的權限。', act: '不處理：權限代表能不能用這個功能，跟花不花錢無關。沒開的公司會在交稿當下被擋並寫明缺哪一項，不會做到一半才失敗。' },
   ] },
 ];
