@@ -314,11 +314,7 @@ $("gallery").onclick = (e) => {
     VideoWorkbench.characters.save(c).catch(VideoWorkbench.reportError);
     render();
   }
-  if (b.dataset.act === "add") {
-    c.inLibrary = true;
-    VideoWorkbench.characters.save(c).catch(VideoWorkbench.reportError);
-    toast("已加入素材庫，可在生成影片時引用");
-  }
+  if (b.dataset.act === "add") addToLibrary(c);
   if (b.dataset.act === "edit") {
     selected = c;
     draft = {
@@ -333,6 +329,16 @@ $("gallery").onclick = (e) => {
     fullEditor();
   }
 };
+// 加入素材庫: the same picture already in the library is named after the character, not added twice (runtime.js addCharacter).
+function addToLibrary(c, { quiet = false } = {}) {
+  VideoWorkbench.assets
+    .addCharacter(c)
+    .then((v) => {
+      if (v.inLibrary) c.inLibrary = true;
+      if (!quiet) toast(v.inLibrary ? "已加入素材庫，可在生成影片時引用" : "素材庫已有這張圖，已標上角色名稱「" + (c.name || "") + "」");
+    })
+    .catch(VideoWorkbench.reportError);
+}
 function closeDetailPage() {
   const root = $("detailRoot");
   if (root) root.remove();
@@ -363,14 +369,9 @@ function detailModal(c) {
       VideoWorkbench.characters.save(c).catch(VideoWorkbench.reportError);
       detailModal(c);
     }
-    if (a === "add") {
-      c.inLibrary = true;
-      VideoWorkbench.characters.save(c).catch(VideoWorkbench.reportError);
-      toast("已加入素材庫，可在生成影片時引用");
-    }
+    if (a === "add") addToLibrary(c);
     if (a === "generate") {
-      c.inLibrary = true;
-      VideoWorkbench.characters.save(c).catch(VideoWorkbench.reportError);
+      addToLibrary(c, { quiet: true });
       closeDetailPage();
       VideoWorkbench.navigate("generator");
     }

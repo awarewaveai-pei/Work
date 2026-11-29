@@ -30,12 +30,17 @@ function interactionsTextUsd(model, usage, bound = {}) {
   return textUsd(model, counted ? { input_tokens: tok(usage.total_input_tokens), output_tokens: tok(usage.total_output_tokens) + tok(usage.total_thought_tokens) } : null, bound);
 }
 // Token-billed OpenAI image models (OPENAI_TOKEN_PRICED_IMAGE_MODELS; a dated snapshot = its base id); no usage = the
-// highest per-image estimate. A model only priced by name resemblance is refused.
-function imageUsd(model, usage) {
+// catalog's per-image estimate for the quality the request sent (openai-low/medium/high; none named = high, the
+// highest). A model only priced by name resemblance is refused.
+function imageUsd(model, usage, quality = "high") {
   const base = String(model).replace(/-\d{4}-\d{2}-\d{2}$/, "");
   if (!rates.OPENAI_TOKEN_PRICED_IMAGE_MODELS.includes(base)) throw unpriced(model);
   const r = rates.OPENAI_IMAGE_TOKEN_RATES;
-  if (!usage || !Number.isFinite(Number(usage.output_tokens))) return rates.IMAGE_RATES["openai-high"].usd;
+  if (!usage || !Number.isFinite(Number(usage.output_tokens))) {
+    const row = rates.IMAGE_RATES["openai-" + quality];
+    if (!row) throw unpriced(model + " " + quality);
+    return row.usd;
+  }
   const d = usage.input_tokens_details || {},
     text = d.text_tokens ?? (d.image_tokens === undefined ? usage.input_tokens : tok(usage.input_tokens) - tok(d.image_tokens));
   return round((tok(text) * r.textInPerM + tok(d.image_tokens) * r.imageInPerM + tok(usage.output_tokens) * r.imageOutPerM) / 1e6);
@@ -171,10 +176,11 @@ const musicPrice = (model) => at(() => (rates.MUSIC_RATES[model]?.usdPerSong !==
 const transcribePrice = (model) => at(() => ({ usd: transcribeUsd(model, 60), unit: "分鐘", ...(rates.GEMINI_TRANSCRIBE_RATES[model] ? { estimate: true } : {}) }));
 // Unit prices the buttons show before a click (capabilities.prices -> shared/paid-price.js), from the same functions the
 // charge uses. Text: one call at the 3000-token output cap plus a nominal 20000-char input. An unpriced model = null.
-function displayPrices({ text, image, audio, transcribe, music }) {
+// Image: the catalog row of the quality the request sends (imageQuality = generation-policy.cjs IMAGE_QUALITY).
+function displayPrices({ text, image, imageQuality, audio, transcribe, music }) {
   return {
     "video.script": at(() => ({ usd: textUsd(text, null, { inputChars: 20000, maxOutputTokens: 3000 }), unit: "次", estimate: true })),
-    "video.image": at(() => ({ usd: imageUsd(image), unit: "張", estimate: true })),
+    "video.image": at(() => ({ usd: imageUsd(image, null, imageQuality), unit: "張", estimate: true })),
     "video.tts": speechPrice(audio),
     "video.transcribe": transcribePrice(transcribe),
     "video.music": musicPrice(music),

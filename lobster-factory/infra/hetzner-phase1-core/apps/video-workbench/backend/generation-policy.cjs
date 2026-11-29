@@ -14,6 +14,10 @@ const speech = require("./speech.cjs");
 const music = require("./music.cjs");
 const toolCosts = Object.freeze({ removeBackground: TOOL_RATES["bg-remove"].usd });
 const models = (env) => ({ image: vwEnv(env, "IMAGE_MODEL") || "gpt-image-2.5-flare", video: videoModels(env)[0].id, audio: speech.defaultModel(env).id, music: music.defaultModel(env).id });
+// The quality every OpenAI image request sends (api.cjs image branch). Named, never "auto": auto lets OpenAI pick a quality
+// per prompt, so no price could be shown before the click. The button price is cost-model's openai-<quality> row
+// (provider-cost.cjs displayPrices), the charge is the reply's usage.
+const IMAGE_QUALITY = "medium";
 // Video models the vendor shut down (OpenAI GET /v1/models/sora-2: shutdown_date 2026-09-24). A saved setting or an
 // old job naming one runs the default; the page says so once (shared/models.js replaceRetired).
 const RETIRED_VIDEO_MODELS = Object.freeze({ "sora-2": "Sora 2", "sora-2-pro": "Sora 2 Pro" });
@@ -122,4 +126,4 @@ function imageDimensions(settings) {
   const dimensions = imageOutputs[settings.quality]?.[settings.ratio];
   if (settings.imageLayout !== 'center-crop' || !Array.isArray(dimensions)) throw Error('圖片輸出設定無效'); return dimensions;
 }
-module.exports = { provider, models, videoModels, videoVendor, checkVideoImages, referenceList,RETIRED_VIDEO_MODELS, videoModelOf, toolCosts, capabilities, validate, imageOutputs, imageDimensions };
+module.exports = { provider, models, IMAGE_QUALITY, videoModels, videoVendor, checkVideoImages, referenceList,RETIRED_VIDEO_MODELS, videoModelOf, toolCosts, capabilities, validate, imageOutputs, imageDimensions };

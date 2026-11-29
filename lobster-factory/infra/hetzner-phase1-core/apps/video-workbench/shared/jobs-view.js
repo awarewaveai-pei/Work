@@ -390,7 +390,7 @@
       }
       if (v.result?.url) {
         if (v.status === "succeeded") {
-          VideoWorkbench.assets.save(VideoWorkbench.jobAsset(v)).catch(VideoWorkbench.reportError);
+          VideoWorkbench.assets.saveJob(v).catch(VideoWorkbench.reportError);
           // Card PJ.2: back to its episode; a closed panel leaves it to the top page's reconcile (same settle, once).
           VideoWorkbench.spine?.settle(v).then(() => {
             if (completionNotice) { completionNotice = false; VideoWorkbench.notifyNext(v).catch(VideoWorkbench.reportError); }

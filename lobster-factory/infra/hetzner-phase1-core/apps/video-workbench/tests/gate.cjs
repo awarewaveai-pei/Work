@@ -58,6 +58,7 @@ const tests = [
   "style-literals",
   "w1-story-cast",
   "w2-motion",
+  "w4-image-price",
 ];
 const checks = [
   "server.cjs",

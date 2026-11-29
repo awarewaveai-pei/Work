@@ -153,7 +153,7 @@ const open = async (context, base) => {
       const done = await settle(first.json.id, ["succeeded", "failed"]);
       assert.equal(done.status, "succeeded", done.error);
       // costUsd since 9465bbc8c (api.cjs imageUsd): the fake reply has no usage, so the price is the model's per-image estimate.
-      const costUsd = require("../backend/provider-cost.cjs").imageUsd("gpt-image-2.5-flare");
+      const costUsd = require("../backend/provider-cost.cjs").imageUsd("gpt-image-2.5-flare", null, require("../backend/generation-policy.cjs").IMAGE_QUALITY);
       assert(costUsd > 0);
       assert.deepEqual(done.result.origin, { kind: "ai_generated", model: "gpt-image-2.5-flare", provider: "OpenAI", costUsd });
       const ledger = JSON.parse(fs.readFileSync(path.join(dataDir, "jobs.json"), "utf8"));

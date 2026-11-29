@@ -173,7 +173,16 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     settling.set(job.id, run);
     return run;
   }
+  // job.costUsd is the one cost field GET /generations/<id> answers. Image / speech / edit runs set it; video, music,
+  // enhance and the other runs price only result.origin.costUsd (what the usage report sends): copied so every succeeded
+  // job states the cost it was charged -- at settle, and on GET for a job settled before this existed.
+  function statedCost(job) {
+    if (job.status !== "succeeded" || job.costUsd !== undefined || !Number.isFinite(job.result?.origin?.costUsd)) return;
+    job.costUsd = job.result.origin.costUsd;
+    persist();
+  }
   async function settleOnce(job) {
+    statedCost(job);
     if (unsettled(job) && (!main || !job.result.url)) {
       job.result.ledger = main ? "no_file" : "local_mode";
       persist();
@@ -950,6 +959,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
               : ["9:16", "4:5"].includes(ratio)
                 ? "1024x1536"
                 : "1024x1024",
+          quality: generationPolicy.IMAGE_QUALITY,
           n: 1,
         };
         let result;
@@ -977,7 +987,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           result = await r.json();
         } else result = await provider("/images/generations", body, signal);
         if (!result.data?.[0]?.b64_json) throw Error("圖片服務沒有回傳圖片");
-        job.costUsd = costs.imageUsd(providerModels.image, result.usage);
+        job.costUsd = costs.imageUsd(providerModels.image, result.usage, body.quality);
         job.result = {
           url: output(Buffer.from(result.data[0].b64_json, "base64"), "png"),
         };
@@ -1135,6 +1145,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       }
       persist();
     }
+    statedCost(job);
     if (job.status !== before || unsettled(job) || (main && job.status === "succeeded" && (job.ledgerError || job.releaseTextError || job.coverRegisterError))) {
       let timer;
       const waited = new Promise((r) => (timer = setTimeout(r, settleWaitMs, false)));
@@ -1548,7 +1559,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (req.method === "GET" && route === "/capabilities") {
         await elevenlabs.account(env, fetchImpl); // the plan + credits the ElevenLabs rows price by (cached 10 min)
         const soundOut = await soundPolicy.allowed(); // plan U7: rows that send sound out are off for a client who keeps it here
-        json(res, 200, { ...generationPolicy.capabilities(env, mediaTools.supported), blender: { ...require("./blender.cjs").capability(env), motions: blender3d().motions }, imageTo3d: imageTo3d.capability(env, { priced: !!main }), prices: costs.displayPrices({ ...providerModels, text: textModel, transcribe: transcribe.defaultEngine(env).model }), editorAgent: { ready: !!env.OPENAI_API_KEY }, transcribe: transcribe.capability(env, undefined, { soundOut }), audioTools: audioTools.capability(env, { soundOut }), imageEdit: imageEdit.capability(env), maxSentReferences: MAX_SENT_REFERENCES, remotion: await remotion.configured(env, appDir), remotionTemplates: remotion.catalog, introStyles: remotion.introStyles, sceneImage: sceneImage.capability(main), visualStyles: require("./visual-styles.cjs").catalog,
+        json(res, 200, { ...generationPolicy.capabilities(env, mediaTools.supported), blender: { ...require("./blender.cjs").capability(env), motions: blender3d().motions }, imageTo3d: imageTo3d.capability(env, { priced: !!main }), prices: costs.displayPrices({ ...providerModels, imageQuality: generationPolicy.IMAGE_QUALITY, text: textModel, transcribe: transcribe.defaultEngine(env).model }), editorAgent: { ready: !!env.OPENAI_API_KEY }, transcribe: transcribe.capability(env, undefined, { soundOut }), audioTools: audioTools.capability(env, { soundOut }), imageEdit: imageEdit.capability(env), maxSentReferences: MAX_SENT_REFERENCES, remotion: await remotion.configured(env, appDir), remotionTemplates: remotion.catalog, introStyles: remotion.introStyles, sceneImage: sceneImage.capability(main), visualStyles: require("./visual-styles.cjs").catalog,
           reference: require("./reference.cjs").allowed(env, req) && require("./reference.cjs").present(env),
           // P6 L3: connected = finished videos open next-admin /release (same origin) for review and delivery.
           // Plan X3: storageBases = our own storage (next-admin r2.ts publicBucketBases); [] when it cannot be read now.
