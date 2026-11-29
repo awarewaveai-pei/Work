@@ -61,7 +61,8 @@ final class StoreModule {
 		);
 
 		// WordPress deleted a user / changed an email -> the app knows (ADR 021 G10, M10). Registered while off too: the
-		// event is queued and held (HeldDelivery), never lost.
+		// event is queued and held (HeldDelivery), never lost. Payment events are NOT queued while off: off = the whole shop is
+		// retired (Rollback = switch off, no AW product or checkout gate mounted), so there is no AW payment to report.
 		$memberEvents = new MemberEvents( $settings, $http );
 		$memberEvents->register();
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {

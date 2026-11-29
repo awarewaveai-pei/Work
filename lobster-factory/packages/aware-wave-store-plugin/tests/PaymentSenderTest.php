@@ -87,8 +87,14 @@ final class PaymentSenderTest extends TestCase {
 		$shop  = new FakeShop();
 		$queue = new FakeQueue();
 		$mails = array();
+		$seen  = array();
 		$held  = new HeldDelivery( function ( string $to, string $subject, string $body ) use ( &$mails ) {
 			$mails[] = $subject;
+			return true;
+		}, function () use ( &$seen ) {
+			return $seen;
+		}, function ( array $ids ) use ( &$seen ) {
+			$seen = $ids;
 		} );
 		$now   = function () {
 			return 1000;

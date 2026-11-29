@@ -23,6 +23,10 @@ final class ResendDeletedCommand {
 			\WP_CLI::success( 'member_deleted queued for WP user ' . (int) $args[0] . '; Action Scheduler sends it.' );
 			return;
 		}
-		\WP_CLI::error( $out === 'user_exists' ? 'WP user ' . (int) $args[0] . ' still exists; nothing sent.' : 'Give a WP user id.' );
+		$msgs = array(
+			'user_exists'     => 'WP user ' . (int) ( $args[0] ?? 0 ) . ' still exists; nothing sent.',
+			'schedule_failed' => 'Action Scheduler refused the event; nothing queued. Check that WooCommerce is active, then run again.',
+		);
+		\WP_CLI::error( $msgs[ $out ] ?? 'Give a WP user id.' ); // exits non-zero
 	}
 }

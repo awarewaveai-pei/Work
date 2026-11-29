@@ -27,6 +27,10 @@ final class MemberEventsTest extends TestCase {
 
 	/** @var list<array{0:string,1:string,2:string}> */
 	private $mails = array();
+	/** @var list<string> */
+	private $seen = array();
+	/** @var bool */
+	private $mailFails = false;
 
 	private function events( FakeHttp $http, bool $enabled = true ): MemberEvents {
 		return new MemberEvents(
@@ -42,8 +46,15 @@ final class MemberEventsTest extends TestCase {
 				$this->logged[] = $line;
 			},
 			new HeldDelivery(
-				function ( string $to, string $subject, string $body ): void {
+				function ( string $to, string $subject, string $body ) {
 					$this->mails[] = array( $to, $subject, $body );
+					return ! $this->mailFails;
+				},
+				function (): array {
+					return $this->seen;
+				},
+				function ( array $ids ): void {
+					$this->seen = $ids;
 				}
 			)
 		);
@@ -153,5 +164,44 @@ final class MemberEventsTest extends TestCase {
 		$this->assertCount( 1, $this->queued );
 		$body = json_decode( $this->queued[0][1]['body'], true );
 		$this->assertSame( array( 'member_deleted', 2 ), array( $body['kind'], $body['wp_user_id'] ) );
+	}
+
+	public function test_two_jobs_with_the_same_event_id_send_one_alert(): void {
+		$ev   = $this->events( new FakeHttp( 503 ) );
+		$base = array( 'event_id' => 'member_deleted:42:same', 'body' => '{}', 'attempt' => MemberEvents::MAX_ATTEMPTS - 1 );
+		$ev->deliver( $base );
+		$ev->deliver( $base );
+		$this->assertCount( 1, $this->mails );
+	}
+
+	public function test_a_failed_mail_is_sent_again_on_the_next_tail_retry(): void {
+		$ev   = $this->events( new FakeHttp( 503 ) );
+		$base = array( 'event_id' => 'member_deleted:42:mail', 'body' => '{}', 'attempt' => MemberEvents::MAX_ATTEMPTS - 1 );
+		$this->mailFails = true;
+		$ev->deliver( $base );
+		$this->assertCount( 1, $this->mails );
+		$this->mailFails = false;
+		$ev->deliver( array_shift( $this->queued )[1] );
+		$this->assertCount( 2, $this->mails, 'not marked sent after a failed wp_mail' );
+		$ev->deliver( array_shift( $this->queued )[1] );
+		$this->assertCount( 2, $this->mails, 'marked once it went out' );
+	}
+
+	public function test_resend_deleted_fails_when_scheduling_fails_and_the_command_exits_with_an_error(): void {
+		require_once __DIR__ . '/stubs/wp-cli.php';
+		$ev = new MemberEvents(
+			new Settings( true, 'https://app.aware-wave.com', self::SECRET, self::SECRET ),
+			new FakeHttp( 200 ),
+			function ( int $at, array $job ): bool {
+				return false;
+			},
+			function (): int {
+				return $this->now;
+			},
+			function ( string $line ): void {}
+		);
+		$this->assertSame( 'schedule_failed', $ev->resendDeleted( 2, function ( int $id ): bool { return false; } ) );
+		$this->expectException( \RuntimeException::class );
+		( new \AwareWave\Store\ResendDeletedCommand( $ev ) )( array( '2' ) );
 	}
 }

@@ -111,7 +111,7 @@ final class PaymentSender {
 		}
 		if ( $attempt + 1 >= self::MAX_ATTEMPTS ) {
 			// Kept, not dropped: a slow tail retry every 6 h and one e-mail per event (HeldDelivery).
-			if ( empty( $job['alerted'] ) ) {
+			if ( empty( $job['tailed'] ) ) {
 				$this->shop->addNote( $noteId, 'AwareWave：付款事件 ' . $eventId . ' 已送 ' . self::MAX_ATTEMPTS . ' 次仍失敗（' . $why . '），改為每 6 小時再送一次，已寄信通知管理員。' );
 			}
 			[ $at, $tail ] = $this->held->tail( $job, (int) call_user_func( $this->clock ), '付款事件', $why );
