@@ -169,6 +169,15 @@ export async function topicsByWpPost(sb: SupabaseClient, orgId: string, siteIds:
   return out;
 }
 
+/** G3: the external topic a site's submission `requestId` made (source_ref.via = "external"), any organization: the caller
+ *  checks it is the site's. */
+export async function externalTopicByRequest(sb: SupabaseClient, siteId: string, requestId: string): Promise<Topic | null> {
+  const { data, error } = await sb.from("content_topics").select("*").eq("site_id", siteId)
+    .eq("source_ref->>via", "external").eq("source_ref->>request_id", requestId).limit(1);
+  if (error) fail("by_request", error);
+  return asTopics(data)[0] ?? null;
+}
+
 /** Inserts new topics; a keyword the brand already has that month is skipped, not an error. Returns what was added. */
 export async function proposeTopics(sb: SupabaseClient, rows: NewTopic[]): Promise<Topic[]> {
   if (!rows.length) return [];
