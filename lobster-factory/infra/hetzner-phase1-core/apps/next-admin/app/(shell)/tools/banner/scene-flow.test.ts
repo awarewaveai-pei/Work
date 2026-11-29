@@ -472,6 +472,18 @@ describe("R4-G F-a 主尺寸單獨生成不改其他尺寸", () => {
   });
 });
 
+describe("R4-G Codex F2 尺寸自己的位置等於主尺寸也保留", () => {
+  it("a size holding its own placement equal to the main size's keeps it after a tweak; the main size's drag does not move it", () => {
+    const A = "data:image/png;base64,MAIN45";
+    const st: State = { ...design, bgMode: "ai", bgImage: A, bgImageHasProduct: true, bgProductArea: areaOf.r4x5,
+      sizeOverrides: { r16x9: { bgImgScale: 1, bgImgX: 0, bgImgY: 0 } } };
+    const before = bgOf(st, "r16x9");
+    const back = enterSize(enterSize(st, "r16x9"), "r4x5");
+    expect(back.sizeOverrides.r16x9).toMatchObject({ bgImgScale: 1, bgImgX: 0, bgImgY: 0 });
+    expect(bgOf({ ...back, bgImgX: 0.2, bgImgScale: 1.3 }, "r16x9")).toEqual(before);
+  });
+});
+
 describe("R4-G F-b 有自己圖的尺寸升為主尺寸不改其他尺寸", () => {
   it("dropping the main size promotes a size with its own drawing; the size inheriting the old main picture keeps it", () => {
     const A = "data:image/png;base64,MAIN45", B = "data:image/png;base64,OWN916";
@@ -488,6 +500,7 @@ describe("R4-G F-b 有自己圖的尺寸升為主尺寸不改其他尺寸", () =
 describe("R4-G F-c 主尺寸單獨生成後新加的尺寸仍免費套候選", () => {
   it("a size picked after the main size was drawn on its own gets the candidate master + its own placement, no paid call", async () => {
     const { h, c, before } = await mainDrawnOnItsOwn();
+    Object.assign(h.state(), { bgImgX: 0.2 }); // Codex R4-G F1: the main size's drag survives placing the new size
     Object.assign(h.state(), toggleSizePick(h.state(), "r1x1"));
     expect(variantOf(h.state(), "r1x1").bgImage).toBe(DRAWN); // inherits the main size's drawing until placed
     expect(h.flow.addedOf(h.state(), c)).toEqual(["r1x1"]);
@@ -502,7 +515,7 @@ describe("R4-G F-c 主尺寸單獨生成後新加的尺寸仍免費套候選", (
     const b = drawn(v.bgProductArea!, pic, v, size);
     expect(b.x).toBeGreaterThanOrEqual(-0.5); expect(b.x + b.w).toBeLessThanOrEqual(size.w + 0.5);
     expect(b.y).toBeGreaterThanOrEqual(-0.5); expect(b.y + b.h).toBeLessThanOrEqual(size.h + 0.5);
-    expect(st).toMatchObject({ bgImage: DRAWN });
+    expect(st).toMatchObject({ bgImage: DRAWN, bgImgX: 0.2 });
     expect(bgOf(st, "r16x9")).toEqual(before.r16x9);
     expect(h.flow.addedOf(st, c)).toEqual([]);
   });

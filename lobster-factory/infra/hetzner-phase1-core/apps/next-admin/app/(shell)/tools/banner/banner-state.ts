@@ -372,10 +372,12 @@ export function leaveSize(st: State): State {
   const back: State = { ...st, ...main, editingSize: null };
   const base = variantOf(back, key, false);
   const diff = SIZE_KEYS.filter((f) => !sameField(st[f], base[f]));
+  const held = st.sizeOverrides[key] ?? {};
   const has = (g: readonly string[]) => diff.some((f) => g.includes(f));
-  // R4-G: a size's own picture keeps its own placement, a placement is kept whole -- a field equal to the main size's
-  // today must not start following the main size's next drag / picture
-  const keys = [...new Set([...diff, ...(has(OWN_TYPE) ? OWN_TYPE : []), ...(has(BG_PIC_KEYS) ? BG_SIZE_KEYS : has(BG_PLACE_KEYS) ? BG_PLACE_KEYS : [])])];
+  const bgHas = (g: readonly string[]) => has(g) || g.some((f) => held[f as keyof SizePatch] !== undefined);
+  // R4-G: a background the size held or now differs in is kept: its own picture with its own placement, a placement
+  // whole -- a field equal to the main size's today must not start following the main size's next drag / picture
+  const keys = [...new Set([...diff, ...(has(OWN_TYPE) ? OWN_TYPE : []), ...(bgHas(BG_PIC_KEYS) ? BG_SIZE_KEYS : bgHas(BG_PLACE_KEYS) ? BG_PLACE_KEYS : [])])];
   const patch = Object.fromEntries(keys.map((f) => [f, st[f]])) as SizePatch;
   return { ...back, sizeOverrides: { ...st.sizeOverrides, [key]: patch } };
 }
@@ -442,6 +444,16 @@ export function withSizeBackgrounds(st: State, pics: Partial<Record<PresetKey, B
       sizeOverrides[k] = rest;
     }
     return { ...m, ...(own ? bg(own) : {}), bgMode: "ai", sizeOverrides, saved: false };
+  });
+}
+/** R4-G: the master on sizes picked after it was applied (`sizes`): each gets the picture explicitly with its placement
+ *  in `placed` (none = centred). Nothing else changes -- the main size and every other size keep what they show. */
+export function withMasterOnSizes(st: State, master: BakedPicture, placed: Partial<Record<PresetKey, Pick<State, "bgImgScale" | "bgImgX" | "bgImgY">>>,
+  sizes: readonly PresetKey[]): State {
+  return onMain(st, (m) => {
+    const sizeOverrides = { ...m.sizeOverrides };
+    for (const k of sizes) if (k !== m.preset) sizeOverrides[k] = { ...sizeOverrides[k], ...backgroundFields(master.image, true, master.area), ...placed[k] };
+    return { ...m, sizeOverrides, saved: false };
   });
 }
 /** R4-E: the one write of a 16:9 master over the `sizes` it was applied to. A size in `placed` shows the master (the

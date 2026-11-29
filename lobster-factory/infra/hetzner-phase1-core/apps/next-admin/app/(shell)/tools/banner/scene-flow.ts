@@ -13,7 +13,7 @@ import { reservedAreas } from "./banner-layout";
 import { guardDrawn, type GuardResult, type PxBox } from "./design-colors";
 import { guardLane, sameDrawInputs } from "./contrast-run";
 import {
-  PRESETS, groundingOn, leaveSize, mainOf, measureBackground, pictureAspect, sceneBackground, selectedSizes, variantOf, withMasterBackground, withSharedBackground,
+  PRESETS, groundingOn, leaveSize, mainOf, measureBackground, pictureAspect, sceneBackground, selectedSizes, variantOf, withMasterBackground, withMasterOnSizes, withSharedBackground,
   withSizeBackgrounds, type BakedPicture, type PresetKey, type State,
 } from "./banner-state";
 import { locateNtd } from "@/lib/studio/locate-product";
@@ -321,23 +321,14 @@ export function sceneFlow(deps: {
     const m = leaveSize(st), own = (k: PresetKey) => m.sizeOverrides[k]?.bgImage !== undefined || m.sizeOverrides[k]?.bgImgScale !== undefined;
     return sel.filter((k) => k !== m.preset && !own(k));
   }
-  /** Free: the addedOf sizes get their own placement on `cell`'s master (a size no crop holds: centred, then leftOf);
-   *  every other size keeps what it shows now (its placement, drag included, or its own drawn picture). */
+  /** Free: the addedOf sizes get `cell`'s master with their own placement (a size no crop holds: centred, then leftOf);
+   *  every other size keeps what it shows now (withMasterOnSizes). */
   async function placeAdded(cell: OkCell): Promise<boolean> {
     const pic = sizeOf.get(cell.image), area = cell.area;
     if (paidRuns || !pic || !area || !addedOf(deps.current(), cell).length) return false;
     return lane.runAs(lane.claim(), (prev) => {
-      const added = addedOf(prev, cell), sizes = selectedSizes(prev);
-      if (!added.length) return prev;
-      const placed: Partial<Record<PresetKey, Pick<State, "bgImgScale" | "bgImgX" | "bgImgY">>> = masterPlacements(pic, area, added).placed;
-      const own: Partial<Record<PresetKey, BakedPicture>> = {};
-      for (const k of sizes) {
-        if (added.includes(k)) continue;
-        const v = variantOf(prev, k);
-        if (v.bgImage === cell.image) placed[k] = { bgImgScale: v.bgImgScale, bgImgX: v.bgImgX, bgImgY: v.bgImgY };
-        else if (v.bgImage && v.bgImageHasProduct) own[k] = { image: v.bgImage, area: v.bgProductArea };
-      }
-      return withMasterBackground(prev, { image: cell.image, area }, placed, own, sizes);
+      const added = addedOf(prev, cell);
+      return added.length ? withMasterOnSizes(prev, { image: cell.image, area }, masterPlacements(pic, area, added).placed, added) : prev;
     }, deps.check, merge, failed("新加的尺寸沒有套用這張，請再按一次。"));
   }
 
