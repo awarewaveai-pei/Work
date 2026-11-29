@@ -373,6 +373,8 @@ export const RISKS = [
   { card: 'M4', said: '換成 Kadence 後表頭少了服務條款、範例頁面、隱私權政策、帳號圖示），twentytwentyfive 的頁尾連結不見。', handling: '已修（SDK 小卡，US$0.61）：主選單接回表頭與手機版、頁尾放服務條款與隱私權政策、右上加帳號圖示、頁尾改「© 年份 Aware Wave」；四頁 200，監工 curl 確認連結都在。備份 /root/backups/m4-menus-20261129T163645Z/。' },
   { card: 'M4', said: 'Kadence Pro 沒有授權碼，收不到更新。', handling: '查過不需處理：正式站 Kadence Pro 授權狀態已是 valid。' },
   { card: 'M4', said: '日後若在 aware-wave.com 建「標籤加上時」觸發的自動化，同步掛標籤可能觸發寄信。', handling: '記下：目前正式站沒有任何自動化；建自動化時避開 AW· 標籤。' },
+  { card: 'M7', said: 'Soulful 聯絡人 2026-11-29 完成：信箱確認、邀請兌換，customer_identities 一列（WP user 8）。', handling: '已同步會員標籤（SDK US$0.47）：AW·客戶、AW·訂閱＋10 個「產品／訂閱」，聯絡人 transactional，WP 角色只有 customer，稽核 1 列。' },
+  { card: 'M7', said: '操作者走流程看到三個店面外掛問題：確認後說「可以購買了」、未確認提示出現兩次、第二個重寄連結網址被跳脫兩次而失效。', handling: '已修店面外掛 1.5.2（SDK 兩輪 US$0.88）：確認後只說「信箱已確認。」；每個未確認頁面剛好一則提示、一個重寄連結（Codex 補抓：app 與 WP 確認狀態不同步時頁面無提示、邀請框重複連結，都已修）；網址只跳脫一次。phpunit 72 綠，守衛突變紅→綠。' },
   { card: 'M7', said: '邀請是伺服器端代做，紀錄上的身分是「管理員（監工代做）」，沒有員工帳號。', handling: '記下：這次是操作者同意後由監工代做。' },
 ];
 
