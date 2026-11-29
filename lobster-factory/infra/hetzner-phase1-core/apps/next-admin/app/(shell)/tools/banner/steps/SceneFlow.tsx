@@ -2,6 +2,7 @@
 // R4-D: the React side of scene-flow.ts -- the hook both entries (AI 一鍵設計, 畫面「AI 合成進場景」) hold, the candidate
 // count buttons and the candidate grid with the priced 「套用到所有尺寸」 button (R4-E) and, for sizes it cannot crop, their
 // own priced drawing.
+import { usePaidFeatures } from "@/lib/entitlements/use-paid-features";
 import { useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { DEFAULT_SCENE_COUNT, SCENE_COUNTS, ntdLabel } from "../banner-design";
 import { PRESETS, mainOf, presetLabel, selectedSizes, type PresetKey, type State } from "../banner-state";
@@ -42,6 +43,7 @@ export function SceneCountRow({ flow, eachNtd }: { flow: SceneFlowHandle; eachNt
 /** The candidates: a click previews one (free); 「套用到所有尺寸」 (priced) frames one master for every size; sizes it
  *  cannot crop get their own priced drawing. */
 export function ScenePicker({ flow, s }: { flow: SceneFlowHandle; s: State }) {
+  const { canUse, why } = usePaidFeatures();
   const { cells, picked, sizeJobs, src, applying, applied, left, note } = flow.view;
   if (!cells.length || !src) return null;
   const main = PRESETS[mainOf(s).preset];
@@ -49,6 +51,12 @@ export function ScenePicker({ flow, s }: { flow: SceneFlowHandle; s: State }) {
   const applyTo = applySizesOf(s, pickedCell, applied);
   const isApplied = !!applied && pickedCell?.state === "ok" && applied.cell === pickedCell.image;
   const own = leftSizesOf(s, pickedCell, applied, left);
+  // 「套用到所有尺寸」 measures (studio.image) and may outpaint (studio.fill: the master when nothing was framed on this
+  // picture yet, 9:16's column when it has none). An account without one of them is stopped HERE, before the measure is
+  // billed and the outpaint refused (403) -- worker RISK, 2026-11-29.
+  const paid = pickedCell?.state === "ok" ? flow.paidOf(pickedCell.image) : null;
+  const fills = !paid?.frame || (applyTo.includes("r9x16") && !paid.own.r9x16);
+  const blockedBy = !canUse("studio.image") ? "studio.image" : fills && !canUse("studio.fill") ? "studio.fill" : null;
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 4 }} data-testid="banner-scenes">
       <p className="form-hint" style={{ margin: 0 }}>{src.product
@@ -69,9 +77,9 @@ export function ScenePicker({ flow, s }: { flow: SceneFlowHandle; s: State }) {
         ))}
       </div>
       {pickedCell?.state === "ok" && applyTo.length > 0 && (
-        <button type="button" className="btn btn-primary" style={{ alignSelf: "flex-start", fontSize: 12 }} disabled={flow.busy || s.generating}
-          onClick={() => void flow.applyAll(pickedCell)} data-testid="banner-scene-apply-all">
-          {applying ? "量商品、擴圖、套用中…" : applyAllLabel(applyTo, pickedCell.state === "ok" ? flow.paidOf(pickedCell.image) : null)}
+        <button type="button" className="btn btn-primary" style={{ alignSelf: "flex-start", fontSize: 12 }} disabled={flow.busy || s.generating || !!blockedBy}
+          title={blockedBy ? why(blockedBy) : undefined} onClick={() => void flow.applyAll(pickedCell)} data-testid="banner-scene-apply-all">
+          {applying ? "量商品、擴圖、套用中…" : applyAllLabel(applyTo, paid)}
         </button>
       )}
       {isApplied && <p className="form-hint" style={{ margin: 0 }} data-testid="banner-scene-applied">已套用：每個尺寸用同一張底圖，各自的位置可在預覽上拖動、滾輪縮放。</p>}

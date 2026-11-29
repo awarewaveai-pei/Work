@@ -502,3 +502,11 @@ describe("R4-E critic M1/m1 已付費的成果跟著那張圖，不跟著這次�
     expect(st.bgImage).toBe("data:image/png;base64,DRAWN11");     // its paid picture back
   });
 });
+
+describe("R4-E worker RISK 缺擴圖權限＝按鈕先停用，不先扣量商品", () => {
+  it("the apply button is gated on studio.image and, when it may outpaint, studio.fill (before anything is billed)", () => {
+    const ui = readFileSync(join(__dirname, "steps/SceneFlow.tsx"), "utf8");
+    expect(ui).toContain('const blockedBy = !canUse("studio.image") ? "studio.image" : fills && !canUse("studio.fill") ? "studio.fill" : null;');
+    expect(ui).toMatch(/disabled=\{flow\.busy \|\| s\.generating \|\| !!blockedBy\}/);
+  });
+});

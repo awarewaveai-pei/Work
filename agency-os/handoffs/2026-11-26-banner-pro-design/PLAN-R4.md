@@ -54,6 +54,17 @@
 |---|---|---|---|
 | R4-A | 已合併 886160b54；Codex 修正中 | banner-r2a | b863443c4 |
 | R4-B | 已合併 5d6fd3407；Codex 修正 1058130aa 待合併 | banner-r2b1 | bc298e469 |
-| R4-E | 派工中（監工 2026-11-29） | banner-r4e | — |
-| R4-C | 等 R4-E；可開跑（R4-A、R4-B、R4-D 都已合併）；banner-r2b1 那個帳號額度用完，由監工接手 | 監工 | — |
+| R4-E | 已合併 5af149510（f7396e5ee：Codex 9 輪＋critic 3 Major/2 Minor 全修）；RISK 處理見 §4 | banner-r4e → 監工 | f7396e5ee |
+| R4-C | 實打 cc1915a91：合成進場景 12 尺寸全過、事後改只動該尺寸，約 NT$7.4（`t2/r4c/R4C-live.md`）；AI 一鍵設計本機缺金鑰未跑完（非 R4-E） | 監工 | cc1915a91 |
 | R4-D | 已合併 bf434bd19（ff368f78b＋Codex 7 輪修正：付費同一時間只一筆直到套用、AI 一鍵設計整段在同一筆、復原不動進行中旗標、復原紀錄以整張圖雜湊比對；最後一輪誤報） | banner-r2b1 → 監工 | d26ad5929 |
+
+## 4. R4-E 工人 RISKS 處理（監工 2026-11-29，部署前）
+
+| RISK | 處理 | 證據 |
+|---|---|---|
+| 卡片邊界外改了 genfill 路由、generative-fill.ts、route-features.ts | 接受：擴圖要能指定任意畫布、新路由要登記權限；三檔都在 critic 範圍內（M3 修在 generative-fill） | f7396e5ee |
+| Codex 第 9 輪（加尺寸後重套用丟掉付費補畫） | 已修：PaidWork 按圖保存 | `scene-flow.test.ts`「第九輪」「critic M1/m1」 |
+| 方案有 studio.image 沒 studio.fill：先扣量商品、擴圖才 403 | 已修：按鈕先查兩項權限，缺就停用並說明，不先扣錢 | `SceneFlow.tsx` blockedBy；`scene-flow.test.ts`「worker RISK」 |
+| genfill 需 POD_DESIGNS_ENABLED=true | 已驗：正式站容器 `printenv POD_DESIGNS_ENABLED` → true；locate-product 也加同一開關 | critic m2 |
+| bria 實際大小／畫質未實測 | 已驗：R4-C 正式程式擴圖 2 次 200、12 尺寸畫面正常 | `t2/r4c/` |
+| （R4-C 發現）GPT-6.2 sol 做 12 尺寸設計回傳格式錯誤兩次 | 非 R4-E；設計預設仍是 Opus（11-26 比較定案），sol 只在操作者手動選時用；文案預設 sol／Sonnet 仍待操作者決定 | `t2/r4c/R4C-live.md` |
