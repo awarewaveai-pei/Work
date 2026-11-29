@@ -492,6 +492,14 @@
   "pending": [
     {
       "kind": "shared",
+      "path": "lib/ai/codex-usage.ts",
+      "systems": [
+        "content",
+        "ops-console"
+      ]
+    },
+    {
+      "kind": "shared",
       "path": "lib/script-forge/modules.ts",
       "systems": [
         "design",
