@@ -13,6 +13,7 @@ export const ROUTE_FEATURES: Readonly<Record<string, string | readonly string[]>
   "/api/content/market-analysis": "content.market-analysis",
   "/api/content/topics/plan": "content.plan",
   "/api/content/topics/[id]/start": ["content.article", "content.syndicate"],
+  "/api/content/topics/submit": "content.article",
   "/api/content/outline": "content.outline",
   "/api/content/seo-fix": "content.seo-fix",
   "/api/content/syndicate": "content.syndicate",

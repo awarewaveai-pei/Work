@@ -3,6 +3,10 @@
 // `scheduled_for` are read (an October topic still 'proposed' is 過期).
 import type { Topic } from "./store";
 
+/** YouTube channels for every topic with a video (K30: they need its video); the other channels only for social. */
+export const topicTargets = (formats: readonly string[], platform: string) =>
+  platform === "youtube" ? formats.includes("video") : formats.includes("social");
+
 export type TopicLane = "running" | "waiting" | "overdue";
 export type LaneFilter = TopicLane | "all";
 export const LANE_LABEL: Record<LaneFilter, string> = { all: "全部", running: "進行中", waiting: "等你處理", overdue: "過期" };

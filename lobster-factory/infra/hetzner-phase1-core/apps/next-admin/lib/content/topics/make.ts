@@ -50,7 +50,7 @@ import { DEFAULT_TOPIC_CAP_TWD, reserveStep, settleStep, spentSince, stepUpperTw
 import { usdToNtd } from "@/lib/ai/cost-calculator";
 import { MakeError, NOW_FORMATS, brandDay, isExternal, personAsked, waitsForVideo, type Made, type Published, type PublishRun, type TickDeps, type VideoArtifact, type VideoPoll } from "./tick";
 import { publishSteps, type LinkInCommentPost, type PublishLog, type YoutubeLook } from "./publish-steps";
-import { youtubeDraftMissing } from "./lanes";
+import { topicTargets, youtubeDraftMissing } from "./lanes";
 import { linkInCommentChannel, linkInCommentTexts, withLinkInComment, type LinkInCommentChannel } from "@/lib/social/link-in-comment";
 import { commentsOverLimit, hashtagsOverLimit, overLimit, youtubeParts } from "@/lib/social/limits";
 
@@ -454,9 +454,8 @@ export async function layChannelCovers(sizes: readonly CoverSize[], siteBase: st
   return { sizes: out, notes };
 }
 
-/** YouTube channels for every topic with a video (K30: they need its video); the other channels only for social. */
-export const topicTargets = (formats: readonly string[], platform: string) =>
-  platform === "youtube" ? formats.includes("video") : formats.includes("social");
+// topicTargets lives in lanes.ts (a page-safe module: the topics GET route reads it without this file's paid seams)
+export { topicTargets };
 
 /** K30: a video goes out only on YouTube (the article carries YouTube's player, never the file): a brand with no YouTube
  *  channel connected stops the topic (failed, the schedule's stop notice), nothing made or sent; 重試 goes on from here. */
