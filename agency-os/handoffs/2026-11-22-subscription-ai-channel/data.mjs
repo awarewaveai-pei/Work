@@ -110,7 +110,9 @@ export const STEPS = [
   { n: 37, code: 'G3', group: 'B3d', title: 'GPT 交稿第三步：唯一的收件處', plain: 'MCP 和網頁表單之後都把稿交到同一個地方。它先檢查稿件（SEO、圖數對得上、圖片是自家儲存的），同一份稿重送不會建兩次，再建題目並開始。這張只做收件處本身，還沒有入口。',
     gate: '全套測試通過；同一個交稿編號重送只有一筆題目。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'f41b1449b', depends: ['G2'], card: 'briefs/G3-accept-external-submission.md' },
   { n: 38, code: 'G4', group: 'B3d', title: 'GPT 交稿入口：ChatGPT 用 MCP 交稿', plain: 'ChatGPT 用一個新工具 submit_article 交文章、內文圖、封面底圖、社群文字。圖片存到自家儲存空間，再交給收件處。原本的 create_test_post 先保留。next-admin 那半已併入（732e0ef56）；MCP 工具那半在等交稿工具 0.3.0 先提交進主線（目前只在筆電上、未提交）。',
-    gate: '全套測試通過；同一個交稿編號不會重送；沒有密鑰的呼叫被擋。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['G3'], card: 'briefs/G4-mcp-submit-article.md' },
+    gate: '全套測試通過；同一個交稿編號不會重送；沒有密鑰的呼叫被擋。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'eb0296923', depends: ['G3'], card: 'briefs/G4-mcp-submit-article.md' },
+  { n: 40, code: 'G5', group: 'B3d', title: 'GPT 交稿記帳：訂閱、NT$0', plain: 'GPT 用訂閱交的稿不花 API 的錢，帳本原本完全沒有紀錄。這張卡在帳本記一列「訂閱、NT$0」並帶上題目，題目頁和花費統計就看得出哪些文章是訂閱寫的。',
+    gate: '全套測試通過；每個外部題目在帳本只有一列，顯示為訂閱 NT$0。', risk: 'Low', model: 'Opus 5.5', status: 'in_progress', depends: ['G4'], card: 'briefs/G5-external-ledger.md' },
   { n: 39, code: 'W1', group: 'B3d', title: '網頁交稿入口：content.aware-wave.com 與 app 的題目頁', plain: '在題目頁加一個「交付外部稿件」區塊：貼文章、上傳圖片、填各頻道的社群文字，送出就建題目。各公司的人只看得到自己的網站；你用員工身分可以操作全部。產品門和員工頁共用同一個畫面。',
     gate: '全套測試通過；別的公司的網站看不到也交不了；兩邊都能實際交一篇。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'dd88dc7a7', depends: ['G3'], card: 'briefs/W1-W2-web-submit.md' },
 ];
@@ -324,5 +326,11 @@ export const RISKS = [
     { card: 'W1', risk: '表單只在單獨的畫面上截過圖，沒在完整的題目頁看過（工人的本機沒有資料庫）。', act: '上線後監工在 content.aware-wave.com 和 app 的題目頁各實交一篇看。' },
     { card: 'W1', risk: '題目頁寫死了「文章＋社群」兩種格式，收件處也寫了一份。', act: '不處理：第一階段只收這兩種；要加影片時兩邊一起改，卡片會寫明。' },
     { card: 'W1', risk: '上傳的圖片會壓成 1280px、150KB 以內，細節會降。', act: '不處理：跟網站現有的壓縮規格相同，網頁上看不出差別。' },
+  ] },
+  { batch: 'G4（MCP 交稿工具 submit_article）驗收', rows: [
+    { card: 'G4', risk: '交稿工具 0.3.0 原本只在筆電上、沒有提交。', act: '監工跑過它自己的測試（18 個全過），重建它內附的 next-admin 程式副本後提交（e6370546a）。' },
+    { card: 'G4', risk: 'SDK 工人在等測試時就結束了，沒有提交，也沒有回報風險。', act: '監工自己讀完改動、跑完 probe 22 個測試與 next-admin 全套 6223 個測試後才提交。花費 US$2.19（約 NT$70）。' },
+    { card: 'G4', risk: '圖片上傳成功但收件處沒回應時，重試只會重送同一份網址，不會重複上傳。', act: '不處理：這是刻意的設計。收件處用同一個交稿編號回傳同一個題目。' },
+    { card: 'G4', risk: '主機要補收件密鑰和網站對照，交稿工具要接上內部網路。', act: 'G6 部署時處理，要你同意後才做。' },
   ] },
 ];
