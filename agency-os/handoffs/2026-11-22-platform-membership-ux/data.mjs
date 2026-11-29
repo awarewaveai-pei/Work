@@ -65,6 +65,7 @@ export const PROGRESS = {
   W6: 'done',
   M9: 'done',
   M7: 'review',
+  M4: 'review',
 };
 export const COMMITS = {
   K1: 'd2201ecf7',
@@ -120,7 +121,9 @@ export const COMMITS = {
 };
 
 // 等你決定：高風險卡驗收過、要推上線前停在這裡。{ card, what: 白話風險, rollback: 怎麼退回 }。卡併入後刪掉該列。
-export const GO = [];
+export const GO = [
+  { card: 'M4', what: '程式已併 main（e191bb5a9、3d9c4a9b0）。上線要：發版 wp-bridge 0.24.0 與店面外掛 1.5.0 到 aware-wave.com，確認該站有 FluentCRM，再由員工按一次同步 8 個單位。同步只動 AW· 開頭的標籤；新建的聯絡人是「交易通知用」，不會收群發。', rollback: 'bridge 回 0.23.0、店面外掛回 1.4.0 並移除 aw_test 角色；刪掉 AW· 開頭的標籤即復原，手加標籤從來不會被動。' },
+];
 
 // 風險：工人交回的 RISKS 與處置。{ card, said: 工人回報的, handling: 怎麼處理的 }。
 export const RISKS = [
@@ -361,6 +364,11 @@ export const RISKS = [
   { card: 'M9', said: 'aware-wave.com 目前沒有上架商品，網站也還沒開放註冊，所以新客人現在買不了任何東西。', handling: '記下：這是開放註冊前的現況，等真人走查（W7）與開放註冊一起處理；只有用程式判斷驗證，沒有實際走一次結帳畫面。' },
   { card: 'M7', said: 'Soulful 的聯絡人在 aware-wave.com 沒有帳號，而網站不開放註冊。', handling: '已處理：監工派工人用 Soulful 在 app 的同一個 email 開 WordPress 帳號（不寄信、email 待驗證），並在 app 產生 14 天有效的一次性邀請（2026-12-13 到期）。連結交給操作者轉寄，不寫進任何檔案。' },
   { card: 'M7', said: '建帳號時驗證信被擋下；聯絡人要在「我的帳號」按「重寄確認信」。', handling: '給聯絡人的說明已寫進這一步；聯絡人完成後，監工查 Soulful 有一列會員連結才算完成。' },
+  { card: 'M4', said: '同步會替還沒有聯絡人的會員新建，原本預設「已訂閱」，日後群發會寄給他們。', handling: '已修：同步建出的新聯絡人一律 transactional（FluentCRM 群發只挑 subscribed，Campaign.php:380）；既有聯絡人狀態不動。' },
+  { card: 'M4', said: '獨立審查：管理員兼顧客的帳號會被改角色、回 email；手打的 Aw·TEST 會被當成 AW·TEST 卸不掉；5 分鐘內可重送舊請求；被跳過的管理員報成使用者不存在；稽核整批跑完才寫。', handling: '五點都已修並各有測試（守衛拔掉變紅、還原變綠）：只處理角色 ⊆ {customer, aw_test}；標籤逐 byte 比對；簽章只收一次；報 not_customer_role；每個會員處理完就寫稽核。' },
+  { card: 'M4', said: '正式站 bridge 若還是 0.23 會只加不拿；要先確認 aware-wave.com 有 FluentCRM 並登記 bridge；外掛版本清單 releaseVersion 還是 0.23.0。', handling: '上線順序寫進「等你決定」：先發版 bridge 0.24.0 再同步；舊版會報 bridge_ignores_managed_prefix，不算成功。推 tag 時一起改 lib/wp-plugin-stack-catalog.ts:81。' },
+  { card: 'M4', said: '會員改 email 後，舊聯絡人身上的 AW· 標籤會留著。', handling: '待辦，不在本卡修：目前 8 個單位、改 email 罕見。日後以 WordPress 使用者 id 對聯絡人（FluentCRM user_id）時一併清。' },
+  { card: 'M4', said: '防重送用 transient，查與寫不是原子動作；同一請求同時送兩次可能都過。', handling: '接受：兩次效果相同（設定同一組角色），依序重送舊請求已會被擋。' },
   { card: 'M7', said: '邀請是伺服器端代做，紀錄上的身分是「管理員（監工代做）」，沒有員工帳號。', handling: '記下：這次是操作者同意後由監工代做。' },
 ];
 
