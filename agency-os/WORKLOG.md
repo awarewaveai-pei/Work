@@ -1,4 +1,15 @@
 # Worklog
+## 2026-11-30（續3）— 平台：會員／付款事件不再丟失（店面外掛 1.5.3），wp-member-2 孤兒清除
+
+- [根因] WP 刪會員當下本來就送 `member_deleted`（`MemberEvents.php`），但開關關閉回 `disabled`、重試用完回 `gave_up` 時事件直接丟掉；外掛啟用（2026-11-28）前刪的 WP user 2 沒有事件 → app identity 殘留。付款事件（`PaymentSender.php`）同一類。
+- [步驟] 操作者否決定時對帳（「應該是要當下處理, 不要一直檢查」）。1.5.3（d3d8fb0ba、da91c2cc0）：共用 `HeldDelivery`——disabled 保留每小時重排；gave_up 每 6 小時尾端重試＋`wp_mail` admin_email 告警一次（以 event_id 為鍵、寄成功才記）；刪除／改 email hook 不看開關一律排事件；`wp aw-store resend-deleted <id>`（user 還在拒絕、排程失敗報錯）。Codex 4 點修 3；開關關時付款不排事件＝設計（開關關＝店面退場，`StoreModule.php:5`）。正式站發版後跑 `resend-deleted 2`。
+- [驗證] phpunit 78 綠；`wp plugin get aware-wave-store` 1.5.3；psql：live identities 只剩 external_id 7、8，id 2 進 `former_customer_identities`（reason=deleted），`member_events` 一筆 member_deleted applied。
+- [避免再發生] 事件類寄送一律走 HeldDelivery（不丟、告警）；新事件種類照此。
+- [rollback] 外掛回 1.5.2（`/root/backups/wordpress/lobster-wordpress-awstore-1.5.2-20261129T185109Z.tgz`）。
+- REALTEST_EVIDENCE: tool=SSH | cmd=wp plugin get aware-wave-store / psql customer_identities | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/4m/0n
+  - external oracle = Codex CLI（2026-11-30-partialreview-089f60f8.md）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=HeldDelivery | hits=27
 ## 2026-11-30（續2）— 影片工作台接 Seedance 2.0 Mini、Kling 4.0 Flash；實測紀錄加故事片兩組
 
 派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`（批 5）。
