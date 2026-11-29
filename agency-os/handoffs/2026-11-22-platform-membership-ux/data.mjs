@@ -370,8 +370,8 @@ export const RISKS = [
   { card: 'M4', said: '防重送用 transient，查與寫不是原子動作；同一請求同時送兩次可能都過。', handling: '接受：兩次效果相同（設定同一組角色），依序重送舊請求已會被擋。' },
   { card: 'M4', said: '正式站 wp-member-7 的 WordPress 角色是 subscriber 不是 customer，守衛會跳過。', handling: '已修：店面外掛 1.5.1，只處理角色 ⊆ {customer, subscriber, aw_test} 且含 customer 或 subscriber 的帳號（只有 read 權限）；其他一律跳過，測試＋突變。' },
   { card: 'M4', said: 'wp-member-2 在 WordPress 已不存在，app 的會員連結還在（M10 上線前刪的），同步報 no_wp_user。', handling: '待操作者決定：刪會員資料是 High，本卡不動。' },
-  { card: 'M4', said: '換成 Kadence 後表頭少了服務條款、範例頁面、隱私權政策、帳號圖示），twentytwentyfive 的頁尾連結不見。', handling: '待辦：把原選單指定給 Kadence 表頭與頁尾，另開一張小卡（SDK 派工），不重做版面。' },
-  { card: 'M4', said: 'Kadence Pro 沒有授權碼，收不到更新。', handling: '待操作者：授權碼由操作者在 WordPress 後台自己輸入。' },
+  { card: 'M4', said: '換成 Kadence 後表頭少了服務條款、範例頁面、隱私權政策、帳號圖示），twentytwentyfive 的頁尾連結不見。', handling: '已修（SDK 小卡，US$0.61）：主選單接回表頭與手機版、頁尾放服務條款與隱私權政策、右上加帳號圖示、頁尾改「© 年份 Aware Wave」；四頁 200，監工 curl 確認連結都在。備份 /root/backups/m4-menus-20261129T163645Z/。' },
+  { card: 'M4', said: 'Kadence Pro 沒有授權碼，收不到更新。', handling: '查過不需處理：正式站 Kadence Pro 授權狀態已是 valid。' },
   { card: 'M4', said: '日後若在 aware-wave.com 建「標籤加上時」觸發的自動化，同步掛標籤可能觸發寄信。', handling: '記下：目前正式站沒有任何自動化；建自動化時避開 AW· 標籤。' },
   { card: 'M7', said: '邀請是伺服器端代做，紀錄上的身分是「管理員（監工代做）」，沒有員工帳號。', handling: '記下：這次是操作者同意後由監工代做。' },
 ];
