@@ -1,9 +1,10 @@
 import type { IFunctionalAstrolabe } from 'iztro/lib/astro/FunctionalAstrolabe';
 import { computeChart, computeHoroscope, type ChartRequest } from '@/lib/ziwei';
 import { analyzeZiwei } from './analyze';
-import { computeZiweiDeepFacts, type ZiweiDeepFacts, type ZiweiFact, type ZiweiFactCategory } from './deep';
+import { computeZiweiDeepFacts, type ZiweiDeepFacts, type ZiweiFact } from './deep';
+import { deepChapters, paidListFromChapters, palaceLayout, ZIWEI_GLOSSARY } from './deepChapters';
 import { toContext } from '@/lib/divination/systems/ziwei';
-import type { Fact, HookItem, PaidItem, ReadingChapter, ReadingPlan } from '@/lib/ai/twoStage/types';
+import type { Fact, HookItem, ReadingChapter, ReadingPlan } from '@/lib/ai/twoStage/types';
 import type { Vocabulary } from '@/lib/ai/twoStage/factCheck';
 import { STAR_PROFILES } from './stars';
 import { SIX_LUCKY, SIX_UNLUCKY } from './brightness';
@@ -67,7 +68,11 @@ export function pickBonus(deep: ZiweiDeepFacts, month: ZiweiFact | null): { head
  * 結尾鉤子:候選 = hook 標記的 facts(成格的格局、大限／流年四化引動、有標記的流月、化忌落點、祿忌疊宮),
  * 排除已在免費段寫完的;依權重高→低、同權重依原順序,每組一條,最多 4 條。
  */
-export function selectHooks(deep: ZiweiDeepFacts, exclude: readonly string[] = []): HookItem[] {
+export function selectHooks(
+  deep: ZiweiDeepFacts,
+  exclude: readonly string[] = [],
+  chapters: readonly ReadingChapter[] = [],
+): HookItem[] {
   const ranked = deep.facts
     .map((f, i) => ({ f, i }))
     .filter(({ f }) => f.hook && !exclude.includes(f.id))
@@ -78,81 +83,12 @@ export function selectHooks(deep: ZiweiDeepFacts, exclude: readonly string[] = [
     const g = hookGroup(f);
     if (seen.has(g)) continue;
     seen.add(g);
-    out.push({ key: `H${out.length + 1}`, factId: f.id, fact: f.text });
+    // 取最後一個含此 fact 的一般章:運限四化會同時出現在宮位章與運限章,懸念屬於運限章
+    const chapter = [...chapters].reverse().find((c) => c.kind === 'normal' && c.facts.some((x) => x.id === f.id))?.title ?? null;
+    out.push({ key: `H${out.length + 1}`, factId: f.id, fact: f.text, chapter });
     if (out.length === 4) break;
   }
   return out;
-}
-
-const byCat = (deep: ZiweiDeepFacts, ...cats: ZiweiFactCategory[]) =>
-  deep.facts.filter((f) => cats.includes(f.category));
-const pn = (n: string) => (n.endsWith('宮') ? n : `${n}宮`);
-
-/** 「付費可得知的內容」:依這張盤的實際計算結果組字,每項附對得到的 fact id;不是固定文案。 */
-export function paidList(deep: ZiweiDeepFacts): PaidItem[] {
-  const out: PaidItem[] = [];
-  const patterns = byCat(deep, 'pattern');
-  if (patterns.length) {
-    out.push({
-      text: `這張盤成了 ${patterns.length} 個格局（${patterns.map((p) => p.id.slice('pattern:'.length)).join('、')}），逐一說明成格的條件與影響`,
-      factIds: patterns.map((p) => p.id),
-    });
-  }
-  const sur = byCat(deep, 'surround');
-  const jia = byCat(deep, 'jia');
-  const fav = sur.filter((f) => f.tone === 'favorable').length;
-  const cau = sur.filter((f) => f.tone === 'caution').length;
-  out.push({
-    text: `十二宮逐宮的三方四正會照（${fav} 宮吉星較多、${cau} 宮煞星較多）${jia.length ? `，以及 ${jia.length} 組相夾` : ''}、四組三合與六組暗合`,
-    factIds: [...sur, ...jia, ...byCat(deep, 'sanhe', 'liuhe')].map((f) => f.id),
-  });
-  const dec = deep.facts.find((f) => f.id === 'decadal:命宮');
-  const decJi = deep.facts.find((f) => f.id === 'decadal:化忌');
-  const timeline = byCat(deep, 'decadal_timeline');
-  if (dec && decJi && !dec.detail.childhood) {
-    out.push({
-      text: `目前 ${dec.detail.ageRange} 歲的大限：大限命宮在本命${pn(dec.palaces[0])}，大限化忌落${pn(decJi.palaces[0])}；以及一生 ${timeline.length} 個大限各自的起訖年份`,
-      factIds: [dec.id, decJi.id, ...timeline.map((f) => f.id)],
-    });
-  }
-  const ym = byCat(deep, 'yearly_mutagen');
-  if (ym.length) {
-    out.push({
-      text: `農曆 ${deep.lunarYear} 年流年四化引動的本命宮：${ym.map((f) => `化${f.detail.mutagen}入${pn(f.palaces[0])}`).join('、')}，以及流年十二宮疊在本命哪一宮`,
-      factIds: [...ym, ...byCat(deep, 'yearly', 'yearly_overlay')].map((f) => f.id),
-    });
-  }
-  const stack = byCat(deep, 'mutagen_stack');
-  if (stack.length) {
-    out.push({
-      text: `今年疊宮：${stack.map((f) => `${pn(f.palaces[0])}${f.detail.kind}`).join('、')}`,
-      factIds: stack.map((f) => f.id),
-    });
-  }
-  const months = byCat(deep, 'monthly');
-  const marked = months.filter((f) => f.tone !== 'neutral');
-  if (months.length) {
-    const n = (t: string) => marked.filter((f) => f.tone === t).length;
-    out.push({
-      text: `農曆 ${deep.lunarYear} 年 ${months.length} 段流月逐月的重心，其中 ${marked.length} 段有標記（有利 ${n('favorable')}、留意 ${n('caution')}、吉凶並見 ${n('mixed')}）`,
-      factIds: months.map((f) => f.id),
-    });
-  }
-  return out;
-}
-
-/** 深度報告各章:每章只拿自己的 facts(SPEC:分章產生,AI 不得自行補算)。沒有 fact 的章不產生。 */
-export function chapters(deep: ZiweiDeepFacts): ReadingChapter[] {
-  const spec: [string, string, ZiweiFactCategory[]][] = [
-    ['patterns', '格局', ['pattern']],
-    ['palaces', '十二宮的互動：三方四正、三合、暗合與相夾', ['surround', 'sanhe', 'liuhe', 'jia']],
-    ['decadal', '大限與人生時間點', ['decadal', 'decadal_mutagen', 'decadal_timeline', 'mutagen_stack']],
-    ['yearly', `農曆 ${deep.lunarYear} 年流年`, ['yearly', 'yearly_overlay', 'yearly_mutagen', 'mutagen_stack']],
-    ['monthly', `農曆 ${deep.lunarYear} 年十二流月`, ['monthly']],
-  ];
-  return spec
-    .map(([id, title, cats]) => ({ id, title, facts: byCat(deep, ...cats).map(toFact) }))
-    .filter((c) => c.facts.length > 0);
 }
 
 /**
@@ -169,7 +105,8 @@ export function planZiweiReading(birth: Omit<ChartRequest, 'locale'>, today: str
 
   const month = currentMonthFact(astro, deep);
   const bonus = pickBonus(deep, month);
-  const hooks = selectHooks(deep, bonus?.facts.map((f) => f.id) ?? []);
+  const chapters = deepChapters(deep);
+  const hooks = selectHooks(deep, bonus?.facts.map((f) => f.id) ?? [], chapters);
   const yearly = deep.facts.filter((f) => f.id === 'yearly:命宮' || f.category === 'yearly_mutagen');
   const hookFacts = hooks.map((h) => deep.facts.find((f) => f.id === h.factId)!);
   // 簡批 facts:既有簡批 facts + 今年流年(第六段「今年運勢」的依據)+ 免費段 + 鉤子對應的 fact;id 去重保序
@@ -192,8 +129,10 @@ export function planZiweiReading(birth: Omit<ChartRequest, 'locale'>, today: str
     briefFacts,
     bonus: bonus ? { heading: bonus.heading, factIds: bonus.facts.map((f) => f.id) } : null,
     hooks,
-    paidList: paidList(deep),
-    chapters: chapters(deep),
+    paidList: paidListFromChapters(chapters, deep),
+    chapters,
+    vocab: { ...ZIWEI_VOCAB, layout: palaceLayout(astro) },
+    glossary: ZIWEI_GLOSSARY,
   };
 }
 
@@ -211,3 +150,4 @@ export const ZIWEI_VOCAB: Vocabulary = {
   patterns: [new RegExp(`(?:${MUTAGEN_STARS.join('|')})化[祿權科忌]`, 'g')],
   normalizeCorpus: (s) => s.replace(/[（(][廟旺得利平不陷][）)]/g, ''),
 };
+

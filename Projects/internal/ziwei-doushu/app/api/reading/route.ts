@@ -105,11 +105,11 @@ export async function POST(request: Request) {
 
   try {
     if (b.stage === 'deep') {
-      const r = await generateDeepReport(plan, llm, sys.vocab);
+      const r = await generateDeepReport(plan, llm);
       logUsage('deep', r);
       return r.ok ? NextResponse.json({ text: r.text, chartKey: key }) : failed(r);
     }
-    const r = await generateBrief(plan, llm, sys.vocab);
+    const r = await generateBrief(plan, llm);
     logUsage('brief', r);
     if (!r.ok) return failed(r);
     return NextResponse.json({ text: r.text, paidList: plan.paidList.map((p) => p.text), chartKey: key });

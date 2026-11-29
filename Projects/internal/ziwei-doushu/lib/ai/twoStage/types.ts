@@ -20,6 +20,8 @@ export interface HookItem {
   factId: string;
   /** 該 fact 的文字(寫進提示詞,讓模型知道要寫哪件事) */
   fact: string;
+  /** 這個懸念在深度報告哪一章展開(章標題;找不到時 null) */
+  chapter: string | null;
 }
 
 /** 「付費可得知的內容」清單一項:程式組字,附對得到的 fact id。 */
@@ -31,6 +33,14 @@ export interface PaidItem {
 export interface ReadingChapter {
   id: string;
   title: string;
+  /** 這一章回答讀者的哪個問題 */
+  question: string;
+  /** 本章特有的寫法指引(例如逐月章每月一小節) */
+  guide: string;
+  /** normal = 一般章;summary = 讀完其他章的成品後才寫(行動清單) */
+  kind: 'normal' | 'summary';
+  /** 目標字數(下限、上限) */
+  length: [number, number];
   facts: Fact[];
 }
 
@@ -46,6 +56,10 @@ export interface ReadingPlan {
   hooks: HookItem[];
   paidList: PaidItem[];
   chapters: ReadingChapter[];
+  /** 本盤的事實核對詞表(含宮星對照) */
+  vocab: import('./factCheck').Vocabulary;
+  /** 名詞小辭典:報告用到的術語才列,由程式附在報告最後(不經模型) */
+  glossary: Record<string, string>;
 }
 
 /** 一次模型呼叫的 token 用量(成本估算用)。 */

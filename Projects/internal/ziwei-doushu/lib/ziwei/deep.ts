@@ -3,6 +3,7 @@ import { Lunar } from 'lunar-javascript';
 import { PALACE_ORDER, type PalaceKey } from './stars';
 import { SIX_LUCKY, SIX_UNLUCKY } from './brightness';
 import { detectPatterns, hidden, mod12, opp, surround } from './patterns';
+import { analyzePalaceReadings } from './palaceReading';
 
 /**
  * 紫微深度計算(卡 Z1;ORACLE-WP-SPEC §8)— 純計算、不呼叫 AI,輸出是深度報告(Z2)唯一的事實來源。
@@ -27,7 +28,10 @@ export type ZiweiFactCategory =
   | 'yearly_mutagen' // 流年四化引動
   | 'mutagen_stack' // 本命／大限／流年同一化疊在同宮
   | 'monthly' // 流月
-  | 'pattern'; // 本命成格的格局(patterns.ts detectPatterns)
+  | 'pattern' // 本命成格的格局(patterns.ts detectPatterns)
+  | 'flying' // 十二宮各自的宮干四化飛出(化入哪一宮)
+  | 'body' // 身宮與身主星
+  | 'reading'; // 逐宮星曜斷語與輔星要點(palaceReading.ts 知識庫)
 
 export type ZiweiFactScope = 'natal' | 'decadal' | 'yearly' | 'monthly';
 /** favorable=有利、caution=留意、mixed=吉凶並見、neutral=只陳述 */
@@ -84,6 +88,9 @@ export const ZIWEI_RULES = {
   YEARLY: { name: '流年命宮', source: '流年命宮=流年地支所在宮,十二宮由此逆排(iztro 實作)' },
   YEARLY_MUTAGEN: { name: '流年四化', source: '流年天干依十干四化表(iztro 預設表)' },
   MUTAGEN_STACK: { name: '祿忌疊宮', source: '三合派疊宮論法:本命、大限、流年同一化落同宮(雙祿、雙忌、三忌)' },
+  FLYING: { name: '宮干四化(飛化)', source: '飛星派(欽天四化):以各宮宮干依十干四化表飛出祿權科忌,看化入何宮;宮干由五虎遁(iztro)' },
+  BODY: { name: '身宮', source: '安身宮訣:子午時身命同宮、丑未福德、寅申官祿、卯酉遷移、辰戌財帛、巳亥夫妻(iztro 實作)' },
+  READING: { name: '逐宮星曜斷語', source: '本站知識庫 stars.ts(主星坐十二宮斷語、輔星雜曜要點);無主星借對宮主星論' },
   PATTERN: { name: '格局', source: '格局成立條件見 patterns.ts(x-iztro 規則、iztro-docs《格局》、《紫微斗數全書》)' },
   MONTHLY_MARK: { name: '流月與有利／留意標記', source: '流年斗君定正月、逐月順行(iztro);標記=流月化祿／化忌入流月命宮三方四正,門檻為本站約定(monthTone)' },
 } as const;
@@ -169,6 +176,9 @@ const BASE_WEIGHT: Record<ZiweiFactCategory, number> = {
   liuhe: 15,
   decadal_timeline: 10,
   pattern: 50,
+  flying: 25,
+  body: 30,
+  reading: 20,
 };
 
 function weightOf(category: ZiweiFactCategory, tone: ZiweiFactTone, extra = 0): number {
@@ -548,8 +558,8 @@ export function computeZiweiDeepFacts(astro: IFunctionalAstrolabe, targetDate: s
     weight: weightOf('decadal', 'neutral'),
     hook: false,
     text: childhood
-      ? `目標日虛歲${h.age.nominalAge}，尚未起大限（${h.decadal.name}），運限命宮在本命${pn(dName)}（${pbranch(astro, dIdx)}）。`
-      : `目標日虛歲${h.age.nominalAge}，行${decadal.heavenlyStem}${h.decadal.earthlyBranch}大限（${range[0]}–${range[1]}歲），` +
+      ? `以報告日期算，虛歲${h.age.nominalAge}（虛歲＝出生就算一歲、每過農曆年加一歲），尚未起大限（${h.decadal.name}），運限命宮在本命${pn(dName)}（${pbranch(astro, dIdx)}）。`
+      : `以報告日期算，虛歲${h.age.nominalAge}（虛歲＝出生就算一歲、每過農曆年加一歲），行${decadal.heavenlyStem}${h.decadal.earthlyBranch}大限（${range[0]}–${range[1]}歲），` +
         `大限命宮在本命${pn(dName)}（${pbranch(astro, dIdx)}），本宮${majorsText(astro, dIdx)}。`,
     detail: {
       childhood,
@@ -649,5 +659,109 @@ export function computeZiweiDeepFacts(astro: IFunctionalAstrolabe, targetDate: s
     });
   }
 
+  facts.push(...flyingFacts(astro), bodyFact(astro), ...readingFacts(astro));
+
   return { targetDate, lunarYear, facts };
+}
+
+/**
+ * 十干四化表(祿權科忌),與 iztro 預設表相同(heavenlyStems.ts);宮干四化用它找出四化星名。
+ * 與 iztro 的 mutagedPlaces() 逐宮比對落點,表與 iztro 不一致時拋錯(見 flyingFacts)。
+ */
+export const STEM_MUTAGENS: Record<string, [string, string, string, string]> = {
+  甲: ['廉貞', '破軍', '武曲', '太陽'],
+  乙: ['天機', '天梁', '紫微', '太陰'],
+  丙: ['天同', '天機', '文昌', '廉貞'],
+  丁: ['太陰', '天同', '天機', '巨門'],
+  戊: ['貪狼', '太陰', '右弼', '天機'],
+  己: ['武曲', '貪狼', '天梁', '文曲'],
+  庚: ['太陽', '武曲', '太陰', '天同'],
+  辛: ['巨門', '太陽', '文曲', '文昌'],
+  壬: ['天梁', '紫微', '左輔', '武曲'],
+  癸: ['破軍', '巨門', '太陰', '貪狼'],
+};
+
+/** 十二宮各自的宮干四化:化祿/權/科/忌各入哪一宮;落回本宮即自化。 */
+function flyingFacts(a: Astro): ZiweiFact[] {
+  return a.palaces.map((p, i): ZiweiFact => {
+    const name = pname(a, i);
+    const stem = String(p.heavenlyStem);
+    const stars = STEM_MUTAGENS[stem];
+    if (!stars) throw new Error(`deep: 未知宮干 ${stem}`);
+    const viaIztro = p.mutagedPlaces();
+    const targets = stars.map((star, k) => {
+      const t = locate(a, star);
+      // 表與 iztro 的飛化落點必須一致(防兩邊四化表各自漂移)
+      if (viaIztro[k] && String(viaIztro[k]!.name) !== pname(a, t)) throw new Error(`deep: 四化表與 iztro 不一致 ${stem}${star}`);
+      return t;
+    });
+    const flows = targets.map((t, k) =>
+      t === i ? `${stars[k]}化${MUTAGENS[k]}留在本宮（自化）` : `${stars[k]}化${MUTAGENS[k]}入${pn(pname(a, t))}`,
+    );
+    const selfJi = targets[3] === i;
+    return {
+      id: `flying:${name}`,
+      category: 'flying',
+      scope: 'natal',
+      palaces: [...new Set([name, ...targets.map((t) => pname(a, t))])],
+      stars: [...stars],
+      rule: 'FLYING',
+      tone: 'neutral',
+      weight: weightOf('flying', 'neutral', selfJi ? 10 : 0),
+      hook: false,
+      text: `${pn(name)}（${stem}干）四化飛出：${flows.join('、')}。`,
+      detail: {
+        stem,
+        targets: targets.map((t) => pname(a, t)),
+        selfMutagens: targets.flatMap((t, k) => (t === i ? [`化${MUTAGENS[k]}`] : [])),
+      },
+    };
+  });
+}
+
+/** 身宮落在哪一宮(與命宮同宮時亦標出)與身主星。 */
+function bodyFact(a: Astro): ZiweiFact {
+  const i = a.palaces.findIndex((p) => p.isBodyPalace);
+  if (i < 0) throw new Error('deep: 盤上找不到身宮');
+  const name = pname(a, i);
+  const bodyStar = String(a.body);
+  return {
+    id: 'body:身宮',
+    category: 'body',
+    scope: 'natal',
+    palaces: [name],
+    stars: [...majorNames(a, i), bodyStar],
+    rule: 'BODY',
+    tone: 'neutral',
+    weight: weightOf('body', 'neutral'),
+    hook: false,
+    text:
+      `身宮在本命${pn(name)}（${pbranch(a, i)}）${name === '命宮' ? '，身命同宮' : ''}，本宮${majorsText(a, i)}；` +
+      `身主星為${bodyStar}（身主是命盤上代表後天作為的一顆星，不是身宮裡的星）。`,
+    detail: { branch: pbranch(a, i), bodyStar, sameAsSoul: name === '命宮' },
+  };
+}
+
+/** 逐宮的主星斷語(含廟旺、生年四化修飾、空宮借星)與輔星雜曜要點,一宮一條。 */
+function readingFacts(a: Astro): ZiweiFact[] {
+  return analyzePalaceReadings(a).map((pr): ZiweiFact => {
+    const parts = [
+      pr.borrowed ? `${pn(pr.palace)}無主星，借對宮${pr.borrowedFrom.join('、') || '主星'}論` : '',
+      ...pr.readings,
+      ...pr.starNotes,
+    ].filter(Boolean);
+    return {
+      id: `reading:${pr.palace}`,
+      category: 'reading',
+      scope: 'natal',
+      palaces: [pr.palace],
+      stars: [...pr.stars.map((x) => x.name), ...pr.borrowedFrom],
+      rule: 'READING',
+      tone: 'neutral',
+      weight: weightOf('reading', 'neutral'),
+      hook: false,
+      text: `${pn(pr.palace)}（${pr.branch}）：${parts.join('；') || '本宮無主星、亦無可論之星'}。`,
+      detail: { branch: pr.branch, borrowed: pr.borrowed },
+    };
+  });
 }

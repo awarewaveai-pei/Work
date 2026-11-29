@@ -100,7 +100,8 @@ describe('/api/reading 深度報告的購買票', () => {
     expect(r.status).toBe(200);
     const body = await r.json();
     expect(body.chartKey).toBe(keyOf(MINE));
-    expect(body.text).toContain('## 格局');
+    expect(body.text).toContain('## 一、你是怎樣的人');
+    expect(body.text).toContain('## 十、給你的行動清單'); // 行動清單在其他章之後產生
     expect(llmMock.mock.calls.length).toBeGreaterThanOrEqual(4);
   });
 });

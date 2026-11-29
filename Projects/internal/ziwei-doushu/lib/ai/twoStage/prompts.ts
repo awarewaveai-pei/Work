@@ -28,7 +28,8 @@ export function buildBriefPrompt(plan: ReadingPlan): { system: string; user: str
   const hooks = plan.hooks.length
     ? [
         `最後寫「## ${CLOSING_HEADING}」,用條列逐一為下列每一項各寫一句(30–60 字)屬於這張盤自己的懸念,每項開頭照抄方括號標記,只能寫這幾項、不得增減,不要寫成章節目錄,不要提到付費或購買:`,
-        ...plan.hooks.map((h) => `- 〔${h.key}〕依據事實 [${h.factId}]:${h.fact}`),
+        '每一句寫成讀者會想知道的問題或處境(例如「你在感情裡…到底…?」),讓人感覺得到「這件事和我有關」;懸念屬於括號裡那一章的主題,但不要寫出章名。',
+        ...plan.hooks.map((h) => `- 〔${h.key}〕依據事實 [${h.factId}]${h.chapter ? `(屬於「${h.chapter}」)` : ''}:${h.fact}`),
       ].join('\n')
     : '';
   const system = [
@@ -46,13 +47,53 @@ export function buildBriefPrompt(plan: ReadingPlan): { system: string; user: str
   return { system, user };
 }
 
-export function buildChapterPrompt(plan: ReadingPlan, ch: ReadingChapter): { system: string; user: string } {
+/** 深度報告每章共同的寫法(卡 Z2b:操作者 2026-11-29「要真的又深又長又能讓人看懂又能幫助人」)。 */
+const DEEP_RULES = [
+  '寫給完全不懂紫微斗數的讀者:',
+  '1. 每一個主題都照四層寫:先一句白話結論 → 為什麼(點名哪些星、哪個宮、哪個四化)→ 在生活裡通常長什麼樣子(一個具體情境)→ 你可以怎麼做。',
+  '2. 任何術語(宮名、四化、三方四正、廟旺、大限、流年、格局等)在本章第一次出現時,緊接著用一句白話說明它是什麼。',
+  '3. 建議必須引用這張盤特有的事實(寫出依據的星或宮),換一張盤就不成立;禁止「保持溝通」「相信自己」這類放諸四海皆準的空話。',
+  '4. 把多條事實合起來回答本章的問題,不要一條事實寫一段、不要照事實順序逐條改寫。事實之間有矛盾或拉扯時,正面寫出這個拉扯。',
+  '5. 可以提到「見第一章」之類的交叉引用,但只能引用本章事實寫得出的內容。',
+  '6. 用小標題(### )分段;段落短、一段一個重點;可用條列。',
+  '7. 不要寫出天干地支名(例如丁亥、庚寅、丙年),讀者看不懂;改用歲數、西元年份或「這十年」「今年」稱呼。',
+  '8. 寫到某一格的力量「飛入／落到」另一格(宮干四化、飛化)時,第一次要用白話說:「X 代表的那件事,會把影響帶到 Y 代表的領域」。',
+  '9. 同一顆星可能同時有出生時就帶的化(生年四化)與別格飛來的化,兩者來源不同;同時寫到時要說明來源,不要讓讀者以為前後矛盾。',
+  '10. 宮位一律用下方「術語統一定義」的意思,不要在不同段落把同一格說成不同的事。',
+  '11. 不要假設讀者已婚、有伴侶或有孩子;寫成「如果你有伴侶／孩子」或「在親密關係裡」。',
+  '12. 事實裡的標記句(例如「化祿入流月命宮三方四正」)不要照抄,改寫成這對讀者有什麼差別。',
+].join('\n');
+
+/** 本報告用到的術語統一定義(來自計畫的名詞小辭典),寫進提示詞讓各章說法一致。 */
+const termDefs = (glossary: Record<string, string>) =>
+  Object.entries(glossary).map(([k, v]) => `- ${k}:${v}`).join('\n');
+
+export function buildChapterPrompt(
+  plan: ReadingPlan,
+  ch: ReadingChapter,
+  others: readonly { title: string; text: string }[] = [],
+  retryNote = '',
+): { system: string; user: string } {
+  const toc = plan.chapters.map((c) => c.title).join('、');
   const system = [
-    '你是一位資深紫微斗數命理師,正在寫命主付費購買的深度報告中的一章。',
+    '你是一位資深紫微斗數命理師,正在寫命主付費購買的深度報告中的一章。整份報告的章節:' + toc + '。',
     COMMON_RULES,
     '',
-    `本章標題:「## ${ch.title}」。以這個標題開頭,底下可用條列或短段落逐項展開;下方每一條事實都要寫到,寫出它對命主的意義與可以怎麼做,不寫事實以外的東西。本章長度依事實多寡,每條事實約 80–150 字。`,
+    DEEP_RULES,
+    '',
+    '術語統一定義(解釋術語時照這個意思,可換句話說,不要改意思):',
+    termDefs(plan.glossary),
+    '',
+    `本章標題:「## ${ch.title}」,一字不改,放在最前面。本章回答讀者的問題:「${ch.question}」`,
+    ch.guide,
+    `本章長度約 ${ch.length[0]}–${ch.length[1]} 字;事實不夠撐起這個長度時寧可短,不要灌水或重複。`,
   ].join('\n');
-  const user = [`命盤標題: ${plan.headline}`, '', '本章事實(確定性引擎輸出,不可更動):', factLines(ch.facts), '', '請寫本章。'].join('\n');
-  return { system, user };
+  const parts = [`命盤標題: ${plan.headline}`, '', '本章事實(確定性引擎輸出,不可更動):', factLines(ch.facts)];
+  if (others.length) {
+    parts.push('', '前面各章的成品(只能從這裡挑已寫過的內容收成行動,不新增論斷):');
+    for (const o of others) parts.push('', o.text);
+  }
+  if (retryNote) parts.push('', retryNote);
+  parts.push('', '請寫本章。');
+  return { system, user: parts.join('\n') };
 }

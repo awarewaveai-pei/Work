@@ -140,3 +140,26 @@ describe('紫微深度計算 Z1:閏月與跨日', () => {
     expect(byId(d, 'stack:祿:命宮').detail.layers).toEqual(['本命', '大限']);
   });
 });
+
+describe('紫微深度計算 Z2b:宮干四化、身宮、逐宮斷語(盤 A)', () => {
+  const d = deep(A, '2026-11-29');
+
+  it('宮干四化:命宮丑,庚年五虎遁寅起戊 → 丑為己;己干武曲祿、貪狼權、天梁科、文曲忌', () => {
+    // 手算落點:武曲、文曲在亥(夫妻),貪狼在卯(福德),天梁在午(僕役)
+    const f = byId(d, 'flying:命宮');
+    expect(f.detail.stem).toBe('己');
+    expect(f.detail.targets).toEqual(['夫妻', '福德', '僕役', '夫妻']);
+    expect(d.facts.filter((x) => x.category === 'flying')).toHaveLength(12);
+  });
+
+  it('身宮:未時出生 → 安身宮訣「丑未身在福德」→ 福德宮(卯);身主星文昌', () => {
+    const f = byId(d, 'body:身宮');
+    expect(f.palaces).toEqual(['福德']);
+    expect(f.detail.bodyStar).toBe('文昌');
+  });
+
+  it('逐宮斷語:財帛宮(酉)無主星 → 借對宮(卯)紫微、貪狼論', () => {
+    expect(byId(d, 'reading:財帛').stars).toEqual(['紫微', '貪狼']);
+    expect(d.facts.filter((x) => x.category === 'reading')).toHaveLength(12);
+  });
+});

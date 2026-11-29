@@ -14,6 +14,11 @@ export interface Vocabulary {
   normalizeCorpus?: (s: string) => string;
   /** 比對前先從解讀文字遮掉的固定說法(紫微:「紫微斗數」不是提到紫微星;「天馬行空」不是天馬) */
   mask?: readonly string[];
+  /**
+   * 位置 → 可說成「在這個位置」的項目(紫微:宮名 → 該宮的星,空宮含借星)。給了就核對
+   * 「X宮(的)Y」與「Y(化祿…)坐／在／入X宮」兩種寫法;位置前面接流年／大限／流月時是運限宮名,不核。
+   */
+  layout?: Record<string, readonly string[]>;
 }
 
 export interface FactCheckResult {
@@ -37,6 +42,46 @@ const hasNumber = (corpus: string, token: string) =>
   new RegExp(`(?<!\\d)${token}(?!\\d)`).test(corpus);
 
 const YEAR = /(?<!\d)(1[89]\d{2}|2[0-2]\d{2})(?!\d)/g;
+const YEAR_RANGE = /(?<!\d)(1[89]\d{2}|2[0-2]\d{2})-(1[89]\d{2}|2[0-2]\d{2})(?!\d)/g;
+/** 宮名前面接這些詞時講的是運限宮(大限命宮、流年官祿宮、這十年的命宮…),不拿本命盤比。 */
+const SCOPE_PREFIX = '(?<!流年|大限|流月|運限|小限|即|流年的|大限的|流月的|這十年的|今年的|這個月的|本月的|當月的)';
+/** 星名前面接這些詞時是運限的流耀或運限四化(流年擎羊、大限的天同),不拿本命位置比。 */
+const STAR_SCOPE_PREFIX = '(?<!流年|大限|流月|流|運|流年的|大限的|流月的)';
+/** 宮名後面接這些詞時是在說它的對宮、三方或兩鄰,星不必在這一宮本身。 */
+const PLACE_RELATION_AHEAD = '(?!的對宮|對宮|的三方|三方|的兩側|兩側|兩旁|旁邊|的旁|的鄰|的左右|左右|對面|的對面)';
+const BRIGHT = '(?:[（(][廟旺得利平不陷][）)])?';
+const MUT = '(?:化[祿權科忌])?';
+
+/** 宮星對應:文字說某星在某宮,但盤上該宮沒有這顆星(也不是空宮借來的)。頓號連列的星逐顆核對。 */
+function layoutMisses(text: string, layout: Record<string, readonly string[]>, terms: readonly string[]): string[] {
+  const places = Object.keys(layout).sort((a, b) => b.length - a.length);
+  const items = [...new Set(Object.values(layout).flat())].filter((x) => terms.includes(x)).sort((a, b) => b.length - a.length);
+  if (!places.length || !items.length) return [];
+  const P = places.join('|');
+  const S = items.join('|');
+  const one = `(?:${S})${BRIGHT}${MUT}`;
+  const before = new RegExp(`${SCOPE_PREFIX}(${P})${PLACE_RELATION_AHEAD}(?:裡的|中的|內的|的|裡|中|內|有|坐著|坐)?(${one}(?:[、與和](?:${one}))*)`, 'g');
+  const after = new RegExp(
+    `${STAR_SCOPE_PREFIX}(${S})${BRIGHT}${MUT}(?:坐落在|坐落|坐守|坐在|落在|落入|位於|坐|落|在|入|進入|飛入)(?:本命)?(?!流年|大限|流月)(${P})${PLACE_RELATION_AHEAD}`,
+    'g',
+  );
+  const starIn = new RegExp(`(${S})`, 'g');
+  const out: string[] = [];
+  for (const m of text.matchAll(before)) {
+    for (const st of m[2].matchAll(starIn)) if (!layout[m[1]].includes(st[1])) out.push(`${m[1]}${st[1]}`);
+  }
+  for (const m of text.matchAll(after)) if (!layout[m[2]].includes(m[1])) out.push(`${m[1]}→${m[2]}`);
+  return out;
+}
+
+/** 年份區間:原樣出現在 facts,或落在 facts 某個年份區間之內(例如大限 2015–2024 裡的「前五年 2016-2020」)。 */
+function yearRangeSupported(nCorpus: string, a: number, b: number): boolean {
+  if (hasNumber(nCorpus, a === b ? `${a}` : `${a}-${b}`)) return true;
+  for (const m of nCorpus.matchAll(YEAR_RANGE)) {
+    if (Number(m[1]) <= a && b <= Number(m[2])) return true;
+  }
+  return false;
+}
 const AGE_RANGE = /(?<!\d)(\d{1,3})-(\d{1,3})歲/g;
 
 export function checkFacts(text: string, facts: readonly Fact[], vocab: Vocabulary): FactCheckResult {
@@ -62,7 +107,10 @@ export function checkFacts(text: string, facts: readonly Fact[], vocab: Vocabula
       if (!pCorpus.includes(m[0])) miss(m[0]);
     }
   }
-  for (const m of nText.matchAll(YEAR)) if (!hasNumber(nCorpus, m[1])) miss(m[1]);
+  // 單一年份:原樣在 facts,或落在 facts 的某個年份區間內(大限 2025–2034 裡的 2030 年)
+  for (const m of nText.matchAll(YEAR)) if (!yearRangeSupported(nCorpus, Number(m[1]), Number(m[1]))) miss(m[1]);
   for (const m of nText.matchAll(AGE_RANGE)) if (!hasNumber(nCorpus, `${m[1]}-${m[2]}`)) miss(`${m[1]}-${m[2]}歲`);
+  for (const m of nText.matchAll(YEAR_RANGE)) if (!yearRangeSupported(nCorpus, Number(m[1]), Number(m[2]))) miss(`${m[1]}-${m[2]}`);
+  if (vocab.layout) for (const x of layoutMisses(masked, vocab.layout, vocab.terms)) miss(x);
   return { ok: bad.length === 0, unsupported: bad };
 }
