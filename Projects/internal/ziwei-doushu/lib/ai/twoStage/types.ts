@@ -43,8 +43,11 @@ export interface ReadingChapter {
   length: [number, number];
   /** 必須出現的「### 」小節標題(一字不改) */
   requiredSections?: string[];
-  /** 某小節裡每一個條列項都必須包含的字(例:必修的課題每項都要寫「可用的優勢」) */
-  itemsMustInclude?: { section: string; text: string }[];
+  /**
+   * 這些小節裡每一個條列項(含它底下縮排的續行)都必須帶一個〔優勢:宮名星名〕結構標記,
+   * 而且那顆星真的在那一宮(用 vocab.layout 驗);不比對固定字串。
+   */
+  itemsNeedStrength?: string[];
   facts: Fact[];
 }
 

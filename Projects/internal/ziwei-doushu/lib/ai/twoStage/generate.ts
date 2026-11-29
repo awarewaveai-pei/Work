@@ -158,7 +158,7 @@ class ChapterCallError extends Error {
 
 /** 重試時附給模型的白話說明(錯誤代號本身看不懂)。 */
 const RETRY_LEGEND =
-  '說明:「劣勢缺應對或優勢」表示某個〔劣勢〕後面沒有〔應對〕段,或〔應對〕段沒有點名可用的優勢(星或宮);「缺小節:X」表示必須有「### X」這個小節;「…缺「可用的優勢」」表示那一項要寫出可用的優勢;「標籤:注定」這類表示用了宿命化或恐嚇的字,請改寫;「缺低階或高階:X」表示提到 X 卻沒有同時寫出〔低階:X〕與〔高階:X〕兩段;「借力方向缺煞忌的高階運用」表示「可以借力的方向」要有一件以〔高階:星名〕開頭;「X宮Y」或「Y→X宮」表示 Y 這顆星不在 X 宮,請改寫位置或刪掉這句;年份、歲數或年份區間表示事實裡沒有這個數字;星名或格局名表示本章事實沒有它;「標籤:」表示用了吉凶標籤式字眼,請改寫成結構描述;「主戰場:」「衝突來源:」表示和主軸章的判定不一致;「小節無主星或四化」表示那個小節只靠雜曜或沒有依據,請補上主星或四化;heading 表示第一行必須是規定的章標題。';
+  '說明:「劣勢缺應對或優勢」表示某個〔劣勢〕後面沒有〔應對〕段,或〔應對〕段沒有點名可用的優勢(星或宮);「缺小節:X」表示必須有「### X」這個小節;「第N項缺優勢標記」表示那一項(含底下的段落)要放〔優勢:宮名星名〕;「優勢不在盤上」表示標記裡的星不在那一宮;「標籤:注定」這類表示用了宿命化或恐嚇的字,請改寫;「缺低階或高階:X」表示提到 X 卻沒有同時寫出〔低階:X〕與〔高階:X〕兩段;「借力方向缺煞忌的高階運用」表示「可以借力的方向」要有一件以〔高階:星名〕開頭;「X宮Y」或「Y→X宮」表示 Y 這顆星不在 X 宮,請改寫位置或刪掉這句;年份、歲數或年份區間表示事實裡沒有這個數字;星名或格局名表示本章事實沒有它;「標籤:」表示用了吉凶標籤式字眼,請改寫成結構描述;「主戰場:」「衝突來源:」表示和主軸章的判定不一致;「小節無主星或四化」表示那個小節只靠雜曜或沒有依據,請補上主星或四化;heading 表示第一行必須是規定的章標題。';
 
 /** 一章:產生 → 驗標題與事實;不過就把錯誤附回去重寫一次(只一次)。核對的事實 = 本章 facts。 */
 async function writeChapter(
@@ -191,7 +191,7 @@ async function writeChapter(
     if (ch.kind !== 'summary') errors.push(...unanchoredSections(text, plan).map((t) => `${ch.id}:小節無主星或四化:${t}`));
     errors.push(...pairMisses(text, plan, 'both').map((n) => `${ch.id}:缺低階或高階:${n}`));
     errors.push(...weaknessMisses(text, plan).map((w) => `${ch.id}:劣勢缺應對或優勢:${w}`));
-    errors.push(...sectionMisses(text, ch).map((w) => `${ch.id}:${w}`));
+    errors.push(...sectionMisses(text, ch, plan).map((w) => `${ch.id}:${w}`));
     if (ch.kind === 'summary' && plan.vocab.paired && plan.chapters.some((c) => c.facts.some((f) => f.id.startsWith('shadow:')))) {
       const borrow = text.split(/\n(?=###\s)/).find((p) => /^###\s*可以借力的方向/.test(p)) ?? '';
       if (!/〔高階:[^〕]+〕/.test(borrow)) errors.push(`${ch.id}:借力方向缺煞忌的高階運用`);
@@ -199,7 +199,7 @@ async function writeChapter(
     if (!errors.length) break;
     note = `上一版有以下問題,請整章重寫並修正(只能用本章事實裡的內容):${errors.join('、')}。${RETRY_LEGEND}`;
   }
-  return { ch, text: errors.length ? text : withBasis(weaknessLabels(pairedLabels(text)), ch), usage, errors };
+  return { ch, text: errors.length ? text : withBasis(strengthLabels(weaknessLabels(pairedLabels(text))), ch), usage, errors };
 }
 
 /** 「### 」小節裡沒有任何主結論依據(主星或四化)的標題;只靠雜曜下結論的小節不放行。 */
@@ -268,8 +268,25 @@ export function weaknessLabels(text: string): string {
   return text.replace(WEAK, '**吃力的地方**：').split(REPLY).join('**怎麼應對、用哪個優勢補**：');
 }
 
-/** 章的必備小節(標題一字不改)與「某小節每個條列項都要含某字」。 */
-export function sectionMisses(text: string, ch: ReadingChapter): string[] {
+const STRENGTH = /〔優勢:([^〕]{2,16})〕/g;
+
+/** 〔優勢:官祿宮天機〕的內容是否點名本盤某一宮與真的在那一宮的星(layout 驗)。 */
+function strengthValid(content: string, plan: ReadingPlan | null): boolean {
+  const layout = plan?.vocab.layout;
+  if (!layout) return content.trim().length > 0;
+  return Object.entries(layout).some(([palace, stars]) => content.includes(palace) && stars.some((s) => content.includes(s)));
+}
+
+/** 驗完後把〔優勢:官祿宮天機〕換成「**可用的優勢**：官祿宮天機」。 */
+export function strengthLabels(text: string): string {
+  return text.replace(STRENGTH, (_m, c: string) => `**可用的優勢**：${c}`);
+}
+
+/**
+ * 章的必備小節(標題比對忽略標點)與「某些小節每個條列項都要帶有效的〔優勢:宮名星名〕標記」。
+ * 條列項的範圍 = 該行加上底下縮排或空行隔開的續行,直到下一個條列項或小節;不比對固定字串(模型換說法不會誤擋)。
+ */
+export function sectionMisses(text: string, ch: ReadingChapter, plan: ReadingPlan | null = null): string[] {
   const out: string[] = [];
   const sections = text.split(/\n(?=###\s)/).slice(1).map((p) => {
     const [head, ...body] = p.split('\n');
@@ -279,13 +296,20 @@ export function sectionMisses(text: string, ch: ReadingChapter): string[] {
   const key = (s: string) => s.replace(/[\s,，、:：。.!！?？「」]/g, '');
   for (const t of ch.requiredSections ?? []) if (!sections.some((s) => key(s.title) === key(t))) out.push(`缺小節:${t}`);
   const titled = (t: string) => sections.find((s) => key(s.title) === key(t));
-  for (const rule of ch.itemsMustInclude ?? []) {
-    const sec = titled(rule.section);
+  for (const section of ch.itemsNeedStrength ?? []) {
+    const sec = titled(section);
     if (!sec) continue;
-    const items = sec.body.split('\n').filter((l) => /^\s*([-*]|\d+\.)\s+/.test(l));
-    if (!items.length) out.push(`${rule.section}沒有條列項`);
-    items.forEach((l, i) => {
-      if (!l.includes(rule.text)) out.push(`${rule.section}第${i + 1}項缺「${rule.text}」`);
+    // 條列項起點:行首(不縮排)的「- 」「* 」「1. 」;其後到下一個起點為止都算這一項
+    const items: string[] = [];
+    for (const line of sec.body.split('\n')) {
+      if (/^([-*]|\d+\.)\s+/.test(line)) items.push(line);
+      else if (items.length) items[items.length - 1] += `\n${line}`;
+    }
+    if (!items.length) out.push(`${section}沒有條列項`);
+    items.forEach((item, i) => {
+      const marks = [...item.matchAll(STRENGTH)].map((m) => m[1]);
+      if (!marks.length) out.push(`${section}第${i + 1}項缺優勢標記`);
+      else if (!marks.some((c) => strengthValid(c, plan))) out.push(`${section}第${i + 1}項的優勢不在盤上:${marks[0]}`);
     });
   }
   return out;

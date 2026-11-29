@@ -35,7 +35,7 @@ interface ChapterSpec {
   extra?: (deep: ZiweiDeepFacts) => ZiweiFact[];
   kind?: 'lead' | 'normal' | 'summary';
   requiredSections?: string[];
-  itemsMustInclude?: { section: string; text: string }[];
+  itemsNeedStrength?: string[];
 }
 
 /** 主軸章最後一段的固定標題(產品宗旨 2026-11-29)。 */
@@ -120,10 +120,10 @@ function specs(bodyPalace: PalaceKey, lunarYear: number): ChapterSpec[] {
     },
     {
       id: 'actions', title: '十、給你的行動清單', question: '讀完之後,我具體可以做哪幾件事?',
-      guide: '分四個小節,標題一字不改:「### 必修的課題」「### 可以調整的做法」「### 不值得硬拚的事」「### 可以借力的方向」;每小節 1–3 件,用條列(- 開頭),每件寫成一個具體動作或判斷,後面括號標明依據哪一章與哪個星或宮。「必修的課題」每一項都要寫出「可用的優勢:」接一顆星或一個宮(用哪個優勢來修這門課)。「可以借力的方向」至少一件來自某顆煞星或化忌的高階運用(盤上有的話)。只能收前面各章已寫過的內容,不新增論斷。',
+      guide: '分四個小節,標題一字不改:「### 必修的課題」「### 可以調整的做法」「### 不值得硬拚的事」「### 可以借力的方向」;每小節 1–3 件,用條列(- 開頭),每件寫成一個具體動作或判斷,後面括號標明依據哪一章與哪個星或宮。「必修的課題」每一項(可以在該項底下的縮排段落)都要放一個標記〔優勢:宮名星名〕,寫用哪個優勢來修這門課,例如〔優勢:官祿宮天機〕;那顆星必須真的在那一宮。「可以借力的方向」至少一件來自某顆煞星或化忌的高階運用(盤上有的話)。只能收前面各章已寫過的內容,不新增論斷。',
       length: [800, 1500], palaces: [], whole: [], scopeMutagens: false, kind: 'summary',
       requiredSections: ['必修的課題', '可以調整的做法', '不值得硬拚的事', '可以借力的方向'],
-      itemsMustInclude: [{ section: '必修的課題', text: '可用的優勢' }],
+      itemsNeedStrength: ['必修的課題'],
     },
   ];
 }
@@ -168,7 +168,7 @@ export function deepChapters(deep: ZiweiDeepFacts): ReadingChapter[] {
         kind: s.kind ?? 'normal',
         length: s.length,
         requiredSections: s.requiredSections,
-        itemsMustInclude: s.itemsMustInclude,
+        itemsNeedStrength: s.itemsNeedStrength,
         facts: facts.map(toFact),
       };
     })

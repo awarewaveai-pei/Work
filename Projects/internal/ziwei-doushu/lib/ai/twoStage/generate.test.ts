@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { checkFacts } from './factCheck';
-import { generateBrief, pairMisses, pairedLabels, sectionMisses, unanchoredSections, validateBrief, weaknessLabels, weaknessMisses } from './generate';
+import { generateBrief, pairMisses, pairedLabels, sectionMisses, strengthLabels, unanchoredSections, validateBrief, weaknessLabels, weaknessMisses } from './generate';
 import { CLOSING_HEADING } from './prompts';
 import type { Llm, ReadingPlan } from './types';
 import { ZIWEI_VOCAB } from '@/lib/ziwei/twoStage';
@@ -157,13 +157,27 @@ describe('產品宗旨:劣勢必配應對與優勢、必備小節、宿命化用
     expect(weaknessLabels('〔劣勢〕花錢急。〔應對〕先列清單。')).toBe('**吃力的地方**：花錢急。**怎麼應對、用哪個優勢補**：先列清單。');
   });
 
-  it('必備小節缺了、必修的課題某項沒寫可用的優勢 → 不合格', () => {
+  it('必備小節缺了、必修的課題某項沒有有效的〔優勢:宮名星名〕 → 不合格;標記可在條列底下的續行', () => {
     const ch = {
       id: 'actions', title: '十', question: '', guide: '', kind: 'summary' as const, length: [0, 0] as [number, number], facts: [],
       requiredSections: ['必修的課題', '可以借力的方向'],
-      itemsMustInclude: [{ section: '必修的課題', text: '可用的優勢' }],
+      itemsNeedStrength: ['必修的課題'],
     };
-    expect(sectionMisses('## 十\n### 必修的課題\n- 一(可用的優勢:命宮天府)\n- 二', ch)).toEqual(['缺小節:可以借力的方向', '必修的課題第2項缺「可用的優勢」']);
+    const text = [
+      '## 十',
+      '### 必修的課題',
+      '- 一,說明在續行。',
+      '',
+      '  〔應對〕先列清單。〔優勢:命宮天府〕',
+      '- 二(沒有標記,只寫了「可運用的長處」)',
+      '- 三 〔優勢:命宮破軍〕',
+    ].join('\n');
+    expect(sectionMisses(text, ch, plan)).toEqual([
+      '缺小節:可以借力的方向',
+      '必修的課題第2項缺優勢標記',
+      '必修的課題第3項的優勢不在盤上:命宮破軍',
+    ]);
+    expect(strengthLabels('〔優勢:命宮天府〕')).toBe('**可用的優勢**：命宮天府');
   });
 
   it('宿命化、恐嚇性用詞直接擋', () => {
