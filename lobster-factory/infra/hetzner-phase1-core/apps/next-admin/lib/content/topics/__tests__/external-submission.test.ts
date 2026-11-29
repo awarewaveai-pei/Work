@@ -18,7 +18,7 @@ const input = (over: Partial<ExternalInput> = {}): ExternalInput => ({
   social: { facebook: "臉書文字" }, formats: ["article", "social"], ...over,
 });
 
-function world(opts: { allowed?: boolean } = {}) {
+function world(opts: { allowed?: boolean; intake?: boolean; today?: number } = {}) {
   const rows: Topic[] = [];
   const runs: Array<() => Promise<unknown>> = [];
   const deps = {
@@ -26,7 +26,8 @@ function world(opts: { allowed?: boolean } = {}) {
     start: async (t: Topic) => { const r = { ...t, status: "generating" as const, version: t.version + 1 }; rows[rows.findIndex((x) => x.id === t.id)] = r; return r; },
   } as unknown as TickDeps;
   const ports: AcceptPorts = {
-    siteOrg: async (id) => (id === "site1" ? "org1" : null),
+    site: async (id) => (id === "site1" ? { organizationId: "org1", defaults: { externalIntake: opts.intake ?? true, externalDailyCount: 2 } } : null),
+    externalSince: async () => opts.today ?? rows.length,
     subscriptionAllowed: async () => opts.allowed ?? true,
     connectedKeys: async () => ["facebook", "threads"],
     byRequest: async (siteId, requestId) => rows.find((r) => r.site_id === siteId && r.source_ref.request_id === requestId) ?? null,
@@ -56,6 +57,13 @@ describe("acceptExternalSubmission (G3)", () => {
     expect(w.runs).toHaveLength(1);
   });
 
+  it("S3: the site's switch off and its day full answer with their own words", async () => {
+    expect(await acceptExternalSubmission(input(), mcp, world({ intake: false }).ports))
+      .toEqual({ ok: false, code: "forbidden", error: "這個網站沒有開啟 GPT 交稿" });
+    expect(await acceptExternalSubmission(input(), mcp, world({ today: 2 }).ports))
+      .toEqual({ ok: false, code: "blocked", error: "今天的外部交稿已達上限 2 篇" });
+  });
+
   it("the same requestId again: the same topic, still one row, nothing started again", async () => {
     const w = world();
     await acceptExternalSubmission(input(), mcp, w.ports);
@@ -66,11 +74,13 @@ describe("acceptExternalSubmission (G3)", () => {
   });
 
   it("refusals write nothing: placeholder count off, a picture not ours, the keyword taken this month, a customer's site over MCP", async () => {
-    const cases: Array<[Partial<ExternalInput>, string, { allowed?: boolean }?]> = [
+    const cases: Array<[Partial<ExternalInput>, string, { allowed?: boolean; intake?: boolean; today?: number }?]> = [
       [{ bodyImages: [1, 2, 3].map(key) }, "invalid"],
       [{ coverBase: "https://evil.example/designs/2026-11/00000005-0000-4000-8000-000000000000.webp" }, "invalid"],
       [{ bodyImages: [key(1), key(2), key(3), `${BASE}/private/a.webp`] }, "invalid"],
       [{}, "forbidden", { allowed: false }],
+      [{}, "forbidden", { intake: false }],
+      [{}, "blocked", { today: 2 }],
       [{ markdown: markdown() + "字".repeat(MAX_MARKDOWN_CHARS) }, "invalid"],
     ];
     for (const [over, code, opts] of cases) {
@@ -80,6 +90,7 @@ describe("acceptExternalSubmission (G3)", () => {
     }
     // the web door does not ask the subscription: the route checks the person
     expect(await acceptExternalSubmission(input(), { actor: "staff:x", via: "web" }, world({ allowed: false }).ports)).toMatchObject({ ok: true });
+    expect(await acceptExternalSubmission(input(), { actor: "staff:x", via: "web" }, world({ intake: false, today: 9 }).ports)).toMatchObject({ ok: true });
 
     const w = world();
     await acceptExternalSubmission(input(), mcp, w.ports);

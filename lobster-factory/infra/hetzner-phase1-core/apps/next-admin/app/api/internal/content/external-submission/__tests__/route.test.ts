@@ -30,7 +30,8 @@ const send = (over: Record<string, unknown> = {}, secret: string | null = "s3cre
 const state = { rows: [] as Topic[], runs: 0, capFull: false, allowed: true };
 const put = (r: Topic) => { state.rows[state.rows.findIndex((x) => x.id === r.id)] = r; return r; };
 world.ports = {
-  siteOrg: async (id) => (id === "wp-1" ? "org1" : null),
+  site: async (id) => (id === "wp-1" ? { organizationId: "org1", defaults: { externalIntake: true, externalDailyCount: 10 } } : null),
+  externalSince: async () => 0,
   subscriptionAllowed: async () => state.allowed,
   connectedKeys: async () => [],
   byRequest: async (_site, requestId) => state.rows.find((r) => r.source_ref.request_id === requestId) ?? null,

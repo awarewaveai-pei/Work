@@ -178,6 +178,14 @@ export async function externalTopicByRequest(sb: SupabaseClient, siteId: string,
   return asTopics(data)[0] ?? null;
 }
 
+/** S3: how many external topics (source_ref.via = "external", either door) were made for the site since `since` (ISO). */
+export async function externalTopicsSince(sb: SupabaseClient, siteId: string, since: string): Promise<number> {
+  const { count, error } = await sb.from("content_topics").select("id", { count: "exact", head: true }).eq("site_id", siteId)
+    .eq("source_ref->>via", "external").gte("created_at", since);
+  if (error) fail("external_since", error);
+  return count ?? 0;
+}
+
 /** Inserts new topics; a keyword the brand already has that month is skipped, not an error. Returns what was added. */
 export async function proposeTopics(sb: SupabaseClient, rows: NewTopic[]): Promise<Topic[]> {
   if (!rows.length) return [];

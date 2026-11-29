@@ -1,14 +1,15 @@
 // G3: the one place an article handed in from outside becomes a topic (PLAN-GPT-INTAKE). Both doors call it: the MCP
 // internal route (G4, via "mcp") and the web form route (W1, via "web", which checks the person itself). In order:
 // validate (nothing is written when anything fails) -> the site and its organization (an MCP submission only for an
-// organization the owner's subscription may serve) -> the same request again returns the same topic (and starts one
+// organization the owner's subscription may serve, a site whose 接受外部交稿 is on (S3)) -> the same request again returns the same topic (and starts one
 // the daily cap held back) -> one 'manual' topic with source_ref.via = "external" carrying what make.ts
 // externalSubmission reads -> started as 「核准並開始」 starts a topic (the topic's blocker incl. its features, the
-// brand's daily cap), the making run after the answer.
+// brand's daily cap), the making run after the answer. A new MCP topic also waits for the site's 每天幾篇 (S3, Taipei day).
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseWriteClient } from "@/lib/supabase-server";
 import { loadSiteBrand } from "@/lib/content/brand-voice-store";
+import { externalDailyCount, externalIntakeOn, type SiteContentDefaults } from "@/lib/content/brand-voice";
 import { parseArticleMeta } from "@/lib/content/article/meta";
 import { articleBodyImages, imagePlaceholders } from "@/lib/content/image/article-image";
 import { subscriptionOrgAllowed } from "@/lib/content/text-road-guard";
@@ -16,7 +17,7 @@ import { isMintedDesignUrl } from "@/lib/storage/r2";
 import { listAccounts } from "@/lib/social/store";
 import { isWriterKey, writerKeysFor } from "@/lib/social/write-posts";
 import { storedDailyLimit, storedPerTopicCap } from "@/lib/schedules/store";
-import { externalTopicByRequest, move, proposeTopics, taipeiParts, type NewTopic, type Topic, type TopicStatus } from "./store";
+import { externalTopicByRequest, externalTopicsSince, fromTaipei, move, proposeTopics, taipeiParts, type NewTopic, type Topic, type TopicStatus } from "./store";
 import { DAILY_START_CAP, makeStarted, type TickDeps } from "./tick";
 import { topicDeps, topicTargets } from "./make";
 
@@ -42,8 +43,10 @@ export type AcceptResult =
 
 /** What acceptExternalSubmission reads and writes; the default is the database and the topic pipeline (tests pass their own). */
 export interface AcceptPorts {
-  /** The active site's organization (null = no such active site). */
-  siteOrg(siteId: string): Promise<string | null>;
+  /** The active site's organization and stored settings (null = no such active site or no organization). */
+  site(siteId: string): Promise<{ organizationId: string; defaults: SiteContentDefaults } | null>;
+  /** External topics made for the site since `since` (ISO). */
+  externalSince(siteId: string, since: string): Promise<number>;
   subscriptionAllowed(orgId: string): Promise<boolean>;
   /** The writer keys of the organization's connected channels a topic of these formats writes for. */
   connectedKeys(orgId: string, formats: readonly string[]): Promise<string[]>;
@@ -59,7 +62,11 @@ export interface AcceptPorts {
 
 function dbPorts(sb: SupabaseClient): AcceptPorts {
   return {
-    siteOrg: async (siteId) => (await loadSiteBrand(sb, siteId))?.organizationId ?? null,
+    site: async (siteId) => {
+      const s = await loadSiteBrand(sb, siteId);
+      return s?.organizationId ? { organizationId: s.organizationId, defaults: s.defaults } : null;
+    },
+    externalSince: (siteId, since) => externalTopicsSince(sb, siteId, since),
     subscriptionAllowed: (orgId) => subscriptionOrgAllowed(orgId),
     connectedKeys: async (orgId, formats) => writerKeysFor((await listAccounts(orgId, { hydrateProfile: false }))
       .filter((a) => a.status === "connected" && topicTargets(formats, a.platform)).map((a) => a.platform)),
@@ -110,10 +117,13 @@ export async function acceptExternalSubmission(input: ExternalInput, who: Submit
     if (!sb) throw new Error("Supabase not configured");
     ports = dbPorts(sb);
   }
-  const orgId = await ports.siteOrg(input.siteId);
-  if (!orgId) return { ok: false, code: "site_not_found", error: "網站不存在或已停用" };
-  // the GPT door spends the owner's subscription: only on organizations it may serve (I1); the web door checks the person
+  const site = await ports.site(input.siteId);
+  if (!site) return { ok: false, code: "site_not_found", error: "網站不存在或已停用" };
+  const orgId = site.organizationId;
+  // the GPT door spends the owner's subscription: only on organizations it may serve (I1), only into a site that took it
+  // on (S3); the web door checks the person and ignores both
   if (who.via === "mcp" && !(await ports.subscriptionAllowed(orgId))) return { ok: false, code: "forbidden", error: "這個網站不屬於可以用訂閱交稿的組織" };
+  if (who.via === "mcp" && !externalIntakeOn(site.defaults)) return { ok: false, code: "forbidden", error: "這個網站沒有開啟 GPT 交稿" };
   const missingSocial = (await ports.connectedKeys(orgId, input.formats)).filter((k) => !(k in input.social));
   const same = (t: Topic): AcceptResult => ({ ok: true, topicId: t.id, status: t.status, created: false, missingSocial });
 
@@ -128,6 +138,13 @@ export async function acceptExternalSubmission(input: ExternalInput, who: Submit
     return { ok: true, topicId: earlier.id, created: false, missingSocial, ...(await startNow(ports, deps, cap, earlier)) };
   }
 
+  // S3: a new MCP topic only under the site's daily count (the same request again, above, is not a new one). Counted
+  // over both doors' external topics of the Taipei day: the count is how many outside articles the site takes a day.
+  if (who.via === "mcp") {
+    const limit = externalDailyCount(site.defaults), today = taipeiParts(new Date().toISOString());
+    if ((await ports.externalSince(input.siteId, fromTaipei(today.month, today.day, 0))) >= limit)
+      return { ok: false, code: "blocked", error: `今天的外部交稿已達上限 ${limit} 篇` };
+  }
   const meta = parseArticleMeta(input.markdown)!;
   const row: NewTopic = {
     organization_id: orgId, site_id: input.siteId, title: meta.seoTitle, keyword: meta.focusKeyword || meta.seoTitle, angle: null,

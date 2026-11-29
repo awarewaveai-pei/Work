@@ -52,6 +52,9 @@ export const TEXT_ROAD_CODEX_MODELS = SUB_CODEX_MODEL_IDS;
 /** The four fields "套用到所有網站" copies, and nothing else. */
 export const TEXT_ROAD_FIELDS = ["textChain", "textApiModel", "textClaudeModel", "textCodexModel"] as const;
 
+/** Card S3 (PLAN-GPT-INTAKE): how many articles the MCP door takes for a site per Taipei day; each its own PATCH field like the modes. */
+export const EXTERNAL_DAILY_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+
 export interface SiteContentDefaults {
   publishMode?: PublishMode;
   textChain?: TextChain;
@@ -61,6 +64,10 @@ export interface SiteContentDefaults {
   topicMode?: TopicMode;
   /** N8: each brand day, up to 3 trend topics scored for the brand (lib/content/topics/daily.ts). Off unless exactly true. */
   dailyTrendTopics?: boolean;
+  /** S3: the MCP door (ChatGPT's submit_article) takes articles for this site. Off unless exactly true; the web form ignores it. */
+  externalIntake?: boolean;
+  /** S3: the most MCP-door articles a Taipei day (EXTERNAL_DAILY_COUNTS); read only through externalDailyCount(). */
+  externalDailyCount?: number;
   youtubePrivacy?: YoutubePrivacy;
   /** Card R2: the intro styles the site's automatic videos take in turn (public/editor-shared/intro-styles.js ids, the
    *  automatic ones only); missing or [] = no intro. Set by its own PATCH field, like youtubePrivacy. */
@@ -224,6 +231,17 @@ export const DAILY_MIN_SCORE = 70;
 /** Only the exact stored true turns the daily trend topics on (N8): missing (every site before it), false or any other value = off. */
 export function dailyTrendTopicsOn(d: SiteContentDefaults | undefined): boolean {
   return d?.dailyTrendTopics === true;
+}
+
+/** Only the exact stored true opens the MCP door for the site (S3): missing (every site before it), false or any other value = closed. */
+export function externalIntakeOn(d: SiteContentDefaults | undefined): boolean {
+  return d?.externalIntake === true;
+}
+
+/** The site's MCP-door articles per day as used: one of EXTERNAL_DAILY_COUNTS, else (missing, old data, malformed) 1. */
+export function externalDailyCount(d: SiteContentDefaults | undefined): number {
+  const n = d?.externalDailyCount;
+  return (EXTERNAL_DAILY_COUNTS as readonly unknown[]).includes(n) ? (n as number) : 1;
 }
 
 /** The site's must-carry paragraphs, trimmed, blanks and repeats dropped; [] for a site that never set any (old data). */
