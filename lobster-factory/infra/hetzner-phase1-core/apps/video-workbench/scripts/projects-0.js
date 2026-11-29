@@ -20,15 +20,9 @@ function styleChoices(current, action) {
   return [...new Set(Styles.rows().map(s => s.group))].map(group => `<section><h3>${esc(group)}</h3><div class="styles-grid">${Styles.rows().filter(s => s.group === group).map(s => `<button class="style-tile ${Styles.get(current)?.id === s.id ? "on" : ""}" data-action="${action}" data-value="${esc(s.id)}" aria-pressed="${Styles.get(current)?.id === s.id}">${stylePicture(s.id) ? `<img src="${stylePicture(s.id)}" alt="${esc(s.zh)}">` : ""}<span>${esc(s.zh)}</span></button>`).join("")}</div></section>`).join("");
 }
 const STORE = "awarewave-projects-screenshot-frontend-v1";
-// Shot size chips (buttons, no dropdown) and the phrase each adds to the shot prompt.
-const SHOT_SIZES = {
-  遠景: "遠景（wide shot）：完整呈現場景環境與人物位置",
-  中景: "中景（medium shot）：人物腰部以上與部分環境",
-  近景: "近景（close-up）：聚焦人物臉部與表情",
-  俯角: "俯角（high angle）：鏡頭由上往下拍",
-  仰角: "仰角（low angle）：鏡頭由下往上拍",
-};
-// One shot's scene, cast and size, picked in its card. Same scene across shots = same reference images first.
+// Shot size chips (buttons, no dropdown) and the phrase each adds to the shot prompt (shared/story-cast.js).
+const SHOT_SIZES = StoryCast.SHOT_SIZES;
+// One shot's scene, cast and size, picked in its card (AI 分鏡 binds them by name: StoryCast.bindShots).
 function shotControls(p, s, i) {
   const chip = (act, value, label, on) => `<button class="btn small ${on ? "primary" : "outline"}" data-action="${act}" data-index="${i}" data-value="${esc(value)}" aria-pressed="${on}">${esc(label)}</button>`;
   const scenes = p.assets.scene || [], cast = p.assets.character || [];
@@ -64,14 +58,8 @@ function shotSources(p, s, i) {
       }</div>`;
   return `<div class="row">${button("swapShot", "換圖")}${VideoWorkbench.capabilities?.mainSystem ? button("stockShot", "圖庫素材") : ""}</div>${motion}`;
 }
-// The reference pictures a shot's own picture uses: the chosen scene's, then the chosen cast's; every project reference
-// when nothing is chosen. At most 4 (the workbench image model's limit).
-function shotReferences(p, shot) {
-  const scene = (p.assets.scene || []).find((a) => a.id === shot.sceneId),
-    cast = (p.assets.character || []).filter((a) => (shot.characterIds || []).includes(a.id)),
-    chosen = scene || cast.length ? [scene, ...cast].filter(Boolean) : Object.values(p.assets || {}).flat();
-  return chosen.flatMap((a) => (a.refs || []).map((url) => ({ url }))).slice(0, 4);
-}
+// The reference pictures a shot's own picture uses (bound cast, then scene, in turns, at most 4): shared/story-cast.js.
+const shotReferences = (p, shot) => StoryCast.shotReferences(p, shot);
 // Card U4.4: the main system's scene model a shot is drawn with (capabilities sceneImage, next-admin image-models.js
 // VIDEO_SCENE_MODELS), or null = the workbench's own model. A saved model this ratio or this host cannot run is null.
 function sceneModel(p, s) {
@@ -407,6 +395,19 @@ function entityList(kind, p) {
   let assets = p.assets[kind] || [];
   return `<div class="entity-group"><div class="entity-header">${icon}　${title} <span class="badge">${assets.length}</span><button class="btn small outline" style="padding:2px 7px;margin-left:auto" data-action="asset" data-kind="${kind}">＋</button></div>${assets.length ? assets.map((a, i) => `<button class="entity-card" style="width:100%;text-align:left;background:transparent;color:inherit" data-action="asset" data-kind="${kind}" data-index="${i}">${a.refs?.[0] ? `<img src="${a.refs[0]}" style="float:left;width:36px;height:36px;object-fit:cover;border-radius:5px;margin-right:9px">` : ""}<strong>${esc(a.name)}</strong><div class="tiny truncate">${esc(a.descr || a.role || "已鎖定的製作元件")}</div></button>`).join("") : `<button class="empty-entity" style="display:block;width:100%;background:transparent;text-align:left" data-action="asset" data-kind="${kind}">${empty}</button>`}</div>`;
 }
+// Card W1 「從我的角色帶入」: the person's characters from 「資產→角色」 as buttons (no dropdown); one click brings its
+// name, setting and pictures into the draft (StoryCast.fromCharacter). The character page is the only place that draws them.
+function ownCharacterRow(d) {
+  const list = dialog.characters,
+    face = (c) => (VideoWorkbench.safeUrl(c.image || "") ? `<img src="${esc(c.image)}" alt="" style="width:24px;height:24px;object-fit:cover;border-radius:4px">` : "");
+  return `<label>♧　<strong>從我的角色帶入</strong>　<span class="tiny">在「資產→角色」建好的角色，名稱、角色設定和圖一起帶進來</span></label><div class="row" role="group" aria-label="從我的角色帶入">${
+    !list
+      ? '<span class="tiny">讀取中…</span>'
+      : list.length
+        ? list.map((c) => `<button class="btn small ${d.sourceCharacterId === c.id ? "primary" : "outline"}" data-action="useCharacter" data-value="${esc(c.id)}" aria-pressed="${d.sourceCharacterId === c.id}">${face(c)}${esc(c.name)}</button>`).join("")
+        : '<span class="tiny">還沒有自己的角色。到「資產→角色」建立後，這裡就能帶入。</span>'
+  }</div>`;
+}
 function styleText(p) {
   return (
     p.customStyle?.trim() ||
@@ -488,7 +489,7 @@ function renderDialog() {
     }[kind];
     html = modal(
       `${dialog.index !== undefined ? "編輯" : "新增"}${label}`,
-      `<div class="locked-note">♙　此${label}會在鏡頭間維持一致外觀。</div><label>✧　<strong>AI 輔助</strong>　回答幾個問題，AI 幫你產生描述、背景與參考圖</label><div class="ai-input"><input id="asset-ai" placeholder="一句話描述這個${label}，例如：${kind === "character" ? "冷酷的未來都市女刑警" : kind === "scene" ? "雨夜的霓虹小巷" : "刻有家徽的黃銅懷錶"}"><button class="btn" data-paid="video.script" data-action="aiAssist">開始</button></div><label>參考圖</label><div class="upload-grid">${(d.refs || []).map((src, i) => `<div class="upload-thumb"><img src="${src}"><button data-action="removeAssetRef" data-index="${i}" aria-label="移除圖片">×</button></div>`).join("")}${(d.refs || []).length < 8 ? `<button class="upload-tile" data-action="pickFile" data-target="asset">↑<span>上傳參考</span></button><button class="upload-tile" data-action="library">▧<span>從素材庫選擇</span></button><button class="upload-tile" data-action="noAi">✧<span>AI 生成參考圖 · 5 點</span></button>` : ""}</div><div class="tiny">上傳 1–8 張參考圖，鎖定外觀一致。</div><label>名稱</label><input id="asset-name" value="${esc(d.name || "")}" placeholder="${assetLabels[0]}">${kind === "character" ? `<label>角色定位</label><input id="asset-role" value="${esc(d.role || "")}" placeholder="${assetLabels[1]}">` : ""}${kind === "scene" ? `<label>時間</label><div class="option-row">${["清晨", "上午", "正午", "黃昏", "夜晚", "室內"].map((t) => `<button class="chip ${d.time === t ? "on" : ""}" data-action="sceneTime" data-value="${t}">${t}</button>`).join("")}</div>` : ""}<label>${kind === "character" ? "外觀 / 氣質描述" : kind === "scene" ? "描述" : "描述"}　<span class="tiny">餵給生成模型的 subject 段</span></label><textarea id="asset-descr" rows="4" placeholder="${assetLabels[2]}">${esc(d.descr || "")}</textarea>${kind === "prop" ? `<label><input type="checkbox" id="asset-locked" style="width:auto" ${d.locked ? "checked" : ""}> 維持外觀一致（產品鎖定）</label>` : ""}`,
+      `<div class="locked-note">♙　此${label}會在鏡頭間維持一致外觀。</div>${kind === "character" ? ownCharacterRow(d) : ""}<label>✧　<strong>AI 輔助</strong>　寫一句話，AI 幫你寫好下方的${kind === "character" ? "外觀 / 氣質描述" : "描述"}</label><div class="ai-input"><input id="asset-ai" value="${esc(dialog.aiInput || "")}" placeholder="一句話描述這個${label}，例如：${kind === "character" ? "冷酷的未來都市女刑警" : kind === "scene" ? "雨夜的霓虹小巷" : "刻有家徽的黃銅懷錶"}"${dialog.assisting ? " disabled" : ""}><button class="btn" data-paid="video.script" data-action="aiAssist"${dialog.assisting ? ' disabled aria-busy="true"' : ""}>${dialog.assisting ? "撰寫中…" : "開始"}</button></div><label>參考圖</label><div class="upload-grid">${(d.refs || []).map((src, i) => `<div class="upload-thumb"><img src="${src}"><button data-action="removeAssetRef" data-index="${i}" aria-label="移除圖片">×</button></div>`).join("")}${(d.refs || []).length < 8 ? `<button class="upload-tile" data-action="pickFile" data-target="asset">↑<span>上傳參考</span></button><button class="upload-tile" data-action="library">▧<span>從素材庫選擇</span></button>` : ""}</div><div class="tiny">上傳 1–8 張參考圖，鎖定外觀一致。</div><label>名稱</label><input id="asset-name" value="${esc(d.name || "")}" placeholder="${assetLabels[0]}">${kind === "character" ? `<label>角色定位</label><input id="asset-role" value="${esc(d.role || "")}" placeholder="${assetLabels[1]}">` : ""}${kind === "scene" ? `<label>時間</label><div class="option-row">${["清晨", "上午", "正午", "黃昏", "夜晚", "室內"].map((t) => `<button class="chip ${d.time === t ? "on" : ""}" data-action="sceneTime" data-value="${t}">${t}</button>`).join("")}</div>` : ""}<label>${kind === "character" ? "外觀 / 氣質描述" : kind === "scene" ? "描述" : "描述"}　<span class="tiny">餵給生成模型的 subject 段</span></label><textarea id="asset-descr" rows="4" placeholder="${assetLabels[2]}">${esc(d.descr || "")}</textarea>${dialog.assistNote ? `<p class="tiny" role="status" id="asset-assist-note">${esc(dialog.assistNote)}</p>` : ""}${kind === "prop" ? `<label><input type="checkbox" id="asset-locked" style="width:auto" ${d.locked ? "checked" : ""}> 維持外觀一致（產品鎖定）</label>` : ""}`,
       `${dialog.index !== undefined ? '<button class="btn danger" data-action="deleteAsset">刪除</button>' : ""}<span style="flex:1"></span>${btnCancel}<button class="btn primary" data-action="saveAsset">✓　儲存</button>`,
       "mid",
     );
@@ -496,7 +497,7 @@ function renderDialog() {
     html = modal(
       "AI 分鏡",
       `<label>本集大綱</label><textarea id="story-outline" rows="6" placeholder="描述這一集的故事：發生什麼、誰出場、在哪裡、如何收尾…">${esc(ep()?.outline || "")}</textarea><div class="row"><span class="quiet">鏡頭數</span>${["自動", "4", "6", "8", "12"].map((a, i) => `<button class="chip ${dialog.count === a ? "on" : ""}" data-action="shotCount" data-value="${a}">${a}</button>`).join("")}</div><p class="quiet">AI 會依大綱與故事聖經（角色／場景／道具）規劃分鏡，建立前可逐一檢視與編輯。AI 分鏡依 API 用量計費。</p><div class="note">可用 AI 產生分鏡後編輯，或免費建立空白鏡頭。</div>`,
-      `${btnCancel}<button class="btn" data-action="manualShots">建立空白鏡頭</button><button class="btn primary" data-paid="video.script" data-action="noAi">✧　AI 產生分鏡（API 計費）</button>`,
+      `${btnCancel}<button class="btn" data-action="manualShots">建立空白鏡頭</button><button class="btn primary" data-paid="video.script" data-action="aiShots">✧　AI 產生分鏡（API 計費）</button>`,
       "wide",
     );
   } else if (dialog.type === "settings") {
@@ -641,8 +642,9 @@ function snapshotAsset() {
     const el = $(id);
     if (el) dialog.draft[prop] = el.value;
   }
-  const lock = $("asset-locked");
+  const lock = $("asset-locked"), ai = $("asset-ai");
   if (lock) dialog.draft.locked = lock.checked;
+  if (ai) dialog.aiInput = ai.value;
 }
 function openAsset(kind, index) {
   const p = project();
@@ -662,6 +664,16 @@ function openAsset(kind, index) {
           locked: false,
         },
   });
+  if (kind !== "character") return;
+  const target = dialog;
+  VideoWorkbench.characters
+    .list()
+    .then((list) => (target.characters = StoryCast.ownCharacters(list)), () => (target.characters = []))
+    .then(() => {
+      if (dialog !== target) return;
+      snapshotAsset();
+      renderDialog();
+    });
 }
 function newProject() {
   modalDraft = {
@@ -741,17 +753,8 @@ async function generateShot(index, p = project(), episode = ep(), show = true, s
     type: "image",
     operation: "project-shot",
     ...submission,
-    prompt: [
-      shot.text,
-      scene && "場景：" + [scene.name, scene.descr, scene.time && "時間 " + scene.time].filter(Boolean).join("，"),
-      SHOT_SIZES[shot.shotSize] && "鏡頭：" + SHOT_SIZES[shot.shotSize],
-      styleText(p),
-      episode.styleOverride,
-      p.settings?.videoPrompt,
-      episode.videoPrompt,
-    ]
-      .filter(Boolean)
-      .join("\n"),
+    // Card W1: the picture and its video share one prompt (scene, bound cast's looks, size, style: shared/story-cast.js).
+    prompt: StoryCast.shotPrompt(p, episode, shot, styleText(p)),
     ratio: p.ratio,
     references: { images: references },
     ...(model ? { settings: { imageModel: model.id, ratio: p.ratio } } : {}),
@@ -824,7 +827,7 @@ async function motionShot(index, modelId) {
   const seconds = motionSeconds(m);
   const job = await VideoWorkbench.generations.create({
     type: "video",
-    prompt: [shot.text, styleText(p), p.settings?.videoPrompt, e.videoPrompt].filter(Boolean).join("\n"),
+    prompt: StoryCast.shotPrompt(p, e, shot, styleText(p)),
     model: m.id,
     duration: seconds,
     ratio: p.ratio,
@@ -1209,12 +1212,23 @@ async function action(a, button) {
         $("asset-name")?.focus();
         return;
       }
-      if (dialog.index === undefined) p.assets[dialog.kind].push(d);
-      else p.assets[dialog.kind][dialog.index] = d;
+      const kindSaved = dialog.kind;
+      if (dialog.index === undefined) p.assets[kindSaved].push(d);
+      else p.assets[kindSaved][dialog.index] = d;
       save();
       closeDialog();
       renderWorkbench();
-      notify("已儲存到專案製作聖經");
+      // Card W1: saving stays allowed; the person is told what a character without a picture means for the shots.
+      notify(kindSaved === "character" && !(d.refs || []).length ? "已儲存。這個角色沒有參考圖，鏡頭不會照它的長相畫" : "已儲存到專案製作聖經");
+      break;
+    }
+    case "useCharacter": {
+      snapshotAsset();
+      const c = (dialog.characters || []).find((x) => x.id === button.dataset.value);
+      if (!c) break;
+      dialog.draft = StoryCast.fromCharacter(dialog.draft, c, (u) => !!VideoWorkbench.safeUrl(u || ""));
+      renderDialog();
+      notify(`已帶入「${c.name}」的名稱、角色設定和 ${dialog.draft.refs.length} 張圖`);
       break;
     }
     case "deleteAsset":
@@ -1231,22 +1245,34 @@ async function action(a, button) {
       renderDialog();
       break;
     case "aiAssist": {
+      // Card W1: one paid call at a time (the button is off while it runs); the typed words stay on failure; on success
+      // the filled field is scrolled into view with one sentence, so a second click is never needed to see it.
       const input = $("asset-ai")?.value?.trim();
       if (!input) {
         notify("請先簡述內容");
         return;
       }
+      if (dialog.assisting) return;
       snapshotAsset();
-      VideoWorkbench.request("/assets/describe", {
-        kind: dialog.kind,
-        prompt: input,
-        references: dialog.draft.refs,
-      })
-        .then((result) => {
-          dialog.draft.descr = result.description;
-          renderDialog();
-        })
-        .catch(VideoWorkbench.reportError);
+      const target = dialog;
+      target.assisting = true;
+      target.assistNote = "";
+      renderDialog();
+      let described = null;
+      try {
+        described = String((await VideoWorkbench.request("/assets/describe", { kind: target.kind, prompt: input, references: target.draft.refs }))?.description ?? "");
+      } catch (err) {
+        VideoWorkbench.reportError(err);
+      }
+      target.assisting = false;
+      if (dialog === target) snapshotAsset(); // what was typed meanwhile (name, role) is kept
+      if (described !== null) {
+        target.draft.descr = described;
+        target.assistNote = "已填入上方的" + (target.kind === "character" ? "外觀 / 氣質描述" : "描述") + "，可以再修改。";
+      }
+      if (dialog !== target) break;
+      renderDialog();
+      if (target.assistNote) $("asset-descr")?.scrollIntoView({ block: "center", behavior: "smooth" });
       break;
     }
     case "library": {
@@ -1506,7 +1532,7 @@ async function action(a, button) {
       );
       closeDialog();
       break;
-    case "noAi":
+    case "aiShots":
       try {
         const outline = $("story-outline")?.value.trim();
         if (!outline) throw Error("請先填寫大綱");
@@ -1518,7 +1544,8 @@ async function action(a, button) {
           style: styleText(p),
         });
         target.outline = outline;
-        target.shots.push(...result.shots);
+        // Card W1: each new shot is bound to the cast and the scene its words name (program match, no AI).
+        target.shots.push(...StoryCast.bindShots(result.shots, p.assets));
         save();
         closeDialog();
         renderWorkbench();

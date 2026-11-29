@@ -1,11 +1,14 @@
 /**
- * [aw_oracle_me] / [aw_oracle_my_charts] / [aw_oracle_persons]: list, add, edit and delete the member's entries
- * through
+ * [aw_oracle_me] / [aw_oracle_my_charts] / [aw_oracle_persons] / [aw_oracle_my_readings]: list, add, edit and delete
+ * the member's entries through
  * REST aworacle/v1 (cookie + X-WP-Nonce). Every piece of member data is written with textContent / value,
  * never as HTML. Choices are visible radios and checkboxes (no dropdowns).
  * "My birth data" (REST me) is one of the member's charts marked as their own: on top of the charts list, or alone
  * ([aw_oracle_me]); it can subscribe the daily letter in one click.
- * Config: window.AWORACLE_MEMBERS = { root, nonce, daily, locale, turnstile, action, labels }.
+ * "My readings" (REST readings, card P10): below "my birth data" on the charts page, or alone
+ * ([aw_oracle_my_readings]); list (tool, date, first two lines), read in full (assets/reading-text.js lays it out
+ * with the engine's rules, as text nodes), delete.
+ * Config: window.AWORACLE_MEMBERS = { root, nonce, daily, locale, turnstile, action, labels, tools }.
  */
 (function () {
   'use strict';
@@ -83,12 +86,128 @@
     return input;
   }
 
+  function dateText(utc) {
+    // created_at is UTC "YYYY-MM-DD HH:MM:SS"; shown as the visitor's local date and time.
+    var d = new Date(String(utc).replace(' ', 'T') + 'Z');
+    if (isNaN(d.getTime())) return String(utc);
+    try {
+      return new Intl.DateTimeFormat(cfg.locale || undefined, { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }).format(d);
+    } catch (e) {
+      return d.toLocaleString();
+    }
+  }
+
+  function toolName(slug) {
+    var names = cfg.tools || {};
+    return Object.prototype.hasOwnProperty.call(names, slug) ? names[slug] : String(slug || '');
+  }
+
+  // "My readings": its own state, so the charts page can re-render around it without losing what is open.
+  function mountReadings(box) {
+    var state = { items: [], open: null, text: '', error: '' };
+
+    function button(text, onClick) {
+      return el('button', { type: 'button', className: 'button wp-element-button', text: text, on: onClick });
+    }
+
+    function render() {
+      box.textContent = '';
+      box.appendChild(el('h3', { text: L.readings }));
+      box.appendChild(el('p', { className: 'aworacle-note', text: L.readingsNote }));
+      if (state.error) box.appendChild(el('p', { className: 'aworacle-error', role: 'alert', text: state.error }));
+      if (!state.items.length && !state.error) box.appendChild(el('p', { text: L.readingsNone }));
+      var list = el('ul', { className: 'aworacle-list aworacle-readings' });
+      state.items.forEach(function (item) {
+        var row = el('li', { 'data-reading': String(item.id) });
+        if (item.locked) {
+          row.appendChild(el('span', { text: L.lockedReading + ' ' }));
+        } else {
+          var head = el('p', null, [el('strong', { text: toolName(item.tool) }), el('span', { text: ' · ' + dateText(item.created_at) + (item.tier === 'deep' ? ' · ' + L.paid : '') })]);
+          row.appendChild(head);
+          // First two lines, as plain text (line break kept by white-space).
+          row.appendChild(el('p', { className: 'aworacle-reading-preview', style: 'white-space:pre-line', text: item.preview || '' }));
+        }
+        var actions = el('p');
+        if (!item.locked) {
+          actions.appendChild(
+            button(state.open === item.id ? L.close : L.open, function () {
+              toggle(item.id);
+            })
+          );
+          actions.appendChild(document.createTextNode(' '));
+        }
+        actions.appendChild(
+          button(L['delete'], function () {
+            remove(item.id);
+          })
+        );
+        row.appendChild(actions);
+        if (state.open === item.id && state.text) row.appendChild(window.awOracleReadingText(state.text));
+        list.appendChild(row);
+      });
+      if (state.items.length) box.appendChild(list);
+    }
+
+    function toggle(id) {
+      if (state.open === id) {
+        state.open = null;
+        state.text = '';
+        render();
+        return;
+      }
+      api('GET', 'readings/' + id).then(function (r) {
+        if (r.ok && r.json && typeof r.json.text === 'string') {
+          state.open = id;
+          state.text = r.json.text;
+          state.error = '';
+        } else {
+          state.error = (r.json && r.json.message) || L.error;
+        }
+        render();
+      }, fail);
+    }
+
+    function remove(id) {
+      if (!window.confirm(L.confirmReading)) return;
+      api('DELETE', 'readings/' + id).then(function (r) {
+        state.error = r.ok ? '' : (r.json && r.json.message) || L.error;
+        if (state.open === id) {
+          state.open = null;
+          state.text = '';
+        }
+        load();
+      }, fail);
+    }
+
+    function fail() {
+      state.error = L.error;
+      render();
+    }
+
+    function load() {
+      api('GET', 'readings').then(function (r) {
+        state.items = r.ok ? (r.json && r.json.items) || [] : [];
+        if (!r.ok) state.error = (r.json && r.json.message) || L.error;
+        render();
+      }, fail);
+    }
+
+    load();
+    return box;
+  }
+
   function mount(box) {
     var kind = box.getAttribute('data-aworacle-kind');
+    if (kind === 'readings') {
+      mountReadings(box);
+      return;
+    }
     var withMe = kind === 'me' || kind === 'charts';
     var listKind = kind === 'persons' ? 'persons' : 'charts';
     var state = { items: [], editing: null, error: '', me: null, email: '', notice: '' };
     var group = 'aworacle-' + kind + '-' + ++uid;
+    // The charts page: my birth data → my readings → my charts.
+    var readingsBox = kind === 'charts' ? mountReadings(el('div', { className: 'aworacle-members-readings' })) : null;
 
     function button(text, onClick, type) {
       return el('button', { type: type || 'button', className: 'button wp-element-button', text: text, on: onClick });
@@ -205,6 +324,7 @@
     function render() {
       box.textContent = '';
       if (withMe && !state.editing) box.appendChild(meSection());
+      if (readingsBox && !state.editing) box.appendChild(readingsBox);
       if (kind === 'me') {
         if (state.error) box.appendChild(el('p', { className: 'aworacle-error', role: 'alert', text: state.error }));
         if (state.editing) box.appendChild(form(state.editing));

@@ -3,6 +3,12 @@ const $ = (id) => document.getElementById(id);
 // /capabilities); each thumbnail says whether it is sent. Unknown until the capabilities arrive = no label.
 let sentRefs = null;
 const refTag = (i) => (Number.isInteger(sentRefs) ? (i < sentRefs ? "生成時送出" : "僅保存") : "");
+// Opening a style picker asks again: a failed load is retried.
+function loadStyles() {
+  VideoWorkbench.loadCapabilities()
+    .then(() => refreshStylePicker())
+    .catch(VideoWorkbench.reportError);
+}
 VideoWorkbench.loadCapabilities()
   .then((c) => {
     sentRefs = Number.isInteger(c?.maxSentReferences) ? c.maxSentReferences : null;
@@ -18,8 +24,8 @@ let tab = "library",
   refs = [],
   garments = [],
   accessories = [],
-  quickStyle = "預設（寫實）",
-  style = "預設（寫實）",
+  quickStyle,
+  style,
   draft = {
     name: "",
     description: "",
@@ -36,17 +42,16 @@ let tab = "library",
       return [];
     }
   })();
-const STYLE = [
-  "預設（寫實）",
-  "日系電影感",
-  "賽博霓虹",
-  "清透紀實",
-  "復古膠片",
-  "卡通動漫",
-  "黑白電影",
-  "黃金時刻",
-  "夢幻粉彩",
-];
+// A character stores the style's name. The list is the project page's (/capabilities visualStyles); the default is
+// this page's own "no style chosen" value, and a stored name the list does not have is kept and sent as it is.
+const DEFAULT_STYLE = "預設（寫實）";
+const Styles = window.VideoWorkbenchStyles;
+// What image/video generation is told: the name, plus the catalog's description when it says more than the name.
+function styleText(name) {
+  const prompt = Styles.get(name)?.prompt;
+  return prompt && prompt !== name ? `${name}，${prompt}` : name;
+}
+const filters = { gender: "", age: "", country: "" };
 function art(bg, fg, label) {
   return (
     "data:image/svg+xml;charset=utf-8," +
@@ -221,14 +226,14 @@ function render() {
             .toLowerCase()
             .includes(q)) &&
         (tab !== "library" ||
-          ((!$("gender").value || c.gender === $("gender").value) &&
-            (!$("age").value ||
-              ($("age").value === "child"
+          ((!filters.gender || c.gender === filters.gender) &&
+            (!filters.age ||
+              (filters.age === "child"
                 ? c.age < 13
-                : $("age").value === "teen"
+                : filters.age === "teen"
                   ? c.age >= 13 && c.age < 18
                   : c.age >= 18)) &&
-            (!$("country").value || c.country === $("country").value) &&
+            (!filters.country || c.country === filters.country) &&
             (!fav || c.fav)))
       );
     },
@@ -262,15 +267,29 @@ document.querySelectorAll("#topTabs button").forEach(
     }),
 );
 $("search").oninput = render;
-["gender", "age", "country"].forEach((id) => ($(id).onchange = render));
+function setFilter(key, value) {
+  filters[key] = value;
+  for (const b of document.querySelectorAll(`[data-filter="${key}"] button`)) {
+    b.classList.toggle("active", b.dataset.value === value);
+    b.setAttribute("aria-pressed", String(b.dataset.value === value));
+  }
+}
+document.querySelectorAll("[data-filter] button").forEach(
+  (b) =>
+    (b.onclick = () => {
+      setFilter(b.parentElement.dataset.filter, b.dataset.value);
+      render();
+    }),
+);
 $("favorite").onclick = () => {
   fav = !fav;
   $("favorite").textContent = fav ? "★ 只看收藏" : "☆ 只看收藏";
   render();
 };
 $("clear").onclick = () => {
-  $("gender").value = $("age").value = $("country").value = "";
+  Object.keys(filters).forEach((key) => setFilter(key, ""));
   fav = false;
+  $("favorite").textContent = "☆ 只看收藏";
   render();
 };
 $("createBtn").onclick = $("emptyCreate").onclick = quickCreate;
@@ -308,7 +327,7 @@ $("gallery").onclick = (e) => {
     refs = c.references || [];
     garments = c.garments || [];
     accessories = c.accessories || [];
-    style = c.style || STYLE[0];
+    style = c.style || DEFAULT_STYLE;
     editMode = true;
     subtab = "basic";
     fullEditor();
@@ -357,22 +376,57 @@ function detailModal(c) {
     }
   };
 }
+// Same grouping as the project page's create screen (styleChoices). "自訂" has no prompt and this page has no field
+// for one, so it is not offered.
 function styleButtons(value, fn) {
-  return `<div class="styles">${STYLE.map((s) => `<button data-${fn}="${esc(s)}" class="${value === s ? "active" : ""}">◩ ${esc(s)}</button>`).join("")}</div>`;
+  const button = (name, label, picture = "") =>
+    `<button type="button" class="btn small ${value === name ? "primary" : "outline"}" data-${fn}="${esc(name)}" aria-pressed="${value === name}">${picture}<span>${esc(label)}</span></button>`;
+  const rows = Styles.rows().filter((s) => s.prompt);
+  const kept = value !== DEFAULT_STYLE && !rows.some((s) => s.zh === value);
+  const picture = (s) =>
+    s.legacyIndex >= 0 && s.legacyIndex < 8 ? `<img src="/examples/style-proj-${s.legacyIndex + 1}.webp" alt="">` : "";
+  return `<div class="style-picker" data-style-picker="${fn}"><div class="styles">${button(DEFAULT_STYLE, DEFAULT_STYLE)}${kept ? button(value, rows.length ? `${value}（既有風格）` : value) : ""}</div>${[
+    ...new Set(rows.map((s) => s.group)),
+  ]
+    .map(
+      (group) =>
+        `<section><h3>${esc(group)}</h3><div class="styles">${rows
+          .filter((s) => s.group === group)
+          .map((s) => button(s.zh, s.zh, picture(s)))
+          .join("")}</div></section>`,
+    )
+    .join("")}${rows.length ? "" : '<p class="muted">風格清單載入中…</p>'}</div>`;
+}
+// Selecting only repaints the buttons: the list keeps its scroll position and the typed text stays.
+function selectStyle(button) {
+  for (const b of button.closest("[data-style-picker]").querySelectorAll("button")) {
+    const on = b === button;
+    b.classList.toggle("primary", on);
+    b.classList.toggle("outline", !on);
+    b.setAttribute("aria-pressed", String(on));
+  }
+}
+function refreshStylePicker() {
+  const picker = document.querySelector("[data-style-picker]");
+  if (!picker || !Styles.rows().length) return;
+  const fn = picker.dataset.stylePicker;
+  picker.outerHTML = VideoWorkbench.sanitize(styleButtons(fn === "style" ? style : quickStyle, fn));
 }
 function quickCreate() {
+  quickStyle ||= DEFAULT_STYLE;
   openModal(
     "建立角色",
     `<div style="text-align:center"><p style="color:var(--accent);font-size:calc(var(--font-size-xl) * 1.04167)">✧</p><b>描述一次，AI 幫你建立角色</b><p class="muted">用一句話描述角色，AI 產生人設與主圖草稿，你再微調。</p></div><textarea id="quickPrompt" class="input" rows="3" maxlength="2000" placeholder="用一句話描述這個角色，例如：二十歲雙馬尾少女，冷靜寡言"></textarea><p style="text-align:center" class="muted">風格</p>${styleButtons(quickStyle, "quickstyle")}<p class="muted">此風格會引導 AI 生成主參考圖、角色表與延伸角度素材；選「預設（寫實）」則使用寫實風格。</p><button class="btn" id="quickQuestions" data-paid="video.script">✧ 問我幾個問題</button><div style="text-align:center;margin:14px 0"><button id="quickGenerate" class="btn primary" data-paid="video.script">✧ 生成角色草稿</button></div><div class="pills" style="justify-content:center"><button data-start="upload">↑ 上傳照片當基準</button><button data-start="library">▧ 用一張素材當基準</button><button data-start="manual">✎ 手動建立</button></div>`,
     "",
     true,
   );
+  loadStyles();
   $("modalInner").onclick = async (e) => {
     let b = e.target.closest("button");
     if (!b) return;
     if (b.dataset.quickstyle) {
       quickStyle = b.dataset.quickstyle;
-      quickCreate();
+      selectStyle(b);
     } else if (b.id === "quickGenerate") {
       let prompt = $("quickPrompt").value.trim();
       if (!prompt) return toast("請先描述角色");
@@ -462,9 +516,8 @@ function fullEditor() {
       subtab = b.dataset.sub;
       fullEditor();
     } else if (b.dataset.style) {
-      currentValues();
       style = b.dataset.style;
-      fullEditor();
+      selectStyle(b);
     } else if (b.dataset.type) {
       wardrobeType = b.dataset.type;
       fullEditor();
@@ -485,6 +538,7 @@ function fullEditor() {
     else if (b.id === "wardrobeGenerate")
       requestCharacterAction("白底圖生成需串接 AI 圖像模型 API");
   };
+  loadStyles();
   $("modalFoot").onclick = (e) => {
     let b = e.target.closest("button");
     if (!b) return;
@@ -568,7 +622,7 @@ function returnEditor() {
 function extendedAI() {
   openModal(
     "AI 生成設定圖",
-    `<p class="smalltext">用文字描述，AI 產生人設與參考圖</p><textarea id="aiPrompt" class="input" rows="4" placeholder="用一句話描述這個角色，例如：二十歲雙馬尾少女，冷靜寡言"></textarea><div style="margin-top:14px"><button class="btn" id="ask" data-paid="video.script">問我幾個問題</button> <button class="btn" id="generateRole" data-paid="video.script">AI 產生人設（API 計費）</button></div><p><button class="btn primary" id="generateMain" data-paid="video.image">生成主圖（API 計費）</button></p>`,
+    `<p class="smalltext">用文字描述，AI 產生人設與參考圖</p><textarea id="aiPrompt" class="input" rows="4" placeholder="用一句話描述這個角色，例如：二十歲雙馬尾少女，冷靜寡言">${esc([draft.name, draft.description].filter(Boolean).join("，"))}</textarea><div style="margin-top:14px"><button class="btn" id="ask" data-paid="video.script">問我幾個問題</button> <button class="btn" id="generateRole" data-paid="video.script">AI 產生人設（API 計費）</button></div><p><button class="btn primary" id="generateMain" data-paid="video.image">生成主圖（API 計費）</button></p>`,
     `<button class="btn" id="backEdit">返回編輯</button>`,
   );
   $("modalInner").onclick = async (e) => {
@@ -732,7 +786,7 @@ async function requestCharacterAction(label) {
             ? prompt
             : [
                 prompt,
-                "風格：" + style,
+                "風格：" + styleText(style),
                 variant && "角度或表情：" + variant,
                 /設定圖/.test(label)
                   ? "完整角色介紹圖板，包含多角度與以下文字資料：\n" + sheet

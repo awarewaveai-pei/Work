@@ -77,7 +77,7 @@ const fs = require("node:fs"), os = require("node:os"), path = require("node:pat
     await projects.locator("[data-action=saveProject]").click();
     await projects.locator("[data-action=storyboard]").first().click();
     await projects.locator("#story-outline").fill("人物在海邊揮手");
-    await projects.locator("[data-action=noAi]").click();
+    await projects.locator("[data-action=aiShots]").click();
     await projects.locator("[data-action=shotGenerate]").click();
     await projects.locator(".shot img").waitFor();
     assert.equal(
