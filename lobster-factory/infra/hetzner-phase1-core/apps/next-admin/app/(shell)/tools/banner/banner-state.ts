@@ -425,6 +425,33 @@ export function withSizeBackgrounds(st: State, pics: Partial<Record<PresetKey, B
     return { ...m, ...(own ? bg(own) : {}), bgMode: "ai", sizeOverrides, saved: false };
   });
 }
+/** R4-E: the one write of a 16:9 master over the `sizes` it was applied to. A size in `placed` shows the master (the
+ *  product baked in at `master.area`) through its own placement -- no cropped copy, so it stays draggable / zoomable; a
+ *  size in `own` holds its own picture (9:16's outpainted column, a size drawn on its own), centred. Every size of the
+ *  run gets its placement written explicitly; one in neither (not croppable, waiting for its own drawing) shows the
+ *  master centred -- never the main size's placement, which is made for another ratio. A size showing the master
+ *  inherits the picture from the main size (one copy; a later main background reaches it) unless the main size holds
+ *  its own picture or is not placed (it may get its own drawing next, which must not move under the others). */
+export function withMasterBackground(st: State, master: BakedPicture, placed: Partial<Record<PresetKey, Pick<State, "bgImgScale" | "bgImgX" | "bgImgY">>>,
+  own: Partial<Record<PresetKey, BakedPicture>>, sizes: readonly PresetKey[]): State {
+  const fields = (k: PresetKey): SizePatch => {
+    const o = own[k];
+    return o ? backgroundFields(o.image, true, o.area) : { ...backgroundFields(master.image, true, master.area), ...placed[k] };
+  };
+  return onMain(st, (m) => {
+    const sizeOverrides = { ...m.sizeOverrides }, mainOwn = !!own[m.preset] || !placed[m.preset];
+    // a size outside the run loses its own background too (picked later, it must not show an older picture)
+    for (const k of new Set([...Object.keys(sizeOverrides) as PresetKey[], ...sizes])) {
+      if (k === m.preset) continue;
+      const rest = { ...sizeOverrides[k] };
+      for (const f of BG_SIZE_KEYS) delete rest[f];
+      if (!sizes.includes(k)) { sizeOverrides[k] = rest; continue; }
+      const f = fields(k);
+      sizeOverrides[k] = { ...rest, ...(own[k] || mainOwn ? f : { bgImgScale: f.bgImgScale, bgImgX: f.bgImgX, bgImgY: f.bgImgY }) };
+    }
+    return { ...m, ...fields(m.preset), bgMode: "ai", sizeOverrides, saved: false };
+  });
+}
 /** R3-C: the background a picked AI 一鍵設計 candidate becomes. It has the product baked in only when it was drawn with
  *  the product picture the design has now; else (drawn without one, or the product was replaced / removed since) it is
  *  a plain scene and the product is drawn over it. */

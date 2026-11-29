@@ -32,6 +32,7 @@ export const ROUTE_FEATURES: Readonly<Record<string, string | readonly string[]>
   "/api/tools/studio/generate": "studio.image",
   "/api/tools/studio/genfill": "studio.fill",
   "/api/tools/studio/inpaint": "studio.inpaint",
+  "/api/tools/studio/locate-product": "studio.image",
   "/api/tools/studio/remove-bg": "studio.remove-bg",
   "/api/tools/studio/trending": "ops.cheap-json",
   "/api/tools/tarot/batch": "tarot.image",

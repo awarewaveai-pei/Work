@@ -8,6 +8,7 @@
 //    a size that cannot is `ok: false` (draw it on its own, priced). A box that is not a real box on the picture
 //    (zero / NaN / partly outside it) is refused, never cropped.
 import { PRESETS, type PresetKey } from "./banner-state";
+import { FIELD_RANGES } from "./field-ranges";
 
 export interface PxRect { x: number; y: number; w: number; h: number }
 export type MasterCrop =
@@ -67,3 +68,39 @@ export function masterCrop(k: PresetKey, W: number, H: number, p: PxRect, margin
 /** Every picked size's crop on one master. */
 export const masterCrops = (keys: readonly PresetKey[], W: number, H: number, p: PxRect): MasterCrop[] =>
   keys.map((k) => masterCrop(k, W, H, p));
+
+/** The size the candidates are drawn at and every crop is cut from (R4-E: one 16:9 master per scene). */
+export const MASTER_KEY: PresetKey = "r16x9";
+
+export interface Placement { bgImgScale: number; bgImgX: number; bgImgY: number }
+/** `crop` (px on a `pic`-sized picture) as the background placement that makes the renderer draw exactly that crop on
+ *  a `size` canvas (banner-layers.ts 背景: cover fit x bgImgScale, centre offset / canvas). null = the zoom it needs is
+ *  outside the slider's range (FIELD_RANGES.bgImgScale): that size is drawn on its own instead. */
+export function placementOf(pic: { w: number; h: number }, crop: PxRect, size: { w: number; h: number }): Placement | null {
+  const cover = Math.max(size.w / pic.w, size.h / pic.h), s = size.w / crop.w, k = s / cover;
+  const r = FIELD_RANGES.bgImgScale;
+  if (!Number.isFinite(k) || k < r.min || k > r.max) return null;
+  const sw = pic.w * s, sh = pic.h * s;
+  return { bgImgScale: k, bgImgX: (-crop.x * s - (size.w - sw) / 2) / size.w, bgImgY: (-crop.y * s - (size.h - sh) / 2) / size.h };
+}
+
+/** Operator 2026-11-29 (one file for Stories + Reels): on 9:16 the product is ~30% tall, its centre at 48% (inside
+ *  33-63%); the words take 14-31% and the bottom 35% stays free (composition.ts safe band). */
+export const STORY_TARGET = { h: 0.30, cy: 0.48 } as const;
+/** The 9:16 picture built from the master: `strip` (master px, the product's column at its own scale) placed at
+ *  `canvas.x / canvas.y` on a `canvas.W` x `canvas.H` canvas whose top and bottom are outpainted; `area` = the
+ *  product's shares on that picture. null = the product does not fit the column (drawn on its own). */
+export function storyStrip(frame: PxRect, p: PxRect, margin = 0.04):
+  { strip: PxRect; canvas: { W: number; H: number; x: number; y: number }; area: { x0: number; y0: number; x1: number; y1: number } } | null {
+  const H = Math.round(p.h / STORY_TARGET.h), W = Math.round((H * 9) / 16), m = margin * W;
+  if (p.w + 2 * m > W || W > frame.w) return null;
+  const pcx = p.x + p.w / 2, pcy = p.y + p.h / 2, top = pcy - STORY_TARGET.cy * H; // master row of the canvas's top
+  const x = Math.round(clamp(pcx - W / 2, frame.x, frame.x + frame.w - W));
+  if (p.x - m < x || p.x + p.w + m > x + W) return null;
+  const y0 = Math.ceil(Math.max(frame.y, top)), y1 = Math.floor(Math.min(frame.y + frame.h, top + H));
+  if (y1 - y0 < p.h || y1 - y0 >= H) return null; // nothing to outpaint = not a 9:16 of this frame
+  const dy = Math.round(y0 - top);
+  const px0 = p.x - x, py0 = p.y - top;
+  return { strip: { x, y: y0, w: W, h: y1 - y0 }, canvas: { W, H, x: 0, y: dy },
+    area: { x0: px0 / W, y0: py0 / H, x1: (px0 + p.w) / W, y1: (py0 + p.h) / H } };
+}
