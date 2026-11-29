@@ -1,0 +1,45 @@
+name: aw-image-probe — syntax and draft workflow tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'lobster-factory/infra/hetzner-phase1-core/apps/aw-image-probe/**'
+      - 'lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib/studio/wp-web-image.ts'
+      - 'lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib/storage/r2.ts'
+      - '.github/workflows/aw-image-probe-typecheck.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'lobster-factory/infra/hetzner-phase1-core/apps/aw-image-probe/**'
+      - 'lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib/studio/wp-web-image.ts'
+      - 'lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib/storage/r2.ts'
+      - '.github/workflows/aw-image-probe-typecheck.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: aw-image-probe-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lobster-factory/infra/hetzner-phase1-core/apps/aw-image-probe
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22.x"
+          cache: npm
+          cache-dependency-path: lobster-factory/infra/hetzner-phase1-core/apps/aw-image-probe/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

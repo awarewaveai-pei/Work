@@ -31,3 +31,5 @@
 
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/0m/0n
 - ORACLE_WAIVED: Claude Max quota blocked until 2026-11-29T18:10:00+08:00; paid API forbidden; adversarial self-review and isolated site/draft mutation red-green evidence completed.
+
+部署後補驗：公開 MCP 0.2.0／四工具／4–10 張 metadata；Post77、89 跨部署 replay PASS；Bridge read200／nonce重播401／壞簽名write401；正式 HTTP 測試開關未設定。新增 Actions CI 只讀 contents、Node22、npm ci→typecheck→tests，沿用既有 action 主版；監看共用 codec／R2 檔使 bundle 漂移會變紅，YAML 結構 PASS。
