@@ -63,4 +63,25 @@ assert.equal(C.motionSeconds(runway, 30), 10, "longer than allowed -> the longes
   );
   assert.deepEqual(s, { a: { image: { busy: true }, video: { error: "額度不足" } } });
 }
+// Card W8: the cast route's prompt opens with the design-sheet line at the project's ratio; the frame route's prompt is
+// the shot prompt as before, word for word; motionShot sends the route it was pressed with.
+{
+  const p = { ratio: "9:16", assets: { character: [{ id: "a", name: "阿明", descr: "短髮", refs: ["/a"] }], scene: [{ id: "k", name: "廚房", refs: ["/k"] }], prop: [] }, settings: {} };
+  const shot = { id: "s", text: "阿明推門", characterIds: ["a"] }, body = C.shotPrompt(p, {}, shot, "水彩");
+  const refsOf = (s) => C.castMotion(p, s, models).rows.find((r) => r.model.id === "veo-3-1" || r.model.id === "gemini-omni-1.2-flash").refs;
+  const cast = C.motionPrompt(p, {}, shot, "水彩", "cast", refsOf(shot));
+  assert.equal(cast, C.castPreamble("9:16", { cast: true, scene: false }) + "\n" + body);
+  assert.match(cast, /^The character reference images are design sheets[^\n]*full-bleed 9:16 shot/);
+  assert.doesNotMatch(cast.split("\n")[0], /scene reference image/);
+  assert.match(C.motionPrompt({ ...p, ratio: "16:9" }, {}, shot, "水彩", "cast", refsOf(shot)), /^[^\n]*full-bleed 16:9 shot/);
+  // cast + scene sent: both lines; scene only: no design-sheet line, the scene keeps its environment
+  const both = { ...shot, sceneId: "k" }, place = { id: "s", text: "空廚房", sceneId: "k" };
+  assert.match(C.motionPrompt(p, {}, both, "", "cast", refsOf(both)).split("\n")[0], /design sheets.*scene reference image shows this shot's location/);
+  const only = C.motionPrompt(p, {}, place, "", "cast", refsOf(place)).split("\n")[0];
+  assert.match(only, /^The scene reference image shows this shot's location/);
+  assert.doesNotMatch(only, /design sheets/);
+  assert.equal(C.motionPrompt(p, {}, shot, "水彩", "frame", refsOf(shot)), body);
+  const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../scripts/projects-0.js"), "utf8");
+  assert.match(src, /prompt: StoryCast\.motionPrompt\(p, e, shot, styleText\(p\), cast \? "cast" : "frame", row\.refs\)/);
+}
 console.log("PASS w2-motion");

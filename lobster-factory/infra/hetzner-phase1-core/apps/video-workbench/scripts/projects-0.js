@@ -93,7 +93,7 @@ function shotSources(p, s, i) {
       }</div><p class="tiny">畫風照這張畫面，動作較少。</p>`;
   const fromCast = `<div class="row" role="group" aria-label="用角色圖直接生"><span class="tiny">用角色圖直接生</span>${
     cast.rows.length ? cast.rows.map((r) => go("cast", r)).join("") : `<span class="tiny">${esc(cast.reason)}</span>`
-  }</div>${cast.rows.length ? '<p class="tiny">送綁定的角色與場景參考圖，人物長相一致、動作較多；不需要鏡頭畫面。</p>' : ""}`;
+  }</div>${cast.rows.length ? '<p class="tiny">送綁定的角色與場景參考圖，人物長相一致、動作較多；不需要鏡頭畫面。角色圖用乾淨背景的全身圖效果最好。</p>' : ""}`;
   // Card W5 接上一鏡: only while the shot before has a video; the picture then goes through 「從這張畫面開始」 as usual.
   const prev = StoryCast.prevFrame(ep(), i),
     fromPrev = prev
@@ -913,7 +913,8 @@ async function motionShot(index, modelId, route, shown) {
   const m = row.model, seconds = row.seconds;
   const job = await VideoWorkbench.generations.create({
     type: "video",
-    prompt: StoryCast.shotPrompt(p, e, shot, styleText(p)),
+    // Card W8: the cast route opens with what its pictures are for (design sheets, full-frame scene from frame one).
+    prompt: StoryCast.motionPrompt(p, e, shot, styleText(p), cast ? "cast" : "frame", row.refs),
     model: m.id,
     duration: seconds,
     ratio: p.ratio,

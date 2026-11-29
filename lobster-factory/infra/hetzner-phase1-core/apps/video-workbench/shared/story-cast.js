@@ -63,6 +63,34 @@
       .join("\n");
   }
 
+  // Card W8: the fixed opening line of a 「用角色圖直接生」 prompt. Without it Veo 3.1 played the character sheet itself
+  // (off-white full-body art, black side bars) for the first 3 of 8 s. Only the three measured faults are negated: a
+  // negated thing tends to be drawn. `ratio`: an N:N value is used as is, anything else falls back to 16:9. `sent` = which
+  // kinds of picture actually go out: the cast's are design sheets (looks only), the scene's is the shot's location.
+  function castPreamble(ratio, sent = { cast: true, scene: false }) {
+    const r = /^\d+:\d+$/.test(String(ratio ?? "")) ? String(ratio) : "16:9";
+    return [
+      sent.cast &&
+        "The character reference images are design sheets: take only each character's face, hairstyle, outfit and the objects they carry from them; the sheets' plain backgrounds and layouts belong to the sheets only.",
+      sent.scene && "The scene reference image shows this shot's location; keep its environment.",
+      `Every frame, from the first to the last, is a full-bleed ${r} shot of the scene described below${sent.cast ? " with the characters in it" : ""}, with no black bars, no split screen and no text.`,
+    ]
+      .filter(Boolean)
+      .join(" ");
+  }
+  // Card W8: the prompt a shot's video sends. Route "cast" = castPreamble (told which of the sent `refs` are the bound
+  // cast's and which the scene's) first, then the shot prompt; route "frame" (the picture is the first frame) = the shot
+  // prompt unchanged.
+  function motionPrompt(p, episode, shot, style, route, refs = []) {
+    const body = shotPrompt(p, episode, shot, style);
+    if (route !== "cast") return body;
+    const urls = new Set((Array.isArray(refs) ? refs : []).map((r) => r?.url)), assets = p?.assets || {},
+      ids = Array.isArray(shot?.characterIds) ? shot.characterIds : [],
+      has = (list) => list.some((a) => (a.refs || []).some((u) => urls.has(u)));
+    const sent = { cast: has((assets.character || []).filter((a) => ids.includes(a.id))), scene: has((assets.scene || []).filter((a) => a.id === shot?.sceneId)) };
+    return [castPreamble(p?.ratio, sent), body].join("\n");
+  }
+
   // The reference pictures a shot's own picture uses, at most `max` (the workbench image model's limit): the bound
   // cast, then the chosen scene, taken in turns (each one's first picture, then each one's second ...): up to 4 bound
   // characters each always send one (the scene is also in the prompt); every project reference when nothing is chosen.
@@ -157,7 +185,7 @@
     return { index: (episode.shots || []).findIndex((s) => s?.id && s.id === slot) };
   }
 
-  const api = { SHOT_SIZES, MAX_REFS, namedIn, bindShots, shotPrompt, shotReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, frameSource };
+  const api = { SHOT_SIZES, MAX_REFS, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, frameSource };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.StoryCast = api;
 })(typeof self === "undefined" ? globalThis : self);
