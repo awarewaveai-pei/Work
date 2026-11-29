@@ -116,10 +116,12 @@ export const STEPS = [
   { n: 40, code: 'G6', group: 'B3d', title: 'GPT 交稿部署與實測', plain: '部署 next-admin 與交稿工具，主機補收件密鑰和網站對照。用 MCP 和網頁各實交一篇，逐項看封面、圖位、SEO、社群草稿、帳本、沒有公開。MCP 那條 11-30 已測過；網頁那條等你登入後監工測。',
     gate: '兩個入口各交一篇都完整，沒有任何東西公開。', risk: 'High', model: 'Opus 5.5', status: 'done', commit: '8c9562579', depends: ['G5'], card: 'PLAN-GPT-INTAKE.md' },
   { n: 41, code: 'S1', group: 'B3d', title: '十站擴充：站點清單合一，加 get_brief', plain: '網站清單只留一份（網站設定），交稿工具不再存各站的金鑰。新增 get_brief：GPT 寫稿前先讀這個網站的語氣、禁用詞、已連頻道、近期題目，以及今天還能交幾篇。由 SDK API 工人做。',
-    gate: '全套測試通過；get_sites 只列出有開交稿的自家網站，回傳內容不含任何金鑰。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['G6'], card: 'briefs/S1-S2-site-list-and-brief.md' },
+    gate: '全套測試通過；get_sites 只列出有開交稿的自家網站，回傳內容不含任何金鑰。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: '4431dedac', depends: ['G6'], card: 'briefs/S1-S2-site-list-and-brief.md' },
   { n: 42, code: 'S3', group: 'B3d', title: '十站擴充：網站設定加「接受外部交稿」「每天幾篇」', plain: '每個網站可以分別決定要不要讓 ChatGPT 交稿、每天收幾篇。只管 MCP 那條路，網頁表單不受影響。由 SDK API 工人做。',
-    gate: '全套測試通過；沒開的網站 MCP 交稿被擋；當天篇數滿了被擋。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['G6'], card: 'briefs/S3-site-intake-settings.md' },
-  { n: 43, code: 'W1', group: 'B3d', title: '網頁交稿入口：content.aware-wave.com 與 app 的題目頁', plain: '在題目頁加一個「交付外部稿件」區塊：貼文章、上傳圖片、填各頻道的社群文字，送出就建題目。各公司的人只看得到自己的網站；你用員工身分可以操作全部。產品門和員工頁共用同一個畫面。',
+    gate: '全套測試通過；沒開的網站 MCP 交稿被擋；當天篇數滿了被擋。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: '42a447cce', depends: ['G6'], card: 'briefs/S3-site-intake-settings.md' },
+  { n: 43, code: 'SM', group: 'B3d', title: '十站擴充：開關與篇數規則合成一份', plain: 'S1 和 S3 同時做，各自寫了一份「讀開關」和「算今天交了幾篇」。合成一份：每天幾篇只算 ChatGPT 交的（網頁是你親手交，不佔額度），「今天」用網站所屬組織自己的時區。由 SDK API 工人做。',
+    gate: '全套測試通過；get_brief 顯示的剩餘篇數和實際擋下的時機一致。', risk: 'Low', model: 'Opus 5.5', status: 'in_progress', depends: ['S3'], card: 'briefs/S-merge-one-rule.md' },
+  { n: 44, code: 'W1', group: 'B3d', title: '網頁交稿入口：content.aware-wave.com 與 app 的題目頁', plain: '在題目頁加一個「交付外部稿件」區塊：貼文章、上傳圖片、填各頻道的社群文字，送出就建題目。各公司的人只看得到自己的網站；你用員工身分可以操作全部。產品門和員工頁共用同一個畫面。',
     gate: '全套測試通過；別的公司的網站看不到也交不了；兩邊都能實際交一篇。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'dd88dc7a7', depends: ['G3'], card: 'briefs/W1-W2-web-submit.md' },
 ];
 
@@ -352,5 +354,13 @@ export const RISKS = [
     { card: 'G6', risk: 'WP 多了一篇測試草稿 118〈AI 工作留白〉。', act: '只是草稿，沒有公開。你要保留或刪掉都可以。' },
     { card: 'G6', risk: '網頁交稿表單還沒實測（SDK 工人不能登入）。', act: '已測（11-30）：在 content.aware-wave.com 的題目頁，表單畫面正常；用網頁路由實交一篇，同一個編號重交回同一個題目，停在已審核，WP 草稿 123，封面已套版，FB／IG 草稿兩則，帳本一列訂閱 NT$0，正方形內文圖被裁成 3:2。字數和 SEO 沒過是測試稿太短。' },
     { card: 'G6', risk: 'WP 多了兩篇測試草稿：118〈AI 工作留白〉、123〈週末整理數位桌面〉。', act: '都只是草稿、沒有公開。123 的圖是純色測試圖。要刪要留由你決定。' },
+  ] },
+  { batch: 'S1+S2、S3（十站擴充第一批，SDK 工人）驗收', rows: [
+    { card: 'S1', risk: '「讀開關」與「今天交了幾篇」兩張卡各寫一份，時區和計算範圍不同。', act: '要處理：開 SM 卡合成一份。每天幾篇只算 ChatGPT 交的，今天用組織自己的時區。' },
+    { card: 'S1', risk: '新的兩條唯讀路由只用假資料測過。', act: '部署後監工用正式資料呼叫一次 get_sites、get_brief 確認。' },
+    { card: 'S1', risk: '舊工具 create_test_post 的說明還寫「從 get_sites 選站」。', act: '停用 create_test_post 時一起改，不單獨處理。' },
+    { card: 'S3', risk: '新開關預設是關，部署後 ChatGPT 交稿會被擋，直到網站打開。', act: '部署時監工在設定頁把 AwareWave 打開；Soulful 等你決定。' },
+    { card: 'S3', risk: '同一站兩篇同時送到，上限可能多放一篇。', act: 'S4 改成逐件排隊後就不會發生。' },
+    { card: 'S3', risk: '設定頁只單獨截圖，沒在完整頁面看過。', act: '部署後監工實際打開網站設定頁看。' },
   ] },
 ];
