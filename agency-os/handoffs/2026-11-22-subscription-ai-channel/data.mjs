@@ -106,7 +106,9 @@ export const STEPS = [
   { n: 35, code: 'G1', group: 'B3d', title: 'GPT 交稿第一步：文章製作拆成「寫」和「收尾」', plain: 'GPT 用訂閱交來的文章和圖，要能直接走自動產文的後半段：封面套版、SEO、檢查、WP 草稿，而且不花任何 API 費用。這張卡只把流程拆開，行為不變。完整方案在 PLAN-GPT-INTAKE.md。',
     gate: '全套測試通過；收尾那段改用假的圖片來源時，付費生圖呼叫 0 次。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: '0ea0cafe3', depends: ['K31'], card: 'briefs/G1-makearticle-split.md' },
   { n: 36, code: 'G2', group: 'B3d', title: 'GPT 交稿第二步：交來的稿走收尾，不花錢、不自動發布', plain: 'GPT 交來的文章和圖直接走後半段：封面套版、圖放在對應段落、SEO、檢查、WP 草稿；社群貼文用 GPT 交的文字。不呼叫任何付費 AI。交進來的稿一律停在草稿，等你按發布。',
-    gate: '全套測試通過；外部題目付費呼叫 0 次；網站設自動發布也停在已審核。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['G1'], card: 'briefs/G2-external-article-finish.md' },
+    gate: '全套測試通過；外部題目付費呼叫 0 次；網站設自動發布也停在已審核。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: '062238619', depends: ['G1'], card: 'briefs/G2-external-article-finish.md' },
+  { n: 37, code: 'G3', group: 'B3d', title: 'GPT 交稿第三步：唯一的收件處', plain: 'MCP 和網頁表單之後都把稿交到同一個地方。它先檢查稿件（SEO、圖數對得上、圖片是自家儲存的），同一份稿重送不會建兩次，再建題目並開始。這張只做收件處本身，還沒有入口。',
+    gate: '全套測試通過；同一個交稿編號重送只有一筆題目。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['G2'], card: 'briefs/G3-accept-external-submission.md' },
 ];
 
 const ASK = (yes, no) => [{ k: '同意', t: yes, pick: true }, { k: '先不要', t: no }];
@@ -299,5 +301,9 @@ export const RISKS = [
     { card: 'G0', risk: '免費的 Codex 生圖只靠提示詞要求 3:2，沒實際生圖驗證。', act: '上線後第一篇用 Codex 生圖的文章，監工去看比例。' },
     { card: 'G0', risk: '手動文章頁的預設比例只有元件測試，沒開畫面看。', act: '上線後監工打開文章頁確認。' },
     { card: 'G1', risk: '有兩個只讀查詢的先後順序對調了。', act: '不處理：兩個都只讀資料，輸出與花費都沒變，全套測試通過。' },
+  ] },
+  { batch: 'G2（交來的稿走收尾）驗收', rows: [
+    { card: 'G2', risk: '比例不對的圖被裁切後另存一份，原圖也留在儲存空間。', act: '不處理：量很小（每篇幾張、每張 200KB 內），原圖留著可以對照。' },
+    { card: 'G2', risk: '封面底圖若不是 16:9，紀錄裡的底圖是裁過的那張。', act: '不處理：套版用的就是裁過的那張，紀錄跟實際一致。' },
   ] },
 ];
