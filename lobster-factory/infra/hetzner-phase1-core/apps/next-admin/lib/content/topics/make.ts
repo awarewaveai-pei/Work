@@ -112,11 +112,11 @@ export { TOPIC_ARTICLE_IMAGES };   // defined in cost.ts (the price counts the s
  *  from the placeholder's scene (K10), else its alt text (a draft before K10, a model that wrote none); the image keeps
  *  only the alt text. At most `max` are made (the count the topic's cap reserved, N2): placeholders past it are removed,
  *  never paid for. */
-export async function fillArticleImages(markdown: string, make: (scene: string) => Promise<string | null>, max = TOPIC_ARTICLE_IMAGES): Promise<{ markdown: string; images: string[] }> {
+export async function fillArticleImages(markdown: string, make: (scene: string, index: number) => Promise<string | null>, max = TOPIC_ARTICLE_IMAGES): Promise<{ markdown: string; images: string[] }> {
   const urls: Array<string | null> = [];
   for (const m of markdown.matchAll(imagePlaceholders())) {
     // one at a time: Replicate's low-balance burst limit is 1
-    urls.push(urls.length < max ? await make(placeholderScene(m) || m[1].trim()).catch(() => null) : null);
+    urls.push(urls.length < max ? await make(placeholderScene(m) || m[1].trim(), urls.length).catch(() => null) : null);
   }
   const images: string[] = [];
   let i = 0;
@@ -204,34 +204,17 @@ async function siteFor(sb: SupabaseClient, t: Topic): Promise<SiteBrand | string
  *  owner herself (anyone else gets the API alone). */
 export type TopicMaker = "schedule" | "person";
 
-async function makeArticle(t: Topic, site: SiteBrand, guard: Guard, maker: TopicMaker, deadline?: number): Promise<NonNullable<TopicArtifacts["article"]>> {
-  // no R2 = nowhere to keep an image WordPress can fetch, so none is paid for
-  // a site whose schedule images are "None（不生成）" gets none either (K10); K26: the schedule's own source first
-  const imageModel = scheduleImageModel(site.defaults);
-  const imageGrant = isR2Configured() && !articleImagesOff(imageModel) ? await optionalImageGrant() : null;
-  const imageCount = imageGrant ? TOPIC_ARTICLE_IMAGES : 0;
-  // The subscriptions run only for the operator's own organization (I1: never for a customer's site, whoever made the
-  // road), and only with time left for the API after them (I5); otherwise the site's road is read as API only.
-  const budgetMs = subBudgetMs(deadline, Date.now());
-  const subs = siteTextChain(site.defaults) !== "api" && budgetMs > 0 && await subscriptionOrgAllowed(t.organization_id);
-  const defaults: SiteContentDefaults = subs ? site.defaults : { ...site.defaults, textChain: undefined, textClaudeModel: undefined, textCodexModel: undefined };
-  // _jobId: the article call's ai_call_logs row carries the topic id (generate-core prepareArticleGeneration)
-  const caller: ArticleCaller = { ...(maker === "schedule" ? { lane: "schedule" as const } : {}), subBudgetMs: budgetMs };
-  const input = { ...articleInput(t, defaults, imageCount), _jobId: t.id, ...(subs ? { [ARTICLE_CALLER]: caller } : {}) };
-  // K10: the images on the site's model and style, body + cover reserved together
-  const coverCount = imageGrant ? TOPIC_COVER_IMAGES : 0;
-  // K29: the sizes its social drafts take the cover in; a base picture more only for a picture area the website's lacks
-  const socialSizes = coverCount ? await socialCoverSizes(t) : [];
-  const road = { textChain: defaults.textChain, textApiModel: defaults.textApiModel, imageModel };
-  const upper = stepUpperTwd.article(imageCount + coverCount + extraBaseRatios(socialSizes).length, road);
-  await guard(upper, "文章");
-  const a = await runContentPipeline(input, { stages: ["article"] });
-  if (!a.ok) throw new Error(`文章生成失敗：${(a as PipelineFailure).error}`);   // strict:false: !ok does not narrow
-  // the cost lines are cut off here: every step after this one gets the article text alone
-  const { markdown: article, billedTwd } = splitArticleCost(a.markdown ?? "");
-  // a road with subscriptions: the article call's own cost replaces its reservation (a subscription answer = 0, the API
-  // fallback = what it was billed); the images part stays until they are made. An API-only site keeps the estimate, as before.
-  if (subs && billedTwd !== null) guard.exact(upper, billedTwd + (upper - stepUpperTwd.article(0, road)));
+/** G1: where a finished article's pictures come from. The schedule draws them (paid: drawnImages); an article handed in
+ *  from outside brings its own. null = none (a body placeholder is removed; no cover base = the first body image). */
+export interface ImageSource {
+  /** the body image for placeholder `index` (0-based, in order), drawn from its scene */
+  body(index: number, scene: string): Promise<string | null>;
+  /** the cover's base picture at this ratio (the website size's picture area, or a social size's: layChannelCovers) */
+  coverBase(ratio: AspectRatio, scene: string): Promise<string | null>;
+}
+
+/** G1: the paid ImageSource, makeContentImage on the site's schedule model and style, billed to the topic. No grant = none. */
+function drawnImages(t: Topic, site: SiteBrand, imageModel: string, imageGrant: Grant | null): ImageSource {
   const imageStyle = articleStylePrompt(site.defaults.imageStyle);
   const draw = async (scene: string, aspectRatio: AspectRatio = ARTICLE_IMAGE_RATIO) => {
     if (!imageGrant) return null;
@@ -241,16 +224,65 @@ async function makeArticle(t: Topic, site: SiteBrand, guard: Guard, maker: Topic
     // WordPress takes only http(s) images: an unstored (data URL) image would vanish at publish
     return img.ok && (img as { stored: boolean }).stored ? (img as { imageUrl: string }).imageUrl : null;
   };
-  const { markdown, images } = await fillArticleImages(article, (scene) => draw(scene), imageCount);
+  return { body: (_index, scene) => draw(scene), coverBase: (ratio, scene) => draw(scene, ratio) };
+}
+
+/** G1: the paid half -- the article model's text, its cost lines cut off. images.count = placeholders to ask for;
+ *  images.reserve = every image the topic's cap reserves with it (body + cover + extra social bases). */
+async function writeArticle(t: Topic, site: SiteBrand, guard: Guard, maker: TopicMaker, imageModel: string,
+  images: { count: number; reserve: number }, deadline?: number): Promise<{ markdown: string; billedTwd: number | null }> {
+  // The subscriptions run only for the operator's own organization (I1: never for a customer's site, whoever made the
+  // road), and only with time left for the API after them (I5); otherwise the site's road is read as API only.
+  const budgetMs = subBudgetMs(deadline, Date.now());
+  const subs = siteTextChain(site.defaults) !== "api" && budgetMs > 0 && await subscriptionOrgAllowed(t.organization_id);
+  const defaults: SiteContentDefaults = subs ? site.defaults : { ...site.defaults, textChain: undefined, textClaudeModel: undefined, textCodexModel: undefined };
+  // _jobId: the article call's ai_call_logs row carries the topic id (generate-core prepareArticleGeneration)
+  const caller: ArticleCaller = { ...(maker === "schedule" ? { lane: "schedule" as const } : {}), subBudgetMs: budgetMs };
+  const input = { ...articleInput(t, defaults, images.count), _jobId: t.id, ...(subs ? { [ARTICLE_CALLER]: caller } : {}) };
+  const road = { textChain: defaults.textChain, textApiModel: defaults.textApiModel, imageModel };
+  const upper = stepUpperTwd.article(images.reserve, road);
+  await guard(upper, "文章");
+  const a = await runContentPipeline(input, { stages: ["article"] });
+  if (!a.ok) throw new Error(`文章生成失敗：${(a as PipelineFailure).error}`);   // strict:false: !ok does not narrow
+  // the cost lines are cut off here: every step after this one gets the article text alone
+  const { markdown, billedTwd } = splitArticleCost(a.markdown ?? "");
+  // a road with subscriptions: the article call's own cost replaces its reservation (a subscription answer = 0, the API
+  // fallback = what it was billed); the images part stays until they are made. An API-only site keeps the estimate, as before.
+  if (subs && billedTwd !== null) guard.exact(upper, billedTwd + (upper - stepUpperTwd.article(0, road)));
+  return { markdown, billedTwd };
+}
+
+async function makeArticle(t: Topic, site: SiteBrand, guard: Guard, maker: TopicMaker, deadline?: number): Promise<NonNullable<TopicArtifacts["article"]>> {
+  // no R2 = nowhere to keep an image WordPress can fetch, so none is paid for
+  // a site whose schedule images are "None（不生成）" gets none either (K10); K26: the schedule's own source first
+  const imageModel = scheduleImageModel(site.defaults);
+  const imageGrant = isR2Configured() && !articleImagesOff(imageModel) ? await optionalImageGrant() : null;
+  const imageCount = imageGrant ? TOPIC_ARTICLE_IMAGES : 0;
+  // K10: the images on the site's model and style, body + cover reserved together
+  const coverCount = imageGrant ? TOPIC_COVER_IMAGES : 0;
+  // K29: the sizes its social drafts take the cover in; a base picture more only for a picture area the website's lacks
+  const socialSizes = coverCount ? await socialCoverSizes(t) : [];
+  const { markdown } = await writeArticle(t, site, guard, maker, imageModel,
+    { count: imageCount, reserve: imageCount + coverCount + extraBaseRatios(socialSizes).length }, deadline);
+  return finishArticle(t, site, markdown, drawnImages(t, site, imageModel, imageGrant), { bodyMax: imageCount, cover: coverCount > 0, socialSizes });
+}
+
+/** G1: the unpaid half -- an article's markdown (cost lines already cut) to a WordPress draft: body images and cover
+ *  base from `images`, the cover layout, SEO/quality, the draft, the article checks. No AI model is called here; only
+ *  what `images` itself pays for is paid. bodyMax = body images at most; cover = make a cover at all; socialSizes = the
+ *  social drafts' cover sizes (makeArticle: socialCoverSizes). */
+export async function finishArticle(t: Topic, site: SiteBrand, article: string, images: ImageSource,
+  opts: { bodyMax: number; cover: boolean; socialSizes: readonly CoverSize[] }): Promise<NonNullable<TopicArtifacts["article"]>> {
+  const { markdown, images: bodyUrls } = await fillArticleImages(article, (scene, index) => images.body(index, scene), opts.bodyMax);
   const meta = parseArticleMeta(markdown);
   // the cover: its own picture from its own scene, at the website size's picture area = 16:9 (before K10 the first body
   // image stood in for it)
   const cover = meta?.cover;
   const scene = cover?.scene || meta?.seoTitle || t.title, coverTitle = cover?.title || meta?.seoTitle || t.title;
-  const baseUrl = coverCount ? await draw(scene, baseRatioFor(SITE_COVER_SIZE)).catch(() => null) : null;
-  const laid = coverCount ? await layCover(baseUrl, images[0] ?? null, coverTitle, cover?.subtitle, siteCover(site.defaults)) : null;
-  const channel = laid?.base && socialSizes.length
-    ? await layChannelCovers(socialSizes.filter((x) => !isSiteSize(x)), laid.base, (ratio) => draw(scene, ratio), coverTitle, cover?.subtitle, siteCover(site.defaults))
+  const baseUrl = opts.cover ? await images.coverBase(baseRatioFor(SITE_COVER_SIZE), scene).catch(() => null) : null;
+  const laid = opts.cover ? await layCover(baseUrl, bodyUrls[0] ?? null, coverTitle, cover?.subtitle, siteCover(site.defaults)) : null;
+  const channel = laid?.base && opts.socialSizes.length
+    ? await layChannelCovers(opts.socialSizes.filter((x) => !isSiteSize(x)), laid.base, (ratio) => images.coverBase(ratio, scene), coverTitle, cover?.subtitle, siteCover(site.defaults))
     : null;
   const p = await runContentPipeline({
     markdown, focusKeyword: meta?.focusKeyword || t.keyword, seoTitle: meta?.seoTitle, metaDescription: meta?.metaDesc,
