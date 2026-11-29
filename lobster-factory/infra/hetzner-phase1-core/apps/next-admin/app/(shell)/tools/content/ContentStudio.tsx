@@ -198,11 +198,11 @@ const AI_IMAGE_PROVIDERS: { value: string; label: string; seed: boolean; img2img
 
 // Media ratios = flux-schnell aspect_ratio enum values (these are sent through verbatim and actually
 // take effect; the old "1344x768"-style size strings were ignored by the model — every image came out
-// 1:1). 16:9 / 3:2 / 4:3 are the article-body friendly horizontals; 1:1 / 9:16 kept for social reuse.
+// 1:1). 3:2 / 16:9 / 4:3 are the article-body friendly horizontals; 1:1 / 9:16 kept for social reuse.
 const IMAGE_SIZES = [
-  { value: "4:3",  label: "4:3（橫式 · 預設）" },
+  { value: "3:2",  label: "3:2（橫式 · 預設）" },
   { value: "16:9", label: "16:9（橫式 · Google Discover 最佳）" },
-  { value: "3:2",  label: "3:2（橫式 · 攝影比例）" },
+  { value: "4:3",  label: "4:3（橫式）" },
   { value: "1:1",  label: "1:1（方形）" },
   { value: "9:16", label: "9:16（直式）" },
 ];
