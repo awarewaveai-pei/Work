@@ -1,4 +1,24 @@
 # Worklog
+## 2026-11-30（續1）— 平台：M4 會員標籤上 aware-wave.com＋Kadence；M7 Soulful 連上；店面外掛 1.5.2
+
+- [根因] M4（ADR 021 G3 寫入端）＋M7（Soulful 代辦會員）＋操作者走流程看到的三個店面外掛提示問題。
+- [步驟]
+  - M4 程式（c03ff185b、42f68a35d）：bridge `ContactUpserter` 加 `managed_tag_prefix`（只取代 `AW·` 前綴內標籤）、`new_contact_status`（白名單 subscribed／transactional）；store `MemberSync.php` 簽章路由（標籤 `awarewave-member-sync-v1`，簽章只收一次）；app `lib/entitlements/member-crm-sync.ts`＋`app/api/ops/member-crm-sync/route.ts`。critic 5 點全修（admin 雙角色、大小寫標籤、重送、skipped 誤報、稽核延遲）；同步建的新聯絡人＝transactional（FluentCRM 群發只挑 subscribed）。
+  - M4 上線（操作者「可以開始」）：bridge 0.22.0→0.24.0、store 1.4.0→1.5.1（3adceaf31：subscriber 也算會員，角色 ⊆ {customer, subscriber, aw_test}）只上 lobster-wordpress；wp-member-7 同步（AW·客戶、transactional）、第二次零寫入；wp-member-2 WP 已刪、identity 留著 → 待操作者決定。
+  - Kadence（操作者「裝+切換」）：佈景 Kadence 1.6.0.1＋Blocks 3.9.2＋Pro 1.1.16（從 oracle 容器複製，授權已 valid）；選單接回（SDK US$0.61）：主選單 67、頁尾選單 68、表頭帳號元件、頁尾「© 年份 Aware Wave」。
+  - M7：Soulful 聯絡人 2026-11-29 18:01 UTC 兌換邀請（WP user 8）；標籤同步（SDK US$0.47）12 個 AW· 標籤。
+  - 店面外掛 1.5.2（SDK 三次 US$1.20）：確認後只說「信箱已確認。」；每個未確認頁面一則提示一個重寄連結（`EmailVerification::resendLink` 唯一跳脫處；Codex 2 點：app／WP 確認狀態不同步、邀請框重複連結，已修）。
+  - 操作者 2026-11-29：「接下來如果要做東西都用 SDK API 做」→ 之後派工走 cc.py。
+- [驗證]
+  - next-admin tsc 0；member-crm-sync 5/5；工人全套 vitest 6188；store phpunit 72、bridge 136；本機 `local-member-flow.ps1 -Crm` 8/8。
+  - 正式站：`wp plugin get aware-wave-store` 1.5.2 active；首頁／我的帳號／結帳 200；member-sync 未簽章 401；`curl /my-account/` 無 `&amp;amp;`；首頁含服務條款／隱私權政策／範例頁面／客戶建站諮詢與 header-account-button。
+  - psql：member_invites 81fa604f used、Soulful customer_identities 一列 external_id 8。
+- [未做／剩餘風險] wp-member-2 孤兒 identity（待操作者）；會員改 email 後舊聯絡人標籤殘留；正式站無 TEST 會員，加 TEST 角色只本機驗過；結帳完整下單未實走（W7）。
+- [rollback] store 回 1.5.1／1.4.0、bridge 回 0.22.0（`/root/backups/wordpress/`）；`wp theme activate twentytwentyfive`；刪 AW· 標籤、`remove_role aw_test`；選單 `wp menu delete 67 68`＋theme_mods 備份 `/root/backups/m4-menus-20261129T163645Z/`。
+- REALTEST_EVIDENCE: tool=SSH | cmd=wp plugin get aware-wave-store / psql member_invites,customer_identities / curl aware-wave.com | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/3m/5n
+  - external oracle = Codex CLI（2026-11-30-partialreview-91422862.md）＋critic agent（M4，Codex 額度用完時）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=resendUrl | hits=6
 ## 2026-11-29（續14）— 影片工作台「故事片人物一致」批 3 上線實走、W9 驗收併入
 
 派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`。
