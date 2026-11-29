@@ -1,5 +1,5 @@
 import { configuredSites, bridgeCall, loadRequestJob, stateDir } from './test-post.mjs';
-import { getIntakeTopic, listIntakeSites, getIntakeBrief } from './submit-article.mjs';
+import { getIntakeTopic, listIntakeSites, getIntakeBrief, getIntakeReport } from './submit-article.mjs';
 
 function siteOf(id, sites) {
   if (!Object.hasOwn(sites, id)) throw Error('site_not_allowed');
@@ -17,6 +17,10 @@ export async function getSites(deps = {}) {
 export async function getBrief({ site_id }, deps = {}) {
   const brief = await getIntakeBrief(site_id, deps.intake);
   return brief ? { ok: true, ...brief } : { ok: false, site_id, error: 'site_not_allowed' };
+}
+/** S7: what each listed site got on one day; call after the day's hand-ins and report it to the operator. */
+export async function getDailyReport({ date } = {}, deps = {}) {
+  return { ok: true, sites: await getIntakeReport(date, deps.intake) };
 }
 export async function getJobStatus({ site_id, request_id }, deps = {}) {
   const sites = deps.sites || configuredSites();

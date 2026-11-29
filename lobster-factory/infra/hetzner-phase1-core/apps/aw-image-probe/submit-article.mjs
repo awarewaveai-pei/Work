@@ -62,6 +62,17 @@ export async function getIntakeBrief(siteId, overrides = {}) {
   if (!r.ok || r.value?.ok !== true || !r.value.brief || typeof r.value.brief !== 'object') throw Error(`intake_http_${r.status}`);
   return r.value.brief;
 }
+/** S7: next-admin's hand-in report for one day ("YYYY-MM-DD"; absent = each organization's today): [{ site_id, date, daily,
+ *  counts, articles }]. Throws when it cannot say. */
+export async function getIntakeReport(date, overrides = {}) {
+  const deps = intakeDeps(overrides);
+  const url = new URL(`${deps.intakeBase}/intake-report`);
+  if (date) url.searchParams.set('date', date);
+  const r = await intakeGet(deps, url);
+  if (!r.ok || r.value?.ok !== true) throw Error(r.value?.code === 'bad_date' ? 'bad_date' : `intake_http_${r.status}`);
+  if (!Array.isArray(r.value.sites)) throw Error('intake_response_invalid');
+  return r.value.sites;
+}
 const known = (e, fallback) => /^[a-z][a-z0-9_]{1,140}$/.test(e?.message || '') ? e.message : fallback;
 
 /** POST the hand-in. definitive = the route answered for this request (202 topic, or a refusal with its code);

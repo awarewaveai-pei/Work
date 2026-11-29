@@ -46,6 +46,7 @@
 |---|---|
 | `get_sites` | 無參數；轉呼叫 next-admin `GET /api/internal/content/intake-sites`（Bearer `CONTENT_INTAKE_SECRET`）。清單只有一份 `wp_sites`：同時符合 `content_defaults.externalIntake = true`、組織可用操作者訂閱、在 `CONTENT_INTAKE_SITE_MAP` 裡。回 `site_id`／`name`／`url`／`channels`（已連頻道的 writer key）／`daily_count`＋`submit_article` 圖片規則；不回任何金鑰 |
 | `get_brief` | `site_id`；寫稿前先呼叫。轉呼叫 `GET /api/internal/content/intake-brief?site_id=`：網站策略（語言、目標國家、語氣、文章類型、易讀度、人稱、品牌語氣、行銷簡報、讀者輪廓、必附段落、禁用詞、圖片風格）、已連頻道與字數上限、近 90 天題目、本月提案中／已核准未做的題目、今天還可交幾篇（`daily.remaining`）、交稿格式。不在清單回 `site_not_allowed` |
+| `get_daily_report` | `date`（`YYYY-MM-DD`，可省略＝各站自己組織的今天）；每天交完稿後呼叫，回報給操作者。轉呼叫 `GET /api/internal/content/intake-report?date=`（S7）。站點範圍同 `get_sites`。每站回：`daily`（`allowed`／`submitted_today` 只算 MCP 交的／`remaining`）、`counts`（排隊／製作中／已審核／已排程／已發布／失敗／已退回）、`articles[]`（題目、`via` mcp／web、`state_text`，已審核寫「已審核，等你按發布」、失敗原因 `error`、WP 草稿編輯網址 `wp_edit_url`、不通過的檢查一行 `failed_checks`）。網頁交的稿會列出但不算篇數；日期格式錯回 `bad_date` |
 | `get_article_history` | `site_id`、`limit`（1–50，預設20）；讀真 WordPress 的近期公開文章＋最新30篇草稿，並非完整歷史或獨立內容策略資料庫 |
 | `get_job_status` | `site_id`＋`request_id`；讀持久提交階段、已知 Post／Media ID 與原始結果；`submit_article` 另以內部路由 GET 讀題目現況 `topic: { topic_id, status, last_error }`（沒有題目為 `null`，讀不到附 `topic_error`）；不重送、不代表持續監控後續公開狀態 |
 

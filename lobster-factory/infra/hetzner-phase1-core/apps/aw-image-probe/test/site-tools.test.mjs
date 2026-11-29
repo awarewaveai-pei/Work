@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { getSites, getBrief, getArticleHistory, getJobStatus } from '../site-tools.mjs';
+import { getSites, getBrief, getArticleHistory, getJobStatus, getDailyReport } from '../site-tools.mjs';
 import { INTAKE_BASE } from '../submit-article.mjs';
 import { requestFile } from '../test-post.mjs';
 import { coreImageBlocks, replaceOwnedImageTail } from '../post-content.mjs';
@@ -33,6 +33,18 @@ test('S2: get_brief forwards to intake-brief; a site next-admin does not list is
   assert.equal(b.ok, true); assert.deepEqual(b.daily, { allowed: 2, submitted_today: 1, remaining: 1 });
   assert.equal(seen[0].url, `${INTAKE_BASE}/intake-brief?site_id=aware-wave`); assert.equal(seen[0].auth, 'Bearer intake-secret');
   assert.deepEqual(await getBrief({ site_id: 'soulful' }, { intake: intake() }), { ok: false, site_id: 'soulful', error: 'site_not_allowed' });
+});
+test('S7: get_daily_report forwards the date to intake-report with the secret and returns its sites; no date = no query', async () => {
+  const seen = [], report = [{ site_id: 'aware-wave', date: '2026-11-30', daily: { allowed: 2, submitted_today: 1, remaining: 1 }, articles: [] }];
+  const intake = { secret: 'intake-secret', fetch: async (url, init) => {
+    seen.push({ url: String(url), auth: init.headers.Authorization });
+    return new URL(String(url)).searchParams.get('date') === 'bad' ? { status: 400, ok: false, json: async () => ({ ok: false, code: 'bad_date' }) }
+      : { status: 200, ok: true, json: async () => ({ ok: true, sites: report }) };
+  } };
+  assert.deepEqual(await getDailyReport({ date: '2026-11-30' }, { intake }), { ok: true, sites: report });
+  assert.deepEqual(await getDailyReport({}, { intake }), { ok: true, sites: report });
+  assert.deepEqual(seen, [{ url: `${INTAKE_BASE}/intake-report?date=2026-11-30`, auth: 'Bearer intake-secret' }, { url: `${INTAKE_BASE}/intake-report`, auth: 'Bearer intake-secret' }]);
+  await assert.rejects(getDailyReport({ date: 'bad' }, { intake }), /bad_date/);
 });
 test('job lookup separates sites, rejects missing and mismatched ownership', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'aw-wp06-jobs-'));
