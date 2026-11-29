@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { applySemantic, wrapPhrases, areaOnCanvas, layoutBanner, reservedAreas, LOGO_AUTO, LOGO_CLEAR, LOGO_TITLE, REF_PX, type LayoutMeasure } from "./banner-layout";
 import { DEFAULT_CTA_SHADOW, DEFAULT_TEXT_SHADOW, type BannerFields, type ElemBox, type ElemKey, type ElemPositions } from "./banner-layers";
 import { INIT, PRESETS, RATIO_PRESET, TEMPLATES, applyLayout, enterSize, mainOf, templatePatch, variantOf, withSizeBackgrounds, type PresetKey, type State } from "./banner-state";
-import { COMPOSITION, TEXT_SHARE_MAX, type LayoutSize } from "./composition";
+import { COMPOSITION, TEXT_POS_PRESETS, TEXT_SHARE_MAX, textPosOf, type LayoutSize } from "./composition";
 import { SUB_RATIO, titleRange } from "./field-ranges";
 import { boxOnPicture, compositePrompt, shapeLayout } from "./banner-design";
 import { sizeFileName } from "./steps/export-files";
@@ -29,7 +29,7 @@ const base: BannerFields = {
   productImage: null, productPos: "right", productScale: 0.6,
   headline: "不會畫畫也能被療癒", subtext: "週末兩小時，跟著老師畫出第一幅作品", textColor: "#ffffff", fontFamily: "Noto Sans TC", headlineFont: "",
   accentColor: "#fbbf24", accentHighlight: false, letterSpacing: 0, headlineSize: 64, subtextSize: 32,
-  textPos: "center", textAlignH: "center", textScrim: false, textScrimOpacity: 0.4, textOutline: false, brandBar: false, balanceTitle: false,
+  textPos: 0.5, textAlignH: "center", textScrim: false, textScrimOpacity: 0.4, textOutline: false, brandBar: false, balanceTitle: false,
   ctaText: "立即報名", ctaBg: "#ff5a5f", ctaTextColor: "#ffffff",
   badgeText: "", badgeStyle: "pill", badgeColor: "#e11d48", badgePos: "tl", badgeScale: 1,
   showPrice: false, priceNow: "", priceWas: "", trustType: "none", trustStars: 5, trustText: "",
@@ -58,7 +58,7 @@ describe("(a) the automatic layout never overlaps and stays inside", () => {
       for (const badgePos of ["tl", "tr"] as const)
         for (const logoPos of ["tl", "tr", "bl", "br"] as const)
           for (const productPos of ["center", "left", "right", "bottom-right"] as const)
-            for (const textPos of ["top", "center", "bottom"] as const) {
+            for (const textPos of [0, 0.3, 0.5, 0.7, 1] as const) {
               const bg = baked ? { bgMode: "ai" as const, bgImage: "scene", bgImageHasProduct: true } : {};
               const L = layoutBanner({ ...everything, ...bg, productImage, logoImage, badgePos, logoPos, productPos, textPos }, size, measure);
               if (L.product?.drawn === baked || (baked && L.boxes.product)) bad.push(`baked=${baked}: product drawn=${L.product?.drawn}`);
@@ -160,7 +160,7 @@ describe("(b) a position control moves its element over an old AI answer's coord
   const box = (f: BannerFields, k: "badge" | "headline" | "product") => layoutBanner(f, size, measure).boxes[k]!;
   it.each([
     ["badgePos", { badgePos: "tr" }, "badge"],
-    ["textPos", { textPos: "bottom" }, "headline"],
+    ["textPos", { textPos: 1 }, "headline"],
     ["productPos", { productPos: "left" }, "product"],
   ] as const)("%s", (_n, patch, k) => {
     const before = box(st, k);
@@ -191,7 +191,7 @@ describe("R4-A: title range, composition groups, 9:16 safe bands", () => {
     expect(L.headlineSize).toBeLessThanOrEqual(r.max);
     expect(L.subtextSize).toBe(Math.round(L.headlineSize / SUB_RATIO));
     for (const productPos of ["center", "left", "right", "bottom-right"] as const)
-      for (const textPos of ["top", "center", "bottom"] as const) {
+      for (const textPos of [0, 0.5, 1] as const) {
         const hs = layoutBanner({ ...t1, productPos, textPos }, size, measure).headlineSize;
         expect(hs).toBeGreaterThanOrEqual(r.min);
         expect(hs).toBeLessThanOrEqual(r.max);
@@ -231,18 +231,18 @@ describe("R4-A: title range, composition groups, 9:16 safe bands", () => {
     expect(sizeFileName("r16x9hero", "png")).toBe("banner-16x9-hero.png");
   });
   it("a size of another group starts from its group's layout; the same group inherits the main size's; the AI default = the table", () => {
-    const st: State = { ...INIT, preset: "r4x5", textPos: "bottom", textAlignH: "right", productPos: "left", multiSizes: ["r9x16", "r16x9hero", "r4x3"] };
-    expect(variantOf(st, "r9x16")).toMatchObject({ textPos: "bottom", textAlignH: "right", productPos: "left" });
+    const st: State = { ...INIT, preset: "r4x5", textPos: 1, textAlignH: "right", productPos: "left", multiSizes: ["r9x16", "r16x9hero", "r4x3"] };
+    expect(variantOf(st, "r9x16")).toMatchObject({ textPos: 1, textAlignH: "right", productPos: "left" });
     expect(variantOf(st, "r16x9hero")).toMatchObject(COMPOSITION.web.layout);
     expect(variantOf(st, "r4x3")).toMatchObject(COMPOSITION.card.layout);
-    expect(variantOf({ ...st, sizeOverrides: { r4x3: { textPos: "top" } } }, "r4x3").textPos).toBe("top");
+    expect(variantOf({ ...st, sizeOverrides: { r4x3: { textPos: 0 } } }, "r4x3").textPos).toBe(0);
     expect(INIT).toMatchObject(COMPOSITION.phone.layout);
     for (const k of Object.keys(PRESETS) as PresetKey[]) expect(shapeLayout(k)).toEqual(COMPOSITION[PRESETS[k].group].layout);
   });
   it("9:16: every text block / badge / logo at or below 14% of the height, the product (and reflection) within the top 65%", () => {
     const size = SIZES.r9x16, bad: string[] = [];
     for (const productPos of ["center", "left", "right", "bottom-right"] as const)
-      for (const textPos of ["top", "center", "bottom"] as const)
+      for (const textPos of [0, 0.3, 0.5, 0.7, 1] as const)
         for (const f of [t1, everything]) {
           const L = layoutBanner({ ...f, productPos, textPos, logoPos: "bl" }, size, measure);
           for (const k of ["headline", "subtext", "price", "cta", "trust", "badge", "logo"] as const) {
@@ -335,7 +335,7 @@ describe("(d) reflection length", () => {
     const size = SIZES.r4x5;
     let last = 0;
     for (let k = 35; k <= 100; k += 5) {
-      const L = layoutBanner({ ...base, productImage: "product", productPos: "center", textPos: "top",
+      const L = layoutBanner({ ...base, productImage: "product", productPos: "center", textPos: 0,
         grounding: { reflection: { enabled: true, height: k / 100 } } }, size, measure);
       const r = L.product!.reflection!;
       expect(inside(r, size)).toBe(true);
@@ -352,7 +352,7 @@ describe("R2-B2: every position button and template moves its element over a dra
   const dragged: State = { ...INIT, ...(everything as Partial<State>), typeAuto: true, positions: corner } as State;
   const boxOf = (st: State, k: ElemKey) => layoutBanner(st, PRESETS[st.preset], measure).boxes[k];
   const buttons: [string, Partial<State>, ElemKey][] = [
-    ...(["top", "center", "bottom"] as const).map((v) => [`文字 ${v}`, { textPos: v }, "headline"] as [string, Partial<State>, ElemKey]),
+    ...([0, 0.5, 1] as const).map((v) => [`文字 ${v}`, { textPos: v }, "headline"] as [string, Partial<State>, ElemKey]),
     ...(["left", "center", "right"] as const).map((v) => [`對齊 ${v}`, { textAlignH: v }, "headline"] as [string, Partial<State>, ElemKey]),
     ...(["tl", "tr"] as const).map((v) => [`徽章 ${v}`, { badgePos: v }, "badge"] as [string, Partial<State>, ElemKey]),
     ...(["center", "left", "right", "bottom-right"] as const).map((v) => [`產品 ${v}`, { productPos: v }, "product"] as [string, Partial<State>, ElemKey]),
@@ -552,5 +552,42 @@ describe("R4-F2: a title breaks between words / phrases, a word only when it alo
     expect(lines.join("")).toBe("精油調香藝術創作，療癒");
     expect(lines.every((l) => fits(50)(Array.from(l)))).toBe(true);
     expect(lines.slice(1).every((l) => !"，。".includes(l[0]))).toBe(true);
+  });
+});
+
+// ── R4-J (named tests): the text stack's vertical place is continuous (operator 2026-11-30「上中下…無法調整到我要的位置」) ──
+describe("R4-J 文字垂直位置連續", () => {
+  const PLACES = ["center", "left", "right", "bottom-right"] as const;
+  const at = (f: BannerFields, size: LayoutSize, textPos: unknown) => layoutBanner({ ...f, textPos } as BannerFields, size, measure);
+  it("0 / 0.5 / 1 = the old top / center / bottom strings exactly; 0.3 lies between top and centre, 0.7 between centre and bottom, every size", () => {
+    const bad: string[] = [];
+    let strictly = 0;
+    for (const [key, size] of Object.entries(SIZES))
+      for (const productPos of PLACES)
+        for (const f of [base, everything]) {
+          for (const [name, v] of Object.entries(TEXT_POS_PRESETS))
+            expect(at(f, size, v), `${key} ${productPos} ${name}`).toEqual(at(f, size, name));
+          const y = (v: number) => at(f, size, v).stack!.y;
+          const [y0, y3, y5, y7, y1] = [0, 0.3, 0.5, 0.7, 1].map(y);
+          if (!(y0 <= y3 && y3 <= y5 && y1 >= y7)) bad.push(`${key} ${productPos} ${f === base ? "base" : "everything"}: ${[y0, y3, y5, y7, y1].map(Math.round)}`);
+          if (y0 < y3 && y3 < y5) strictly++;
+        }
+    expect(bad).toEqual([]);
+    expect(strictly).toBeGreaterThan(Object.keys(SIZES).length);   // in between is a real place, not snapped to a preset
+  });
+  it("out of range is clamped, never lost: textPos 5 = 1, -2 = 0; garbage reads as no value", () => {
+    expect([textPosOf(5), textPosOf(-2), textPosOf(0.42), textPosOf("bottom"), textPosOf("middle"), textPosOf(NaN)]).toEqual([1, 0, 0.42, 1, undefined, undefined]);
+    for (const [key, size] of Object.entries(SIZES)) {
+      expect(at(everything, size, 5), key).toEqual(at(everything, size, 1));
+      expect(at(everything, size, -2), key).toEqual(at(everything, size, 0));
+    }
+  });
+  it("an old design with string textPos (main + a size override) renders unchanged at every picked size", () => {
+    const sizes: PresetKey[] = ["r9x16", "r16x9hero", "r4x3"];
+    const legacy = { ...INIT, headline: "不會畫畫也能被療癒", subtext: "週末兩小時", ctaText: "立即報名", productImage: "product", preset: "r4x5", multiSizes: sizes, textPos: "bottom",
+      sizeOverrides: { r4x3: { textPos: "top" } } } as unknown as State;
+    const now: State = { ...legacy, textPos: 1, sizeOverrides: { r4x3: { textPos: 0 } } };
+    for (const k of ["r4x5", ...sizes] as PresetKey[])
+      expect(layoutBanner(variantOf(legacy, k), PRESETS[k], measure), k).toEqual(layoutBanner(variantOf(now, k), PRESETS[k], measure));
   });
 });

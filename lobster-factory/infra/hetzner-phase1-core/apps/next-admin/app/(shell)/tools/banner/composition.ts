@@ -4,10 +4,21 @@
 
 export type CompGroup = "phone" | "card" | "web";
 
+/** R4-J: where the text stack sits vertically = a share of its free band (0 = top, 1 = bottom), per size; 上／中／下 are
+ *  the presets. Designs before R4-J held the strings "top" / "center" / "bottom": textPosOf maps them to the presets. */
+export type TextPos = number;
+export const TEXT_POS_PRESETS = { top: 0, center: 0.5, bottom: 1 } as const;
+/** A textPos from anywhere (state, AI answer, template): a number is clamped to 0..1, a legacy string is its preset,
+ *  anything else undefined. */
+export function textPosOf(v: unknown): TextPos | undefined {
+  if (typeof v === "number") return Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : undefined;
+  return typeof v === "string" && Object.hasOwn(TEXT_POS_PRESETS, v) ? TEXT_POS_PRESETS[v as keyof typeof TEXT_POS_PRESETS] : undefined;
+}
+
 export interface Composition {
   label: string;
   /** The size's default layout intent (where the words and the product go). */
-  layout: { textPos: "top" | "center" | "bottom"; textAlignH: "left" | "center" | "right"; productPos: "center" | "left" | "right" | "bottom-right" };
+  layout: { textPos: TextPos; textAlignH: "left" | "center" | "right"; productPos: "center" | "left" | "right" | "bottom-right" };
   /** Product beside the text: the text's share of the width; the product's column is the rest. */
   textShare: number;
   /** Where the product's centre aims (shares of the canvas): phone = the lower third line's right crossing. */
@@ -21,13 +32,13 @@ export interface Composition {
 export const COMPOSITION: Record<CompGroup, Composition> = {
   // 9:16, 2:3, 3:4, 4:5, 1:1 -- words in the top third, the product under them on the lower-right thirds crossing
   phone: {
-    label: "手機直式", layout: { textPos: "top", textAlignH: "center", productPos: "bottom-right" }, textShare: 0.55,
+    label: "手機直式", layout: { textPos: TEXT_POS_PRESETS.top, textAlignH: "center", productPos: "bottom-right" }, textShare: 0.55,
     productAt: { x: 2 / 3, y: 2 / 3 }, productFrame: { w: 4, h: 5 }, safe: { "9:16": { top: 0.14, bottom: 0.35 } },
   },
   // 4:3, 16:9 社群, 1.91:1, 2:1 -- words left (~55%), product right
-  card: { label: "卡片橫式", layout: { textPos: "center", textAlignH: "left", productPos: "right" }, textShare: 0.55, productAt: null, productFrame: { w: 4, h: 5 }, safe: {} },
+  card: { label: "卡片橫式", layout: { textPos: TEXT_POS_PRESETS.center, textAlignH: "left", productPos: "right" }, textShare: 0.55, productAt: null, productFrame: { w: 4, h: 5 }, safe: {} },
   // 16:9 Hero, 3:1, 3:2 -- words left, product right; small type comes from displayW (field-ranges titleRange)
-  web: { label: "網頁", layout: { textPos: "center", textAlignH: "left", productPos: "right" }, textShare: 0.55, productAt: null, productFrame: { w: 4, h: 5 }, safe: {} },
+  web: { label: "網頁", layout: { textPos: TEXT_POS_PRESETS.center, textAlignH: "left", productPos: "right" }, textShare: 0.55, productAt: null, productFrame: { w: 4, h: 5 }, safe: {} },
 };
 
 /** Long words: the text beside a product may widen to this share before the title goes under its range's floor. */

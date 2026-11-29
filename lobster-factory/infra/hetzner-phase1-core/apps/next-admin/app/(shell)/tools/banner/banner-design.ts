@@ -5,7 +5,7 @@ import { BANNER_COPY_VARIANTS, BANNER_DESIGN_COPY_VARIANTS } from "@/lib/script-
 import { AI_TEXT_MODELS, type AiTextModel } from "@/lib/ai/text-model-options";
 import { textCallCostUsd, toolCostUsd, usdToNtd } from "@/lib/ai/cost-calculator";
 import { PRESETS, type CopyVariant, type PresetKey, type State } from "./banner-state";
-import { COMPOSITION } from "./composition";
+import { COMPOSITION, textPosOf, type TextPos } from "./composition";
 
 /** The models offered on the banner's AI buttons (operator 2026-11-26). Defaults from the bake-off on production
  *  (ai_call_logs, same brief, 2026-11-26): 一鍵設計 stays Claude Opus 5.5. 生成文案 = Claude Sonnet 5.5 (operator 2026-11-26,
@@ -44,7 +44,7 @@ export function ntdLabel(v: number): string {
 /** What the AI decides for one size: intent only (where the words / product / badge / logo go). Sizes, positions and
  *  every pixel are the layout engine's (banner-layout.ts), so a position button always works on an AI design. */
 export interface LayoutPatch {
-  textPos?: "top" | "center" | "bottom";
+  textPos?: TextPos;
   textAlignH?: "left" | "center" | "right";
   productPos?: "center" | "left" | "right" | "bottom-right";
   badgePos?: "tl" | "tr";
@@ -60,7 +60,7 @@ export function sanitizeLayout(raw: unknown): LayoutPatch {
   if (!raw || typeof raw !== "object") return {};
   const r = raw as Record<string, unknown>;
   const out: LayoutPatch = {};
-  const tp = enumOf(r.textPos, ["top", "center", "bottom"] as const); if (tp) out.textPos = tp;
+  const tp = textPosOf(r.textPos); if (tp !== undefined) out.textPos = tp;
   const ta = enumOf(r.textAlignH, ["left", "center", "right"] as const); if (ta) out.textAlignH = ta;
   const pp = enumOf(r.productPos, ["center", "left", "right", "bottom-right"] as const); if (pp) out.productPos = pp;
   const bp = enumOf(r.badgePos, ["tl", "tr"] as const); if (bp) out.badgePos = bp;

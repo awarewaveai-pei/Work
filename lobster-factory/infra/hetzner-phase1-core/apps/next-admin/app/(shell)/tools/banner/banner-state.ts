@@ -7,7 +7,7 @@ import {
 } from "./banner-layers";
 import { applySemantic, dropPositions, semanticElems } from "./banner-layout";
 import type { GroundingOpts } from "./product-grounding";
-import { COMPOSITION, type LayoutSize } from "./composition";
+import { COMPOSITION, TEXT_POS_PRESETS, textPosOf, type LayoutSize, type TextPos } from "./composition";
 import type { BannerAiModel, PicArea } from "./banner-design";
 import { bgStatsFromColors, bgStatsFromPixels, mergeBgInfo, type BgInfo } from "./design-colors";
 import { modelTakesRatio, type StudioModel, type AspectRatio, type ModelAspectRatio } from "@/lib/studio/model-options";
@@ -93,7 +93,7 @@ export const FONT_PAIRS: { label: string; headline: string; body: string }[] = [
 export const COPY_TONES = ["促銷", "品牌形象", "活動", "教育"] as const;
 export type CopyTone = typeof COPY_TONES[number];
 export type BgMode   = "color" | "gradient" | "upload" | "ai";
-export type TextPos  = "top" | "center" | "bottom";
+export type { TextPos };
 export type ProductPos = "center" | "left" | "right" | "bottom-right";
 
 // ── Marketing / conversion element types ──
@@ -575,7 +575,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "sale-blast", label: "促銷爆款", icon: "🔥",
     patch: {
-      textPos: "center", textAlignH: "left", productPos: "right",
+      textPos: TEXT_POS_PRESETS.center, textAlignH: "left", productPos: "right",
       textColor: "#ffffff", textScrim: true, textOutline: true, dimOverlay: false,
       ctaText: "立即選購", ctaBg: "#ff5a5f", ctaTextColor: "#ffffff",
       badgeText: "限時優惠", badgeStyle: "burst", badgeColor: "#e11d48", badgePos: "tr",
@@ -585,7 +585,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "luxury-min", label: "極簡精品", icon: "🤍",
     patch: {
-      textPos: "center", textAlignH: "center", productPos: "center",
+      textPos: TEXT_POS_PRESETS.center, textAlignH: "center", productPos: "center",
       textColor: "#ffffff", textScrim: false, textOutline: false, dimOverlay: true,
       ctaText: "了解更多", ctaBg: "#ffffff", ctaTextColor: "#111111",
       badgeText: "", showPrice: false, trustType: "none",
@@ -594,7 +594,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "urgency", label: "限時搶購", icon: "⏰",
     patch: {
-      textPos: "bottom", textAlignH: "center", productPos: "center",
+      textPos: TEXT_POS_PRESETS.bottom, textAlignH: "center", productPos: "center",
       textColor: "#ffffff", textScrim: true, textOutline: true, dimOverlay: false,
       ctaText: "馬上搶購", ctaBg: "#f59e0b", ctaTextColor: "#111111",
       badgeText: "限時優惠", badgeStyle: "ribbon", badgeColor: "#dc2626", badgePos: "tl",
@@ -604,7 +604,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "festive-gift", label: "節慶禮物", icon: "🎁",
     patch: {
-      textPos: "center", textAlignH: "center", productPos: "left",
+      textPos: TEXT_POS_PRESETS.center, textAlignH: "center", productPos: "left",
       textColor: "#fff7ed", textScrim: true, textOutline: true, dimOverlay: false,
       ctaText: "選購禮物", ctaBg: "#be123c", ctaTextColor: "#ffffff",
       badgeText: "母親節限定", badgeStyle: "pill", badgeColor: "#be123c", badgePos: "tr",
@@ -614,7 +614,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "brand-hero", label: "形象主視覺", icon: "✦",
     patch: {
-      textPos: "center", textAlignH: "center", productPos: "center",
+      textPos: TEXT_POS_PRESETS.center, textAlignH: "center", productPos: "center",
       textColor: "#ffffff", textScrim: false, textOutline: true, dimOverlay: true,
       ctaText: "探索系列", ctaBg: "#111827", ctaTextColor: "#ffffff",
       badgeText: "", showPrice: false, trustType: "none",
@@ -623,7 +623,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "social-promo", label: "社群貼文", icon: "📱",
     patch: {
-      textPos: "bottom", textAlignH: "left", productPos: "right",
+      textPos: TEXT_POS_PRESETS.bottom, textAlignH: "left", productPos: "right",
       textColor: "#ffffff", textScrim: true, textOutline: true, dimOverlay: false,
       ctaText: "點我下單", ctaBg: "#6366f1", ctaTextColor: "#ffffff",
       badgeText: "熱賣中", badgeStyle: "pill", badgeColor: "#6366f1", badgePos: "tl",
@@ -638,7 +638,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "opener-center", label: "片頭：大標題置中", icon: "🎬", group: "opener", fit: 0.1,
     patch: {
-      textPos: "center", textAlignH: "center",
+      textPos: TEXT_POS_PRESETS.center, textAlignH: "center",
       textScrim: false, textOutline: true, dimOverlay: true, brandBar: false,
       ctaText: "", badgeText: "", showPrice: false, trustType: "none",
     },
@@ -646,7 +646,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "opener-title-sub", label: "片頭：標題＋副標", icon: "🎞", group: "opener", fit: 0.1,
     patch: {
-      textPos: "center", textAlignH: "center",
+      textPos: TEXT_POS_PRESETS.center, textAlignH: "center",
       textScrim: true, textOutline: true, dimOverlay: false, brandBar: false,
       ctaText: "", badgeText: "", showPrice: false, trustType: "none",
     },
@@ -654,7 +654,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "opener-left-bar", label: "片頭：左對齊大字＋品牌色條", icon: "▍", group: "opener", fit: 0.1,
     patch: {
-      textPos: "center", textAlignH: "left",
+      textPos: TEXT_POS_PRESETS.center, textAlignH: "left",
       textScrim: false, textOutline: true, dimOverlay: true, brandBar: true,
       ctaText: "", badgeText: "", showPrice: false, trustType: "none",
     },
@@ -809,7 +809,7 @@ export function sanitizeDesign(raw: Record<string, unknown>): Partial<State> {
   if (typeof raw.trustStars === "number") assign("trustStars", Math.max(1, Math.min(5, Math.round(raw.trustStars))));
   assign("trustText", str(raw.trustText));
   assign("accentHighlight", bool(raw.accentHighlight));
-  assign("textPos", enumOf<TextPos>(raw.textPos, ["top", "center", "bottom"]));
+  assign("textPos", textPosOf(raw.textPos));
   assign("textAlignH", enumOf<TextAlignH>(raw.textAlignH, ["left", "center", "right"]));
   assign("aiBgSubject", str(raw.aiBgSubject));
   assign("aiBgVibe", str(raw.aiBgVibe));

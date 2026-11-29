@@ -58,7 +58,7 @@ describe("清除設計", () => {
     const { clearDesign, designSig } = await import("./banner-state");
     const st: State = {
       ...toggleSizePick(base, "r9x16"), headline: "夏日", copyBrief: "咖啡", bgColor: "#123456",
-      sizeOverrides: { r9x16: { textPos: "top" } },
+      sizeOverrides: { r9x16: { textPos: 0 } },
     };
     const tweaking: State = { ...st, preset: "r9x16", editingSize: { key: "r9x16", main: { preset: "r191x1", headlineSize: 64 } } };
     for (const s of [st, tweaking]) {
@@ -136,7 +136,7 @@ describe("R4-I 拖曳一個尺寸的元素，其他尺寸不動", () => {
 
 describe("R4-I 每條元素編輯路徑在主尺寸只改主尺寸", () => {
   const paths: [string, Partial<State>][] = [
-    ["回到自動排版", { positions: {} }], ["product position", { productPos: "left" }], ["text position", { textPos: "bottom" }],
+    ["回到自動排版", { positions: {} }], ["product position", { productPos: "left" }], ["text position", { textPos: 1 }], ["text position slider", { textPos: 0.3 }],
     ["alignment", { textAlignH: "right" }], ["badge position", { badgePos: "tl" }], ["logo position", { logoPos: "tr" }],
     ["type px", { typeAuto: false, headlineSize: 90 }], ["tracking", { letterSpacing: 6 }], ["body tracking", { bodyLetterSpacing: 3 }],
     ["product scale", { productScale: 0.6 }], ["badge scale", { badgeScale: 1.6 }], ["logo size", { logoAuto: false, logoScale: 0.3 }],

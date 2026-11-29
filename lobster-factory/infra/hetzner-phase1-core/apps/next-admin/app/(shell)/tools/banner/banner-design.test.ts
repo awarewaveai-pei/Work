@@ -21,7 +21,7 @@ describe("AI 一鍵設計 across sizes", () => {
     const plan = designPlan(raw, MAIN, [MAIN, TALL, SQUARE, WIDE]);
     expect(Object.keys(plan.overrides).sort()).toEqual(["r16x9", "r1x1", "r9x16"]);
     for (const o of Object.values(plan.overrides)) expect(Object.keys(o).length).toBeGreaterThan(0);
-    expect(plan.overrides.r9x16).toEqual({ textPos: "top", badgePos: "tr" });
+    expect(plan.overrides.r9x16).toEqual({ textPos: 0, badgePos: "tr" });
     expect(plan.overrides.r1x1.textAlignH).toBe("center");   // left out / unusable -> square = centred
     expect(plan.overrides.r16x9.productPos).toBe("right");   // wide = words left, product right
     expect(plan.main).toEqual({ textAlignH: "left", productPos: "right" });
@@ -36,7 +36,7 @@ describe("AI 一鍵設計 across sizes", () => {
 
   it("nothing ticked = no layouts: the answer's top-level intent, and the same single-size prompt", () => {
     expect(designPlan({ headline: "x", layouts: { r191x1: { textPos: "top" } } }, MAIN, [])).toEqual({ main: {}, overrides: {} });
-    expect(designPlan({ textPos: "bottom", logoPos: "br", headlineSize: 90 }, MAIN, [])).toEqual({ main: { textPos: "bottom", logoPos: "br" }, overrides: {} });
+    expect(designPlan({ textPos: "bottom", logoPos: "br", headlineSize: 90 }, MAIN, [])).toEqual({ main: { textPos: 1, logoPos: "br" }, overrides: {} });
     const fields = { brief: "咖啡", label: "1.91:1", w: 1200, h: 630 };
     const single = forgePrompt("banner", "design", fields, ctx)!.prompt;
     expect(single).not.toContain("layouts");

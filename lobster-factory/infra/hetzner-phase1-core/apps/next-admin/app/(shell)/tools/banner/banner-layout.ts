@@ -6,7 +6,7 @@
 // drag of the elements it moves (applySemantic), so a button always shows its effect.
 
 import { clampField, FIELD_RANGES, SUB_RATIO, titleRange } from "./field-ranges";
-import { COMPOSITION, TEXT_SHARE_MAX, safeBand, type LayoutSize } from "./composition";
+import { COMPOSITION, TEXT_POS_PRESETS, TEXT_SHARE_MAX, safeBand, textPosOf, type LayoutSize } from "./composition";
 import type { BannerFields, ElemBox, ElemKey, ElemPositions } from "./banner-layers";
 
 // ── CJK typesetting (moved here from banner-layers.ts) ──
@@ -165,6 +165,8 @@ export interface BannerLayout {
   badge?: BadgeLayout; product?: ProductLayout; logo?: { box: ElemBox };
   /** The text blocks still in the automatic stack (scrim, brand bar); null = none left. */
   stack: ElemBox | null;
+  /** R4-J: how far (canvas px) the stack's top moves from textPos 0 to 1 -- a vertical drag of the group / this = Δ textPos. */
+  textTravel: number;
   /** Every element's drawn box (preview hit-testing). */
   boxes: Partial<Record<ElemKey, ElemBox>>;
   /** The text's share of the width beside a product (the composition's, widened up to TEXT_SHARE_MAX for long words). */
@@ -173,7 +175,7 @@ export interface BannerLayout {
   belowMin: number | null;
 }
 
-const STACK_KEYS = ["headline", "subtext", "price", "cta", "trust"] as const;
+export const STACK_KEYS = ["headline", "subtext", "price", "cta", "trust"] as const;
 type StackKey = (typeof STACK_KEYS)[number];
 
 /** Whether the product picture is drawn: not when the active AI background already has it baked in (keyed off
@@ -553,7 +555,12 @@ function compose(f: BannerFields, size: LayoutSize, measure: LayoutMeasure, hs: 
   const pX0 = pCentre ? (W - pMaxW) / 2 : belowX(pMaxW), pX1 = pX0 + pMaxW;
   const { t, b } = shares ? band(Math.min(sx0, pX0), Math.max(sx1, pX1)) : band(sx0, sx1);
   const span = b - t;
-  let stackTop: number;
+  // R4-J: textPos 0..1 runs through the top / centre / bottom places piecewise linearly (the three presets land exactly
+  // on them); a legacy string is its preset. The result stays in [t, bottom place] -> inside the safe band, off the product.
+  const tv = textPosOf(f.textPos) ?? TEXT_POS_PRESETS.center;
+  const mix = (a: number, z: number, w: number) => (w <= 0 ? a : w >= 1 ? z : a + (z - a) * w);
+  const place3 = (top: number, centre: number, bottom: number) => (tv <= 0.5 ? mix(top, centre, tv * 2) : mix(centre, bottom, tv * 2 - 1));
+  let stackTop: number, textTravel: number;
   if (shares) {
     const gap = stackH ? gapY : 0;
     const room = (span - stackH - gap - reflGap) / (1 + refl);
@@ -564,14 +571,21 @@ function compose(f: BannerFields, size: LayoutSize, measure: LayoutMeasure, hs: 
       // on the aim's height when that leaves room above for the stack, never past the band's bottom
       pTop = aim ? Math.max(t + stackH + gap, Math.min(b - gh, aim.y * H - gh / 2)) : b - gh;
       const free = pTop - gap - t;
-      stackTop = f.textPos === "top" ? t : f.textPos === "bottom" ? pTop - gap - stackH : t + (free - stackH) / 2;
-    } else if (f.textPos === "top") { stackTop = t; pTop = t + stackH + gap + (span - stackH - gap - gh) / 2; }
-    else if (f.textPos === "bottom") { stackTop = b - stackH; pTop = t + (span - stackH - gap - gh) / 2; }
-    else { stackTop = t + (span - stackH - gap - gh) / 2; pTop = stackTop + stackH + gap; }
+      stackTop = place3(t, t + (free - stackH) / 2, pTop - gap - stackH);
+      textTravel = free - stackH;
+    } else {
+      // centred product: up to the centre the stack is above it (the product keeps the top preset's place), past the
+      // centre under it (the product keeps the bottom preset's place) -- the stack never runs through the product
+      const rest = span - stackH - gap - gh;
+      if (tv <= 0.5) { stackTop = mix(t, t + rest / 2, tv * 2); pTop = tv < 0.5 ? t + stackH + gap + rest / 2 : stackTop + stackH + gap; }
+      else { pTop = t + rest / 2; stackTop = mix(pTop + gh + gap, b - stackH, tv * 2 - 1); }
+      textTravel = span - stackH;
+    }
     product = productAt(room, (sw) => (pCentre ? (W - sw) / 2 : belowX(sw)), () => pTop);
     if (product?.drawn) boxes.product = product.box;
   } else {
-    stackTop = f.textPos === "top" ? t : f.textPos === "bottom" ? b - stackH : t + (span - stackH) / 2;
+    stackTop = place3(t, t + (span - stackH) / 2, b - stackH);
+    textTravel = span - stackH;
   }
   stackTop = Math.max(t, stackTop);
   const placed: Partial<Record<StackKey, ElemBox>> = {};
@@ -600,7 +614,7 @@ function compose(f: BannerFields, size: LayoutSize, measure: LayoutMeasure, hs: 
     ...(cta ? { cta: { ...cta, box: placed.cta! } } : {}),
     ...(trust ? { trust: { ...trust, box: placed.trust! } } : {}),
     ...(badge ? { badge } : {}), ...(product ? { product } : {}), ...(logo ? { logo } : {}),
-    stack, boxes, textShare: share, belowMin: null,
+    stack, textTravel: Math.max(0, textTravel), boxes, textShare: share, belowMin: null,
   };
   return { layout, fits, inRoom, orphan };
 }
