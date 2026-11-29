@@ -1,4 +1,23 @@
 # Worklog
+## 2026-11-30（續2）— 影片工作台接 Seedance 2.0 Mini、Kling 4.0 Flash；實測紀錄加故事片兩組
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`（批 5）。
+
+- 根因：故事片「用角色圖直接生」只有 Gemini Omni、Veo 3.1；Veo 8 秒 NT$51 且曾把剪紙變實拍。操作者 2026-11-30 取消「不用中國模型」，要有聲音。
+- 實測（監工直呼 API，同鏡頭同提示詞）：剪紙風 Seedance 2.0 Mini 最準（5 秒 US$0.45）；Kling 4.0 Flash 人物動作最好、無剪紙風（US$0.094/s）；Seedance 2.0 Fast 把角色圖當牆上畫、兩側黑；Kling 3.0 Omni US$1.13/5 秒（操作者決定不接）；Gemini 約 US$0.36/5 秒、照描述最準但剪紙變柔和。真人風：Gemini 最好；Seedance 拒真人臉角色圖（E005，不扣錢）。
+- W10 `211d7890b`（SDK Opus 5.5，US$3.74）：`next-admin/lib/ai/video-motion-models.ts` 加兩模型（角色圖與第一格互斥；buildInput 加點名圖的一行 `[Image1]`／`@image_1`；Seedance `generate_audio:true`；Kling 只收 png/jpeg）；`cost-model.ts` 價目；VW `generation-policy.cjs` 說明與 `FIRST_FRAME_MODELS`；`replicate-video.cjs` WebP 送前拒、Seedance E005 白話（依 model）；`index-0.js` 選模型說明。Kling 3.0 由監工拿掉（cc.py `--resume` 0 輪）。
+- W11 `bacadea25`＋`41811907e`（SDK Sonnet 5.5，US$0.52）：`/tools/ai-models?tab=measured` 影片類加「故事片・剪紙風」「故事片・真人風」（列、抽格圖 `public/guides/story-*-frames.jpg`、送出提示詞原文）；破框組 Seedance 不再寫「中國模型不採用」。
+- 一起看 RISKS：R18–R24 見 DISPATCH 批 5。
+- 部署：`sg-deploy.sh video-workbench`（`DEPLOY_HOLD_OVERRIDE=1`）2026-11-29T18:44:03Z complete，deployed `41811907e`，healthy。線上實走：每個鏡頭卡兩排都有兩個新模型與價錢；鏡頭 2「用角色圖直接生」Seedance 4 秒 job `3005a6ed` succeeded，實扣 US$0.36＝標價 NT$11.5，剪紙風、人物一致、有音軌。
+- 本日實測累計約 NT$297（含線上一支）。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench → healthy、smoke all OK；容器內 generationPolicy.videoModels 列出 seedance-2-0-mini／kling-v4-flash；線上 job 3005a6ed succeeded costUsd 0.36、ffprobe video+audio | exit=0 | ms=300000
+- REALTEST_EVIDENCE: tool=Bash | cmd=next-admin npx tsc --noEmit；vitest video-motion-models＋ai-models 12/12；VW node tests/gate.cjs ok、replicate-video／w2-motion／generate-parity／replicate-video-ui exit 0 | exit=0 | ms=400000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/4m/0n
+  - external oracle = Codex CLI 兩輪（W10）：第 1 輪 2 項已修，第 2 輪 2 項接受（R19、R20）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=kling-v3 | hits=1
+  - 唯一命中為 `video-motion-models.ts` 註解「Kling 3.0 Omni was tested too and left out」；`storyboards-0.js` 範例文字的「Kling 3.0」非模型清單
 ## 2026-11-30（續1）— 平台：M4 會員標籤上 aware-wave.com＋Kadence；M7 Soulful 連上；店面外掛 1.5.2
 
 - [根因] M4（ADR 021 G3 寫入端）＋M7（Soulful 代辦會員）＋操作者走流程看到的三個店面外掛提示問題。

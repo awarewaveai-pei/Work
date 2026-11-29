@@ -22,7 +22,10 @@
 | 3 | W7 | 一致性比對也比影片：實作（卡在 `briefs/W6-plan.md` 後半） | Opus 5.5 | 驗收過；併入 main（`199b761b5`） |
 | 3 | W8 | 用角色圖生影片：開頭不可出現參考圖與黑邊（Veo 3.1 實測缺陷） | Opus 5.5 | 驗收過；併入 main（`a3fa6e38d`） |
 | 3 | — | 批 3 部署＋線上實走 | 監工 | 第一次 11:1xZ 被部署鎖拒絕（另一 session 的 next-admin 部署）；重跑 11:28:38Z complete，deployed `1fca08d76`。接上一鏡：鏡頭 4＝鏡頭 3 最後一格＋來源標示 ✓。一致性比對：無核准版 → 先存 r1 → 報價「6 組（4 個鏡頭，分 1 批）約 NT$3.16」→ 每鏡列中段／結尾結果 ✓。Veo 3.1 重測 `b9a05f2d`：開頭設定圖與黑邊消失 ✓，但畫風變實拍 ✗ → W9 |
-| 4 | W9 | 用角色圖生影片：畫風照專案風格（風格句排最前，不丟參考圖的質感） | Opus 5.5 | 派出（線P） |
+| 4 | W9 | 用角色圖生影片：畫風照專案風格（風格句排最前，不丟參考圖的質感） | Opus 5.5 | 已部署（`64570864a`），未線上重測 |
+| 5 | W10 | 接 Seedance 2.0 Mini／Kling 4.0 Flash（Replicate、有聲）＋特色價錢規則；Kling 3.0 Omni 操作者改「不接」（`--resume` 0 輪失敗 → 監工自己拿掉） | Opus 5.5（SDK US$3.74） | main `211d7890b` |
+| 5 | W11 | 實測紀錄頁加「故事片・剪紙風／真人風」兩組＋破框結論改正 | Sonnet 5.5（SDK US$0.52） | main `bacadea25`＋說明改正 `41811907e` |
+| 5 | — | 批 5 部署＋線上實走 | 監工 | 2026-11-29T18:44:03Z complete，deployed `41811907e`，healthy，smoke 全 OK。線上：每個鏡頭兩排都有 Seedance 2.0 Mini／Kling 4.0 Flash 與價錢；鏡頭 2「用角色圖直接生」Seedance 4 秒 job `3005a6ed` succeeded，實扣 US$0.36＝標價 NT$11.5，剪紙風、人物一致、有音軌 |
 
 同線同檔不並行：W1 → W2 同一個 session（先 `clear_session`）。工人 worktree 由 app 建。brief 在 `briefs/`，派工訊息只指向檔案。
 
@@ -33,7 +36,25 @@
 4. 併入 main（detached worktree → `git push origin HEAD:main`，D:\Work 共用 checkout 不動）；`clear_session` 工人；派下一批。
 5. 部署一批一次：`sg-deploy.sh video-workbench`，之後監工在線上照「資產→角色→加入素材庫／帶入→專案→分鏡→生畫面→動起來」實走一遍。
 
+## 續接點（2026-11-29 20:00，監工額度用完時停在這裡）
+- W9 `c478a1cce` 已驗收、併入 main（`64570864a`）、**已部署**：`sg-deploy.sh video-workbench` 11:56:55Z complete，healthy，smoke 全 OK，容器內 `story-cast.js` 含 `Art style:`。
+- **未做**：線上重測畫風。順序：專案「實測｜深夜的塔羅牌」鏡頭 2 →「用角色圖直接生」→ 先 Gemini Omni（約 NT$13），抽格看是否剪紙風；對了再測 Veo 3.1（NT$51）。抽格法：主機容器內 ffmpeg `fps=1,scale=480:-1,tile=4x2`，檔在 `/data/orgs/39ad4149-…/generated/`。
+- 未開卡：R16 一致性比對理由文字的內部流水號；素材庫既有重複筆；角色頁剪紙主圖畫成整張場景（非乾淨立繪）。
+- 兩個工人 session 閒置（線P `local_f2091c26…`、線C `local_fa16d43b…`）。整合處 `D:\Worktrees\Work\bold-hertz-da06b9`＝main。本檔這一段與批 4 列的更新尚未 commit（D:\Work 工作區）。
+- 累計實測花費約 NT$155。
+- 2026-11-30 操作者取消「不用中國模型」、要有聲音。監工直呼 Replicate（未經工作台）鏡頭 2 同兩張角色圖、5 秒、720p：Seedance 2.0 Mini（剪紙、人物一致、最佳）、Kling 3.0 Omni（剪紙背景、人物偏立體、近景）、Kling 4.0 Flash（人物一致、動作好、無剪紙風；US$0.094/s）、Seedance 2.0 Fast（把風格參考圖當牆上掛畫、兩側黑 ✗）。四支皆有 aac 音軌。檔在 `D:\tmp\video-story-test\sound-test\`；prediction id 在 `runs.json`。實扣（操作者貼 Replicate 帳單）：Mini US$0.45、Kling 4 Flash 0.47、Seedance Fast 0.75、Kling 3 Omni 1.13（5 秒）→ 每秒 Mini 0.09／Gemini Omni 約 0.072。本輪 NT$90，累計約 NT$245。同提示詞 Gemini Omni 5 秒（直呼 Interactions API，`sound-test/gemini-omni.mp4`）：照描述最準（開窗、星星飄出）、人物一致、有聲，但畫風是柔和插畫＋少量剪紙裝飾，非紅色剪紙；usage 32419 tokens ≈ US$0.36（NT$11.5）。累計約 NT$257。
+- 真人風（`D:\tmp\video-story-test\real-test\`）：flux-kontext-pro 把小夜立繪轉真人照（`ref-real.png`）→ 同鏡頭 2、1 張圖、5 秒：Gemini Omni 最佳（真人、照描述、人物一致、有聲，約 NT$11.4）；Kling 4.0 Flash 真人一致但開頭照抄立繪姿勢、最後一秒跳成背影換鏡（NT$15）；Seedance 2.0 Mini **拒絕真人臉參考圖**（E005 flagged as sensitive）→ 真人風不能用 Seedance。Replicate 餘額 < US$5（429 限流訊息）。累計約 NT$285。
+
 ## RISKS 紀錄
+### 批 5（2026-11-30）— W10＋W11，一起看過
+- R18 Kling 只收 PNG／JPEG：WebP 圖送出前就擋、白話說明（Codex 第 1 輪）→ 接受；角色圖多為 PNG。
+- R19 生成器頁參考圖上限 9，Kling 標 10 → 第 10 張加不進，不會送錯；記錄。
+- R20 Kling 有第一格圖時比例跟圖走（同 Luma）→ 專案鏡頭圖照專案比例生；記錄。
+- R21 `shared/breakout-rules.js` `CHINESE_ORIGIN` 仍把中國模型排除在破框工具外 → 舊規則殘留；實測紀錄頁寫「可以接，但還沒接進破框工具」；要接另開卡。
+- R22 Seedance 每秒價只有 5 秒、4 秒兩筆實扣（0.09/s 一致）→ 其他長度假設線性。
+- R23 W11 頁面未實看 → next-admin 部署（每天 03:00 自動，或 DEPLOY_HOLD）後看一次。
+- R24 Replicate 餘額 < US$5（429 訊息寫明）→ 操作者儲值。
+- W10 Codex 2 輪（`agency-os/reports/oracle/2026-11-30-review-88089fb7.md`、`-6c641a06.md`）；W11 無 Codex，監工讀 diff。
 ### 批 0（2026-11-29）— 已部署、已線上實走，兩項風險都關閉
 - 部署：`sg-deploy.sh video-workbench` 05:52:48Z complete，容器 healthy，smoke 全 OK，deployed commit `3be932424`；橫幅 `DEPLOY_HOLD` 以 override 略過，只限 video-workbench，next-admin 未部署。
 - 生成檔 503：線上 `/generated/b1491399…png` 200；專案頁鏡頭圖、素材選擇器縮圖都顯示。
