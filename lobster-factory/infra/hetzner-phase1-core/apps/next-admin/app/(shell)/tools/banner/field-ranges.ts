@@ -15,6 +15,9 @@ export const FIELD_RANGES = {
   dimOverlayOpacity: { min: 0.05, max: 0.85, step: 0.05 },
   productScale: { min: 0.2, max: 1, step: 0.05 },
   badgeScale: { min: 0.5, max: 2.5, step: 0.1 },
+  /** R4-K: the price row's and the CTA button's own size x (1 = the size the layout gives them). */
+  priceScale: { min: 0.5, max: 2.5, step: 0.1 },
+  ctaScale: { min: 0.5, max: 2.5, step: 0.1 },
   /** R3-A: the logo's height as a share of the canvas's short side (set by hand; automatic = banner-layout LOGO_AUTO). */
   logoScale: { min: 0.04, max: 0.25, step: 0.005 },
   bgImgScale: { min: 0.5, max: 3, step: 0.05 },

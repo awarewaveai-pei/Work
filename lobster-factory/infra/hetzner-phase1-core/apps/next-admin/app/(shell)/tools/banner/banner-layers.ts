@@ -28,6 +28,8 @@ export interface BannerFields {
   ctaText: string; ctaBg: string; ctaTextColor: string;
   badgeText: string; badgeStyle: "ribbon" | "pill" | "burst"; badgeColor: string; badgePos: "tl" | "tr"; badgeScale: number;
   showPrice: boolean; priceNow: string; priceWas: string;
+  /** R4-K: the price row's / the CTA button's size x (absent = 1, the size before these fields). */
+  priceScale?: number; ctaScale?: number;
   trustType: "none" | "stars" | "reviews" | "guarantee"; trustStars: number; trustText: string;
   /** Background picture (upload / AI): size as a multiple of "cover" and centre offset as a share of the canvas. */
   bgImgScale: number; bgImgX: number; bgImgY: number;

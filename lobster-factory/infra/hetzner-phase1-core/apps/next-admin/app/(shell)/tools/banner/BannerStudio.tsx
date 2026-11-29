@@ -414,9 +414,12 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
                 <span style={{ color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
                   {s.editingSize ? `單獨微調 ${presetLabel(s.editingSize.key)}：位置、字級、對齊只改這張` : "拖曳、位置、字級只改上面這張；點縮圖改那個尺寸"}
                 </span>
-                {Object.keys(s.sizeOverrides[editing] ?? {}).length > 0 && (
+                {/* R4-K: since R4-I a main-size edit pins values into every other size, so "has an override" no longer means "you
+                    tweaked it" (the old "tweaked" mark showed on every thumbnail). Inside a size's own tweak this button still does
+                    one plain thing: that size drops its own values and follows the main size again. */}
+                {s.editingSize && (
                   <button className="btn btn-ghost" style={{ fontSize: 11, padding: "1px 6px", flexShrink: 0 }} data-testid="banner-multi-clear-tweak"
-                    onClick={() => setS((prev) => ({ ...clearSizeTweak(prev, editing), saved: false }))}>清除這張的微調</button>
+                    onClick={() => setS((prev) => ({ ...clearSizeTweak(prev, editing), saved: false }))}>這張改回跟主尺寸一樣</button>
                 )}
                 {s.editingSize && (
                   <button className="btn btn-primary" style={{ fontSize: 11, padding: "1px 8px", flexShrink: 0, marginLeft: "auto" }} data-testid="banner-multi-done"
@@ -425,7 +428,6 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
               </div>
               <div style={{ display: "flex", gap: 8, overflow: "auto", flex: 1, minHeight: 0, alignItems: "stretch", containerType: "size" }}>
                 {picked.map((k) => {
-                  const tweaked = Object.keys(s.sizeOverrides[k] ?? {}).length > 0;
                   return (
                     <button key={k} type="button" className="choice-card" aria-pressed={editing === k} data-testid={`banner-multi-thumb-${k}`}
                       style={{ width: "auto", flexShrink: 0, padding: 4, display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}
@@ -434,7 +436,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
                         // eslint-disable-next-line @next/next/no-img-element
                         ? <img src={thumbs[k]} alt={presetLabel(k)} style={{ display: "block", flex: "none", width: "auto", maxWidth: "none", height: "max(24px, calc(100cqh - 34px))", aspectRatio: `${PRESETS[k].w} / ${PRESETS[k].h}` }} />
                         : <span style={{ display: "flex", alignItems: "center", flex: 1, fontSize: 11 }}>產生中…</span>}
-                      <span style={{ fontSize: 11 }}><b>{presetLabel(k)}</b>{tweaked ? "・已微調" : ""}</span>
+                      <span style={{ fontSize: 11 }}><b>{presetLabel(k)}</b></span>
                     </button>
                   );
                 })}

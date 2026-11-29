@@ -9,6 +9,15 @@ const CTA_PRESETS   = ["立即選購", "馬上搶購", "了解更多", "限時�
 const BADGE_PRESETS = ["限時優惠", "母親節限定", "新品上市", "買一送一", "免運費", "熱賣中"];
 
 export default function StepMarketing({ slot, s, set, setS }: StepCtx & { slot: StepSlot }) {
+  // one element's own size on the size shown (set = editShown, R4-I); an old design without the field shows 1×
+  const scaleRow = (label: string, k: "badgeScale" | "priceScale" | "ctaScale") => (
+    <div className="form-row" style={{ marginTop: 8 }}>
+      <label className="form-label">{label}</label>
+      <input type="range" {...FIELD_RANGES[k]} value={s[k] ?? 1} data-testid={`banner-${k}`}
+        onChange={(e) => set(k, Number(e.target.value))} style={{ flex: 1 }} />
+      <span style={{ fontSize: 12, opacity: 0.7, marginLeft: 6, minWidth: 32 }}>{(s[k] ?? 1).toFixed(1)}×</span>
+    </div>
+  );
   return (
     <StepCard title={slot.title} step={slot.no} icon="🛒" summary={[s.ctaText, s.badgeText, s.showPrice ? s.priceNow || "價格" : "", s.trustType !== "none" ? "信任標記" : ""].filter(Boolean).join(" · ") || "無"}>
       <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 4 }}>
@@ -34,6 +43,7 @@ export default function StepMarketing({ slot, s, set, setS }: StepCtx & { slot: 
               </label>
             </div>
           )}
+          {s.ctaText && scaleRow("按鈕大小", "ctaScale")}
           {s.ctaText && (
             <ShadowControls label="按鈕陰影" unit="按鈕高度" testId="banner-cta-shadow"
               value={s.ctaShadow} onChange={(v) => set("ctaShadow", v)} />
@@ -71,12 +81,7 @@ export default function StepMarketing({ slot, s, set, setS }: StepCtx & { slot: 
                   onChange={(e) => set("badgeColor", e.target.value)}
                   style={{ width: 32, height: 26, border: "none", background: "none", cursor: "pointer" }} />
               </div>
-              <div className="form-row" style={{ marginTop: 8 }}>
-                <label className="form-label">徽章大小</label>
-                <input type="range" {...FIELD_RANGES.badgeScale} value={s.badgeScale}
-                  onChange={(e) => set("badgeScale", Number(e.target.value))} style={{ flex: 1 }} />
-                <span style={{ fontSize: 12, opacity: 0.7, marginLeft: 6, minWidth: 32 }}>{s.badgeScale.toFixed(1)}×</span>
-              </div>
+              {scaleRow("徽章大小", "badgeScale")}
               <ShadowControls label="徽章陰影" unit="徽章高度" testId="banner-badge-shadow"
                 value={badgeShadowOf(s.badgeStyle, s.badgeShadow)} onChange={(v) => set("badgeShadow", v)} />
             </>
@@ -99,6 +104,7 @@ export default function StepMarketing({ slot, s, set, setS }: StepCtx & { slot: 
                 style={{ flex: 1, fontSize: 13 }} />
             </div>
           )}
+          {s.showPrice && scaleRow("價格大小", "priceScale")}
         </AccordionSection>
 
         {/* 信任標記 */}

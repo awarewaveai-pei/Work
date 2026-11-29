@@ -178,6 +178,8 @@ export interface State {
   trustText:    string;  // 評論數 / 保固說明
   // export controls
   badgeScale:          number;
+  priceScale:          number;   // R4-K: own size x of the price row / CTA button (old designs: absent = 1)
+  ctaScale:            number;
   textScrimOpacity:    number;
   dimOverlayOpacity:   number;
   // background picture placement (dragged / wheel-zoomed on the preview): scale x "cover", centre offset / canvas size
@@ -279,6 +281,8 @@ export const INIT: State = {
   trustStars:   5,
   trustText:    "",
   badgeScale:          1.0,
+  priceScale:          1.0,
+  ctaScale:            1.0,
   textScrimOpacity:    0.5,
   dimOverlayOpacity:   0.45,
   bgImgScale: 1,
@@ -322,7 +326,7 @@ export const INIT: State = {
 /** The fields a size may set for itself; everything else (words, colours, images, fonts…) is shared by all sizes. */
 export const SIZE_KEYS = [
   "positions", "headlineSize", "subtextSize", "typeAuto", "letterSpacing", "bodyLetterSpacing", "productScale", "productPos",
-  "badgeScale", "textPos", "textAlignH", "badgePos", "logoPos", "bgImgScale", "bgImgX", "bgImgY", "logoScale", "logoAuto",
+  "badgeScale", "priceScale", "ctaScale", "textPos", "textAlignH", "badgePos", "logoPos", "bgImgScale", "bgImgX", "bgImgY", "logoScale", "logoAuto",
   // R3-C: 合成進場景 draws one picture per size at that size's ratio; a size without its own uses the main size's
   "bgImage", "bgImageHasProduct", "bgProductArea", "bgCanvasEdited",
 ] as const;
