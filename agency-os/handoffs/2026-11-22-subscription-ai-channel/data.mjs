@@ -102,9 +102,11 @@ export const STEPS = [
   { n: 33, code: 'K31', group: 'B3d', title: '人按開始的影片題目，排程沒開也要做完', plain: '你 11-27 說手動產文章也會勾影片。現在影片題目一定要先開「自動內容管線」排程才能開始，因為影片做好、發 YouTube、放連結回文章都靠排程每 5 分鐘接著做。改成：人按開始的題目，系統一定接著做完；排程開關只管自動的部分（自動規劃、自動開始、自動發布）。',
     gate: '全套測試通過；排程關著的網站，人按開始的影片題目能一路做到 YouTube 發出、文章放好連結；不會自動開始或自動發布任何題目。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: '384577ffc', depends: ['K30b'], card: 'briefs/K31-video-followup-without-schedule.md' },
   { n: 34, code: 'G0', group: 'B3d', title: '文章內文圖改成 3:2', plain: '你 11-29 說內文圖一直是 3:2、封面 4:3。自動產文現在的內文圖是 4:3，這張卡改成 3:2，跟 GPT 交稿那條路一致。封面不變。',
-    gate: '全套測試通過；下一篇自動文章的內文圖是 3:2。', risk: 'Low', model: 'Opus 5.5', status: 'in_progress', depends: ['K31'], card: 'briefs/G0-inline-images-3x2.md' },
+    gate: '全套測試通過；下一篇自動文章的內文圖是 3:2。', risk: 'Low', model: 'Opus 5.5', status: 'done', commit: '8aa046ab0', depends: ['K31'], card: 'briefs/G0-inline-images-3x2.md' },
   { n: 35, code: 'G1', group: 'B3d', title: 'GPT 交稿第一步：文章製作拆成「寫」和「收尾」', plain: 'GPT 用訂閱交來的文章和圖，要能直接走自動產文的後半段：封面套版、SEO、檢查、WP 草稿，而且不花任何 API 費用。這張卡只把流程拆開，行為不變。完整方案在 PLAN-GPT-INTAKE.md。',
-    gate: '全套測試通過；收尾那段改用假的圖片來源時，付費生圖呼叫 0 次。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['K31'], card: 'briefs/G1-makearticle-split.md' },
+    gate: '全套測試通過；收尾那段改用假的圖片來源時，付費生圖呼叫 0 次。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: '0ea0cafe3', depends: ['K31'], card: 'briefs/G1-makearticle-split.md' },
+  { n: 36, code: 'G2', group: 'B3d', title: 'GPT 交稿第二步：交來的稿走收尾，不花錢、不自動發布', plain: 'GPT 交來的文章和圖直接走後半段：封面套版、圖放在對應段落、SEO、檢查、WP 草稿；社群貼文用 GPT 交的文字。不呼叫任何付費 AI。交進來的稿一律停在草稿，等你按發布。',
+    gate: '全套測試通過；外部題目付費呼叫 0 次；網站設自動發布也停在已審核。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['G1'], card: 'briefs/G2-external-article-finish.md' },
 ];
 
 const ASK = (yes, no) => [{ k: '同意', t: yes, pick: true }, { k: '先不要', t: no }];
@@ -291,5 +293,11 @@ export const RISKS = [
     { card: 'K31', risk: 'Soulful 的排程有沒有開還沒查。', act: '已查正式資料：只有 AwareWave 有排程設定而且是關的；Soulful 沒有設定，視同關。兩個網站都走這次新加的推進。' },
     { card: 'K31', risk: '上線後第一輪會推進所有半路的舊題目，卡太久的會被標成失敗。', act: '已查正式資料：現在沒有任何題目停在製作中、等影片、已附上、發布中、已排定這些狀態，第一輪不會動到舊題目。' },
     { card: 'K31', risk: '已排定日期的題目在排程關掉後會一直等。', act: '已改：排定日期的題目排程關著也會到時間照網站設定發出。' },
+  ] },
+  { batch: 'G0、G1（內文 3:2、文章製作拆兩段）驗收', rows: [
+    { card: 'G0', risk: '舊草稿記著 4:3，重新打開還是 4:3。', act: '不處理：舊圖已經生好，不重畫。新文章才是 3:2。' },
+    { card: 'G0', risk: '免費的 Codex 生圖只靠提示詞要求 3:2，沒實際生圖驗證。', act: '上線後第一篇用 Codex 生圖的文章，監工去看比例。' },
+    { card: 'G0', risk: '手動文章頁的預設比例只有元件測試，沒開畫面看。', act: '上線後監工打開文章頁確認。' },
+    { card: 'G1', risk: '有兩個只讀查詢的先後順序對調了。', act: '不處理：兩個都只讀資料，輸出與花費都沒變，全套測試通過。' },
   ] },
 ];
