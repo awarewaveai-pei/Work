@@ -111,9 +111,9 @@ export const STEPS = [
     gate: '全套測試通過；同一個交稿編號重送只有一筆題目。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'f41b1449b', depends: ['G2'], card: 'briefs/G3-accept-external-submission.md' },
   { n: 38, code: 'G4', group: 'B3d', title: 'GPT 交稿入口：ChatGPT 用 MCP 交稿', plain: 'ChatGPT 用一個新工具 submit_article 交文章、內文圖、封面底圖、社群文字。圖片存到自家儲存空間，再交給收件處。原本的 create_test_post 先保留。next-admin 那半已併入（732e0ef56）；MCP 工具那半在等交稿工具 0.3.0 先提交進主線（目前只在筆電上、未提交）。',
     gate: '全套測試通過；同一個交稿編號不會重送；沒有密鑰的呼叫被擋。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'eb0296923', depends: ['G3'], card: 'briefs/G4-mcp-submit-article.md' },
-  { n: 40, code: 'G5', group: 'B3d', title: 'GPT 交稿記帳：訂閱、NT$0', plain: 'GPT 用訂閱交的稿不花 API 的錢，帳本原本完全沒有紀錄。這張卡在帳本記一列「訂閱、NT$0」並帶上題目，題目頁和花費統計就看得出哪些文章是訂閱寫的。',
+  { n: 39, code: 'G5', group: 'B3d', title: 'GPT 交稿記帳：訂閱、NT$0', plain: 'GPT 用訂閱交的稿不花 API 的錢，帳本原本完全沒有紀錄。這張卡在帳本記一列「訂閱、NT$0」並帶上題目，題目頁和花費統計就看得出哪些文章是訂閱寫的。',
     gate: '全套測試通過；每個外部題目在帳本只有一列，顯示為訂閱 NT$0。', risk: 'Low', model: 'Opus 5.5', status: 'in_progress', depends: ['G4'], card: 'briefs/G5-external-ledger.md' },
-  { n: 39, code: 'W1', group: 'B3d', title: '網頁交稿入口：content.aware-wave.com 與 app 的題目頁', plain: '在題目頁加一個「交付外部稿件」區塊：貼文章、上傳圖片、填各頻道的社群文字，送出就建題目。各公司的人只看得到自己的網站；你用員工身分可以操作全部。產品門和員工頁共用同一個畫面。',
+  { n: 40, code: 'W1', group: 'B3d', title: '網頁交稿入口：content.aware-wave.com 與 app 的題目頁', plain: '在題目頁加一個「交付外部稿件」區塊：貼文章、上傳圖片、填各頻道的社群文字，送出就建題目。各公司的人只看得到自己的網站；你用員工身分可以操作全部。產品門和員工頁共用同一個畫面。',
     gate: '全套測試通過；別的公司的網站看不到也交不了；兩邊都能實際交一篇。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'dd88dc7a7', depends: ['G3'], card: 'briefs/W1-W2-web-submit.md' },
 ];
 
