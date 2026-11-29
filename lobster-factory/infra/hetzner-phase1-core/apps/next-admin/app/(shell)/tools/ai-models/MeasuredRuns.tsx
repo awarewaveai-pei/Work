@@ -190,7 +190,7 @@ const GROUPS: Group[] = [
       { date: "2026-11-30", model: "Gemini Omni", asked: STORY_ASK_L, money: "約 NT$11.4（照用量估算）", result: "真人實拍感、臉和衣服一致、照描述演（窗邊、星星飄出窗外、城市夜景）、有聲。", src: STORY_SRC_L, plain: true, verdict: "good" },
       { date: "2026-11-30", model: "Kling 4.0 Flash", asked: STORY_ASK_L, money: "實扣 NT$15.0", result: "真人、臉一致、有聲；開頭照抄立繪「舉牌微笑」的姿勢，最後一秒自己跳成背影的另一個鏡頭。", src: STORY_SRC_L, plain: true },
     ],
-    image: { src: "/guides/story-live-frames.jpg", alt: "真人風故事片三個模型的畫面", caption: "2026-11-30 三支：每列一個模型，每秒一格。" },
+    image: { src: "/guides/story-live-frames.jpg", alt: "真人風故事片兩個模型的畫面（Seedance 被擋，沒有畫面）", caption: "2026-11-30 兩支（Seedance 被擋）：每列一個模型，每秒一格。" },
     prompts: [
       { label: "送出的提示詞：影片（英文原文）", text: `${REF_SYNTAX}\n\n${LIVE_PROMPT}` },
       { label: "送出的提示詞：FLUX Kontext Pro 轉真人照片立繪（英文原文）", text: FLUX_PROMPT },
