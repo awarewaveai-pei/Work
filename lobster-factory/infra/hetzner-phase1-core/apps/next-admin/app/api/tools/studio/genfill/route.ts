@@ -20,7 +20,16 @@ const ROUTE = "tools/studio/genfill";
 // Library grantFor calls inherit this request's billing account and actor (ADR 018 §2 開門規則 2).
 export const POST = withFeature("studio.fill", handlePost);
 
-interface Body { image?: string; mask?: string; prompt?: string; outpaint?: string; model?: string; _jobId?: string }
+interface Body { image?: string; mask?: string; prompt?: string; outpaint?: string; expandTo?: unknown; model?: string; _jobId?: string }
+
+/** bria-expand's explicit canvas {W, H, x, y} (source px): whole numbers, the source wholly on it, something added. */
+function expandFrame(v: unknown, w: number, h: number): { W: number; H: number; x: number; y: number } | null {
+  const f = v as Record<string, unknown> | null;
+  const n = (k: string) => (typeof f?.[k] === "number" && Number.isInteger(f[k]) ? (f[k] as number) : NaN);
+  const W = n("W"), H = n("H"), x = n("x"), y = n("y");
+  if (![W, H, x, y].every(Number.isFinite) || x < 0 || y < 0 || x + w > W || y + h > H) return null;
+  return W > w || H > h ? { W, H, x, y } : null;
+}
 
 /**
  * 生成填色 {image, mask, prompt?} or 擴圖 {image, prompt?, outpaint}; `model` = a catalog row offering that use
@@ -50,7 +59,7 @@ async function handlePost(request: Request, grant: Grant) {
   }
   // Exactly one steering input: mask (generative fill) OR outpaint (extend canvas).
   const hasMask = typeof body.mask === "string";
-  const hasOutpaint = typeof body.outpaint === "string";
+  const hasOutpaint = typeof body.outpaint === "string" || body.expandTo !== undefined;
   if (!hasMask && !hasOutpaint) {
     return NextResponse.json({ ok: false, error: "mask or outpaint is required" }, { status: 400 });
   }
@@ -63,7 +72,10 @@ async function handlePost(request: Request, grant: Grant) {
   if (hasMask && !DATA_URL_RE.test(body.mask!)) {
     return NextResponse.json({ ok: false, error: "mask must be a png/jpeg/webp base64 data URL" }, { status: 400 });
   }
-  if (hasOutpaint && !OUTPAINT_PRESETS.includes(body.outpaint as OutpaintPreset)) {
+  if (body.expandTo !== undefined && (body.model !== "bria-expand" || body.outpaint !== undefined)) {
+    return NextResponse.json({ ok: false, error: "expandTo is bria-expand only, without a preset" }, { status: 400 });
+  }
+  if (typeof body.outpaint === "string" && !OUTPAINT_PRESETS.includes(body.outpaint as OutpaintPreset)) {
     return NextResponse.json({ ok: false, error: "invalid outpaint preset" }, { status: 400 });
   }
   const model = body.model ?? "flux-fill-pro";
@@ -72,7 +84,12 @@ async function handlePost(request: Request, grant: Grant) {
   }
   // A preset that adds no canvas (補成正方形 on an already-square image) is a paid no-op on every model: refuse it
   // before any hold. Found by lib/studio/__tests__/outpaint-canvas.test.ts, 2026-11-14.
-  if (hasOutpaint) {
+  let expandTo: ReturnType<typeof expandFrame> = null;
+  if (body.expandTo !== undefined) {
+    const src = await imageSize(body.image);
+    expandTo = src ? expandFrame(body.expandTo, src.width, src.height) : null;
+    if (!expandTo) return NextResponse.json({ ok: false, error: src ? "invalid_expand_frame" : "invalid_image" }, { status: 400 });
+  } else if (hasOutpaint) {
     const src = await imageSize(body.image);
     const f = src ? outpaintFrame(body.outpaint as OutpaintPreset, src.width, src.height) : null;
     if (!src || !f) return NextResponse.json({ ok: false, error: "invalid_image" }, { status: 400 });
@@ -114,7 +131,8 @@ async function handlePost(request: Request, grant: Grant) {
     image: body.image,
     prompt,
     mask: hasOutpaint ? undefined : body.mask, // outpaint ignores the mask
-    outpaint: hasOutpaint ? (body.outpaint as OutpaintPreset) : undefined,
+    outpaint: typeof body.outpaint === "string" ? (body.outpaint as OutpaintPreset) : undefined,
+    expandTo: expandTo ?? undefined,
   }).catch((e) => { releaseHold(hold, ROUTE); throw e; });
   if (result.ok) void logImageCost({ route: ROUTE, model, vendor: IMAGE_RATES[model].vendor, costUsd, jobId, tool: "canvas", grant, hold });
   else releaseHold(hold, ROUTE);

@@ -14,7 +14,7 @@
  */
 
 import sharp from "sharp";
-import { OUTPAINT_PRESETS, outpaintFrame, type OutpaintPreset } from "./outpaint-presets";
+import { OUTPAINT_PRESETS, outpaintFrame, type OutpaintFrame, type OutpaintPreset } from "./outpaint-presets";
 import type { EditTool } from "./model-options";
 import { runReplicate, type ReplicateImageResult } from "./replicate-run";
 import { grantFor } from "@/lib/entitlements/grant";
@@ -46,6 +46,9 @@ export interface GenerativeFillInput {
   prompt?: string;
   mask?: string; // base64 data URL; WHITE = fill (ignored when outpaint is set)
   outpaint?: OutpaintPreset; // when set, extend the canvas instead of mask-filling
+  /** bria-expand only, instead of a preset: the canvas and where the source sits on it, in source px (the banner's
+   *  16:9 master frame and its 9:16 column reach outside the picture by amounts no preset has). */
+  expandTo?: OutpaintFrame;
 }
 
 export function isFillTool(v: unknown): v is FillTool {
@@ -84,11 +87,16 @@ async function invertMask(maskDataUrl: string): Promise<string | null> {
 export async function generativeFill(args: GenerativeFillInput): Promise<GenerativeFillResult> {
   const grant = await grantFor("studio.fill");
   const model: FillTool = args.model ?? "flux-fill-pro";
-  if (!args.mask && !args.outpaint) return { ok: false, error: "mask_or_outpaint_required" };
   const prompt = (args.prompt?.trim() || CONTEXT_FILL_PROMPT).slice(0, 1000);
+  if (args.expandTo) {
+    if (model !== "bria-expand") return { ok: false, error: "model_cannot_outpaint" };
+    const f = args.expandTo;
+    return expandBria(grant, args.image, prompt, (w, h, w0, h0) => expandToFrame(f, w, h, w0, h0));
+  }
+  if (!args.mask && !args.outpaint) return { ok: false, error: "mask_or_outpaint_required" };
 
   if (args.outpaint) {
-    if (model === "bria-expand") return expandBria(grant, args.image, prompt, args.outpaint);
+    if (model === "bria-expand") { const preset = args.outpaint; return expandBria(grant, args.image, prompt, (w, h) => outpaintFrame(preset, w, h)!); }
     if (model !== "flux-fill-pro") return { ok: false, error: "model_cannot_outpaint" };
     // PNG keeps edges clean; safety_tolerance 5 = most permissive (no false-positive NSFW blocks on dark/gothic artwork).
     return runReplicate(grant, {
@@ -210,13 +218,23 @@ export async function cropOutpaintResult(image: string, c: OutpaintCanvas): Prom
   return `data:image/png;base64,${out.toString("base64")}`;
 }
 
-async function expandBria(grant: Awaited<ReturnType<typeof grantFor>>, image: string, prompt: string, preset: OutpaintPreset): Promise<GenerativeFillResult> {
+/** An exact expandTo canvas `f` (for the source as sent, w0 x h0) for the source shrunk to w x h: each axis by its own
+ *  ratio -- one ratio for both put the picture 1 px past the canvas (y + h > H) once the shrink rounded the height down. */
+export function expandToFrame(f: OutpaintFrame, w: number, h: number, w0: number, h0: number): OutpaintFrame {
+  const kx = w / w0, ky = h / h0;
+  return { W: f.W * kx, H: f.H * ky, x: f.x * kx, y: f.y * ky };
+}
+
+/** `frameOf(w, h, w0, h0)` = the canvas for the source at w x h (w0 x h0 = its size as sent, before any shrink). */
+async function expandBria(grant: Awaited<ReturnType<typeof grantFor>>, image: string, prompt: string,
+  frameOf: (w: number, h: number, w0: number, h0: number) => OutpaintFrame): Promise<GenerativeFillResult> {
   const buf = dataUrlBuffer(image);
   if (!buf) return { ok: false, error: "invalid_image" };
   let src = sharp(buf);
   let { width: w = 0, height: h = 0 } = await src.metadata();
   if (!w || !h) return { ok: false, error: "invalid_image" };
-  let frame = outpaintFrame(preset, w, h)!;
+  const w0 = w, h0 = h;
+  let frame = frameOf(w, h, w0, h0);
   const k = BRIA_EXPAND_MAX_SIDE / Math.max(frame.W, frame.H);
   let input = image;
   if (k < 1) {
@@ -224,7 +242,7 @@ async function expandBria(grant: Awaited<ReturnType<typeof grantFor>>, image: st
     h = Math.max(1, Math.floor(h * k));
     src = src.resize(w, h);
     input = pngDataUrl(await src.png().toBuffer());
-    frame = outpaintFrame(preset, w, h)!;
+    frame = frameOf(w, h, w0, h0);
   }
   return runReplicate(grant, {
     version: VERSIONS["bria-expand"],
