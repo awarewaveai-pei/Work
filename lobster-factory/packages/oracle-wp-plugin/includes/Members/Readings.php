@@ -95,6 +95,12 @@ final class Readings {
 		return $removed;
 	}
 
+	/** How many rows the member has (all tiers). */
+	public static function countFor( int $userId ): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::table() . ' WHERE user_id = %d', $userId ) ); // phpcs:ignore WordPress.DB.PreparedSQL
+	}
+
 	/** Every row of the member (privacy erasure, user deletion). Needs no key. */
 	public static function deleteAllFor( int $userId ): int {
 		global $wpdb;
@@ -146,7 +152,8 @@ final class Readings {
 			return array( 'status' => self::FAILED, 'id' => 0 );
 		}
 		$digest = Reading::digest( $tier, $data, $key );
-		$lock   = 'aworacle:' . $wpdb->prefix . 'readings:' . $userId;
+		// Fixed length: MySQL lock names are at most 64 characters, table prefixes can be long.
+		$lock   = 'aworacle:r:' . md5( $wpdb->prefix ) . ':' . $userId;
 		if ( (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock ) ) !== 1 ) {
 			return array( 'status' => self::FAILED, 'id' => 0 );
 		}

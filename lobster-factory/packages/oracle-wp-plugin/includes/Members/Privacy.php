@@ -108,8 +108,8 @@ final class Privacy {
 		foreach ( $kinds as $kind ) {
 			$stored += count( Store::listFor( $kind, (int) $user->ID, '', true ) );
 		}
-		$readings = $user && Readings::tableExists() ? Readings::listFor( (int) $user->ID, '', true ) : array();
-		$stored  += count( $readings );
+		$readings = $user && Readings::tableExists() ? Readings::countFor( (int) $user->ID ) : 0;
+		$stored  += $readings;
 		if ( $stored === 0 ) {
 			return array(
 				'data' => $entries,
@@ -304,7 +304,8 @@ final class Privacy {
 	}
 
 	/**
-	 * One saved reading for the export file (WordPress escapes export values; the text is a plain value).
+	 * One saved reading for the export file. WordPress only runs wp_kses on export values, so the text is escaped
+	 * here: it shows as the characters it is, never as markup.
 	 *
 	 * @param array{id:int,tier:string,data:array<string,mixed>|null,created_at:string} $row
 	 * @return array<int,array{name:string,value:string}>
@@ -337,7 +338,7 @@ final class Privacy {
 		);
 		$out[] = array(
 			'name'  => __( 'Reading', 'aware-wave-oracle' ),
-			'value' => (string) ( $row['data']['text'] ?? '' ),
+			'value' => esc_html( (string) ( $row['data']['text'] ?? '' ) ),
 		);
 		return $out;
 	}
