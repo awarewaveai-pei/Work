@@ -5,16 +5,19 @@ const assert = require("node:assert/strict");
 const C = require("../shared/story-cast.js");
 const models = require("../backend/generation-policy.cjs").videoModels({});
 const byId = (id) => models.find((m) => m.id === id);
-const runway = byId("runway-gen4-turbo"), gemini = byId("gemini-omni-1.2-flash"), veo = byId("veo-3-1");
-assert.ok(runway && gemini && veo, "the three models of the card are in videoModels");
+const kling = byId("kling-v4-flash"), gemini = byId("gemini-omni-1.2-flash"), seedance = byId("seedance-2-0-mini");
+assert.ok(kling && gemini && seedance, "the three models are in videoModels");
+assert.deepEqual(models.map((m) => m.id).sort(), ["gemini-omni-1.2-flash", "kling-v4-flash", "seedance-2-0-mini"], "only the three models (W12)");
 
-// seconds: 4 s shot -> Runway [5,10] 5, Gemini 4, Veo 3.1 with several pictures 8; no 時長 -> the model's default
-assert.equal(C.motionSeconds(runway, 4), 5);
-assert.equal(C.motionSeconds(gemini, 4), 4);
-assert.equal(C.motionSeconds(veo, 4, 3), 8);
-assert.equal(C.motionSeconds(veo, 4, 1), 4);
+// seconds: 5 s shot -> Gemini [4,6,8,10,15] 6, Kling 5; a model limiting lengths with several pictures (multiImageDurations;
+// none of the three does today) -> that list; no 時長 -> the model's default
+assert.equal(C.motionSeconds(gemini, 5), 6);
+assert.equal(C.motionSeconds(kling, 5), 5);
+const limited = { ...seedance, multiImageDurations: [8] };
+assert.equal(C.motionSeconds(limited, 4, 3), 8);
+assert.equal(C.motionSeconds(limited, 4, 1), 4);
 for (const m of models) for (const none of [undefined, "", null, 0]) assert.equal(C.motionSeconds(m, none), m.defaultDurationSec || m.durations[0], m.id);
-assert.equal(C.motionSeconds(runway, 30), 10, "longer than allowed -> the longest");
+assert.equal(C.motionSeconds(kling, 30), 20, "longer than allowed -> the longest");
 
 // 「用角色圖直接生」: only maxImages > 1 models; pictures never over the model's limit; a first-frame model needs 2
 {
@@ -22,13 +25,12 @@ assert.equal(C.motionSeconds(runway, 30), 10, "longer than allowed -> the longes
   const p = { assets: { character: [{ id: "a", refs: many }], scene: [{ id: "s", refs: ["/s"] }], prop: [] } };
   const { rows, reason } = C.castMotion(p, { characterIds: ["a"], sceneId: "s", seconds: 4 }, models);
   assert.equal(reason, "");
-  assert.deepEqual(rows.map((r) => r.model.id).sort(), ["gemini-omni-1.2-flash", "kling-v4-flash", "seedance-2-0-mini", "veo-3-1"]);
+  assert.deepEqual(rows.map((r) => r.model.id).sort(), ["gemini-omni-1.2-flash", "kling-v4-flash", "seedance-2-0-mini"]);
   for (const r of rows) assert.ok(r.refs.length <= r.model.maxImages && r.refs.length >= 1, r.model.id + " " + r.refs.length);
-  assert.equal(rows.find((r) => r.model.id === "veo-3-1").seconds, 8);
   assert.equal(rows.find((r) => r.model.id === "gemini-omni-1.2-flash").seconds, 4);
   // W10: Seedance (4-15 s) and Kling (3-20 / 3-15 s) take the shot's own 4 s and up to their picture limit (here 9 + 1 = 10).
   assert.deepEqual(rows.filter((r) => /seedance|kling/.test(r.model.id)).map((r) => [r.model.id, r.seconds, r.refs.length]).sort(), [["kling-v4-flash", 4, 10], ["seedance-2-0-mini", 4, 9]]);
-  // one picture: Gemini takes it as a reference, Veo 3.1 would read it as a first frame -> not offered
+  // one picture: Gemini takes it as a reference, Seedance / Kling would read it as a first frame -> not offered
   const one = C.castMotion({ assets: { character: [{ id: "a", refs: ["/a"] }] } }, { characterIds: ["a"] }, models);
   assert.deepEqual(one.rows.map((r) => r.model.id), ["gemini-omni-1.2-flash"]);
   // bound but no picture, or nothing bound -> no row, a reason
@@ -72,7 +74,7 @@ assert.equal(C.motionSeconds(runway, 30), 10, "longer than allowed -> the longes
   const p = { ratio: "9:16", assets: { character: [{ id: "a", name: "阿明", descr: "短髮", refs: ["/a"] }], scene: [{ id: "k", name: "廚房", refs: ["/k"] }], prop: [] }, settings: { videoPrompt: "不要文字" } };
   const e = { styleOverride: "紅燈籠", videoPrompt: "慢動作" };
   const shot = { id: "s", text: "阿明推門", characterIds: ["a"], shotSize: "近景" }, body = C.shotPrompt(p, e, shot, "Paper-cut art.");
-  const refsOf = (s) => C.castMotion(p, s, models).rows.find((r) => r.model.id === "veo-3-1" || r.model.id === "gemini-omni-1.2-flash").refs;
+  const refsOf = (s) => C.castMotion(p, s, models).rows.find((r) => r.model.id === "gemini-omni-1.2-flash").refs;
   // frame route and the picture prompt: unchanged, word for word
   assert.equal(body, ["阿明推門", "角色：阿明，短髮", "鏡頭：" + C.SHOT_SIZES.近景, "Paper-cut art.", "紅燈籠", "不要文字", "慢動作"].join("\n"));
   assert.equal(C.motionPrompt(p, e, shot, "Paper-cut art.", "frame", refsOf(shot)), body);

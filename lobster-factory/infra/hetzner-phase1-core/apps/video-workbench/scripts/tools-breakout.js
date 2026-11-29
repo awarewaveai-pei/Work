@@ -30,6 +30,8 @@ function toolBreakoutModel() {
   return runs.find((m) => m.id === values.breakoutModel) || runs[0] || rows[0] || null;
 }
 const toolBreakoutPrice = (m) => VideoWorkbenchVideoModels.priceText(m, VideoWorkbenchBreakout.seconds(m));
+// 無聲 = a model without sound, or the chosen model's sound switched off (canMute, values.breakoutMute); 靜音 is sent then.
+const toolBreakoutMuted = (vm) => !!vm && (!vm.audio || (!!values.breakoutMute && !!vm.canMute));
 
 // What each layout is, under its buttons, under the subject box and under the preview (one place for the wording).
 const BREAKOUT_LAYOUT_NOTES = {
@@ -83,9 +85,18 @@ function toolBreakoutScreen(t) {
   if (!VideoWorkbenchBreakout.OUTPUT_RATIOS.includes(values.breakoutRatio)) values.breakoutRatio = "9:16";
   const layout =BREAKOUT_LAYOUT[values.breakoutLayout] || "burst",
     notes = BREAKOUT_LAYOUT_NOTES[layout];
+  // A draft saved with a retired model (capabilities.retiredVideoModels): every removed model made no sound, so the draft
+  // stays 無聲 on the server's replacement for a silent breakout (retiredReplacements.breakoutMute), said once.
+  const caps = VideoWorkbench.capabilities, retired = caps?.retiredVideoModels?.[values.breakoutModel];
+  if (retired) {
+    values.breakoutMute = true;
+    values.breakoutModel = caps.retiredReplacements?.breakoutMute ?? values.breakoutModel;
+    saveDraft();
+  }
   const rows = toolBreakoutModels(),
     vm = toolBreakoutModel(),
     seconds = vm ? VideoWorkbenchBreakout.seconds(vm) : 5;
+  if (retired && vm) VideoWorkbench.notify(retired + " 已停止服務，已改用 " + vm.label + (toolBreakoutMuted(vm) ? "（無聲）" : ""));
   const models = rows.length
     ? `<div class="flow-choices" role="group">${rows
         .map((m) => {
@@ -95,13 +106,14 @@ function toolBreakoutScreen(t) {
         })
         .join("")}</div>${vm?.note ? `<p class="note">${esc(vm.note)}</p>` : ""}`
     : `<p class="note" role="status">${VideoWorkbench.capabilities ? "目前沒有能把貼文當第一格畫面的影片模型。" : "載入影片模型中…"}</p>`;
-  // 聲音: a choice only when the eligible models include both kinds; picking one picks a model of that kind.
-  const kinds = new Set(rows.filter((m) => m.available !== false).map((m) => !!m.audio));
+  // 聲音: a choice when the models that can run offer both (sound, and a model without it or that can switch it off).
+  const runs = rows.filter((m) => m.available !== false),
+    muted = toolBreakoutMuted(vm);
   const sound =
-    kinds.size > 1
-      ? `<label>聲音</label><div class="flow-choices" role="group">${[["生成音效", true], ["無聲", false]]
-          .map(([name, audio]) => `<button type="button" class="btn small ${!!vm?.audio === audio ? "selected" : ""}" data-flow-action="breakout-audio:${audio ? 1 : 0}" aria-pressed="${!!vm?.audio === audio}">${name}</button>`)
-          .join("")}</div>`
+    runs.some((m) => m.audio) && runs.some((m) => !m.audio || m.canMute)
+      ? `<label>聲音</label><div class="flow-choices" role="group">${[["生成音效", false], ["無聲", true]]
+          .map(([name, silent]) => `<button type="button" class="btn small ${muted === silent ? "selected" : ""}" data-flow-action="breakout-audio:${silent ? 0 : 1}" aria-pressed="${muted === silent}">${name}</button>`)
+          .join("")}</div>${vm?.audio && !vm.canMute ? `<p class="note">${esc(vm.label)} 的聲音關不掉；選「無聲」會換成可以關掉聲音的模型。</p>` : ""}`
       : `<label>聲音</label><p class="note">${vm?.audio ? "這個模型會生成音效。" : "無聲：目前能保留第一格畫面的模型都不產生聲音，要配樂可在完成後到剪輯加上。"}</p>`;
   const ready = files.image && vm && vm.available !== false && String(values.breakoutSubject || "").trim();
   const ratio = `<div class="flow-choices" role="group">${BREAKOUT_RATIOS.map(([v, name]) => {
@@ -775,7 +787,7 @@ async function toolBreakoutGenerate(button) {
         ratio: VideoWorkbenchBreakout.modelRatio(o.ratio),
         outputRatio: o.ratio,
         quality: "720p",
-        audio: vm.audio ? "有聲" : "靜音",
+        audio: toolBreakoutMuted(vm) ? "靜音" : "有聲",
         layout: o.layout,
         style: o.style,
         theme: o.theme,
@@ -800,8 +812,12 @@ async function toolBreakoutAction(action, button) {
     return;
   }
   if (action.startsWith("breakout-audio:")) {
+    // 生成音效 = sound on (a model with sound); 無聲 = the chosen model's sound off, else a model without sound or that can.
     const want = action.endsWith(":1"),
-      pick = toolBreakoutModels().find((m) => !!m.audio === want && m.available !== false);
+      vm = toolBreakoutModel(),
+      fits = (m) => m.available !== false && (want ? m.audio : !m.audio || m.canMute),
+      pick = vm && fits(vm) ? vm : toolBreakoutModels().find(fits);
+    values.breakoutMute = !want;
     if (pick) values.breakoutModel = pick.id;
     saveDraft();
     render();

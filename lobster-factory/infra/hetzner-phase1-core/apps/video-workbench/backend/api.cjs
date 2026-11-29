@@ -1021,6 +1021,8 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         job.video = { id: vm.id, provider: vm.provider, model: vm.model, seconds };
         job.providerId = await generationPolicy.videoVendor(vm.provider).create({
           model: vm.id, prompt, ratio, seconds, env, fetchImpl, signal,
+          // 靜音 reaches the vendor only on a model that can switch sound off (validate refuses it on the others).
+          audio: input.settings?.audio !== "靜音",
           // One picture = imageUrl (the first frame where the model has one); more = subject references, all of them.
           ...(refs.length > 1 ? { referenceImageUrls: refs.map((r) => imageReference(r.url)) } : refs.length ? { imageUrl: imageReference(refs[0].url) } : {}),
         });
@@ -1229,6 +1231,9 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     finally { if (key) { submissionLocks.delete(key); unlock(); } }
   }
   async function startUnique(input, res, extra, req) {
+    // A retired video model (an old job retried, an old saved setting) runs its replacement; the job says so (notice).
+    const retired = generationPolicy.replaceRetired(input, env);
+    if (retired) input = retired.input;
     // VD.4: refused before any outside call (permit, account refresh, vendor) unless it names a finished export of this
     // workbench with its covers (Codex ccdf770d F3).
     if (input?.operation === "cover-ai") require("./cover-ai.cjs").exportFor(jobs, input.settings?.forJob);
@@ -1304,6 +1309,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         ...(main && req?.vwIdentity?.userId ? { createdBy: req.vwIdentity.userId } : {}),
         ...(paid ? { paid } : {}),
         ...(paidFeature ? { paidFeature } : {}),
+        ...(retired ? { notice: retired.notice } : {}),
         ...(keptScene ? { finishing: keptScene } : {}),
         ...(keptQuick ? { quickRenderDone: keptQuick } : {}),
       };

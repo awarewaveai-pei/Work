@@ -67,10 +67,13 @@ function fillUsd(value, { size = "1K", geminiModel, openaiModel, usage, inputMp,
   if (inputMp !== undefined) return round(catalog.imageRunUsd(row, { inputMp, outputMp }));
   return row.usd;
 }
-// next-admin video-motion ids (veo-3-1-fast...): per output second. Gemini video (GEMINI_VIDEO_RATES): the finished
-// interaction's usage (cost-model.ts geminiMediaUsd); no usage = seconds x the 720p video tokens per second.
+// next-admin video-motion ids (seedance-2-0-mini...): per output second; a removed one (RETIRED_VIDEO_MOTION_RATES) only
+// for a job sent before the removal that finishes now (priceOf refuses it for a new run). Gemini video
+// (GEMINI_VIDEO_RATES): the finished interaction's usage (cost-model.ts geminiMediaUsd); no usage = seconds x the 720p
+// video tokens per second.
 function videoUsd(model, seconds, usage = null) {
   if (Object.hasOwn(rates.VIDEO_MOTION_RATES, model)) return round(rates.VIDEO_MOTION_RATES[model].usdPerSec * tok(seconds));
+  if (Object.hasOwn(rates.RETIRED_VIDEO_MOTION_RATES, model)) return round(rates.RETIRED_VIDEO_MOTION_RATES[model].usdPerSec * tok(seconds));
   const rate = rates.GEMINI_VIDEO_RATES[model];
   if (!rate) throw unpriced(model);
   if (usage && Number.isFinite(Number(usage.total_output_tokens))) return round(rates.geminiMediaUsd(rate, usage));
@@ -155,7 +158,10 @@ function priceOf(kind, model) {
   if (kind === "text") textRate(model);
   else if (kind === "image") imageUsd(model);
   else if (kind === "fill") fillUsd(model); // the region tool's catalog row
-  else if (kind === "video") videoUsd(model, 0);
+  else if (kind === "video") {
+    if (Object.hasOwn(rates.RETIRED_VIDEO_MOTION_RATES, model)) throw unpriced(model); // removed: never a new run
+    videoUsd(model, 0);
+  }
   else if (kind === "audio") speechUsd(model, 0);
   else if (kind === "transcribe") transcribeUsd(model, 0);
   else if (kind === "remove-bg") toolUsd("bg-remove");

@@ -28,8 +28,9 @@ async function call(fetchImpl, env, url, init = {}) {
   return r.json();
 }
 
-/** Starts one prediction; returns its id. imageUrl = one data URL (the first frame); referenceImageUrls = two or more (subject references). */
-async function create({ model, prompt, imageUrl, referenceImageUrls, ratio, seconds, env, fetchImpl, signal }) {
+/** Starts one prediction; returns its id. imageUrl = one data URL (the first frame); referenceImageUrls = two or more (subject references).
+ *  audio false = 靜音 (read only by a model with canMute). */
+async function create({ model, prompt, imageUrl, referenceImageUrls, ratio, seconds, audio, env, fetchImpl, signal }) {
   const config = MOTION_MODELS[model];
   // A picture type the vendor refuses is refused here, before anything is sent or charged (Kling: png / jpeg only).
   const types = config.imageTypes || ["png", "jpeg", "webp"];
@@ -38,7 +39,7 @@ async function create({ model, prompt, imageUrl, referenceImageUrls, ratio, seco
     if (type && !types.includes(type))
       throw Object.assign(Error("這個影片模型只接受 " + types.map((t) => t.toUpperCase()).join("、") + " 圖片；請把 " + type.toUpperCase() + " 圖片換成 PNG 或 JPEG 再送出。"), { status: 400 });
   }
-  const input = config.buildInput({ imageUrl, referenceImageUrls, prompt, aspectRatio: ratio, durationSec: seconds, resolution: "720p" });
+  const input = config.buildInput({ imageUrl, referenceImageUrls, prompt, aspectRatio: ratio, durationSec: seconds, resolution: "720p", audio });
   const prediction = await call(fetchImpl, env, API + "/models/" + config.slug + "/predictions", { method: "POST", body: JSON.stringify({ input }), signal });
   if (typeof prediction.id !== "string") throw Error("Replicate 沒有回傳任務編號");
   return prediction.id;

@@ -1,5 +1,5 @@
-// 破框貼文動畫 (tool "breakout"): (1) its model list keeps only models whose image is the first frame and drops
-// Chinese-origin rows; (2) the prompt always carries the stay-still instruction; (3) the price the page shows is the amount
+// 破框貼文動畫 (tool "breakout"): (1) its model list keeps only models whose image is the first frame (Seedance 2.0 Mini
+// and Kling 4.0 Flash since W12; the Chinese-origin filter is gone with the rule); (2) the prompt always carries the stay-still instruction; (3) the price the page shows is the amount
 // the job is charged. Pure node, fake provider fetch only (no real call, no browser).
 const assert = require("node:assert/strict"), path = require("node:path"), vm = require("node:vm"), fs = require("node:fs");
 const { isolatedServer } = require("./isolated-server.cjs");
@@ -32,10 +32,11 @@ const real = generationPolicy.videoModels(env), kept = rules.eligible(real);
 assert(kept.length > 0, "no eligible model");
 assert(kept.every((m) => m.firstFrame === true), "a kept model does not take a first frame");
 assert(!kept.some((m) => m.id === "gemini-omni-1.2-flash"), "Gemini Omni (image = reference, not frame 1) kept");
+assert.deepEqual(kept.map((m) => m.id).sort(), ["kling-v4-flash", "seedance-2-0-mini"], "breakout models are not Seedance + Kling");
 const fake = (id, extra = {}) => ({ id, label: id, vendor: "X/Replicate", provider: "Replicate", model: "x/" + id, durations: [5], firstFrame: true, ...extra });
 const chinese = [fake("kling-v2-1"), fake("a", { label: "Seedance 1 Pro", vendor: "ByteDance/Replicate" }), fake("hailuo-02"), fake("b", { model: "minimax/video-01" }), fake("wan-2.2-i2v"), fake("c", { label: "Vidu Q1" }), fake("d", { model: "tencent/hunyuan-video" })];
-assert.deepEqual(rules.eligible([...chinese, fake("runway-x"), fake("no-frame", { firstFrame: false })]).map((m) => m.id), ["runway-x"]);
-console.log("PASS 模型清單：只留首幀模型（" + kept.map((m) => m.id).join("、") + "），中國模型與非首幀模型排除");
+assert.deepEqual(rules.eligible([...chinese, fake("runway-x"), fake("no-frame", { firstFrame: false })]).map((m) => m.id), [...chinese.map((m) => m.id), "runway-x"]);
+console.log("PASS 模型清單：只留首幀模型（" + kept.map((m) => m.id).join("、") + "），非首幀模型排除，不再排除中國模型");
 
 // 2. prompt
 for (const layout of Object.keys(rules.LAYOUTS))
@@ -46,7 +47,8 @@ for (const layout of Object.keys(rules.LAYOUTS))
   }
 assert.throws(() => rules.prompt("   ", { layout: "burst" }), /主角/);
 assert(rules.prompt("鯊".repeat(500), {}).includes("— " + "鯊".repeat(rules.SUBJECT_MAX) + " —"), "subject not capped at SUBJECT_MAX");
-// the whole prompt stays within the model's limit (Runway: 1000), counted in UTF-16 units, for any subject and layout
+// the whole prompt stays within the strictest model limit (Seedance: 4000), counted in UTF-16 units, for any subject and layout
+assert.equal(rules.PROMPT_MAX, 4000);
 for (const layout of Object.keys(rules.LAYOUTS))
   for (const subject of ["一".repeat(500), "👨‍👩‍👧".repeat(500), "a".repeat(500)])
     assert(rules.prompt(subject, { layout }).length <= rules.PROMPT_MAX, `${layout}: prompt over ${rules.PROMPT_MAX}`);
@@ -216,7 +218,10 @@ const fetchImpl = async (url, init = {}) => {
   assert.equal(repriced[0].id, dearest.id, "a price change did not reorder the list");
   console.log("PASS 模型順序：依伺服器公布價格由低到高（" + ordered.map((m) => m.id).join(" < ") + "）；改價後自動重排");
   // refused before any provider call: a length other than the model's breakout length, a non-9:16 model ratio
-  const runway = caps.videoModels.find((m) => m.id === "runway-gen4-turbo");
+  const runway = caps.videoModels.find((m) => m.id === "seedance-2-0-mini"), kling = caps.videoModels.find((m) => m.id === "kling-v4-flash");
+  // 無聲: Seedance switches its sound off; Kling cannot, so 靜音 on it is refused before any call (W12)
+  assert.equal((await call("/generations", job(kling, { audio: "靜音" }))).status, 400, "Kling 靜音 accepted");
+  assert.equal((await call("/generations", job(runway, { audio: "靜音" }))).status, 202, "Seedance 靜音 refused");
   assert.equal((await call("/generations", job(runway, { duration: 10 }))).status, 400);
   assert.equal((await call("/generations", job(runway, { ratio: "16:9" }))).status, 400);
   // the top-level duration is what runs and is charged (critic M1); text after the stay-still instruction (m1)
@@ -227,6 +232,24 @@ const fetchImpl = async (url, init = {}) => {
   assert.equal((await call("/generations", job(runway, { outputRatio: "16:9", ratio: "16:9" }))).status, 202, "16:9 refused");
   assert.equal((await call("/generations", job(runway, { outputRatio: "16:9" }))).status, 400, "16:9 accepted at the 9:16 model ratio");
   console.log("PASS 價格：頁面顯示金額＝任務實際記帳金額（每個可用模型）；錯的長度／比例在送出前擋下；4:5 可送出");
+  // W12 (Codex 0c565700 F1): a draft saved on a removed model (all of them made no sound) opens 無聲 on the server's silent
+  // breakout replacement and says so once; the job it sends is 靜音. Run in a bare context with the page's helpers stubbed.
+  {
+    page.window.VideoWorkbench = { capabilities: caps };
+    const notes = [], ui = vm.createContext({ values: { breakoutModel: "luma-ray-3-2" }, files: {}, saveDraft() {}, esc: String, wfChoice: () => "", wfField: () => "", wfButton: () => "", btn: () => "", chooser: () => "", wfWrap: (t, h) => h,
+      VideoWorkbench: { capabilities: caps, notify: (s) => notes.push(s) }, VideoWorkbenchVideoModels: Models, VideoWorkbenchBreakout: rules });
+    ui.wfDefaults = (d) => { for (const [k, v] of Object.entries(d)) if (ui.values[k] === undefined) ui.values[k] = v; };
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "../scripts/tools-breakout.js"), "utf8"), ui);
+    const html = ui.toolBreakoutScreen({});
+    assert.equal(caps.retiredReplacements.breakoutMute, "seedance-2-0-mini");
+    assert.deepEqual([ui.values.breakoutModel, ui.values.breakoutMute], ["seedance-2-0-mini", true], "old silent draft did not stay 無聲 on Seedance");
+    assert.deepEqual(notes, ["Luma Ray 3.2 已停止服務，已改用 Seedance 2.0 Mini（無聲）"]);
+    assert.match(html, /class="btn small selected" data-flow-action="breakout-audio:0"/, "無聲 not shown as chosen");
+    assert.equal(vm.runInContext("toolBreakoutMuted(toolBreakoutModel())", ui), true);
+    ui.toolBreakoutScreen({});
+    assert.equal(notes.length, 1, "the replacement was said twice");
+  }
+  console.log("PASS 舊破框草稿（已移除的無聲模型）：換成 Seedance 並保持無聲、只提示一次");
 
   // Finishing runs outside the status request (api.cjs finishBreakout). breakout.finish is swapped for one the test
   // releases (api.cjs calls it through the module object).
@@ -251,7 +274,7 @@ const fetchImpl = async (url, init = {}) => {
     try {
       const vendorUrls = [];
       const { base: b2 } = await isolatedServer("vw-breakout-stage-", { fetchImpl: (url, init) => (vendorUrls.push(url), fetchImpl(url, init)), env: { REPLICATE_API_TOKEN: "test-only" } });
-      const c2 = at(b2), runway2 = (await c2("/capabilities")).body.videoModels.find((m) => m.id === "runway-gen4-turbo");
+      const c2 = at(b2), runway2 = (await c2("/capabilities")).body.videoModels.find((m) => m.id === "seedance-2-0-mini");
       // 1. a status GET during a slow finish answers at once (stage finishing), and later shows the finished file
       // the lock mask travels as a data URL, is checked whole against the first frame before any vendor call, and is
       // kept as the job's own input file only while the job runs
@@ -294,7 +317,7 @@ const fetchImpl = async (url, init = {}) => {
       assert.equal(done.stage, undefined);
       assert.equal(done.finishing, undefined);
       assert.match(done.result.url, /^\/generated\/[a-f0-9-]+\.mp4$/);
-      assert.equal(done.result.origin.costUsd, 0.25, "the charge was lost on the way through finishing");
+      assert.equal(done.result.origin.costUsd, 0.45, "the charge was lost on the way through finishing");
       assert(fs.existsSync(runs[0].opts.maskFile), "the lock mask went before its job's record (a retry needs it)");
       // 2. cancel while finishing: no vendor call, the runner is stopped, the paid model file is delivered with a note
       const two = (await c2("/generations", job(runway2, { lock: { mask: mask1 } }))).body.id;
@@ -324,7 +347,7 @@ const fetchImpl = async (url, init = {}) => {
       const unlocked0 = await until(async () => (await c2("/generations/" + faded)).body, (v) => v.status === "succeeded");
       assert.match(unlocked0.result.note, /第一格不是送出的貼文.*未鎖定文字.*原始影片/);
       assert.equal(unlocked0.result.textLock, undefined);
-      assert.equal(unlocked0.result.origin.costUsd, 0.25, "the charge was lost when the lock was refused");
+      assert.equal(unlocked0.result.origin.costUsd, 0.45, "the charge was lost when the lock was refused");
       // 3. a restart resumes a finishing job; one whose model file is gone fails with a message
       const os = require("node:os"), dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "vw-breakout-restart-"));
       fs.mkdirSync(path.join(dataDir, "generated"));
@@ -333,7 +356,7 @@ const fetchImpl = async (url, init = {}) => {
         id, type: "video", status: "running", stage: "finishing", progress: 95, createdAt: new Date().toISOString(), providerId: "pred-b",
         video: { id: "runway-gen4-turbo", provider: "Replicate", model: "runwayml/gen4-turbo", seconds: 5 },
         input: { type: "video", operation: "breakout", prompt: "鯊魚", references: { firstFrame: [{ url: "/generated/f.png", type: "image/png" }] },
-          settings: { model: "runway-gen4-turbo", duration: 5, outputRatio: "9:16", ratio: "9:16", layout: "burst", lock: { stored: true } } },
+          settings: { model: "runway-gen4-turbo", duration: 5, outputRatio: "9:16", ratio: "9:16", layout: "burst", audio: "靜音", lock: { stored: true } } },
         finishing: { url: "/generated/" + file + ".mp4", origin: { kind: "ai_generated", costUsd: 0.25 } },
       });
       // a job's mask lives as long as its record: 101 finished records ahead of these two, the oldest one beyond the
@@ -359,8 +382,11 @@ const fetchImpl = async (url, init = {}) => {
       assert(!fs.existsSync(path.join(dataDir, "job-inputs", "done-0")), "a pruned job's mask stayed");
       assert(fs.existsSync(path.join(dataDir, "job-inputs", "done-100")), "a kept job's mask was removed");
       assert(fs.existsSync(path.join(dataDir, "job-inputs", "lost", "lock-mask.png")), "a failed job's mask went before its record");
+      // "lost" ran on Runway (removed in W12): its retry runs the cheapest breakout model, keeps its lock, and says so
       const rerun = await c3("/generations/lost/retry", {});
       assert.equal(rerun.status, 202, JSON.stringify(rerun.body));
+      assert.equal(rerun.body.notice, "Runway Gen-4 Turbo 已停止服務，已改用 Seedance 2.0 Mini");
+      assert.deepEqual([rerun.body.input.settings.model, rerun.body.input.settings.duration, rerun.body.input.settings.audio], ["seedance-2-0-mini", 5, "靜音"]);
       await until(async () => (await c3("/generations/" + rerun.body.id)).body, (v) => v.stage === "finishing");
       assert.equal(runs[5].opts.maskFile, path.join(dataDir, "job-inputs", rerun.body.id, "lock-mask.png"));
       assert.deepEqual(fs.readFileSync(runs[5].opts.maskFile), greyPng(1, 1), "the retry lost the lock");

@@ -9,7 +9,7 @@ const MAX_VIDEO_BYTES = 80 * 1024 * 1024; // same cap as replicate-video.cjs
 // 3 images per character for up to 2 characters)". The model reads one picture by the prompt; two could also be read as
 // first and last frame, so two or more go with task "reference_to_video" (the workbench has no last-frame control).
 const MODELS = Object.freeze({
-  "gemini-omni-1.2-flash": Object.freeze({ defaultDurationSec: 8, durations: Object.freeze([4, 6, 8, 10, 15]), ratios: Object.freeze(["16:9", "9:16"]), requiresImage: false, maxReferenceImages: 6, audio: true }),
+  "gemini-omni-1.2-flash": Object.freeze({ defaultDurationSec: 8, durations: Object.freeze([4, 6, 8, 10, 15]), ratios: Object.freeze(["16:9", "9:16"]), requiresImage: false, maxReferenceImages: 6, audio: true, canMute: false }),
 });
 
 // 503 = nothing was sent (shared/runtime.js treats it as a safe rejection).

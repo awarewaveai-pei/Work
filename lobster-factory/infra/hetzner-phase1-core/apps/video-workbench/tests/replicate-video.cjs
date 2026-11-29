@@ -1,7 +1,8 @@
 // Card RV (docs/replicate-video-models-plan-20261105.md): a video job runs the model it names. Replicate models come
 // from next-admin lib/ai/video-motion-models.ts (fields compared with its buildInput, not a copy); sora-2 (shut down
-// 2026-09-24) and unknown ids run the default model. Gemini Omni (backend/gemini-video.cjs) is the default when the Gemini
-// key is set, Veo 3.1 Fast otherwise (section 8). Fake fetchImpl only, no real provider call.
+// 2026-09-24) and unknown ids run the default model; Runway / Luma / Veo (removed 2026-11-30) run their replacement with a
+// notice (section 9). Gemini Omni (backend/gemini-video.cjs) is the default when the Gemini key is set, Seedance 2.0 Mini
+// otherwise (section 8). Fake fetchImpl only, no real provider call.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const { isolatedServer } = require("./isolated-server.cjs");
 const { resolveSource } = require("../backend/appearance.cjs");
@@ -9,7 +10,8 @@ const { resolveSource } = require("../backend/appearance.cjs");
 const appDir = resolveSource(path.join(__dirname, ".."), process.env);
 const { MOTION_MODELS } = require(path.join(appDir, "lib/ai/video-motion-models.ts"));
 const { VIDEO_MOTION_RATES, GEMINI_VIDEO_RATES } = require(path.join(appDir, "lib/ai/cost-model.ts"));
-const OMNI = "gemini-omni-1.2-flash";
+const OMNI = "gemini-omni-1.2-flash", SEED = "seedance-2-0-mini", KLING = "kling-v4-flash";
+const REMOVED = { "runway-gen4-turbo": "Runway Gen-4 Turbo", "veo-3-1-fast": "Google Veo 3.1 Fast", "veo-3-1": "Google Veo 3.1", "luma-ray-3-2": "Luma Ray 3.2" };
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jTioAAAAASUVORK5CYII=", "base64");
 const mp4 = Buffer.from("fake-mp4-bytes");
 
@@ -44,14 +46,17 @@ const video = (model, extra = {}) => ({ type: "video", mode: "reference", prompt
 
 (async () => {
   const env = { REPLICATE_API_TOKEN: "test-only-replicate" };
-  // 1. capabilities without a Gemini key: Veo 3.1 Fast is the default and first; Omni listed, unavailable.
+  // 1. capabilities without a Gemini key: Seedance 2.0 Mini is the default and first; Omni listed, unavailable. Only the
+  // three models (operator 2026-11-30); the removed four are listed as retired, never as a choice.
   {
     const { base } = await isolatedServer("vw-rv-caps-", { fetchImpl: fakeProviders().fetchImpl, env });
     const caps = (await api(base)("/capabilities")).body;
-    assert.deepEqual(caps.videoModels.map((m) => m.id), ["veo-3-1-fast", OMNI, ...Object.keys(MOTION_MODELS).filter((id) => id !== "veo-3-1-fast")]);
-    assert.equal(caps.models.video, "veo-3-1-fast");
+    assert.deepEqual(caps.videoModels.map((m) => m.id), [SEED, OMNI, KLING]);
+    assert.equal(caps.models.video, SEED);
     assert.equal(caps.videoModels[0].requiresImage, false);
-    assert.deepEqual(caps.retiredVideoModels, { "sora-2": "Sora 2", "sora-2-pro": "Sora 2 Pro" });
+    assert.deepEqual(caps.retiredVideoModels, { "sora-2": "Sora 2", "sora-2-pro": "Sora 2 Pro", ...REMOVED });
+    // 靜音: only Seedance can switch its sound off; all three make sound.
+    assert.deepEqual(Object.fromEntries(caps.videoModels.map((m) => [m.id, [m.audio, m.canMute]])), { [SEED]: [true, true], [OMNI]: [true, false], [KLING]: [true, false] });
     for (const m of caps.videoModels.filter((m) => m.id !== OMNI)) {
       assert.equal(m.usdPerSec, VIDEO_MOTION_RATES[m.id].usdPerSec, m.id + " 價格與 cost-model.ts 不同");
       assert.equal(m.model, MOTION_MODELS[m.id].slug);
@@ -59,10 +64,10 @@ const video = (model, extra = {}) => ({ type: "video", mode: "reference", prompt
     }
     assert.equal(caps.videoModels.find((m) => m.id === OMNI).available, false);
     // Each model carries its vendor's own picture limit; the top-level number is the default model's.
-    assert.deepEqual(Object.fromEntries(caps.videoModels.map((m) => [m.id, m.maxImages])), { "veo-3-1-fast": 1, [OMNI]: 6, "runway-gen4-turbo": 1, "veo-3-1": 3, "luma-ray-3-2": 1, "seedance-2-0-mini": 9, "kling-v4-flash": 10 });
-    assert.deepEqual(caps.videoModels.find((m) => m.id === "veo-3-1").multiImageDurations, [8]);
-    assert.equal(caps.maxVideoImages, 1);
-    console.log("PASS capabilities（無 Gemini 金鑰）：預設 Veo 3.1 Fast，Omni 列出但不可用，價格出自 cost-model.ts");
+    assert.deepEqual(Object.fromEntries(caps.videoModels.map((m) => [m.id, m.maxImages])), { [SEED]: 9, [OMNI]: 6, [KLING]: 10 });
+    assert.deepEqual(caps.videoModels.map((m) => m.multiImageDurations), [null, null, null]);
+    assert.equal(caps.maxVideoImages, 9);
+    console.log("PASS capabilities（無 Gemini 金鑰）：只有三個模型、預設 Seedance 2.0 Mini，Omni 列出但不可用，價格出自 cost-model.ts；只有 Seedance 能靜音");
   }
   // 2. Each Replicate model: request body = next-admin buildInput; result saved; origin and cost = rate x seconds.
   for (const [id, m] of Object.entries(MOTION_MODELS)) {
@@ -92,7 +97,7 @@ const video = (model, extra = {}) => ({ type: "video", mode: "reference", prompt
     const E005 = "Prediction failed: Async prediction failed: ModelError: The input or output was flagged as sensitive. Please try again with different inputs. (E005) (uIJ6l3ruRD)";
     assert.deepEqual(await failed("seedance-2-0-mini", E005), { status: "failed", error: "Seedance 拒絕了這次的圖片或內容。最常見的原因：Seedance 不接受看起來像真人的角色圖，請改用 Gemini Omni 或 Kling。" });
     // Another model's E005 is not about Seedance: the vendor text stays.
-    assert.match((await failed("veo-3-1", E005)).error, /^影片供應商狀態：failed（.*E005/);
+    assert.match((await failed(KLING, E005)).error, /^影片供應商狀態：failed（.*E005/);
     assert.match((await failed("seedance-2-0-mini", "CUDA out of memory")).error, /^影片供應商狀態：failed（CUDA out of memory）$/);
   }
   console.log("PASS Seedance E005（真人角色圖被拒）顯示白話；其他失敗照舊顯示供應商原文");
@@ -117,70 +122,66 @@ const video = (model, extra = {}) => ({ type: "video", mode: "reference", prompt
     assert.equal(sent.status, 202, JSON.stringify(sent.body));
     const job = await settle(call, sent.body.id);
     assert.equal(job.status, "succeeded", job.error);
-    assert.equal(fake.calls.find((c) => c.url.includes("/v1/models/")).url, "https://api.replicate.com/v1/models/" + MOTION_MODELS["veo-3-1-fast"].slug + "/predictions");
-    assert.deepEqual(job.result.origin, { kind: "ai_generated", model: MOTION_MODELS["veo-3-1-fast"].slug, provider: "Replicate", costUsd: Math.round(8 * VIDEO_MOTION_RATES["veo-3-1-fast"].usdPerSec * 1e6) / 1e6 });
+    assert.equal(fake.calls.find((c) => c.url.includes("/v1/models/")).url, "https://api.replicate.com/v1/models/" + MOTION_MODELS[SEED].slug + "/predictions");
+    assert.deepEqual(job.result.origin, { kind: "ai_generated", model: MOTION_MODELS[SEED].slug, provider: "Replicate", costUsd: Math.round(8 * VIDEO_MOTION_RATES[SEED].usdPerSec * 1e6) / 1e6 });
     assert.equal(fake.calls.some((c) => c.url.startsWith("https://api.openai.com")), false);
   }
-  console.log("PASS 舊值 sora-2／VideoWorkbench V3／無值：改用預設 Veo 3.1 Fast，價格照它");
-  // 4. Refused before any call: Runway without an image, a length the model lacks, no Replicate token.
+  console.log("PASS 舊值 sora-2／VideoWorkbench V3／無值：改用預設 Seedance 2.0 Mini，價格照它");
+  // 4. Refused before any call: a length the model lacks, no Replicate token. (No model needs a picture any more.)
   {
     const fake = fakeProviders();
     const { base } = await isolatedServer("vw-rv-refuse-", { fetchImpl: fake.fetchImpl, env });
     const call = api(base);
-    const noImage = await call("/generations", video("runway-gen4-turbo"));
-    assert.equal(noImage.status, 400);
-    assert.match(noImage.body.error.message, /需要一張參考圖/);
-    const badLength = await call("/generations", video("luma-ray-3-2", { duration: 8 }));
+    assert.equal(Object.values(MOTION_MODELS).some((m) => m.requiresImage), false);
+    const badLength = await call("/generations", video(SEED, { duration: 3 }));
     assert.equal(badLength.status, 400);
-    assert.match(badLength.body.error.message, /支援 5 秒/);
+    assert.match(badLength.body.error.message, /支援 4、5、/);
+    const tooLong = await call("/generations", video(KLING, { duration: 21 }));
+    assert.equal(tooLong.status, 400);
+    assert.match(tooLong.body.error.message, /支援 3、4、.*、20 秒/);
     const { base: noKey } = await isolatedServer("vw-rv-nokey-", { fetchImpl: fake.fetchImpl });
-    const missing = await api(noKey)("/generations", video("veo-3-1-fast", { duration: 4 }));
+    const missing = await api(noKey)("/generations", video(SEED, { duration: 4 }));
     assert.equal(missing.status, 503);
     assert.equal(fake.calls.length, 0, "被拒的任務呼叫了供應商");
   }
-  console.log("PASS 送出前就拒：Runway 沒圖、Luma 8 秒、沒有 Replicate 金鑰，皆未呼叫供應商");
-  // 4b. More than one picture: each model takes what its vendor takes. Veo 3.1 sends 2-3 as reference_images (8 s only,
-  // no first frame beside them); a model with one picture refuses a second before any call.
+  console.log("PASS 送出前就拒：Seedance 3 秒、Kling 21 秒、沒有 Replicate 金鑰，皆未呼叫供應商");
+  // 4b. More than one picture: each model takes what its vendor takes. Seedance sends 2-9 as reference_images (no first
+  // frame beside them); more than the vendor's limit is refused before any call.
   {
     const fake = fakeProviders();
     const { base } = await isolatedServer("vw-rv-multi-", { fetchImpl: fake.fetchImpl, env });
     const call = api(base);
     const ref = "data:image/png;base64," + png.toString("base64");
     const pictures = (n) => ({ references: { images: Array.from({ length: n }, () => ({ url: ref, type: "image/png" })) } });
-    for (const id of ["runway-gen4-turbo", "veo-3-1-fast", "luma-ray-3-2"]) {
-      const refused = await call("/generations", video(id, { duration: MOTION_MODELS[id].defaultDurationSec, input: pictures(2) }));
+    for (const [id, max] of [[SEED, 9], [KLING, 10]]) {
+      const refused = await call("/generations", video(id, { duration: 5, input: pictures(max + 1) }));
       assert.equal(refused.status, 400, id);
-      assert.match(refused.body.error.message, /只能放 1 張參考圖/, id);
+      assert.match(refused.body.error.message, new RegExp("最多放 " + max + " 張"), id);
     }
-    const four = await call("/generations", video("veo-3-1", { duration: 8, input: pictures(4) }));
-    assert.equal(four.status, 400);
-    assert.match(four.body.error.message, /最多放 3 張/);
-    const short = await call("/generations", video("veo-3-1", { duration: 4, input: pictures(2) }));
-    assert.equal(short.status, 400);
-    assert.match(short.body.error.message, /只能做 8 秒/);
     // What validate counts is what the run sends: a picture with no file is refused, not dropped.
-    const empty = await call("/generations", video("veo-3-1", { duration: 8, input: { references: { images: [{ url: ref, type: "image/png" }, { url: ref, type: "image/png" }, { url: "", type: "image/png" }] } } }));
+    const empty = await call("/generations", video(SEED, { duration: 8, input: { references: { images: [{ url: ref, type: "image/png" }, { url: ref, type: "image/png" }, { url: "", type: "image/png" }] } } }));
     assert.equal(empty.status, 400);
     assert.match(empty.body.error.message, /沒有檔案/);
     // A first-frame run keeps its first frame: a second picture is refused instead of turning both into references.
-    const framed = await call("/generations", video("veo-3-1", { duration: 8, input: { referenceMode: "first", references: { firstFrame: [{ url: ref, type: "image/png" }], images: [{ url: ref, type: "image/png" }] } } }));
+    const framed = await call("/generations", video(SEED, { duration: 8, input: { referenceMode: "first", references: { firstFrame: [{ url: ref, type: "image/png" }], images: [{ url: ref, type: "image/png" }] } } }));
     assert.equal(framed.status, 400);
     assert.match(framed.body.error.message, /首幀參考只能放 1 張/);
     assert.equal(fake.calls.length, 0, "被拒的任務呼叫了供應商");
-    const sent = await call("/generations", video("veo-3-1", { duration: 8, input: pictures(3) }));
+    const sent = await call("/generations", video(SEED, { duration: 8, input: pictures(3) }));
     assert.equal(sent.status, 202, JSON.stringify(sent.body));
     assert.equal((await settle(call, sent.body.id)).status, "succeeded");
     const body = JSON.parse(fake.calls.find((c) => c.url.includes("/v1/models/")).body).input;
     assert.deepEqual(body.reference_images, [ref, ref, ref]);
     assert.equal("image" in body, false, "角色參考圖與第一格同時送出");
     assert.equal(body.duration, 8);
+    assert.match(body.prompt, /^\[Image1\] \[Image2\] \[Image3\] are the character reference images\./);
   }
-  console.log("PASS 多張參考圖：只收 1 張的模型送出前就拒；Veo 3.1 收 2-3 張（限 8 秒）送 reference_images");
+  console.log("PASS 多張參考圖：超過廠商上限送出前就拒；Seedance 收 3 張送 reference_images");
   // 5. Restart keeps polling the same prediction; cancel stops Replicate billing.
   {
     const fake = fakeProviders({ replicateStatus: "processing" });
     const { base, dataDir, server } = await isolatedServer("vw-rv-restart-", { fetchImpl: fake.fetchImpl, env });
-    const sent = await api(base)("/generations", video("veo-3-1-fast", { duration: 4 }));
+    const sent = await api(base)("/generations", video(SEED, { duration: 4 }));
     assert.equal(sent.status, 202);
     for (let i = 0; i < 50 && !JSON.parse(fs.readFileSync(path.join(dataDir, "jobs.json"), "utf8")).find((j) => j.id === sent.body.id)?.providerId; i++) await new Promise((r) => setTimeout(r, 50));
     server.close();
@@ -203,7 +204,7 @@ const video = (model, extra = {}) => ({ type: "video", mode: "reference", prompt
     const fake = fakeProviders({ replicateStatus: "processing", cancelOk: false });
     const { base } = await isolatedServer("vw-rv-cancel-refused-", { fetchImpl: fake.fetchImpl, env });
     const call = api(base);
-    const sent = await call("/generations", video("veo-3-1-fast", { duration: 4 }));
+    const sent = await call("/generations", video(SEED, { duration: 4 }));
     let job;
     for (let i = 0; i < 50 && !(job = (await call("/generations/" + sent.body.id)).body).providerId; i++) await new Promise((r) => setTimeout(r, 50));
     const refused = await call("/generations/" + sent.body.id + "/cancel", {});
@@ -217,7 +218,7 @@ const video = (model, extra = {}) => ({ type: "video", mode: "reference", prompt
     const fake = fakeProviders({ statusGate: gate });
     const { base, dataDir } = await isolatedServer("vw-rv-cancel-race-", { fetchImpl: fake.fetchImpl, env });
     const call = api(base);
-    const sent = await call("/generations", video("veo-3-1-fast", { duration: 4 }));
+    const sent = await call("/generations", video(SEED, { duration: 4 }));
     for (let i = 0; i < 50 && !JSON.parse(fs.readFileSync(path.join(dataDir, "jobs.json"), "utf8")).find((j) => j.id === sent.body.id)?.providerId; i++) await new Promise((r) => setTimeout(r, 50));
     const poll = call("/generations/" + sent.body.id);
     await new Promise((r) => setTimeout(r, 100));
@@ -294,6 +295,87 @@ const video = (model, extra = {}) => ({ type: "video", mode: "reference", prompt
     assert.equal(calls.length, before);
   }
   console.log("PASS Gemini Omni：有金鑰即預設；背景任務欄位正確；成品存檔；成本＝回覆 usage；取消叫 Google；5 秒送出前就拒");
+  // 9. 靜音 (card W12): Seedance is sent generate_audio:false; Gemini / Kling cannot switch sound off and are refused before
+  // any call with a sentence naming Seedance. Price unchanged (a muted run is not measured yet).
+  {
+    const fake = fakeProviders();
+    const { base } = await isolatedServer("vw-rv-mute-", { fetchImpl: fake.fetchImpl, env: { ...env, GEMINI_API_KEY: "test-only-gemini" } });
+    const call = api(base);
+    const mute = (model, duration = 5) => ({ ...video(model, { duration }), settings: { ...video(model, { duration }).settings, audio: "靜音" } });
+    for (const model of [KLING, OMNI]) {
+      const refused = await call("/generations", mute(model, 8));
+      assert.equal(refused.status, 400, model);
+      assert.match(refused.body.error.message, /一定有聲音（關不掉）.*Seedance 2\.0 Mini（可以關掉聲音）/, model);
+    }
+    assert.equal(fake.calls.length, 0, "靜音被拒的任務呼叫了供應商");
+    const sent = await call("/generations", mute(SEED));
+    assert.equal(sent.status, 202, JSON.stringify(sent.body));
+    const job = await settle(call, sent.body.id);
+    assert.equal(job.status, "succeeded", job.error);
+    const body = JSON.parse(fake.calls.find((c) => c.url.includes("/v1/models/")).body).input;
+    assert.equal(body.generate_audio, false, "靜音沒有送 generate_audio:false");
+    assert.equal(job.result.origin.costUsd, Math.round(5 * VIDEO_MOTION_RATES[SEED].usdPerSec * 1e6) / 1e6);
+  }
+  console.log("PASS 靜音：Seedance 送 generate_audio:false（價格照有聲）；Gemini、Kling 送出前就拒並白話指向 Seedance");
+  // 10. Removed models (Runway / Luma / Veo, 2026-11-30) in an old setting or an old job resent: the replacement runs and the
+  // job says so once (notice); the length is fitted; 靜音 goes to the model that can mute.
+  {
+    const fake = fakeProviders();
+    const { base } = await isolatedServer("vw-rv-removed-", { fetchImpl: fake.fetchImpl, env: { ...env, GEMINI_API_KEY: "test-only-gemini" } });
+    const call = api(base);
+    // Gemini key set: default = Omni; Runway's 5 s is not an Omni length -> Omni's default 8 s.
+    const runway = (await call("/generations", video("runway-gen4-turbo", { duration: 5 }))).body;
+    assert.equal(runway.notice, "Runway Gen-4 Turbo 已停止服務，已改用 Gemini Omni 1.2 Flash（8 秒）");
+    assert.deepEqual([runway.input.settings.model, runway.input.settings.duration], [OMNI, 8]);
+    const veo = (await call("/generations", video("veo-3-1", { duration: 6 }))).body;
+    assert.equal(veo.notice, "Google Veo 3.1 已停止服務，已改用 Gemini Omni 1.2 Flash");
+    assert.deepEqual([veo.input.settings.model, veo.input.settings.duration], [OMNI, 6]);
+    const silent = (await call("/generations", { ...video("veo-3-1-fast", { duration: 8 }), settings: { ...video("veo-3-1-fast", { duration: 8 }).settings, audio: "靜音" } })).body;
+    assert.equal(silent.notice, "Google Veo 3.1 Fast 已停止服務，已改用 Seedance 2.0 Mini");
+    assert.equal(silent.input.settings.model, SEED);
+    const live = (await call("/generations", video(SEED, { duration: 5 }))).body;
+    assert.equal(live.notice, undefined, "沒換模型的任務也有提示");
+    // The page prices a rerun (retry button) with the model the server will run: capabilities.retiredReplacements via
+    // shared/models.js rerunModel = generation-policy replaceRetired, for each kind of job.
+    const caps = (await call("/capabilities")).body;
+    assert.deepEqual(caps.retiredReplacements, { default: OMNI, mute: SEED, breakout: SEED, breakoutMute: SEED });
+    const page = { window: {} };
+    require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname, "../shared/models.js"), "utf8"), page);
+    const policy = require("../backend/generation-policy.cjs"), genv = { ...env, GEMINI_API_KEY: "test-only-gemini" };
+    for (const input of [video("veo-3-1", { duration: 6 }), { ...video("veo-3-1-fast"), settings: { ...video("veo-3-1-fast").settings, audio: "靜音" } }, { ...video("runway-gen4-turbo"), operation: "breakout" }, { ...video("luma-ray-3-2"), operation: "breakout", settings: { ...video("luma-ray-3-2").settings, audio: "靜音" } }, video(KLING)])
+      assert.equal(page.window.VideoWorkbenchVideoModels.rerunModel(caps, input), policy.replaceRetired(input, genv)?.input.settings.model ?? input.settings.model, JSON.stringify(input.settings));
+  }
+  // An old job still running when the removal shipped is polled and charged at the rate it was sent at; an old failed job
+  // retried runs the replacement with the notice. Old job records are not rewritten.
+  {
+    const fake = fakeProviders({ replicateStatus: "processing" });
+    const { base, dataDir, server } = await isolatedServer("vw-rv-oldjob-", { fetchImpl: fake.fetchImpl, env });
+    const sent = (await api(base)("/generations", video(SEED, { duration: 8 }))).body;
+    const file = path.join(dataDir, "jobs.json");
+    for (let i = 0; i < 50 && !JSON.parse(fs.readFileSync(file, "utf8")).find((j) => j.id === sent.id)?.providerId; i++) await new Promise((r) => setTimeout(r, 50));
+    server.close();
+    const records = JSON.parse(fs.readFileSync(file, "utf8")), running = records.find((j) => j.id === sent.id);
+    running.input.settings.model = "veo-3-1-fast";
+    running.video = { id: "veo-3-1-fast", provider: "Replicate", model: "google/veo-3.1-fast", seconds: 8 };
+    const failed = { ...structuredClone(running), id: "old-failed-luma", status: "failed", error: "供應商失敗", providerId: undefined, video: { id: "luma-ray-3-2", provider: "Replicate", model: "luma/ray-3.2", seconds: 5 } };
+    failed.input.settings = { ...failed.input.settings, model: "luma-ray-3-2", duration: 5 };
+    fs.writeFileSync(file, JSON.stringify([...records, failed]));
+    const done = fakeProviders();
+    const again = require("../server.cjs").createServer({ dataDir, env: { OPENAI_API_KEY: "test-only", ...env }, fetchImpl: done.fetchImpl });
+    await new Promise((r) => again.listen(0, "127.0.0.1", r));
+    again.unref();
+    const call = api("http://127.0.0.1:" + again.address().port);
+    const finished = await settle(call, sent.id);
+    assert.equal(finished.status, "succeeded", finished.error);
+    assert.equal(finished.result.origin.costUsd, Math.round(8 * 0.10 * 1e6) / 1e6, "舊 Veo 任務沒有照送出時的價格計費");
+    assert.equal(finished.input.settings.model, "veo-3-1-fast", "舊任務紀錄被改寫");
+    const retried = await call("/generations/old-failed-luma/retry", {});
+    assert.equal(retried.status, 202, JSON.stringify(retried.body));
+    assert.equal(retried.body.notice, "Luma Ray 3.2 已停止服務，已改用 Seedance 2.0 Mini");
+    assert.deepEqual([retried.body.input.settings.model, retried.body.input.settings.duration], [SEED, 5]);
+    assert.equal((await call("/generations/old-failed-luma")).body.input.settings.model, "luma-ray-3-2", "舊失敗任務紀錄被改寫");
+  }
+  console.log("PASS 已移除的 Runway／Luma／Veo：舊設定與舊任務重跑改用替代模型並提示一次（長度配合、靜音給 Seedance）；進行中的舊任務照原價計費、紀錄不改寫");
   process.exit(0);
 })().catch((e) => {
   console.error(e);

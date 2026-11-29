@@ -2,13 +2,8 @@
 // share, so the model list, the length and the prompt cannot drift between what the button shows and what runs.
 // Models come from /capabilities videoModels (backend/generation-policy.cjs), never a second list here.
 (function (root) {
-  // Operator rule: no Chinese-origin AI models anywhere. Matched on every name a row carries (id, label, vendor, slug),
-  // so a future row (e.g. a Replicate Kling slug) is dropped here even if it accepts a first frame.
-  const CHINESE_ORIGIN =
-    /seedance|bytedance|doubao|kling|kuaishou|hailuo|minimax|\bwan[-_ .]?\d|wanx|alibaba|qwen|tongyi|hunyuan|tencent|vidu|shengshu|pixverse|cogvideo|zhipu|baidu|ernie|stepfun|step-video|skyreels|kunlun/i;
-  const chineseOrigin = (m) => CHINESE_ORIGIN.test([m?.id, m?.label, m?.vendor, m?.provider, m?.model].join(" "));
   // The post must stay the first frame: only rows whose image input IS the first frame (generation-policy firstFrame).
-  const eligible = (models) => (Array.isArray(models) ? models : []).filter((m) => m && m.firstFrame === true && !chineseOrigin(m));
+  const eligible = (models) => (Array.isArray(models) ? models : []).filter((m) => m && m.firstFrame === true);
   // 5 s like the reference; a model without 5 s runs its shortest length above 5 (the button says which).
   const seconds = (m) => {
     const d = (m?.durations || []).map(Number).filter(Number.isFinite).sort((a, b) => a - b);
@@ -49,9 +44,10 @@
   // says (tests/breakout.cjs). Written from the reference product's working prompt (2026-11-14): a locked screen
   // recording, a live 3D scene only in the photo, the interface as a flat printed layer hidden only where the subject
   // passes in front of it, a still first second then a sudden breakout. Generic words only: no platform is named.
-  // PROMPT_MAX: Runway's API takes at most 1000 characters of prompt. Counted in UTF-16 units (the strictest count an API
+  // PROMPT_MAX: the strictest prompt limit of the first-frame models (schemas read 2026-11-30): Seedance 2.0 Mini 4000
+  // characters; Kling 4.0 Flash 26,000 English / 11,000 non-English. Counted in UTF-16 units (the strictest count an API
   // may use; one emoji can be several), the subject is cut by whole graphemes until the whole prompt fits.
-  const PROMPT_MAX = 1000;
+  const PROMPT_MAX = 4000;
   const SHOT = "Locked-off screen recording of one social media post, framed as the first frame throughout; no camera move, zoom, scroll or cut.";
   const LOOK = "Realistic scale and perspective, lighting matching the photo; debris or motion blur only at the photo edge.";
   const STILL =
@@ -68,7 +64,7 @@
     if (!parts.length) throw Error("請描述衝出畫面的主角");
     return text(parts.join(""));
   }
-  const api = { chineseOrigin, eligible, seconds, usd, byPrice, prompt, STILL, PROMPT_MAX, LAYOUTS, OUTPUT_RATIOS, modelRatio, outputHeight, outputSize, graphemes, SUBJECT_MAX };
+  const api = { eligible, seconds, usd, byPrice, prompt, STILL, PROMPT_MAX, LAYOUTS, OUTPUT_RATIOS, modelRatio, outputHeight, outputSize, graphemes, SUBJECT_MAX };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.VideoWorkbenchBreakout = api;
 })(typeof window !== "undefined" ? window : globalThis);

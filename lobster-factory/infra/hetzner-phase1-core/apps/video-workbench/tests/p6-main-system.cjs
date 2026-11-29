@@ -319,7 +319,10 @@ const IMAGE_USAGE = { input_tokens: 50, output_tokens: 4160, input_tokens_detail
     // 6b. Per provider kind: real cost from next-admin's tables; a model with no price is refused before the call.
     {
       const costs = require("../backend/provider-cost.cjs");
-      near(costs.videoUsd("veo-3-1-fast", 8), 8 * rates.VIDEO_MOTION_RATES["veo-3-1-fast"].usdPerSec, "影片");
+      near(costs.videoUsd("seedance-2-0-mini", 8), 8 * rates.VIDEO_MOTION_RATES["seedance-2-0-mini"].usdPerSec, "影片");
+      // Removed 2026-11-30: a job sent before still finishes at its rate; a new run is refused before the call (W12).
+      near(costs.videoUsd("veo-3-1-fast", 8), 8 * rates.RETIRED_VIDEO_MOTION_RATES["veo-3-1-fast"].usdPerSec, "已移除模型的舊任務");
+      assert.throws(() => costs.priceOf("video", "veo-3-1-fast"), /尚無價目/, "已移除的 Veo 仍可新開付費任務");
       assert.throws(() => costs.videoUsd("sora-2", 8), /尚無價目/, "Sora 2 已下線：不再計價");
       const tts = rates.OPENAI_TTS_RATES["gpt-4o-mini-tts"];
       near(costs.speechUsd("gpt-4o-mini-tts", 1000, 90), (1000 * tts.textInPerM + 90 * tts.audioTokensPerSec * tts.audioOutPerM) / 1e6, "語音（字數＋音檔秒數）");
@@ -362,7 +365,7 @@ const IMAGE_USAGE = { input_tokens: 50, output_tokens: 4160, input_tokens_detail
       await new Promise((r) => vs.listen(0, "127.0.0.1", r));
       try {
         const vport = vs.address().port;
-        const sent = await request(vport, "POST", "/api/vw/generations", who(), JSON.stringify({ type: "video", mode: "reference", prompt: "海邊日出", settings: { model: "veo-3-1-fast", ratio: "16:9", quality: "720p", duration: 8 }, idempotencyKey: "w4-video" }));
+        const sent = await request(vport, "POST", "/api/vw/generations", who(), JSON.stringify({ type: "video", mode: "reference", prompt: "海邊日出", settings: { model: "seedance-2-0-mini", ratio: "16:9", quality: "720p", duration: 8 }, idempotencyKey: "w4-video" }));
         assert.equal(sent.status, 202, sent.body);
         const id = JSON.parse(sent.body).id;
         let job;
@@ -372,7 +375,7 @@ const IMAGE_USAGE = { input_tokens: 50, output_tokens: 4160, input_tokens_detail
           assert.ok(["queued", "running", "succeeded"].includes(job.status), JSON.stringify(job));
           await new Promise((r) => setTimeout(r, 30));
         }
-        const expected = Math.round(8 * rates.VIDEO_MOTION_RATES["veo-3-1-fast"].usdPerSec * 1e6) / 1e6;
+        const expected = Math.round(8 * rates.VIDEO_MOTION_RATES["seedance-2-0-mini"].usdPerSec * 1e6) / 1e6;
         assert.equal(job.result.origin.costUsd, expected);
         assert.equal(job.costUsd, expected, "成功的影片 job 要回自己的 costUsd");
         await wait(() => calls.usage.some((u) => u.job_id === id));

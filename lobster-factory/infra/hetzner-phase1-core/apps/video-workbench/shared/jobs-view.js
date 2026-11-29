@@ -381,6 +381,13 @@
       cancel.hidden = !["queued", "running"].includes(v.status);
       result.replaceChildren();
       if (v.error) result.textContent = typeof v.error === "string" ? v.error : String(v.error.message ?? "失敗");
+      // The server ran another model than the one asked (a retired one: backend/generation-policy.cjs replaceRetired).
+      if (v.notice) {
+        const notice = document.createElement("p");
+        notice.className = "note";
+        notice.textContent = v.notice;
+        result.prepend(notice);
+      }
       // A result's own remark (e.g. 破框: finishing stopped, the model's file delivered) is part of what was delivered.
       if (v.result?.note) {
         const note = document.createElement("p");

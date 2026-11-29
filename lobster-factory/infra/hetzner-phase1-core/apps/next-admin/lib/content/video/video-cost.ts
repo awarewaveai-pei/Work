@@ -12,6 +12,7 @@
  * 定價來源唯一：`lib/ai/cost-model.ts`（TEXT_FEATURES / IMAGE_RATES / TWD_RATE）。改價只動那檔。
  */
 import { TEXT_FEATURES, TEXT_RATES, IMAGE_RATES, DEFAULT_IMAGE_MODEL, VIDEO_MOTION_RATES } from "../../ai/cost-model";
+import { isVideoMotionModel } from "../../ai/video-motion-models";
 import { featureUnitCostUsd, imageCostUsd, textCallCostUsd, usdToNtd } from "../../ai/cost-calculator";
 import { TEXT_FEATURE_DEFAULTS } from "../../ai/text-model-options";
 
@@ -147,7 +148,8 @@ export function computeVideoCost(
       // applyVideoMotionToPrimaryFormat 的 MAX_MOTION_SCENES）——不是 customScenes × formatCount，
       // 那是舊版估法，會把「其實只在一個格式跑、且最多 3 場」誤估成「每格式每場都跑」。
       const MAX_MOTION_SCENES = 3;
-      const motion = cfg.videoMotionModel ? VIDEO_MOTION_RATES[cfg.videoMotionModel] : undefined;
+      // An id no longer in MOTION_MODELS (Runway / Veo / Luma, removed 2026-11-30) = no motion, $0, like the pipeline.
+      const motion = isVideoMotionModel(cfg.videoMotionModel) ? VIDEO_MOTION_RATES[cfg.videoMotionModel] : undefined;
       unitUsd = motion ? motion.usdPerSec * motion.defaultDurationSec : 0;
       count = Math.min(MAX_MOTION_SCENES, Math.max(0, cfg.customScenes));
       if (motion) { tool = motion.label; vendor = motion.vendor; note = `僅主要輸出比例的前 ${MAX_MOTION_SCENES} 個自訂場景，每場 ${motion.defaultDurationSec}s，$${motion.usdPerSec}/秒`; }
