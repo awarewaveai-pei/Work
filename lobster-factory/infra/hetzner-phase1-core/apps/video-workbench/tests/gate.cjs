@@ -56,6 +56,7 @@ const tests = [
   "b25-stock-freeze",
   "u4-scene-image",
   "style-literals",
+  "w1-story-cast",
 ];
 const checks = [
   "server.cjs",
