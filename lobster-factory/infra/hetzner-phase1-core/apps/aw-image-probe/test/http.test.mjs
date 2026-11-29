@@ -6,12 +6,12 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
-test('real HTTP MCP: secret gate, eight tools, fileParams contract, validation and old text tool', async t => {
+test('real HTTP MCP: secret gate, nine tools, fileParams contract, validation and old text tool', async t => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'aw-wp05-http-'));
   const secret = 'a'.repeat(48);
   const child = spawn(process.execPath, ['server.mjs'], {
     cwd: fileURLToPath(new URL('..', import.meta.url)),
-    env: { ...process.env, PORT: '0', PROBE_SECRET: secret, PROBE_INBOX: dir, PROBE_SITES_JSON: '{}' }, stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, PORT: '0', PROBE_SECRET: secret, PROBE_INBOX: dir, PROBE_SITES_JSON: '{}', CONTENT_INTAKE_SECRET: '' }, stdio: ['ignore', 'pipe', 'pipe'],
   });
   t.after(() => child.kill());
   const port = await new Promise((resolve, reject) => {
@@ -29,8 +29,9 @@ test('real HTTP MCP: secret gate, eight tools, fileParams contract, validation a
   assert.equal((await fetch(origin + '/mcp/' + secret)).status, 405);
   assert.equal((await (await fetch(origin + '/health')).json()).version, '0.4.0');
   const tools = (await call('tools/list')).result.tools;
-  assert.deepEqual(tools.map(x => x.name).sort(), ['create_test_post', 'get_article_history', 'get_job_status', 'get_sites', 'log_note', 'receive_image', 'receive_images', 'submit_article']);
-  assert.deepEqual((await call('tools/call', { name: 'get_sites', arguments: {} })).result.structuredContent.sites, []);
+  assert.deepEqual(tools.map(x => x.name).sort(), ['create_test_post', 'get_article_history', 'get_brief', 'get_job_status', 'get_sites', 'log_note', 'receive_image', 'receive_images', 'submit_article']);
+  // S1: the list is next-admin's; without CONTENT_INTAKE_SECRET the probe asks nobody
+  assert.equal((await call('tools/call', { name: 'get_sites', arguments: {} })).result.structuredContent.error, 'intake_not_configured');
   const tool = tools.find(x => x.name === 'create_test_post');
   assert.deepEqual(tool._meta['openai/fileParams'], ['images']);
   assert.equal(tool.inputSchema.properties.images.minItems, 4); assert.equal(tool.inputSchema.properties.images.maxItems, 10);

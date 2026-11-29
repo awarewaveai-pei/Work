@@ -24,7 +24,7 @@
 
 | 參數 | 契約 |
 |---|---|
-| `site_id` | `get_sites` 的站點 ID；同時要在 next-admin `CONTENT_INTAKE_SITE_MAP` 對照到 `wp_sites.id`，否則回 `intake_site_not_found` |
+| `site_id` | `get_sites` 的站點 ID。站點檢查問 next-admin `GET /api/internal/content/intake-sites`（S1），不讀 `PROBE_SITES_JSON`；不在清單回 `site_not_allowed`，清單讀不到回 `intake_unreachable`／`intake_http_*`（`retryable: true`，什麼都沒送） |
 | `request_id` | 同 `create_test_post`：8–100 字元英數／底線／連字號；重試必須沿用 |
 | `markdown` | 全文，最多 400,000 字元；含 meta 區塊（`SEO_TITLE`、`META_DESC`、`FOCUS_KEYWORD`、`COVER_TITLE`、`COVER_SUBTITLE`）與每張內文圖一個 `IMAGE_PLACEHOLDER_N` |
 | `body_images` | 3–4 個原生圖片檔案，依佔位符順序；數量要等於佔位符數 |
@@ -38,11 +38,14 @@
 - 回傳成功：`topic_id`、`topic_status`、`created`、`missing_social`、`note?`（如每日上限）、`images[]`（角色、網址、容量、尺寸）。失敗：`error`（`intake_invalid`／`intake_forbidden`／`intake_site_not_found`／`intake_duplicate_keyword`／`intake_blocked` 為 next-admin 的明確拒絕，附中文 `message`）、`retryable`。
 - 重試：同 `site_id`＋`request_id` 沿用同一排他 claim（`test-post-state`）。已收到 202 或明確拒絕 → 只回原結果（`replayed: true`），不再上傳也不再送。下載／壓縮／上傳失敗 → 釋放 claim，`retryable: true`。已上傳但 next-admin 回應不明（連不上、401、5xx）→ `retryable: true`，重試只用已存網址重送；內部路由對同一 `request_id` 回同一題目，不會多建。內容改了卻沿用 ID → `request_id_conflict`。
 
+- 私鑰：`create_test_post` 與 `get_article_history` 仍直接打 WordPress Bridge，所以 `PROBE_SITES_JSON` 的私鑰還在。G6 已通過，下一步停用 `create_test_post`，之後把 `get_article_history` 也改問 next-admin，再從 `.env` 清掉私鑰（都不在 S1）。
+
 ## 查詢工具
 
 | 工具 | 參數與結果 |
 |---|---|
-| `get_sites` | 無參數；只回核准站點 ID／名稱／網址、草稿與圖片規則；不回密碼、key_id 或私鑰 |
+| `get_sites` | 無參數；轉呼叫 next-admin `GET /api/internal/content/intake-sites`（Bearer `CONTENT_INTAKE_SECRET`）。清單只有一份 `wp_sites`：同時符合 `content_defaults.externalIntake = true`、組織可用操作者訂閱、在 `CONTENT_INTAKE_SITE_MAP` 裡。回 `site_id`／`name`／`url`／`channels`（已連頻道的 writer key）／`daily_count`＋`submit_article` 圖片規則；不回任何金鑰 |
+| `get_brief` | `site_id`；寫稿前先呼叫。轉呼叫 `GET /api/internal/content/intake-brief?site_id=`：網站策略（語言、目標國家、語氣、文章類型、易讀度、人稱、品牌語氣、行銷簡報、讀者輪廓、必附段落、禁用詞、圖片風格）、已連頻道與字數上限、近 90 天題目、本月提案中／已核准未做的題目、今天還可交幾篇（`daily.remaining`）、交稿格式。不在清單回 `site_not_allowed` |
 | `get_article_history` | `site_id`、`limit`（1–50，預設20）；讀真 WordPress 的近期公開文章＋最新30篇草稿，並非完整歷史或獨立內容策略資料庫 |
 | `get_job_status` | `site_id`＋`request_id`；讀持久提交階段、已知 Post／Media ID 與原始結果；`submit_article` 另以內部路由 GET 讀題目現況 `topic: { topic_id, status, last_error }`（沒有題目為 `null`，讀不到附 `topic_error`）；不重送、不代表持續監控後續公開狀態 |
 
@@ -54,7 +57,7 @@
 
 - `existing-runtime.mjs` 是 `build-shared.mjs` 從 `next-admin/lib/studio/wp-web-image.ts` 與 `lib/storage/r2.ts` 產生的套件；不另維護壓縮或 R2 邏輯。來源修改後跑 `npm run build:shared`；測試對照來源 SHA-256（統一 LF）。
 - WordPress 走現有 Ed25519 `/aware-wave-bridge/v1/post`、`/post/read`、`/draft/update`、`/drafts`；沿用 PostCreator、MediaSideloader、BlockLibrary、CAS 草稿更新。沒有安裝第二個 WordPress 系統，也沒有修改外掛。
-- `.env` 只在 ks-aw-01：`PROBE_SECRET`、`PROBE_SITES_JSON`（網站 ID → `base_url/key_id/private_key`，可加 `name`、`image_blocks: core|kadence`；預設沿用 Kadence）、`R2_API_TOKEN`、`R2_ACCOUNT_ID`、`R2_DESIGNS_BUCKET`、`R2_DESIGNS_PUBLIC_BASE`、`CONTENT_INTAKE_SECRET`（與 next-admin 同名變數同值）。不得輸出或提交。Soulful 本輪只授權手動觸發測試草稿，沒有開啟自動發文。
+- `.env` 只在 ks-aw-01：`PROBE_SECRET`、`PROBE_SITES_JSON`（網站 ID → `base_url/key_id/private_key`，可加 `name`、`image_blocks: core|kadence`；預設沿用 Kadence；S1 起只剩 `create_test_post`／`get_article_history` 讀它，`get_job_status` 認它或 next-admin 清單任一）、`R2_API_TOKEN`、`R2_ACCOUNT_ID`、`R2_DESIGNS_BUCKET`、`R2_DESIGNS_PUBLIC_BASE`、`CONTENT_INTAKE_SECRET`（與 next-admin 同名變數同值）。不得輸出或提交。Soulful 本輪只授權手動觸發測試草稿，沒有開啟自動發文。
 - 舊 `.secret`、`.url`、inbox、cloudflared 與 tunnel.sh 原地保留，均排除 Git。原生檔、log、提交紀錄不進映像／Git。MCP URL 路徑是憑證，不放 README、WORKLOG 或 GitHub。
 - 下載只允許 OpenAI 圖片來源，逐跳檢查轉址，上限 20 MiB／檔、30 秒；單圖 25 MP 解碼上限。動畫拒絕。`PROBE_ALLOW_HTTP=1` 只允許 loopback，僅隔離 E2E 使用，正式 compose 不設定。
 - `site_id`＋提交 ID 固定內容意圖；同一 ID 可在不同站獨立提交。圖片原始 SHA-256＋網站＋標題＋HTML 再做去重。`/data/inbox/test-post-state` 的排他 claim 和遠端寫入前紀錄跨重啟持續存在；讀取舊0.2紀錄時先驗網站歸屬，避免升級重建舊草稿或跨站洩漏結果。結果不確定時保留失敗與已知 ID，禁止自動重建；不刪操作者草稿，也不自動發布。

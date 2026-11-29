@@ -9,7 +9,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { fetchImage } from "./download.mjs";
 import { createTestPost, TestPostInput, configuredSites } from "./test-post.mjs";
-import { getSites, getArticleHistory, getJobStatus } from "./site-tools.mjs";
+import { getSites, getBrief, getArticleHistory, getJobStatus } from "./site-tools.mjs";
 import { submitArticle, SubmitArticleInput } from "./submit-article.mjs";
 const VERSION = "0.4.0";
 
@@ -72,7 +72,10 @@ function buildServer() {
       return { isError: true, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
     }
   });
-  readTool('get_sites', 'List authorized WordPress test sites and image rules. Returns no passwords or signing keys. Use before selecting site_id. This deployment supports draft creation only.', {}, () => getSites());
+  readTool('get_sites', 'List the sites that take hand-ins (submit_article): site_id, name, url, connected social channels, articles per day, and the picture rules. Returns no passwords or keys. Call first, then get_brief for each site before writing.', {}, () => getSites());
+  readTool('get_brief', 'Call BEFORE writing for a site from get_sites. Returns its writing brief: language, country, tone, article type, readability, point of view, brand voice, marketing brief, audience, must-carry paragraphs, forbidden terms, image style; connected channels with their length limits (write social text only for these); titles and keywords of the last 90 days (do not repeat them); open topics of this month (write these first); how many articles the site can still take today (remaining = 0: do not submit); and the submission format (meta block, IMAGE_PLACEHOLDER_N, body 3:2, cover 16:9 without text, square 1:1 optional).', {
+    site_id: TestPostInput.shape.site_id,
+  }, getBrief);
   readTool('get_article_history', 'Read recent published posts and up to the latest 30 drafts from ONE authorized site to check recent topic duplication. This is a bounded recent history, not a complete archive.', {
     site_id: TestPostInput.shape.site_id, limit: z.number().int().min(1).max(50).default(20),
   }, getArticleHistory);

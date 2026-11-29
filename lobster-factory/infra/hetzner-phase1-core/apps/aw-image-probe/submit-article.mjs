@@ -1,5 +1,6 @@
 // G4 submit_article: native ChatGPT pictures -> WebP in R2 (no crop: next-admin cuts ratios, G2) -> the article and the
 // picture URLs handed to next-admin's internal route, which makes the topic (acceptExternalSubmission).
+// S1: which sites take hand-ins is next-admin's list (GET intake-sites), not PROBE_SITES_JSON: the probe holds no keys for them.
 import { createHash } from 'node:crypto';
 import { mkdir, unlink } from 'node:fs/promises';
 import path from 'node:path';
@@ -7,13 +8,14 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import { fetchImage } from './download.mjs';
 import { toWebUnder150KB, putDesignObject, buildWebImageKey } from './existing-runtime.mjs';
-import { TestPostInput, configuredSites, stateDir, requestFile, loadRequestJob, claim, atomicJson, serialized } from './test-post.mjs';
+import { TestPostInput, stateDir, requestFile, loadRequestJob, claim, atomicJson, serialized } from './test-post.mjs';
 
 const hash = (v) => createHash('sha256').update(v).digest('hex');
 const MAX_WEB_BYTES = 200_000;
 /** Same limit as next-admin lib/content/topics/external-submission.ts MAX_MARKDOWN_CHARS. */
 export const MAX_MARKDOWN_CHARS = 400_000;
-export const INTAKE_URL = 'http://next-admin:3000/api/internal/content/external-submission';
+export const INTAKE_BASE = 'http://next-admin:3000/api/internal/content';
+export const INTAKE_URL = `${INTAKE_BASE}/external-submission`;
 
 const NativeFile = z.object({ download_url: z.string(), file_id: z.string().min(1), mime_type: z.string().optional(), file_name: z.string().optional() });
 export const SubmitArticleInput = z.object({
@@ -28,7 +30,37 @@ export const SubmitArticleInput = z.object({
 }).strict();
 
 function intakeDeps(overrides = {}) {
-  return { fetch, secret: (process.env.CONTENT_INTAKE_SECRET || '').trim(), intakeUrl: INTAKE_URL, ...overrides };
+  return { fetch, secret: (process.env.CONTENT_INTAKE_SECRET || '').trim(), intakeUrl: INTAKE_URL, intakeBase: INTAKE_BASE, ...overrides };
+}
+
+/** GET one of next-admin's internal content routes with the Bearer secret: { status, ok, value } (value = parsed JSON or null). */
+async function intakeGet(deps, url) {
+  if (!deps.secret) throw Error('intake_not_configured');
+  let res;
+  try {
+    res = await deps.fetch(url, { redirect: 'error', signal: AbortSignal.timeout(20_000), headers: { Authorization: `Bearer ${deps.secret}` } });
+  } catch { throw Error('intake_unreachable'); }
+  return { status: res.status, ok: res.ok, value: await res.json().catch(() => null) };
+}
+
+/** S1: the sites next-admin takes hand-ins for: [{ site_id, name, url, channels, daily_count }]. Throws when it cannot say. */
+export async function listIntakeSites(overrides = {}) {
+  const deps = intakeDeps(overrides);
+  const r = await intakeGet(deps, `${deps.intakeBase}/intake-sites`);
+  if (!r.ok || r.value?.ok !== true) throw Error(`intake_http_${r.status}`);
+  if (!Array.isArray(r.value.sites)) throw Error('intake_response_invalid');
+  return r.value.sites;
+}
+
+/** S2: one listed site's writing brief, or null when next-admin does not list the site. */
+export async function getIntakeBrief(siteId, overrides = {}) {
+  const deps = intakeDeps(overrides);
+  const url = new URL(`${deps.intakeBase}/intake-brief`);
+  url.searchParams.set('site_id', siteId);
+  const r = await intakeGet(deps, url);
+  if (r.status === 404 && r.value?.code === 'site_not_found') return null;
+  if (!r.ok || r.value?.ok !== true || !r.value.brief || typeof r.value.brief !== 'object') throw Error(`intake_http_${r.status}`);
+  return r.value.brief;
 }
 const known = (e, fallback) => /^[a-z][a-z0-9_]{1,140}$/.test(e?.message || '') ? e.message : fallback;
 
@@ -52,16 +84,11 @@ async function postIntake(deps, payload) {
 /** The topic next-admin made for (site_id, request_id): { topic_id, status, last_error }, or null when there is none. */
 export async function getIntakeTopic(siteId, requestId, overrides = {}) {
   const deps = intakeDeps(overrides);
-  if (!deps.secret) throw Error('intake_not_configured');
   const url = new URL(deps.intakeUrl);
   url.searchParams.set('site_id', siteId); url.searchParams.set('request_id', requestId);
-  let res;
-  try {
-    res = await deps.fetch(url, { redirect: 'error', signal: AbortSignal.timeout(20_000), headers: { Authorization: `Bearer ${deps.secret}` } });
-  } catch { throw Error('intake_unreachable'); }
-  const v = await res.json().catch(() => null);
-  if (res.status === 404 && v?.code === 'topic_not_found') return null;
-  if (!res.ok || v?.ok !== true) throw Error(`intake_http_${res.status}`);
+  const { status, ok, value: v } = await intakeGet(deps, url);
+  if (status === 404 && v?.code === 'topic_not_found') return null;
+  if (!ok || v?.ok !== true) throw Error(`intake_http_${status}`);
   return { topic_id: v.topicId, status: v.status, last_error: v.lastError ?? null };
 }
 
@@ -81,11 +108,15 @@ async function toWeb(deps, file) {
 
 async function execute(input, overrides) {
   const args = SubmitArticleInput.parse(input);
-  const deps = { sites: configuredSites, download: fetchImage, encode: toWebUnder150KB, put: putDesignObject, key: buildWebImageKey, ...intakeDeps(overrides), ...overrides };
+  const deps = { download: fetchImage, encode: toWebUnder150KB, put: putDesignObject, key: buildWebImageKey, ...intakeDeps(overrides), ...overrides };
   const { site_id, request_id } = args;
-  const sites = deps.sites();
-  if (!Object.hasOwn(sites, site_id)) return { ok: false, error: 'site_not_allowed', allowed_sites: Object.keys(sites) };
   if (!deps.secret) return { ok: false, request_id, site_id, error: 'intake_not_configured', retryable: false };
+  let listed;
+  try { listed = (await listIntakeSites(deps)).map(s => s.site_id); } catch (e) {
+    const code = known(e, 'intake_unavailable');
+    return { ok: false, request_id, site_id, error: code, errors: [{ stage: 'sites', code }], retryable: true };
+  }
+  if (!listed.includes(site_id)) return { ok: false, error: 'site_not_allowed', allowed_sites: listed };
   const roles = [...args.body_images.map(() => 'body'), 'cover', ...(args.square_image ? ['square'] : [])];
   const files = [...args.body_images, args.cover_image, ...(args.square_image ? [args.square_image] : [])];
   // Explicit ID pins retries even when OpenAI's signed download URLs expire or change.

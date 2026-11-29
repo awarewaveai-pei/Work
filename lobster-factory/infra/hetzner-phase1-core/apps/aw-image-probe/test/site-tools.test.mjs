@@ -3,22 +3,43 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { getSites, getArticleHistory, getJobStatus } from '../site-tools.mjs';
+import { getSites, getBrief, getArticleHistory, getJobStatus } from '../site-tools.mjs';
+import { INTAKE_BASE } from '../submit-article.mjs';
 import { requestFile } from '../test-post.mjs';
 import { coreImageBlocks, replaceOwnedImageTail } from '../post-content.mjs';
 import { createHash } from 'node:crypto';
 const sites = { 'aware-wave': { base_url: 'https://aware-wave.test', name: 'Aware Wave', private_key: 'SECRET', key_id: 'KEY' }, soulful: { base_url: 'https://soulful.test', private_key: 'OTHER_SECRET' } };
-test('site discovery never returns bridge credentials', () => {
-  const result = getSites(sites); assert.equal(result.sites.length, 2);
-  assert.equal(JSON.stringify(result).includes('SECRET'), false); assert.equal(JSON.stringify(result).includes('key_id'), false);
-  assert.deepEqual(result.sites[0].publication_modes, ['draft']);
+/** next-admin's intake routes in memory: GET intake-sites lists aware-wave; GET intake-brief knows only aware-wave. */
+const intake = (seen = []) => ({ secret: 'intake-secret', fetch: async (url, init) => {
+  seen.push({ url: String(url), auth: init.headers.Authorization });
+  const u = new URL(String(url));
+  if (u.pathname.endsWith('/intake-sites')) return { status: 200, ok: true, json: async () => ({ ok: true, sites: [{ site_id: 'aware-wave', name: 'Aware Wave', url: 'https://aware-wave.test', channels: ['facebook'], daily_count: 2 }] }) };
+  if (u.searchParams.get('site_id') === 'aware-wave') return { status: 200, ok: true, json: async () => ({ ok: true, brief: { site_id: 'aware-wave', daily: { allowed: 2, submitted_today: 1, remaining: 1 } } }) };
+  return { status: 404, ok: false, json: async () => ({ ok: false, code: 'site_not_found' }) };
+} });
+test('S1: get_sites lists the intake sites from next-admin, not PROBE_SITES_JSON, and returns no credentials', async () => {
+  process.env.PROBE_SITES_JSON = JSON.stringify(sites);
+  try {
+    const seen = [], result = await getSites({ intake: intake(seen) });
+    assert.deepEqual(result.sites.map(s => [s.site_id, s.channels, s.daily_count]), [['aware-wave', ['facebook'], 2]]);
+    assert.deepEqual(seen, [{ url: `${INTAKE_BASE}/intake-sites`, auth: 'Bearer intake-secret' }]);
+    assert.equal(JSON.stringify(result).includes('SECRET'), false); assert.equal(JSON.stringify(result).includes('key_id'), false);
+    await assert.rejects(getSites({ intake: { secret: '' } }), /intake_not_configured/);
+  } finally { delete process.env.PROBE_SITES_JSON; }
+});
+test('S2: get_brief forwards to intake-brief; a site next-admin does not list is refused', async () => {
+  const seen = [];
+  const b = await getBrief({ site_id: 'aware-wave' }, { intake: intake(seen) });
+  assert.equal(b.ok, true); assert.deepEqual(b.daily, { allowed: 2, submitted_today: 1, remaining: 1 });
+  assert.equal(seen[0].url, `${INTAKE_BASE}/intake-brief?site_id=aware-wave`); assert.equal(seen[0].auth, 'Bearer intake-secret');
+  assert.deepEqual(await getBrief({ site_id: 'soulful' }, { intake: intake() }), { ok: false, site_id: 'soulful', error: 'site_not_allowed' });
 });
 test('job lookup separates sites, rejects missing and mismatched ownership', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'aw-wp06-jobs-'));
   const jobName = 'job-' + 'a'.repeat(64), request_id = 'shared-id-001';
   await writeFile(requestFile(dir, 'aware-wave', request_id), JSON.stringify({ job: jobName }));
   await writeFile(path.join(dir, jobName + '.json'), JSON.stringify({ site_id: 'aware-wave', request_id, stage: 'complete', post_id: 77, result: { ok: true, post_id: 77 } }));
-  const deps = { sites, stateDir: dir };
+  const deps = { sites, stateDir: dir, intake: intake() };
   assert.equal((await getJobStatus({ site_id: 'aware-wave', request_id }, deps)).post_id, 77);
   assert.equal((await getJobStatus({ site_id: 'soulful', request_id }, deps)).error, 'job_not_found');
   const legacyName = 'request-' + createHash('sha256').update(request_id).digest('hex') + '.json';

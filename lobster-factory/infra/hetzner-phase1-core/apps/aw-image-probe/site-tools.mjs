@@ -1,19 +1,27 @@
 import { configuredSites, bridgeCall, loadRequestJob, stateDir } from './test-post.mjs';
-import { getIntakeTopic } from './submit-article.mjs';
+import { getIntakeTopic, listIntakeSites, getIntakeBrief } from './submit-article.mjs';
 
 function siteOf(id, sites) {
   if (!Object.hasOwn(sites, id)) throw Error('site_not_allowed');
   return sites[id];
 }
-export function getSites(sites = configuredSites()) {
-  return { ok: true, sites: Object.entries(sites).map(([site_id, s]) => ({
-    site_id, name: s.name || new URL(s.base_url).hostname, url: s.base_url,
-    publication_modes: ['draft'], images: { min: 4, max: 10, cover_ratio: '4:3', inline_ratio: '3:2', max_bytes_exclusive: 200_000 },
+/** S1: next-admin's hand-in site list (wp_sites; no keys), with submit_article's picture rules. */
+export async function getSites(deps = {}) {
+  const sites = await listIntakeSites(deps.intake);
+  return { ok: true, sites: sites.map(s => ({
+    site_id: s.site_id, name: s.name, url: s.url, channels: s.channels, daily_count: s.daily_count,
+    images: { body: { min: 3, max: 4, ratio: '3:2' }, cover: { ratio: '16:9', text: false }, square: { ratio: '1:1', optional: true }, max_bytes_exclusive: 200_000 },
   })) };
+}
+/** S2: what to write for one listed site; call before writing. */
+export async function getBrief({ site_id }, deps = {}) {
+  const brief = await getIntakeBrief(site_id, deps.intake);
+  return brief ? { ok: true, ...brief } : { ok: false, site_id, error: 'site_not_allowed' };
 }
 export async function getJobStatus({ site_id, request_id }, deps = {}) {
   const sites = deps.sites || configuredSites();
-  siteOf(site_id, sites);
+  // a submit_article site may be only in next-admin's list (S1); a create_test_post site is in PROBE_SITES_JSON
+  if (!Object.hasOwn(sites, site_id) && !(await listIntakeSites(deps.intake)).some(s => s.site_id === site_id)) throw Error('site_not_allowed');
   const stored = await loadRequestJob(deps.stateDir || stateDir(), site_id, request_id);
   if (!stored) return { ok: false, site_id, request_id, error: 'job_not_found' };
   if (!stored.job) return { ok: false, site_id, request_id, error: 'submission_in_progress_or_unknown', needs_reconciliation: true };
