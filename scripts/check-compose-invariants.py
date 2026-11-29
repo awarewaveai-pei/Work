@@ -28,6 +28,7 @@ import sys
 import yaml
 
 ENFORCED = [
+    "lobster-factory/infra/hetzner-phase1-core/apps/aw-image-probe/docker-compose.yml",
     "lobster-factory/infra/hetzner-phase1-core/docker-compose.yml",
     "lobster-factory/infra/soulful/docker-compose.yml",
     "lobster-factory/infra/mainwp/docker-compose.yml",

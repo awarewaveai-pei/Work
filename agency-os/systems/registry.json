@@ -3861,6 +3861,7 @@
         "lobster-factory/infra/hetzner-phase1-core/auto-reboot/",
         "lobster-factory/infra/hetzner-phase1-core/observability/",
         "lobster-factory/infra/hetzner-phase1-core/apps/node-api/",
+        "lobster-factory/infra/hetzner-phase1-core/apps/aw-image-probe/",
         "lobster-factory/infra/hetzner-phase1-core/apps/r2-egress-proxy/",
         "lobster-factory/infra/hetzner-phase1-core/.env.example",
         "lobster-factory/infra/hetzner-phase1-core/.env.renderer-staging.example",

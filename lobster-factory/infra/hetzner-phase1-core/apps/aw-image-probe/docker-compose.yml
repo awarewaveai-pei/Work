@@ -1,0 +1,32 @@
+services:
+  aw-image-probe:
+    image: aw-image-probe:local
+    container_name: aw-image-probe
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      PROBE_SECRET: ${PROBE_SECRET}
+      PROBE_SITES_JSON: ${PROBE_SITES_JSON}
+      R2_API_TOKEN: ${R2_API_TOKEN}
+      R2_ACCOUNT_ID: ${R2_ACCOUNT_ID}
+      R2_DESIGNS_BUCKET: ${R2_DESIGNS_BUCKET}
+      R2_DESIGNS_PUBLIC_BASE: ${R2_DESIGNS_PUBLIC_BASE}
+    volumes:
+      - /root/aw-image-probe/inbox:/data/inbox
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "wget", "-T", "3", "-qO-", "http://127.0.0.1:8787/health"]
+      interval: 10s
+      timeout: 4s
+      start_period: 5s
+      retries: 6

@@ -17,7 +17,7 @@
 #   OC_SMOKE_URL  host-side probe that must answer 2xx once the container is healthy
 #   OC_HEALTH_TIMEOUT  seconds to wait for healthy (remotion: start_period 60 s)
 
-OWN_COMPOSE_APPS="video-service remotion-service"
+OWN_COMPOSE_APPS="video-service remotion-service aw-image-probe"
 # apps/ directories that have a Dockerfile but are deployed neither by the staging compose nor by this file. Each is a
 # known gap, not an oversight: the test refuses a new app directory that is in none of the three lists.
 OWN_COMPOSE_NOT_IN_SG_DEPLOY="video-whisper-worker r2-egress-proxy"
@@ -28,6 +28,14 @@ OC_HOST_ROOT="${OC_TEST_HOST_ROOT:-/root}"
 own_compose_spec() {
   local apps="lobster-factory/infra/hetzner-phase1-core/apps"
   case "$1" in
+    aw-image-probe)
+      OC_DIR="$OC_HOST_ROOT/aw-image-probe"; OC_FILE=docker-compose.yml; OC_ENV_FILE=""
+      OC_PROJECT=aw-image-probe; OC_SERVICE=aw-image-probe; OC_CONTAINER=aw-image-probe
+      OC_IMAGE_REPO=aw-image-probe
+      OC_REQUIRED_VARS="PROBE_SECRET PROBE_SITES_JSON R2_API_TOKEN R2_ACCOUNT_ID R2_DESIGNS_BUCKET R2_DESIGNS_PUBLIC_BASE"
+      OC_SRC="$apps/aw-image-probe"; OC_SYNC_DIR="$OC_DIR"
+      OC_TEST='npm run typecheck && npm test'
+      OC_SMOKE_URL=http://127.0.0.1:8787/health; OC_HEALTH_TIMEOUT=90 ;;
     video-service)
       OC_DIR="$OC_HOST_ROOT/lobster-phase1/apps/video-service"; OC_FILE=docker-compose.video.yml; OC_ENV_FILE=.env.video
       OC_PROJECT=video-service; OC_SERVICE=video-service; OC_CONTAINER=lobster-video-service

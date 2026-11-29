@@ -1,4 +1,19 @@
 # Worklog
+## 2026-11-29（續10）— AW-WP-05 原生圖片 MCP 草稿工具
+
+- 根因：既有 Image Probe 0.1.2 只在 ks-aw-01 `/root/aw-image-probe`，未納 Work；只有接收／記錄測試，缺少原生圖片到 WordPress 草稿的可重送邊界。
+- 實作：納管原 source／lock，保留 receive_image、receive_images、log_note；新增 create_test_post，site_id=aware-wave、title/html、request_id、images 4–10（封面4:3＋內文3–9張3:2），逐圖 WebP <200000 bytes。
+- 沿用：現有 wp-web-image.ts／r2.ts 產生 runtime bundle；現有 Ed25519 Bridge PostCreator／MediaSideloader／BlockLibrary／DraftPostEditor CAS；沒有修改 WordPress 外掛、沒有新增 AI API／生成引擎／排程。
+- 防護：網站 own-property 允許清單、OpenAI 圖片來源逐跳檢查、20 MiB／25 MP 上限、固定 draft、fs 排他 claim＋內容 SHA-256 去重；逾時未知結果保留紀錄不盲重建；secrets／inbox／圖檔均排除 Git。
+- 實測：本機11 tests、Linux候選映像11 tests、own-compose部署規格87 tests均 PASS。真實 HTTP MCP→原生圖片fixture→R2→WordPress：4張 Post77／Media78,74,75,76；10張 Post89／Media90,80–88；最大151596 bytes，重送同一Post ID。
+- WordPress 讀回：Post77 draft／特色78／內文3圖；Post89 draft／特色90／內文9圖；兩篇均保留HTML，匿名REST401。這是既有原生圖fixture的服務端真實流程，未冒充新一輪ChatGPT前景交付。
+- Review：書面對抗自審見 reports/oracle/2026-11-29-aw-wp05-self-review.md；Claude Max實際5小時額度不足，斷路至今日18:10，不轉付費API。TEMP逐一拔網站／draft守衛，指名測試均紅exit1→還原綠exit0；修正prototype屬性繞過網站判斷。
+- 部署前閘：verify-build-gates全部PASS；health100%（325/325）；compose16份0問題；secret scan PASS。BOM audit列44份既有本機memory無BOM，本任務README／report為repo文件無BOM要求，未改既有memory。主線12個上游commit，shared TASKS dirty衝突，後續合併只取Git tree，保留其他session檔案。
+- 部署：adopt-012.py已實際執行，safe-infra compose-new接管原0.1.2且healthy PASS；備份/root/lobster-phase1/backups/aw-image-probe-adoption-20261129-083745、保留舊容器aw-image-probe-012-backup-20261129-083745；MCP網址不變。新版待sg-deploy aw-image-probe。Banner的DEPLOY_HOLD與本服務無關，本輪操作者已明確授權本服務部署；回復rollback-phase1.sh restore aw-image-probe，保留state與草稿。
+- REALTEST_EVIDENCE: tool=SSH | cmd=docker exec lobster-wordpress wp post get 77/89 and post meta get _thumbnail_id | exit=0 | ms=12018
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/0m/0n
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=create_test_post|aw-image-probe|PROBE_SITES_JSON | hits=29
+- ORACLE_WAIVED: Claude Max quota blocked until 2026-11-29T18:10:00+08:00; no paid API fallback; written adversarial self-review and isolated site/draft guard mutation red-green evidence completed.
 ## 2026-11-29（續6）— oracle：AI 解讀排版、兩段式解讀（Z1＋Z2）、命盤版面、會員出生資料、表單存檔（外掛 0.5.4）上線
 
 - [根因] 操作者 2026-11-29：① AI 解讀顯示 markdown 原始記號（`components/AiReading.tsx` 原樣輸出 `{text}`）；② 「之前有說要分免付錢和付費可讀進階版」（SPEC §8，WordPress 階段後排）；③ 訂閱後 Fluent Forms 0 筆（0.5.3 刻意不寫入）→「表單裡應該要有我的資料」；④「生日細項乾脆填在會員資料裡」；⑤ 紫微命盤一個畫面看不完、空白太多（`.ziwei-grid { aspect-ratio: 1 }`，2026-11-27 改版把工具框變寬後盤高跟著變大——監工改版造成）。決定：收款用 WooCommerce、先做內容（已寫入 SPEC §8，`eb1c5e139`）。

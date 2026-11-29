@@ -1,0 +1,215 @@
+// Original Image Probe 0.1.2, extended with the AW-WP-05 draft-only workflow.
+
+import express from "express";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, writeFile, appendFile } from "node:fs/promises";
+import path from "node:path";
+import { z } from "zod";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { fetchImage } from "./download.mjs";
+import { createTestPost, TestPostInput, configuredSites } from "./test-post.mjs";
+
+const PORT = Number(process.env.PORT || 8787);
+const SECRET = process.env.PROBE_SECRET || "";          // URL path secret: /mcp/<SECRET>
+const INBOX = process.env.PROBE_INBOX || "/data/inbox";
+
+if (!/^[a-f0-9]{32,}$/.test(SECRET)) {
+  console.error("PROBE_SECRET must be at least 32 hex chars (openssl rand -hex 24)");
+  process.exit(1);
+}
+
+const MAGIC = [
+  { type: "image/png", ext: "png", test: (b) => b.length > 8 && b[0] === 0x89 && b.toString("ascii", 1, 4) === "PNG" },
+  { type: "image/jpeg", ext: "jpg", test: (b) => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
+  { type: "image/webp", ext: "webp", test: (b) => b.length > 12 && b.toString("ascii", 0, 4) === "RIFF" && b.toString("ascii", 8, 12) === "WEBP" },
+  { type: "image/gif", ext: "gif", test: (b) => b.length > 6 && b.toString("ascii", 0, 3) === "GIF" },
+];
+
+async function log(entry) {
+  const line = JSON.stringify({ at: new Date().toISOString(), ...entry }) + "\n";
+  process.stdout.write(line);
+  await appendFile(path.join(INBOX, "probe.log"), line).catch(() => {});
+}
+
+// Never log or return the download URL itself; only its host.
+function describe(arg) {
+  if (arg === null || arg === undefined) return { kind: String(arg) };
+  if (typeof arg === "string") return { kind: "string", length: arg.length, prefix: arg.slice(0, 24) };
+  if (typeof arg === "object") {
+    const out = { kind: "object", keys: Object.keys(arg) };
+    if (typeof arg.download_url === "string") {
+      try { out.download_host = new URL(arg.download_url).host; } catch { out.download_host = "unparseable"; }
+    }
+    for (const k of ["file_id", "mime_type", "file_name"]) if (typeof arg[k] === "string") out[k] = arg[k];
+    return out;
+  }
+  return { kind: typeof arg };
+}
+
+// OpenAI file object contract: all four properties declared, only download_url + file_id required.
+const FileObject = z.object({
+  download_url: z.string(),
+  file_id: z.string(),
+  mime_type: z.string().optional(),
+  file_name: z.string().optional(),
+});
+
+function buildServer() {
+  const server = new McpServer({ name: "aw-image-probe", version: "0.2.0" });
+  server.registerTool("create_test_post", {
+    title: "Create WordPress test draft with 4-10 images",
+    description: "AW-WP-05. Creates a DRAFT ONLY on a configured test website. Pass 4-10 native ChatGPT image FILES in images (not paths or descriptions). First = 4:3 featured cover; remaining 3-9 = 3:2 Kadence inline images after the HTML body. Centre-crops other ratios; compresses every image to WebP under 200 KB. Use site_id aware-wave. Reuse request_id on retries; never change it after an uncertain result. Preview requires WordPress login. No AI API is called.",
+    inputSchema: TestPostInput.shape,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    _meta: { "openai/fileParams": ["images"] },
+  }, async (args) => {
+    try {
+      const result = await createTestPost(args);
+      await log({ result: "test_post", request_id: args.request_id, ok: result.ok, post_id: result.post_id, error: result.error });
+      return { isError: !result.ok, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+    } catch {
+      const result = { ok: false, error: "test_post_unavailable", request_id: args.request_id };
+      return { isError: true, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+    }
+  });
+
+  server.registerTool(
+    "receive_image",
+    {
+      title: "Receive image (test)",
+      description:
+        "TEST ONLY. Pass an image that is in this conversation (an image you generated, or one the user attached) " +
+        "as the `image` argument: pass the file itself, not a /mnt/data path, sandbox: link or text description. " +
+        "The server downloads it, stores it, and returns its size, type and SHA-256. Nothing is published anywhere.",
+      inputSchema: {
+        image: FileObject.describe("The image file from this conversation."),
+        note: z.string().optional().describe("Optional label, e.g. 'cover test 1'."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { "openai/fileParams": ["image"] },
+    },
+    async ({ image, note }) => {
+      const received = describe(image);
+      const id = randomUUID();
+      try {
+        if (!image || typeof image !== "object" || typeof image.download_url !== "string") {
+          await log({ id, result: "no_download_url", note, received });
+          return {
+            isError: true,
+            content: [{ type: "text", text: `FAIL: no download_url received. What arrived: ${JSON.stringify(received)}` }],
+          };
+        }
+        const t0 = Date.now();
+        const { bytes, contentType } = await fetchImage(image.download_url);
+        const kind = MAGIC.find((m) => m.test(bytes));
+        if (!kind) throw new Error(`not an image (content-type "${contentType}", ${bytes.length} bytes)`);
+        const sha256 = createHash("sha256").update(bytes).digest("hex");
+        const file = path.join(INBOX, `${new Date().toISOString().slice(0, 10)}_${sha256.slice(0, 16)}.${kind.ext}`);
+        await writeFile(file, bytes, { flag: "w" });
+        const result = { id, result: "ok", note, received, bytes: bytes.length, type: kind.type, sha256, saved_as: path.basename(file), download_ms: Date.now() - t0 };
+        await log(result);
+        return {
+          content: [{ type: "text", text: `OK: received ${bytes.length} bytes, ${kind.type}, sha256 ${sha256}, saved as ${path.basename(file)}.` }],
+          structuredContent: { ok: true, bytes: bytes.length, type: kind.type, sha256, saved_as: path.basename(file) },
+        };
+      } catch (err) {
+        await log({ id, result: "error", note, received, error: String(err?.message || err) });
+        return { isError: true, content: [{ type: "text", text: `FAIL: ${err?.message || err}` }] };
+      }
+    },
+  );
+  // Batch variant: one top-level field holding an array of file objects (allowed by the contract), max 8.
+  server.registerTool(
+    "receive_images",
+    {
+      title: "Receive up to 8 images (test)",
+      description:
+        "TEST ONLY. Pass up to eight images from this conversation (images you generated, or ones the user attached) " +
+        "in the `images` array, in order (first = cover). Pass the files themselves, not /mnt/data paths, sandbox: links " +
+        "or descriptions. The server downloads and stores each one and returns size, type and SHA-256 per image.",
+      inputSchema: {
+        images: z.array(FileObject).min(1).max(8).describe("Image files from this conversation, in order."),
+        note: z.string().optional(),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { "openai/fileParams": ["images"] },
+    },
+    async ({ images, note }) => {
+      const batch = randomUUID();
+      const lines = [];
+      const results = [];
+      for (const [i, image] of images.entries()) {
+        const slot = `#${i + 1}`;
+        const received = describe(image);
+        try {
+          const t0 = Date.now();
+          const { bytes, contentType } = await fetchImage(image.download_url);
+          const kind = MAGIC.find((m) => m.test(bytes));
+          if (!kind) throw new Error(`not an image (content-type "${contentType}", ${bytes.length} bytes)`);
+          const sha256 = createHash("sha256").update(bytes).digest("hex");
+          const name = `${new Date().toISOString().slice(0, 10)}_img${i + 1}_${sha256.slice(0, 16)}.${kind.ext}`;
+          await writeFile(path.join(INBOX, name), bytes);
+          const r = { slot, ok: true, bytes: bytes.length, type: kind.type, sha256, saved_as: name, download_ms: Date.now() - t0 };
+          results.push(r);
+          lines.push(`${slot}: OK ${bytes.length} bytes ${kind.type} sha256 ${sha256}`);
+          await log({ batch, note, received, ...r });
+        } catch (err) {
+          const r = { slot, ok: false, error: String(err?.message || err) };
+          results.push(r);
+          lines.push(`${slot}: FAIL ${r.error}`);
+          await log({ batch, note, received, ...r });
+        }
+      }
+      const okCount = results.filter((r) => r.ok).length;
+      return {
+        isError: okCount === 0,
+        content: [{ type: "text", text: `${okCount}/${results.length} received.\n` + lines.join("\n") }],
+        structuredContent: { received: okCount, attempted: results.length, results },
+      };
+    },
+  );
+  // Text-only write probe: tells apart "background can't call our tools at all" from "background can't send files".
+  server.registerTool(
+    "log_note",
+    {
+      title: "Log a text note (test)",
+      description: "TEST ONLY. Writes a short text note to the server log and returns the server time. No files.",
+      inputSchema: {
+        note: z.string().min(1).max(500).describe("Short note, e.g. which test run is calling."),
+        context: z.enum(["foreground_chat", "scheduled_task", "other"]).describe("Where this call is being made from."),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    },
+    async ({ note, context }) => {
+      const id = randomUUID();
+      await log({ id, result: "note", context, note });
+      return { content: [{ type: "text", text: `OK: note logged at ${new Date().toISOString()} (id ${id}).` }], structuredContent: { ok: true, id } };
+    },
+  );
+  return server;
+}
+
+const app = express();
+app.use(express.json({ limit: "1mb" }));
+app.get("/health", (_req, res) => res.json({ ok: true, version: "0.2.0" }));
+
+// Stateless Streamable HTTP: a fresh server + transport per request.
+app.all(`/mcp/${SECRET}`, async (req, res) => {
+  if (req.method !== "POST") return res.status(405).set("Allow", "POST").end();
+  const server = buildServer();
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  res.on("close", () => { transport.close(); server.close(); });
+  try {
+    await server.connect(transport);
+    await transport.handleRequest(req, res, req.body);
+  } catch (err) {
+    console.error(err);
+    if (!res.headersSent) res.status(500).json({ jsonrpc: "2.0", error: { code: -32603, message: "internal error" }, id: null });
+  }
+});
+app.use((_req, res) => res.status(404).end());
+
+await mkdir(INBOX, { recursive: true });
+configuredSites(); // refuse corrupt site configuration before accepting requests
+const listener = app.listen(PORT, "0.0.0.0", () => console.log(`aw-image-probe listening on :${listener.address().port}`));
