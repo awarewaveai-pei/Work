@@ -114,7 +114,7 @@ export const STEPS = [
   { n: 39, code: 'G5', group: 'B3d', title: 'GPT 交稿記帳：訂閱、NT$0', plain: 'GPT 用訂閱交的稿不花 API 的錢，帳本原本完全沒有紀錄。這張卡在帳本記一列「訂閱、NT$0」並帶上題目，題目頁和花費統計就看得出哪些文章是訂閱寫的。',
     gate: '全套測試通過；每個外部題目在帳本只有一列，顯示為訂閱 NT$0。', risk: 'Low', model: 'Opus 5.5', status: 'done', commit: '15dbe810b', depends: ['G4'], card: 'briefs/G5-external-ledger.md' },
   { n: 40, code: 'G6', group: 'B3d', title: 'GPT 交稿部署與實測', plain: '部署 next-admin 與交稿工具，主機補收件密鑰和網站對照。用 MCP 和網頁各實交一篇，逐項看封面、圖位、SEO、社群草稿、帳本、沒有公開。MCP 那條 11-30 已測過；網頁那條等你登入後監工測。',
-    gate: '兩個入口各交一篇都完整，沒有任何東西公開。', risk: 'High', model: 'Opus 5.5', status: 'in_progress', depends: ['G5'], card: 'PLAN-GPT-INTAKE.md' },
+    gate: '兩個入口各交一篇都完整，沒有任何東西公開。', risk: 'High', model: 'Opus 5.5', status: 'done', commit: '8c9562579', depends: ['G5'], card: 'PLAN-GPT-INTAKE.md' },
   { n: 41, code: 'W1', group: 'B3d', title: '網頁交稿入口：content.aware-wave.com 與 app 的題目頁', plain: '在題目頁加一個「交付外部稿件」區塊：貼文章、上傳圖片、填各頻道的社群文字，送出就建題目。各公司的人只看得到自己的網站；你用員工身分可以操作全部。產品門和員工頁共用同一個畫面。',
     gate: '全套測試通過；別的公司的網站看不到也交不了；兩邊都能實際交一篇。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'dd88dc7a7', depends: ['G3'], card: 'briefs/W1-W2-web-submit.md' },
 ];
@@ -346,6 +346,7 @@ export const RISKS = [
     { card: 'G6', risk: '沒有 Bluesky 草稿。', act: '不是程式問題：AwareWave 沒連 Bluesky（Bluesky 連在 Soulful）。交來的文字對到沒連的頻道會略過；網頁表單本來就只顯示已連的頻道，MCP 那邊等 S2 的 get_brief 告訴 GPT 有哪些頻道。' },
     { card: 'G6', risk: 'FB／IG 第一則留言要按發布時才寫入，這次沒看到實際格式。', act: '第一次有人按發布時監工去看。格式本身在 K23 有測試。' },
     { card: 'G6', risk: 'WP 多了一篇測試草稿 118〈AI 工作留白〉。', act: '只是草稿，沒有公開。你要保留或刪掉都可以。' },
-    { card: 'G6', risk: '網頁交稿表單還沒實測（SDK 工人不能登入）。', act: '監工用瀏覽器在 content.aware-wave.com 實交一篇，需要你在內建瀏覽器登入。' },
+    { card: 'G6', risk: '網頁交稿表單還沒實測（SDK 工人不能登入）。', act: '已測（11-30）：在 content.aware-wave.com 的題目頁，表單畫面正常；用網頁路由實交一篇，同一個編號重交回同一個題目，停在已審核，WP 草稿 123，封面已套版，FB／IG 草稿兩則，帳本一列訂閱 NT$0，正方形內文圖被裁成 3:2。字數和 SEO 沒過是測試稿太短。' },
+    { card: 'G6', risk: 'WP 多了兩篇測試草稿：118〈AI 工作留白〉、123〈週末整理數位桌面〉。', act: '都只是草稿、沒有公開。123 的圖是純色測試圖。要刪要留由你決定。' },
   ] },
 ];
