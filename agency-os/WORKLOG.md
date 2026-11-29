@@ -1,4 +1,22 @@
 # Worklog
+## 2026-11-29（續13）— 影片工作台「故事片人物一致」批 3（W5＋W7＋W8）驗收併入
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`。
+
+- W8 `a3fa6e38d`（Opus 5.5）：`shared/story-cast.js` `castPreamble`（角色圖是設定圖、只取長相服裝物件；每一格都是滿版場景，無黑邊、無分割畫面、無文字；依實際送出的是角色圖或場景圖各寫一句）與 `motionPrompt`；`scripts/projects-0.js` `motionShot` 的 cast 路改用它，frame 路提示詞一字未變（測試守）。
+- W7 `199b761b5`（Opus 5.5）：`backend/video-frames.cjs` 新增——一個擁有權檢查 `ownVideo`、一個取格 `takeFrame`，W5 的 `/tools/last-frame` 改用它；`POST /bible/video-frames` 每支影片取中段與最後一格（JPEG 長邊 1280），登記成該影片的 render，以「影片網址＋標籤」記在 `<dataDir>/video-frames.json`，重比不重取、不重登記。`scripts/projects-bible.js`：有影片的鏡頭比 2 格、只有畫面的比畫面、都沒有的列為未比並說原因；每 12 對一批、逐批報價加總一次確認；沒核准版時問是否先存成核准版；`tests/u9-bible.cjs` 進 gate。
+- 一起看 RISKS：
+  - R9（Veo 3.1 開頭 3 秒是設定圖）→ W8 已改提示詞；是否修好只有實測知道 → 部署後監工重測一支（NT$51）。
+  - R12 W7、W8、W5 都沒有 Codex（額度鎖到 20:18）→ 各自書面自審；W7 兩個守衛突變（`ownVideo` 拿掉網址形狀檢查 → 紅；基準拿掉確認 → 紅）；監工（非作者）讀 `video-frames.cjs` 全文與 `api.cjs` diff：網址先過 `GENERATED_VIDEO`／`MEDIA_VIDEO` 再 `localFile`＋`existsSync`，暫存檔 finally 清除，一次上限 30 支。`ORACLE_WAIVED`。
+  - R13 W7 頁面沒在本機走過（要連主系統與核准版）→ 部署後監工在線上走一次（約 NT$1–6）。
+  - R14 W7 的格會進主系統素材帳冊（每格一列、`costUsd` 0）→ 方案 Q2 已評估（100 支影片約 60 MB）；接受。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=Bash | cmd=整合處（main＋W8＋W7）node tests/gate.cjs = gate ok；w7-video-frames、w5-prev-frame、w2-motion、w1-story-cast、u9-bible、p6-main-system、u4-shot-card（瀏覽器）各 exit 0 | exit=0 | ms=420000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/0n
+  - 監工（Fable 5.2，非作者）讀 W7 後端全文、W8 全 diff
+- ORACLE_WAIVED: codex quota blocked until 2026-11-29 20:18 (scripts/oracle-quota.ps1 exit 3) -- 書面自審＋守衛突變＋監工閱讀代替
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=createVideoFrames | hits=6
 ## 2026-11-29（續12）— 影片工作台「故事片人物一致」批 2 上線實走、W5 驗收併入、W6 方案收下
 
 派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`。
