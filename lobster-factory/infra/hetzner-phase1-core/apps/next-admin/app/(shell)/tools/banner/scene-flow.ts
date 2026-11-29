@@ -205,10 +205,11 @@ export async function drawOtherSizes(st: State, sizes: readonly PresetKey[], o: 
 
 /** Size `k` still shows picked cell `cell` (its master, product baked in) and the product on the page is the one it was
  *  drawn with (a 換圖 after the pick must not pay for the old product). Checked when the button is offered and again
- *  before the paid pictures apply. */
+ *  before the paid pictures apply. The background must be the AI picture (bgMode is shared: 純色 / 漸層 hide it on every
+ *  size, banner-layout bgHasProduct). */
 function stillShows(st: State, cell: OkCell, k: PresetKey): boolean {
   const v = variantOf(st, k);
-  return !!cell.product && cell.product === mainOf(st).productImage && v.bgImage === cell.image && v.bgImageHasProduct;
+  return !!cell.product && cell.product === mainOf(st).productImage && v.bgMode === "ai" && v.bgImage === cell.image && v.bgImageHasProduct;
 }
 
 /** The flow's actions on the page's state (`current` / `apply`) and its own view. Picks and other-size runs share one

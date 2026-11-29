@@ -520,3 +520,20 @@ describe("R4-G F-c 主尺寸單獨生成後新加的尺寸仍免費套候選", (
     expect(h.flow.addedOf(st, c)).toEqual([]);
   });
 });
+
+describe("R4-G Codex 第二輪 切成純色後候選不在畫面上", () => {
+  it("after switching to a plain colour, no size is offered its own paid drawing or the free placement, and both buttons do nothing", async () => {
+    const h = harness(design, WIDE);
+    const c = await drawAndPick(h);
+    expect(h.flow.leftOf(h.state(), c).length).toBeGreaterThan(0);
+    Object.assign(h.state(), { bgMode: "color" });
+    Object.assign(h.state(), toggleSizePick(h.state(), "r1x1"));
+    expect(h.flow.leftOf(h.state(), c)).toEqual([]);
+    expect(h.flow.addedOf(h.state(), c)).toEqual([]);
+    vi.clearAllMocks();
+    expect(await h.flow.drawOthers(c, src, "extend")).toBe(false);
+    expect(await h.flow.placeAdded(c)).toBe(false);
+    expect(h.generate).not.toHaveBeenCalled();
+    expect(h.state().bgMode).toBe("color");
+  });
+});
