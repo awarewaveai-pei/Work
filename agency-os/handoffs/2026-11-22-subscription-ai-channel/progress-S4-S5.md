@@ -1,0 +1,3 @@
+- 做完：S5（store.ts startTopic：外部題不檢查上限，自動題上限加回當天外部題數）＋S4（approved＝排隊中，run-due 每輪全主機開始一件，advance-started.ts）；tsc 綠、全套 npm test 6241 綠。
+- 下一步：監工審查、合併；部署後看 run-due 回應的 externalQueue 欄位。
+- 卡住：無。

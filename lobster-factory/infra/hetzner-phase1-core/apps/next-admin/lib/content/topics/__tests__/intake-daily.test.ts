@@ -4,7 +4,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { acceptExternalSubmission, type AcceptPorts, type ExternalInput } from "../external-submission";
 import { intakeBrief, type IntakePorts } from "../intake-sites";
 import { mcpHandInsToday, type ExternalHandIn, type NewTopic, type Topic } from "../store";
-import type { TickDeps } from "../tick";
 
 const BASE = "https://pub-a88b06f569bd41a3b9e27e29644d520e.r2.dev";
 const key = (n: number) => `${BASE}/designs/2026-11/0000000${n}-0000-4000-8000-000000000000.webp`;
@@ -26,7 +25,6 @@ function world(dailyCount: number) {
   const defaults = { externalIntake: true, externalDailyCount: dailyCount };
   const mcpToday = async () =>
     mcpHandInsToday(rows.map((r) => ({ created_at: r.created_at, submitted_via: String(r.source_ref.submitted_via) })), "Asia/Taipei", new Date());
-  const deps = { blocker: async () => null, start: async (t: Topic) => ({ ...t, status: "generating" as const }) } as unknown as TickDeps;
   const accept: AcceptPorts = {
     site: async () => ({ organizationId: "org-own", defaults }),
     mcpToday,
@@ -39,9 +37,9 @@ function world(dailyCount: number) {
       rows.push(t);
       return t;
     },
-    pipeline: async () => ({ deps, cap: 99 }),
+    blocker: async () => null,
     approve: async (t) => ({ ...t, status: "approved" as const }),
-    later: () => {},
+    queuePlace: async () => 1,
   };
   const brief: IntakePorts = {
     sites: async () => [{ id: "wp-aw", name: "AW", url: "https://wp-aw.test", organization_id: "org-own", content_defaults: defaults }],

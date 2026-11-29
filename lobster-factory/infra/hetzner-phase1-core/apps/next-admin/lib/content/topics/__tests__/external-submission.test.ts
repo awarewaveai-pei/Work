@@ -1,10 +1,9 @@
 // G3: acceptExternalSubmission against an in-memory topic table that keeps the database's unique (organization, month,
-// keyword): a good submission becomes one started external topic, the same request again returns it, and every refusal
-// writes nothing.
+// keyword): a good submission becomes one queued external topic (S4: approved, its place in the answer), the same
+// request again returns it, and every refusal writes nothing.
 import { describe, expect, it } from "vitest";
 import { acceptExternalSubmission, MAX_MARKDOWN_CHARS, type AcceptPorts, type ExternalInput } from "../external-submission";
 import type { NewTopic, Topic } from "../store";
-import type { TickDeps } from "../tick";
 
 const BASE = "https://pub-a88b06f569bd41a3b9e27e29644d520e.r2.dev";
 const key = (n: number) => `${BASE}/designs/2026-11/0000000${n}-0000-4000-8000-000000000000.webp`;
@@ -20,11 +19,6 @@ const input = (over: Partial<ExternalInput> = {}): ExternalInput => ({
 
 function world(opts: { allowed?: boolean; intake?: boolean; today?: number } = {}) {
   const rows: Topic[] = [];
-  const runs: Array<() => Promise<unknown>> = [];
-  const deps = {
-    blocker: async () => null,
-    start: async (t: Topic) => { const r = { ...t, status: "generating" as const, version: t.version + 1 }; rows[rows.findIndex((x) => x.id === t.id)] = r; return r; },
-  } as unknown as TickDeps;
   const ports: AcceptPorts = {
     site: async (id) => (id === "site1" ? { organizationId: "org1", defaults: { externalIntake: opts.intake ?? true, externalDailyCount: 2 } } : null),
     mcpToday: async () => opts.today ?? rows.length,
@@ -38,23 +32,22 @@ function world(opts: { allowed?: boolean; intake?: boolean; today?: number } = {
       rows.push(t);
       return t;
     },
-    pipeline: async () => ({ deps, cap: 2 }),
+    blocker: async () => null,
     approve: async (t) => { const r = { ...t, status: "approved" as const, version: t.version + 1 }; rows[rows.findIndex((x) => x.id === t.id)] = r; return r; },
-    later: (run) => { runs.push(run); },
+    queuePlace: async (t) => rows.filter((r) => r.status === "approved").findIndex((r) => r.id === t.id) + 1,
   };
-  return { rows, runs, ports };
+  return { rows, ports };
 }
 const mcp = { actor: "mcp:gpt", via: "mcp" as const };
 
 describe("acceptExternalSubmission (G3)", () => {
-  it("a good submission: one external topic, started, its making after the answer", async () => {
+  it("a good submission: one external topic, queued (S4)", async () => {
     const w = world();
     const r = await acceptExternalSubmission(input(), mcp, w.ports);
-    expect(r).toEqual({ ok: true, topicId: "t1", status: "generating", created: true, missingSocial: ["threads"] });
+    expect(r).toEqual({ ok: true, topicId: "t1", status: "approved", created: true, missingSocial: ["threads"], note: "已收到，排第 1 件" });
     expect(w.rows).toHaveLength(1);
     expect(w.rows[0]).toMatchObject({ source: "manual", organization_id: "org1", site_id: "site1", keyword: "正念", formats: ["article", "social"],
       created_by: "mcp:gpt", source_ref: { via: "external", submitted_via: "mcp", request_id: "req-0001", cover_base: key(5), body_images: [1, 2, 3, 4].map(key) } });
-    expect(w.runs).toHaveLength(1);
   });
 
   it("S3: the site's switch off and its day full answer with their own words", async () => {
@@ -64,13 +57,12 @@ describe("acceptExternalSubmission (G3)", () => {
       .toEqual({ ok: false, code: "blocked", error: "今天的外部交稿已達上限 2 篇" });
   });
 
-  it("the same requestId again: the same topic, still one row, nothing started again", async () => {
+  it("the same requestId again: the same topic, still one row", async () => {
     const w = world();
     await acceptExternalSubmission(input(), mcp, w.ports);
     const again = await acceptExternalSubmission(input(), mcp, w.ports);
-    expect(again).toMatchObject({ ok: true, topicId: "t1", created: false });
+    expect(again).toMatchObject({ ok: true, topicId: "t1", created: false, note: "已收到，排第 1 件" });
     expect(w.rows).toHaveLength(1);
-    expect(w.runs).toHaveLength(1);
   });
 
   it("refusals write nothing: placeholder count off, a picture not ours, the keyword taken this month, a customer's site over MCP", async () => {

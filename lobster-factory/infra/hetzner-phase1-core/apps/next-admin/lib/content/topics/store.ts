@@ -4,7 +4,7 @@
 // stand in for "could not read" (same rule as lib/schedules/store.ts).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isTimeZone } from "@/lib/social/time";
-import { brandDay } from "./tick";
+import { brandDay, isExternal } from "./tick";
 
 export const TOPIC_STATUSES = ["proposed", "approved", "rejected", "generating", "drafted", "waiting_video", "embedded",
   "reviewed", "scheduled", "publishing", "published", "failed"] as const;
@@ -286,15 +286,29 @@ export async function reschedule(sb: SupabaseClient, t: Pick<Topic, "id" | "orga
   return asTopics(data)[0] ?? null;
 }
 
+/** Postgres int's largest: the cap an external topic's start passes (S5). */
+const NO_DAILY_CAP = 2_147_483_647;
+
 /**
  * approved -> generating within the brand's daily cap (plan I8): one database call that locks the organization,
  * counts the day's starts and moves the row only if still under the cap and still at the version read (0121
  * content_topics_start). null = cap reached or someone else moved it.
+ * S5: an external topic neither checks nor uses the cap (`cap` is ignored; its own limit is the site's 每天幾篇, at the
+ * door). The database counts every row started that day, so another topic's cap is raised by the external ones started
+ * that day, read before the call: one started in between only makes the call stricter, never lets it pass the cap.
  */
-export async function startTopic(sb: SupabaseClient, t: Pick<Topic, "id" | "organization_id" | "version">, day: string, cap: number): Promise<Topic | null> {
-  const { data, error } = await sb.rpc("content_topics_start", { p_org: t.organization_id, p_id: t.id, p_version: t.version, p_day: day, p_cap: cap });
+export async function startTopic(sb: SupabaseClient, t: Pick<Topic, "id" | "organization_id" | "version" | "source_ref">, day: string, cap: number): Promise<Topic | null> {
+  const limit = isExternal(t) ? NO_DAILY_CAP : cap + await externalStartedOn(sb, t.organization_id, day);
+  const { data, error } = await sb.rpc("content_topics_start", { p_org: t.organization_id, p_id: t.id, p_version: t.version, p_day: day, p_cap: limit });
   if (error) fail("start", error);
   return asTopics(data)[0] ?? null;
+}
+
+async function externalStartedOn(sb: SupabaseClient, organizationId: string, day: string): Promise<number> {
+  const { count, error } = await sb.from("content_topics").select("id", { count: "exact", head: true })
+    .eq("organization_id", organizationId).eq("started_on", day).eq("source_ref->>via", "external");
+  if (error) fail("external_started_on", error);
+  return count ?? 0;
 }
 
 /** How many topics of a brand left 'approved' on this day of the brand (tick.ts brandDay; the daily cap, plan I8). */
@@ -303,6 +317,34 @@ export async function startedOn(sb: SupabaseClient, organizationId: string, day:
     .eq("organization_id", organizationId).eq("started_on", day);
   if (error) fail("started_on", error);
   return count ?? 0;
+}
+
+/** S4: external topics are made one at a time across the host. A queued one is 'approved' (approved = 核准、未開始; a retry
+ *  or 重做 of one queues it again), oldest hand-in first (advance-started.ts runs the queue). */
+const externals = (sb: SupabaseClient, status: TopicStatus, columns: "*" | "id") =>
+  sb.from("content_topics").select(columns, columns === "id" ? { count: "exact", head: true } : undefined)
+    .eq("status", status).eq("source_ref->>via", "external");
+
+/** Whether an external topic is being made now, any organization (a lost one is failed by the 5-minute advance,
+ *  STALE_GENERATING_MS, which frees the queue). */
+export async function externalMaking(sb: SupabaseClient): Promise<boolean> {
+  const { count, error } = await externals(sb, "generating", "id");
+  if (error) fail("external_making", error);
+  return (count ?? 0) > 0;
+}
+
+/** The queue's first topic, any organization; null = none waits. */
+export async function nextQueuedExternal(sb: SupabaseClient): Promise<Topic | null> {
+  const { data, error } = await externals(sb, "approved", "*").order("created_at", { ascending: true }).order("id", { ascending: true }).limit(1);
+  if (error) fail("external_next", error);
+  return asTopics(data)[0] ?? null;
+}
+
+/** The topic's place in the queue (1 = made next), what the door answers. */
+export async function externalQueuePlace(sb: SupabaseClient, t: Pick<Topic, "created_at">): Promise<number> {
+  const { count, error } = await externals(sb, "approved", "id").lte("created_at", t.created_at);
+  if (error) fail("external_place", error);
+  return Math.max(1, count ?? 0);
 }
 
 /** The brand's zone its daily cap counts days in (organizations.default_timezone). None, or one this runtime does not
@@ -316,13 +358,15 @@ export async function orgTimeZone(sb: SupabaseClient, organizationId: string): P
   return null;
 }
 
-/** What a sweep may start now: approved, its day reached or none set, making one of `formats`, earliest first. The format
+/** What a sweep may start now: approved, not external, its day reached or none set, making one of `formats`, earliest first. The format
  *  filter is in the query, before the limit: topics nobody can make yet must not fill the page and hide the rest. */
 export async function dueApproved(sb: SupabaseClient, organizationId: string, now: Date, formats: TopicFormat[], limit = 10): Promise<Topic[]> {
   // a row stored with only the old "youtube" is a video topic too (K30)
   const stored = formats.includes("video") ? [...formats, LEGACY_YOUTUBE] : formats;
   const { data, error } = await sb.from("content_topics").select("*")
     .eq("organization_id", organizationId).eq("status", "approved").overlaps("formats", stored)
+    // S4: an external topic is started only by its queue (one at a time across the host); source_ref is never null
+    .not("source_ref", "cs", JSON.stringify({ via: "external" }))
     .or(`scheduled_for.is.null,scheduled_for.lte.${now.toISOString()}`)
     .order("scheduled_for", { ascending: true, nullsFirst: true }).limit(limit);
   if (error) fail("due", error);
