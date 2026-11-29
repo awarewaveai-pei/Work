@@ -57,6 +57,8 @@ describe('紫微深度報告 Z2b:十章人生問題的 facts 交叉挑選', () =
       'shadow:陀羅', 'shadow:化忌:生年', 'shadow:化忌:流年', // 這四宮裡的煞星與化忌(知識表的低階/高階)
       'axis:主戰場', 'axis:衝突來源', 'axis:化忌流向', // 主軸判定每章都附
       'sha_cluster:遷移', // 遷移宮被流年化忌引動的煞忌密集區
+      // Z2c 連動:夫官一體兩面、以夫妻宮立太極看配偶、夫妻宮的忌沖與祿忌同宮
+      'line:夫官', 'taiji:夫妻:命宮', 'taiji:夫妻:財帛', 'taiji:夫妻:官祿', 'taiji:夫妻:福德', 'ji_chong:夫妻', 'luji_same:夫妻',
     ]);
   });
 
@@ -92,6 +94,9 @@ describe('紫微深度報告 Z2b 補充:主軸章與附錄', () => {
       'shadow:地空', 'shadow:陷:巨門', 'shadow:陀羅', 'shadow:擎羊', 'shadow:火星', 'shadow:化忌:大限', 'shadow:化忌:流年',
       'axis:主戰場', 'axis:衝突來源', 'axis:化忌流向',
       'sha_cluster:財帛', 'sha_cluster:遷移', 'sha_cluster:田宅',
+      // Z2c 連動:六條軸線 + 命宮、福德的忌沖與轉忌
+      'line:命遷', 'line:兄友', 'line:夫官', 'line:子田', 'line:財福', 'line:父疾',
+      'ji_chong:福德', 'zhuanji:福德', 'ji_chong:命宮', 'zhuanji:命宮',
     ]);
   });
 

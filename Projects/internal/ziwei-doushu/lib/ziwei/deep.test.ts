@@ -209,3 +209,38 @@ describe('紫微深度計算 Z2b 補充:煞星與化忌的低階／高階素材(
     expect(ids).toContain('shadow:陷:巨門');
   });
 });
+
+describe('紫微深度計算 Z2c:十二宮連動(盤 A)', () => {
+  const d = deep(A, '2026-11-29');
+
+  it('六條對宮軸線各一條,每條兩端', () => {
+    expect(d.facts.filter((f) => f.category === 'line').map((f) => f.id)).toEqual([
+      'line:命遷', 'line:兄友', 'line:夫官', 'line:子田', 'line:財福', 'line:父疾',
+    ]);
+    expect(byId(d, 'line:夫官').palaces).toEqual(['夫妻', '官祿']);
+  });
+
+  it('立太極:以夫妻宮(亥)為命宮順排 → 遷移(未)是配偶的財帛、福德(卯)是配偶的官祿、命宮(丑)是配偶的福德', () => {
+    // 手算:亥=配偶命、戌兄、酉夫、申子、未財、午疾、巳遷、辰友、卯官、寅田、丑福、子父
+    expect(byId(d, 'taiji:夫妻:財帛').detail.target).toBe('遷移');
+    expect(byId(d, 'taiji:夫妻:官祿').detail.target).toBe('福德');
+    expect(byId(d, 'taiji:夫妻:福德').detail.target).toBe('命宮');
+    expect(byId(d, 'taiji:夫妻:財帛').school).toBe('飛星派');
+  });
+
+  it('忌沖與轉忌一跳:命宮(己干)文曲化忌入夫妻,沖官祿;夫妻(丁干)巨門化忌再入田宅', () => {
+    expect(byId(d, 'ji_chong:命宮').detail).toMatchObject({ into: '夫妻', chong: '官祿' });
+    expect(byId(d, 'zhuanji:命宮').detail).toMatchObject({ first: '夫妻', second: '田宅' });
+    // 田宅(壬→天同?依宮干)化忌入子女=田宅的對宮,寫成回頭沖本宮
+    expect(byId(d, 'ji_chong:田宅').text).toContain('回頭沖本宮');
+  });
+
+  it('祿忌同宮:夫妻宮同時收到福德、遷移、命宮送出的化祿與福德、僕役、命宮送出的化忌', () => {
+    expect(byId(d, 'luji_same:夫妻').detail).toMatchObject({ lu: ['福德', '遷移', '命宮'], ji: ['福德', '僕役', '命宮'] });
+  });
+
+  it('流月命宮附上它在流年的宮職;三合派事實的流派欄位是三合派(全書)', () => {
+    expect(byId(d, 'monthly:2026-1').text).toContain('遷移宮（未，即流年父母宮）');
+    expect(byId(d, 'surround:命宮').school).toBe('三合派（全書）');
+  });
+});

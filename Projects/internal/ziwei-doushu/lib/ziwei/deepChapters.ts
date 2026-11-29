@@ -36,6 +36,8 @@ interface ChapterSpec {
   kind?: 'lead' | 'normal' | 'summary';
   requiredSections?: string[];
   itemsNeedStrength?: string[];
+  /** 十二宮連動 facts(Z2c):id 以這些字串開頭的一併給(六線 line:、立太極 taiji:、忌沖 ji_chong:…) */
+  links?: string[];
 }
 
 /** 主軸章最後一段的固定標題(產品宗旨 2026-11-29)。 */
@@ -61,9 +63,11 @@ function specs(bodyPalace: PalaceKey, lunarYear: number): ChapterSpec[] {
     {
       id: 'axis', title: '〇、這張盤的主軸', question: '這張盤的人生結構是什麼?推動力在哪、衝突從哪來、卡點怎麼流動?',
       guide:
-        '先給整體結構,再談細節,不可反過來。依序寫四小段:① 人生推動力的主戰場(照事實的主戰場宮組寫,不得自己另挑宮);② 衝突主要來自內在還是外在,兩邊怎麼互動(照事實的衝突來源與化忌飛向);③ 化忌真正的作用是阻礙、逼迫還是修正,它怎麼流動、在什麼條件下被引動(照化忌流向);④ 煞忌密集區:逐一寫是固定存在還是運限引動、內耗型還是事件型、原生命題還是運限引動,沒有就說「盤面不支持」。接著用一句話總結這個人的人生結構。最後一個小節標題固定為「### ${AXIS_CLOSING}」:寫這張盤最大的優勢(指名星與宮)、最吃力的地方(指名星與宮),以及兩者怎麼搭配著用。主結論只能由主星落宮、四化(生年、大限、流年、流月)與三方四正得出;雜曜只能加減分,不得推翻主結論。',
+        `先給整體結構,再談細節,不可反過來。依序寫四小段:① 人生推動力的主戰場(照事實的主戰場宮組寫,不得自己另挑宮);② 衝突主要來自內在還是外在,兩邊怎麼互動(照事實的衝突來源與化忌飛向);③ 化忌真正的作用是阻礙、逼迫還是修正,它怎麼流動、在什麼條件下被引動(照化忌流向);④ 煞忌密集區:逐一寫是固定存在還是運限引動、內耗型還是事件型、原生命題還是運限引動,沒有就說「盤面不支持」。接著用一句話總結這個人的人生結構。最後一個小節標題固定為「### ${AXIS_CLOSING}」:寫這張盤最大的優勢(指名星與宮)、最吃力的地方(指名星與宮),以及兩者怎麼搭配著用。主結論只能由主星落宮、四化(生年、大限、流年、流月)與三方四正得出;雜曜只能加減分,不得推翻主結論。`,
       length: [1500, 2500], palaces: [], whole: ['axis', 'sha_cluster'], scopeMutagens: false, kind: 'lead',
       requiredSections: [AXIS_CLOSING],
+      // 主軸用六條軸線與命宮、福德的忌沖／轉忌判斷主戰場與衝突軸
+      links: ['line:', 'ji_chong:命宮', 'ji_chong:福德', 'zhuanji:命宮', 'zhuanji:福德'],
       readingOf: (d) => d.facts.find((f) => f.id === 'axis:主戰場')?.palaces ?? [],
       // 煞忌密集區裡的煞星與化忌,帶上知識表的低階/高階
       extra: (d) => shadowsIn(d, d.facts.filter((f) => f.category === 'sha_cluster').flatMap((f) => f.palaces)),
@@ -77,30 +81,37 @@ function specs(bodyPalace: PalaceKey, lunarYear: number): ChapterSpec[] {
       id: 'love', title: '二、感情與婚姻', question: '我需要什麼樣的關係?容易卡在哪裡?怎麼相處比較好?',
       guide: `${GUIDE_LIFE}分三小段:你需要的關係型態、容易卡住的地方、適合的相處方式。`,
       length: [1500, 2500], palaces: ['夫妻', '福德', '子女', '遷移'], whole: [], scopeMutagens: true,
+      // 夫官一體兩面 + 以夫妻宮立太極看配偶 + 夫妻宮的忌沖與祿忌
+      links: ['line:夫官', 'taiji:夫妻:', 'ji_chong:夫妻', 'luji_same:夫妻'],
     },
     {
       id: 'career', title: '三、事業與適合的工作型態', question: '我適合怎麼工作、適合什麼角色、不適合什麼環境?',
       guide: `${GUIDE_LIFE}寫:適合的工作方式、適合的角色、不適合的環境;可以引用第一章的盲點。不點名具體公司或保證收入。`,
       length: [1500, 2500], palaces: ['官祿', '命宮', '財帛', '遷移'], whole: [], scopeMutagens: true,
+      links: ['line:夫官', 'line:命遷', 'ji_chong:官祿'],
     },
     {
       id: 'money', title: '四、錢:怎麼賺、怎麼守、怎麼漏', question: '我的錢從哪裡來、怎麼守得住、容易從哪裡漏掉?',
       guide: `${GUIDE_LIFE}只談金錢習慣與型態,不給投資標的、報酬或買賣建議。`,
       length: [1500, 2500], palaces: ['財帛', '田宅', '福德'], whole: [], scopeMutagens: true,
+      links: ['line:財福', 'line:子田', 'ji_chong:財帛', 'ji_chong:田宅', 'luji_same:田宅'],
     },
     {
       id: 'wellbeing', title: '五、身心照顧', question: '我的身心容易在哪裡累積壓力?生活節奏要注意什麼?',
       guide: `${GUIDE_LIFE}只談作息、壓力型態與生活節奏;不寫任何具體身體部位或病名(事實裡有也不寫);有不適請就醫。`,
       length: [1200, 2000], palaces: ['疾厄', '福德', '命宮'], whole: [], scopeMutagens: false,
+      links: ['line:父疾', 'ji_chong:疾厄'],
     },
     {
       id: 'people', title: '六、家人與人際', question: '我和父母、手足、朋友、貴人各是怎樣的互動?',
       guide: `${GUIDE_LIFE}依父母、手足、朋友與合作夥伴分小段;貴人從事實裡的吉星與四化看。`,
       length: [1500, 2500], palaces: ['父母', '兄弟', '僕役'], whole: [], scopeMutagens: true,
+      // 以父母、子女、兄弟宮立太極看家人本身
+      links: ['line:兄友', 'line:父疾', 'taiji:父母:', 'taiji:子女:', 'taiji:兄弟:'],
     },
     {
       id: 'decades', title: '七、人生的十年節奏', question: '我人生每十年的主題是什麼?現在這十年要怎麼走?',
-      guide: '已經走過的大限寫成「回頭對照」:幾歲到幾歲、西元哪幾年、那十年的主題,讓讀者對照自己的經歷(用「多半」「常見」的語氣,不斷言發生過什麼事)。現在這個大限寫得最深;下一個大限寫準備方向;更遠的大限各一兩句即可。年份與歲數只能照抄事實。',
+      guide: '已經走過的大限寫成「回頭對照」:幾歲到幾歲、西元哪幾年、那十年的主題,讓讀者對照自己的經歷(用「多半」「常見」的語氣,不斷言發生過什麼事)。現在這個大限寫得最深;下一個大限寫準備方向;更遠的大限各一兩句即可。每一段大限的四化都要寫到,化忌不可省略(用〔劣勢〕〔應對〕的寫法),不要只報祿權科。年份與歲數只能照抄事實。',
       length: [2000, 3000], palaces: [], whole: ['decadal', 'decadal_mutagen', 'decadal_timeline', 'mutagen_stack'], scopeMutagens: false,
       // 目前大限命宮與大限四化落到的宮,附上它們本身的星曜斷語
       readingOf: (d) => palacesOf(d, (f) => f.category === 'decadal' || f.category === 'decadal_mutagen'),
@@ -128,19 +139,22 @@ function specs(bodyPalace: PalaceKey, lunarYear: number): ChapterSpec[] {
   ];
 }
 
-const toFact = (f: ZiweiFact): Fact => ({ id: f.id, value: f.text });
+/** 飛星派的推論在值前標【飛星派】,讓模型分開陳述、不和三合派的推演串成同一條因果鏈(Z2c)。 */
+const toFact = (f: ZiweiFact): Fact => ({ id: f.id, value: f.school === '飛星派' ? `【飛星派】${f.text}` : f.text });
 
 /** 一章的 facts:主角宮的本命各類 fact(依 deep.facts 原順序)+ 整類 fact + 落在主角宮的運限四化。 */
 export function selectChapterFacts(
   deep: ZiweiDeepFacts,
-  spec: Pick<ChapterSpec, 'palaces' | 'whole' | 'scopeMutagens' | 'readingOf' | 'extra'>,
+  spec: Pick<ChapterSpec, 'palaces' | 'whole' | 'scopeMutagens' | 'readingOf' | 'extra' | 'links'>,
 ): ZiweiFact[] {
   const set = new Set<string>(spec.palaces);
   const readings = new Set<string>(spec.readingOf?.(deep) ?? []);
   const extra = new Set((spec.extra?.(deep) ?? []).map((f) => f.id));
+  const links = spec.links ?? [];
   return deep.facts.filter(
     (f) =>
       extra.has(f.id) ||
+      links.some((l) => f.id.startsWith(l)) ||
       AXIS.includes(f.category) ||
       (spec.whole.includes(f.category) &&
         !(f.category === 'decadal_timeline' && Number(String(f.detail.ageRange).split('-')[0]) > MAX_TIMELINE_START_AGE)) ||

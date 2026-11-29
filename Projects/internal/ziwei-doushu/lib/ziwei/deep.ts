@@ -34,6 +34,9 @@ export type ZiweiFactCategory =
   | 'body' // 身宮與身主星
   | 'reading' // 逐宮星曜斷語與輔星要點(palaceReading.ts 知識庫)
   | 'axis' // 主軸判定:主戰場宮組、衝突來源(內在/外在)、化忌流向(程式算候選,AI 只解讀)
+  | 'line' // 六條對宮軸線(命遷、兄友、夫官、子田、財福、父疾)
+  | 'taiji' // 立太極轉宮:以某宮為太極時另一宮的相對宮職
+  | 'flying_adv' // 宮干四化進階:忌沖、祿忌同宮、祿忌交會同軸、轉忌一跳
   | 'shadow' // 煞星、化忌、落陷主星、負面組合在本盤的位置 + 知識表的低階/高階(shadowStars.ts)
   | 'sha_cluster'; // 煞忌密集區:固定存在 vs 運限引動、內耗型 vs 事件型、原生 vs 運限引動
 
@@ -63,7 +66,11 @@ export interface ZiweiFact {
   text: string;
   /** 結構化明細,值只有字串、數字、布林、null 與字串陣列 */
   detail: Record<string, string | number | boolean | null | string[]>;
+  /** 推論所屬流派(三合派／全書、飛星派);不同流派的推演不可串成同一條因果鏈(Z2c) */
+  school?: ZiweiSchool;
 }
+
+export type ZiweiSchool = '三合派（全書）' | '飛星派' | '兩派並用';
 
 export interface ZiweiDeepFacts {
   /** 目標國曆日期(流年、流月、大限依此日取) */
@@ -99,6 +106,11 @@ export const ZIWEI_RULES = {
   AXIS_JI_FLOW: { name: '化忌流向', source: '生年化忌落點、命宮宮干化忌(飛星派)、大限與流年化忌落點;同宮為「疊」、落在對宮為「沖」(三合派疊沖論法)' },
   SHA_CLUSTER: { name: '煞忌密集區', source: '本站約定:一宮內六煞加生年化忌合計 ≥2 為固定存在;合計 ≥1 且被大限／流年化忌落入為引動(運限羊陀隨附列出);內在宮(命、福德、身宮)為內耗型,其餘為事件型' },
   SHADOW: { name: '煞忌的低階與高階', source: 'shadowStars.ts 知識表(六煞與化忌性質取《紫微斗數全書》通行描述;低階／高階分法為現代心理化紫微通行說法)' },
+  LINE: { name: '對宮軸線', source: '《紫微斗數全書》跨宮論法(命遷、兄友、夫官、子田、財福、父疾六線,對宮一體兩面)' },
+  TAIJI: { name: '立太極(轉宮)', source: '飛星派／欽天四化一系:以某宮為太極(當作命宮),其餘宮依序重排為其兄弟、夫妻…父母' },
+  JI_CHONG: { name: '忌沖', source: '飛星派:宮干化忌入某宮,沖其對宮' },
+  LU_JI: { name: '祿忌同宮／同軸', source: '飛星派:宮干化祿與化忌落在同一宮,或分落同一條對宮軸線兩端' },
+  ZHUAN_JI: { name: '轉忌(一跳)', source: '飛星派轉忌:A 宮化忌入 B 宮,再看 B 宮宮干化忌入何宮;本站只做一跳,不無限串接(各家規則不一)' },
   READING: { name: '逐宮星曜斷語', source: '本站知識庫 stars.ts(主星坐十二宮斷語、輔星雜曜要點);無主星借對宮主星論' },
   PATTERN: { name: '格局', source: '格局成立條件見 patterns.ts(x-iztro 規則、iztro-docs《格局》、《紫微斗數全書》)' },
   MONTHLY_MARK: { name: '流月與有利／留意標記', source: '流年斗君定正月、逐月順行(iztro);標記=流月化祿／化忌入流月命宮三方四正,門檻為本站約定(monthTone)' },
@@ -191,6 +203,9 @@ const BASE_WEIGHT: Record<ZiweiFactCategory, number> = {
   axis: 70,
   sha_cluster: 65,
   shadow: 40,
+  line: 30,
+  taiji: 25,
+  flying_adv: 30,
 };
 
 function weightOf(category: ZiweiFactCategory, tone: ZiweiFactTone, extra = 0): number {
@@ -426,7 +441,7 @@ function scopeMutagenFacts(a: Astro, scope: 'decadal' | 'yearly', item: ScopeIte
 }
 
 /** 本命、大限、流年同一化(祿或忌)落在同一本命宮。 */
-function stackFacts(a: Astro, decadal: ScopeItem, yearly: ScopeItem): ZiweiFact[] {
+function stackFacts(a: Astro, decadal: ScopeItem, yearly: ScopeItem, monthly?: ScopeItem): ZiweiFact[] {
   const out: ZiweiFact[] = [];
   for (const m of ['祿', '忌'] as const) {
     const k = MUTAGENS.indexOf(m);
@@ -435,11 +450,13 @@ function stackFacts(a: Astro, decadal: ScopeItem, yearly: ScopeItem): ZiweiFact[
     if (n >= 0) layers.push(['本命', n, String(starsOf(a, n).find((x) => x.mutagen === m)!.name)]);
     layers.push([decadal.label, locate(a, String(decadal.mutagen[k])), String(decadal.mutagen[k])]);
     layers.push(['流年', locate(a, String(yearly.mutagen[k])), String(yearly.mutagen[k])]);
+    // 本月(目標日所在流月)也算一層:大限×流年×流月三層疊加(Z2c)
+    if (monthly) layers.push(['本月流月', locate(a, String(monthly.mutagen[k])), String(monthly.mutagen[k])]);
     for (let i = 0; i < 12; i++) {
       const here = layers.filter(([, idx]) => idx === i);
       if (here.length < 2) continue;
       const name = pname(a, i);
-      const kind = `${here.length === 3 ? '三' : '雙'}${m}`;
+      const kind = `${['', '', '雙', '三', '四'][here.length]}${m}`;
       const tone: ZiweiFactTone = m === '忌' ? 'caution' : 'favorable';
       out.push({
         id: `stack:${m}:${name}`,
@@ -470,7 +487,7 @@ function monthTone(luckyHits: number, jiHits: number): ZiweiFactTone {
   return 'neutral';
 }
 
-function monthlyFacts(a: Astro, lunarYear: number): ZiweiFact[] {
+function monthlyFacts(a: Astro, lunarYear: number, yearly: ScopeItem): ZiweiFact[] {
   return a.monthlyList(lunarYear).map((m): ZiweiFact => {
     const ming = m.index;
     const sur = surround(ming);
@@ -498,7 +515,7 @@ function monthlyFacts(a: Astro, lunarYear: number): ZiweiFact[] {
       weight: weightOf('monthly', tone, ji.length ? 5 : 0),
       hook: tone !== 'neutral',
       text:
-        `農曆${lunarYear}年${monthLabel}（${m.heavenlyStem}${m.earthlyBranch}）流月命宮在本命${pn(name)}（${pbranch(a, ming)}），` +
+        `農曆${lunarYear}年${monthLabel}（${m.heavenlyStem}${m.earthlyBranch}）流月命宮在本命${pn(name)}（${pbranch(a, ming)}，即流年${pn(String(yearly.palaceNames[ming]))}），` +
         `本月重心在${pn(name)}；流月四化：${landing.join('、')}。` +
         (lucky.length ? '化祿入流月命宮三方四正。' : '') +
         (ji.length ? '化忌入流月命宮三方四正。' : ''),
@@ -650,8 +667,9 @@ export function computeZiweiDeepFacts(astro: IFunctionalAstrolabe, targetDate: s
     });
   }
   facts.push(...scopeMutagenFacts(astro, 'yearly', yearly));
-  facts.push(...stackFacts(astro, decadal, yearly));
-  facts.push(...monthlyFacts(astro, lunarYear));
+  const monthlyScope: ScopeItem = { label: '流月', heavenlyStem: String(h.monthly.heavenlyStem), palaceNames: h.monthly.palaceNames.map(String), mutagen: h.monthly.mutagen.map(String) };
+  facts.push(...stackFacts(astro, childhood ? { ...decadal, mutagen: [] } : decadal, yearly, monthlyScope));
+  facts.push(...monthlyFacts(astro, lunarYear, yearly));
 
   // 成格的格局:成立條件在 patterns.ts;此處只轉成 fact(涉及的宮星 patterns.ts 未回傳,palaces／stars 留空)
   for (const p of detectPatterns(astro)) {
@@ -678,7 +696,148 @@ export function computeZiweiDeepFacts(astro: IFunctionalAstrolabe, targetDate: s
     lunarYear,
   }));
 
-  return { targetDate, lunarYear, facts };
+  facts.push(...lineFacts(astro), ...taijiFacts(astro), ...flyingAdvFacts(astro));
+
+  return { targetDate, lunarYear, facts: facts.map((f) => ({ ...f, school: SCHOOL_OF[f.rule] ?? '三合派（全書）' })) };
+}
+
+/** 各規則的流派;沒列的都是三合派(全書)。 */
+const SCHOOL_OF: Partial<Record<ZiweiRuleId, ZiweiSchool>> = {
+  FLYING: '飛星派', TAIJI: '飛星派', JI_CHONG: '飛星派', LU_JI: '飛星派', ZHUAN_JI: '飛星派',
+  AXIS_CONFLICT: '兩派並用',
+};
+
+/** 六條對宮軸線(依命宮起算順序取前六宮為一端)。 */
+export const PALACE_LINES: [PalaceKey, PalaceKey, string][] = [
+  ['命宮', '遷移', '命遷'], ['兄弟', '僕役', '兄友'], ['夫妻', '官祿', '夫官'],
+  ['子女', '田宅', '子田'], ['財帛', '福德', '財福'], ['父母', '疾厄', '父疾'],
+];
+
+function lineFacts(a: Astro): ZiweiFact[] {
+  const idx = (n: string) => a.palaces.findIndex((p) => String(p.name) === n);
+  return PALACE_LINES.map(([x, y, key]): ZiweiFact => {
+    const end = (n: string) => {
+      const i = idx(n);
+      const sha = SIX_UNLUCKY.filter((s) => hasStar(a, i, s));
+      const muts = natalMutagensAt(a, i);
+      return `${pn(n)}${majorsText(a, i)}${muts.length ? `，生年${muts.join('、')}` : ''}${sha.length ? `，煞星${sha.join('、')}` : ''}`;
+    };
+    return {
+      id: `line:${key}`,
+      category: 'line',
+      scope: 'natal',
+      palaces: [x, y],
+      stars: [...majorNames(a, idx(x)), ...majorNames(a, idx(y))],
+      rule: 'LINE',
+      tone: 'neutral',
+      weight: weightOf('line', 'neutral'),
+      hook: false,
+      text: `對宮軸線（一體兩面）：${end(x)}；對面是${end(y)}。`,
+      detail: { ends: [x, y] },
+    };
+  });
+}
+
+/**
+ * 立太極:以 center 宮為太極(當作命宮)時,target 宮扮演的宮職。
+ * iztro 宮位索引沿命宮→兄弟→夫妻…遞減,故相對宮職 = PALACE_ORDER[(idx(center) − idx(target)) mod 12]。
+ * 例:以夫妻宮立太極,本命遷移宮=配偶的財帛、福德宮=配偶的官祿。
+ */
+export function taijiRole(a: IFunctionalAstrolabe, center: PalaceKey, target: PalaceKey): PalaceKey {
+  const idx = (n: string) => a.palaces.findIndex((p) => String(p.name) === n);
+  return PALACE_ORDER[mod12(idx(center) - idx(target))];
+}
+
+/** 章節要用的立太極組合(感情章:配偶;家人章:父母、子女、手足)。 */
+export const TAIJI_GROUPS: { center: PalaceKey; who: string; roles: PalaceKey[] }[] = [
+  { center: '夫妻', who: '配偶', roles: ['命宮', '財帛', '官祿', '福德'] },
+  { center: '父母', who: '父母', roles: ['命宮', '疾厄', '財帛'] },
+  { center: '子女', who: '子女', roles: ['命宮', '官祿'] },
+  { center: '兄弟', who: '手足', roles: ['命宮', '財帛'] },
+];
+
+function taijiFacts(a: Astro): ZiweiFact[] {
+  const out: ZiweiFact[] = [];
+  for (const g of TAIJI_GROUPS) {
+    for (const role of g.roles) {
+      // 反查:以 center 為太極時,哪一宮扮演 role
+      const target = PALACE_ORDER.find((t) => taijiRole(a, g.center, t) === role)!;
+      const i = a.palaces.findIndex((p) => String(p.name) === target);
+      out.push({
+        id: `taiji:${g.center}:${role}`,
+        category: 'taiji',
+        scope: 'natal',
+        palaces: [g.center, target],
+        stars: majorNames(a, i),
+        rule: 'TAIJI',
+        tone: 'neutral',
+        weight: weightOf('taiji', 'neutral'),
+        hook: false,
+        text: `以${pn(g.center)}立太極：${g.who}的${role === '命宮' ? '本人' : pn(role)}＝本命${pn(target)}，本宮${majorsText(a, i)}${natalMutagensAt(a, i).length ? `，生年${natalMutagensAt(a, i).join('、')}` : ''}。`,
+        detail: { center: g.center, role, target, who: g.who },
+      });
+    }
+  }
+  return out;
+}
+
+/** 宮干四化進階:忌沖(12)、祿忌同宮、祿忌交會同一軸線、轉忌一跳(12)。 */
+function flyingAdvFacts(a: Astro): ZiweiFact[] {
+  const out: ZiweiFact[] = [];
+  const target = (i: number, k: number) => locate(a, STEM_MUTAGENS[String(pal(a, i).heavenlyStem)][k]);
+  const push = (id: string, rule: ZiweiRuleId, palaces: PalaceKey[], stars: string[], text: string, detail: ZiweiFact['detail']) =>
+    out.push({ id, category: 'flying_adv', scope: 'natal', palaces, stars, rule, tone: 'neutral', weight: weightOf('flying_adv', 'neutral'), hook: false, text, detail });
+  const luInto = new Map<number, string[]>();
+  const jiInto = new Map<number, string[]>();
+  for (let i = 0; i < 12; i++) {
+    const src = pname(a, i);
+    const stem = String(pal(a, i).heavenlyStem);
+    const [lu, , , ji] = STEM_MUTAGENS[stem];
+    const lt = target(i, 0);
+    const jt = target(i, 3);
+    luInto.set(lt, [...(luInto.get(lt) ?? []), src]);
+    jiInto.set(jt, [...(jiInto.get(jt) ?? []), src]);
+    // 忌沖:化忌入 jt,沖 jt 的對宮;自化忌時是沖自己的對宮
+    push(`ji_chong:${src}`, 'JI_CHONG', [src, pname(a, jt), pname(a, opp(jt))], [ji],
+      jt === i
+        ? `${pn(src)}送出的${ji}化忌留在本宮（自化忌），沖其對宮${pn(pname(a, opp(jt)))}。`
+        : opp(jt) === i
+          ? `${pn(src)}送出的${ji}化忌落入對宮${pn(pname(a, jt))}，回頭沖本宮。`
+          : `${pn(src)}送出的${ji}化忌落入${pn(pname(a, jt))}，沖其對宮${pn(pname(a, opp(jt)))}。`,
+      { into: pname(a, jt), chong: pname(a, opp(jt)), self: jt === i });
+    // 轉忌一跳:A 化忌入 B,再看 B 宮宮干化忌入何宮
+    if (jt !== i) {
+      const ji2 = STEM_MUTAGENS[String(pal(a, jt).heavenlyStem)][3];
+      const t2 = locate(a, ji2);
+      push(`zhuanji:${src}`, 'ZHUAN_JI', [src, pname(a, jt), pname(a, t2)], [ji, ji2],
+        `轉忌（一跳）：${pn(src)}送出的${ji}化忌落入${pn(pname(a, jt))}；${pn(pname(a, jt))}再送出的${ji2}化忌落入${pn(pname(a, t2))}。`,
+        { first: pname(a, jt), second: pname(a, t2) });
+    }
+    void lu;
+  }
+  // 祿忌同宮:同一宮同時收到某宮的化祿與某宮的化忌
+  for (let i = 0; i < 12; i++) {
+    const l = luInto.get(i) ?? [];
+    const j = jiInto.get(i) ?? [];
+    if (l.length && j.length) {
+      push(`luji_same:${pname(a, i)}`, 'LU_JI', [pname(a, i)], [],
+        `祿忌同宮：${pn(pname(a, i))}同時收到${l.map(pn).join('、')}送出的化祿與${j.map(pn).join('、')}送出的化忌。`,
+        { lu: l, ji: j });
+    }
+  }
+  // 祿忌交會同一軸線:一端收到化祿、另一端收到化忌
+  for (const [x, y] of PALACE_LINES) {
+    const ix = a.palaces.findIndex((p) => String(p.name) === x);
+    const iy = a.palaces.findIndex((p) => String(p.name) === y);
+    for (const [lp, jp] of [[ix, iy], [iy, ix]]) {
+      if ((luInto.get(lp) ?? []).length && (jiInto.get(jp) ?? []).length) {
+        push(`luji_line:${pname(a, lp)}-${pname(a, jp)}`, 'LU_JI', [pname(a, lp), pname(a, jp)], [],
+          `祿忌交會同一軸線：${pn(pname(a, lp))}收到化祿（來自${(luInto.get(lp) ?? []).map(pn).join('、')}），對面的${pn(pname(a, jp))}收到化忌（來自${(jiInto.get(jp) ?? []).map(pn).join('、')}）。`,
+          { lu: pname(a, lp), ji: pname(a, jp) });
+      }
+    }
+  }
+  return out;
 }
 
 /**

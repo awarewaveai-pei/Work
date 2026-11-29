@@ -199,7 +199,7 @@ async function writeChapter(
     if (!errors.length) break;
     note = `上一版有以下問題,請整章重寫並修正(只能用本章事實裡的內容):${errors.join('、')}。${RETRY_LEGEND}`;
   }
-  return { ch, text: errors.length ? text : withBasis(strengthLabels(weaknessLabels(pairedLabels(text))), ch), usage, errors };
+  return { ch, text: errors.length ? text : withBasis(mergeLabels(strengthLabels(weaknessLabels(pairedLabels(text)))), ch), usage, errors };
 }
 
 /** 「### 」小節裡沒有任何主結論依據(主星或四化)的標題;只靠雜曜下結論的小節不放行。 */
@@ -275,6 +275,17 @@ function strengthValid(content: string, plan: ReadingPlan | null): boolean {
   const layout = plan?.vocab.layout;
   if (!layout) return content.trim().length > 0;
   return Object.entries(layout).some(([palace, stars]) => content.includes(palace) && stars.some((s) => content.includes(s)));
+}
+
+/** 兩個標籤緊接著出現(「**化忌的低階表現**：**吃力的地方**：」)時併成一個「**化忌的低階表現／吃力的地方**：」。 */
+export function mergeLabels(text: string): string {
+  let prev = '';
+  let out = text;
+  while (prev !== out) {
+    prev = out;
+    out = out.replace(/\*\*([^*\n]{1,20})\*\*：\s*\*\*([^*\n]{1,20})\*\*：/g, '**$1／$2**：');
+  }
+  return out;
 }
 
 /** 驗完後把〔優勢:官祿宮天機〕換成「**可用的優勢**：官祿宮天機」。 */

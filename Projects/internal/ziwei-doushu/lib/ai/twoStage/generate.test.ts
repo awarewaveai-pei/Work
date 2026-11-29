@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { checkFacts } from './factCheck';
-import { generateBrief, pairMisses, pairedLabels, sectionMisses, strengthLabels, unanchoredSections, validateBrief, weaknessLabels, weaknessMisses } from './generate';
+import { generateBrief, mergeLabels, pairMisses, pairedLabels, sectionMisses, strengthLabels, unanchoredSections, validateBrief, weaknessLabels, weaknessMisses } from './generate';
 import { CLOSING_HEADING } from './prompts';
 import type { Llm, ReadingPlan } from './types';
 import { ZIWEI_VOCAB } from '@/lib/ziwei/twoStage';
@@ -182,5 +182,12 @@ describe('產品宗旨:劣勢必配應對與優勢、必備小節、宿命化用
 
   it('宿命化、恐嚇性用詞直接擋', () => {
     expect(checkFacts('這是注定的,逃不過。', plan.briefFacts, plan.vocab).unsupported).toEqual(['標籤:注定', '標籤:逃不過']);
+  });
+});
+
+describe('標籤與流程化用詞(Z2b 核對回饋、Z2c)', () => {
+  it('兩個標籤緊接著時併成一個;把連動寫成事件流程的說法擋下', () => {
+    expect(mergeLabels('**化忌的低階表現**：**吃力的地方**：想太多。')).toBe('**化忌的低階表現／吃力的地方**：想太多。');
+    expect(checkFacts('命宮先啟動財帛宮,再啟動官祿宮。', plan.briefFacts, plan.vocab).unsupported).toEqual(['標籤:流程化']);
   });
 });
