@@ -186,9 +186,14 @@ export interface ExternalHandIn { created_at: string; submitted_via: string | nu
  *  person's and takes none of it), counted on the organization's own day (tick.ts brandDay, the day its daily start cap
  *  counts; no zone = the UTC day). */
 export function mcpHandInsToday(rows: readonly ExternalHandIn[], tz: string | null, now: Date): number {
-  const day = brandDay(now, tz);
-  return rows.filter((r) => r.submitted_via === "mcp" && brandDay(new Date(r.created_at), tz) === day).length;
+  return mcpHandInsOn(rows, tz, brandDay(now, tz));
 }
+/** The same count for one day of the organization ("YYYY-MM-DD"; the daily report, S7). */
+export function mcpHandInsOn(rows: readonly ExternalHandIn[], tz: string | null, day: string): number {
+  return rows.filter((r) => r.submitted_via === "mcp" && handInDay(r, tz) === day).length;
+}
+/** The organization's day a hand-in was made on. */
+export const handInDay = (r: Pick<ExternalHandIn, "created_at">, tz: string | null) => brandDay(new Date(r.created_at), tz);
 
 /** Wider than any organization's day, whatever its zone: the rows read before mcpHandInsToday picks today's. */
 const HAND_IN_WINDOW_MS = 48 * 60 * 60 * 1000;

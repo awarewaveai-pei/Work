@@ -57,15 +57,25 @@ export interface IntakePorts {
 
 export interface IntakeSite { site_id: string; name: string; url: string; channels: WriterKey[]; daily_count: number }
 
-/** Every listed site, in map order. A site whose organization lookup fails is left out (the guard fails closed). */
-export async function intakeSites(ports: IntakePorts = dbPorts()): Promise<IntakeSite[]> {
+/** The listed sites with their wp_sites rows, in map order: the one site scope of every intake route (sites, report).
+ *  A site whose organization lookup fails is left out (the guard fails closed). */
+export async function listedSites(ports: Pick<IntakePorts, "sites" | "subscriptionAllowed">): Promise<Array<{ probeSiteId: string; row: IntakeSiteRow & { organization_id: string } }>> {
   const pairs = intakeSiteMap();
   if (!pairs.length) return [];
   const rows = new Map((await ports.sites([...new Set(pairs.map(([, id]) => id))])).map((r) => [r.id, r]));
-  const out: IntakeSite[] = [];
+  const out: Array<{ probeSiteId: string; row: IntakeSiteRow & { organization_id: string } }> = [];
   for (const [probeSiteId, siteId] of pairs) {
     const r = rows.get(siteId);
     if (!r?.organization_id || !externalIntakeOn(r.content_defaults ?? undefined) || !(await ports.subscriptionAllowed(r.organization_id))) continue;
+    out.push({ probeSiteId, row: { ...r, organization_id: r.organization_id } });
+  }
+  return out;
+}
+
+/** Every listed site, in map order. */
+export async function intakeSites(ports: IntakePorts = dbPorts()): Promise<IntakeSite[]> {
+  const out: IntakeSite[] = [];
+  for (const { probeSiteId, row: r } of await listedSites(ports)) {
     out.push({ site_id: probeSiteId, name: r.name || probeSiteId, url: r.url ?? "", channels: await ports.connectedKeys(r.organization_id),
       daily_count: externalDailyCount(r.content_defaults ?? undefined) });
   }
@@ -139,7 +149,7 @@ function dbPorts(): IntakePorts {
   return supabasePorts(sb);
 }
 
-function supabasePorts(sb: SupabaseClient): IntakePorts {
+export function supabasePorts(sb: SupabaseClient): IntakePorts {
   return {
     sites: async (ids) => {
       const { data, error } = await sb.from("wp_sites").select("id, name, url, organization_id, content_defaults").in("id", ids).eq("active", true);
