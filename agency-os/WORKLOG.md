@@ -1,4 +1,27 @@
 # Worklog
+## 2026-11-29（續12）— 影片工作台「故事片人物一致」批 2 上線實走、W5 驗收併入、W6 方案收下
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`。
+
+- 批 2 部署：`sg-deploy.sh video-workbench` 10:26:52Z complete，deployed `4e8f82849`，healthy，smoke 全 OK。
+- 線上實看（專案「實測｜深夜的塔羅牌」）：鏡頭卡兩排生影片按鈕與說明；秒數照鏡頭時長（4 秒 → Veo 4／Runway 5／Gemini 4）；按鈕顯示總價；生圖標價「約 NT$2.24／張」；未綁角色的鏡頭顯示原因；角色加到 2 張圖後 Veo 3.1 出現在「用角色圖直接生」（8 秒 NT$51.2）。
+- 線上實測兩支（各帶 2 張角色圖、提示詞含「角色：小夜…」行、卡片顯示生成中）：
+  - Gemini Omni 6 秒 job `8c3d7ed6` succeeded，`costUsd` 有值（NT$13.8；按鈕約 NT$13.3）。人物與角色圖一致，第一格即場景。
+  - Veo 3.1 8 秒 job `aeb523d9` succeeded，NT$51.2（＝按鈕）。`reference_images` 對真供應商成立（R5 關閉）。**缺陷**：第 0–2 秒是角色設定圖本身＋左右黑邊，第 3 秒才進場景 → 開卡 W8。
+- W5 `e3e52d508`（Opus 5.5）：`POST /tools/last-frame`（只收本組織 `/generated`／`/media` 的本機影片；ffmpeg `-sseof -1`；origin `render`／`last-frame`；不計費）；鏡頭卡第 2 鏡起「接上一鏡的最後一格」＋來源標示。
+- W6 `2b5d3284c`（Opus 5.5，只產方案 `briefs/W6-plan.md`）：有影片的鏡頭改比中段＋最後一格；格要登記成主系統素材才有公開網址；超過 12 對分批（NA 不改）；一次 NT$1.12–5.62；沒核准版時引導先存核准版。另查到：只走角色圖的鏡頭現在完全不比、13 鏡以上被默默截掉、`tests/u9-bible.cjs` 不在 gate。→ 實作卡 W7（寫在同檔）。
+- 一起看 RISKS：
+  - R9 Veo 3.1 角色圖路開頭出現參考圖與黑邊 → W8（cast 路提示詞加固定開頭句）；修好前按鈕仍在，每支 NT$51 有 3 秒不能用 → 批 3 一起上線。
+  - R10 W5 無 Codex（額度鎖到 20:18）→ 工人書面自審＋擁有權守衛突變（拔 `fs.existsSync` → 紅 → 還原綠）；監工讀過取格路由：網址先過兩條白名單正則再 `localFile`，暫存檔 finally 清除。`ORACLE_WAIVED`。
+  - R11 W6 的「取 2 格」未用線上實測片驗 → 監工看了四支實測片的每秒抽格：人物在中段與結尾皆可見；接受。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=Bash | cmd=整合處（main＋W5）node tests/gate.cjs = gate ok；w5-prev-frame、w2-motion、w1-story-cast、u4-shot-card（瀏覽器）各 exit 0 | exit=0 | ms=300000
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench（批 2）→ healthy、smoke all OK、deployed 4e8f82849；線上 job 8c3d7ed6／aeb523d9 succeeded | exit=0 | ms=420000
+- REVIEW_DONE: critic=Standard | verdict=warn | findings=0c/1m/0n
+  - 監工（Fable 5.2，非作者）讀 W5 diff 與 W6 方案；實測片抽格實看
+- ORACLE_WAIVED: codex quota blocked until 2026-11-29 20:18 (scripts/oracle-quota.ps1) -- W5 以書面自審＋守衛突變代替
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=/tools/last-frame | hits=5
 ## 2026-11-29（續11）— 影片工作台「故事片人物一致」批 1 上線實走、批 2（W2＋W4）驗收併入
 
 派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`。
