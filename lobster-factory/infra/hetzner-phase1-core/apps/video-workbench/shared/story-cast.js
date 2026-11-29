@@ -88,7 +88,60 @@
     return { ...draft, name: name(c), descr: String(c?.description ?? "").trim(), refs, sourceCharacterId: c?.id };
   }
 
-  const api = { SHOT_SIZES, MAX_REFS, namedIn, bindShots, shotPrompt, shotReferences, ownCharacters, fromCharacter };
+  // Card W2: the seconds a video model makes for a shot -- the smallest length the model allows that is at least the
+  // shot's own 時長, else its longest; with more than one picture only multiImageDurations (backend generation-policy.cjs
+  // checkVideoImages). A shot without a 時長 gets the model's default, as before W2. The button's seconds and price use this.
+  function motionSeconds(m, wanted, count = 1) {
+    const allowed = (count > 1 && Array.isArray(m?.multiImageDurations) && m.multiImageDurations.length ? m.multiImageDurations : m?.durations || [])
+      .map(Number).filter((s) => Number.isFinite(s) && s > 0).sort((a, b) => a - b);
+    const fallback = m?.defaultDurationSec || m?.durations?.[0], n = Number(wanted), target = Number.isFinite(n) && n > 0 ? n : fallback;
+    if (!allowed.length) return fallback;
+    return allowed.find((s) => s >= target) ?? allowed[allowed.length - 1];
+  }
+
+  // Card W2 「從這張畫面開始」: the models that start from the shot's picture (firstFrame); none without a picture.
+  // `models` = the ones this host can run at this ratio.
+  const frameMotion = (shot, models) =>
+    shot?.image ? (Array.isArray(models) ? models : []).filter((m) => m?.firstFrame).map((m) => ({ model: m, seconds: motionSeconds(m, shot.seconds, 1) })) : [];
+
+  // Card W2 「用角色圖直接生」: models taking more than one picture, sent the bound cast's and scene's pictures (at most the
+  // model's maxImages). A first-frame model reads one picture as its first frame, so it needs two here. Nothing bound
+  // with a picture = no rows and the reason.
+  function castMotion(p, shot, models) {
+    const assets = p?.assets || {}, ids = Array.isArray(shot?.characterIds) ? shot.characterIds : [], pic = (a) => (a?.refs || []).length > 0;
+    const bound = (assets.scene || []).some((a) => a.id === shot?.sceneId && pic(a)) || (assets.character || []).some((a) => ids.includes(a.id) && pic(a));
+    if (!bound) return { rows: [], reason: "這個鏡頭還沒綁有參考圖的角色或場景，先在上方點選角色" };
+    const rows = (Array.isArray(models) ? models : [])
+      .filter((m) => Number(m?.maxImages) > 1)
+      .map((m) => {
+        const refs = shotReferences(p, shot, m.maxImages);
+        return refs.length >= (m.firstFrame ? 2 : 1) ? { model: m, refs, seconds: motionSeconds(m, shot?.seconds, refs.length) } : null;
+      })
+      .filter(Boolean);
+    return { rows, reason: rows.length ? "" : "這個畫面比例沒有能用角色圖的影片模型，或綁的圖不到 2 張" };
+  }
+
+  // Card W2: each shot's newest picture job and video job (the job's link.target "shot:<id>", the same jobs the top page
+  // settles onto the shot): { [shotId]: { image, video } }, each { busy } while it runs or { error } when it failed.
+  const RUNNING_DONE = ["succeeded", "cancelled"], FAILED = ["failed", "blocked"];
+  function shotJobs(jobs, shotIds) {
+    const want = new Set(shotIds || []), newest = {};
+    for (const j of Array.isArray(jobs) ? jobs : []) {
+      const id = String(j?.input?.link?.target || "").replace(/^shot:/, ""), type = j?.type ?? j?.input?.type;
+      if (!want.has(id) || (type !== "image" && type !== "video")) continue;
+      const key = id + "|" + type, was = newest[key];
+      if (!was || String(j.createdAt || "") >= String(was.createdAt || "")) newest[key] = j;
+    }
+    const out = {};
+    for (const [key, j] of Object.entries(newest)) {
+      const [id, type] = key.split("|"),
+        state = FAILED.includes(j.status) ? { error: String(j.error?.message || j.error || "生成失敗") } : RUNNING_DONE.includes(j.status) ? null : { busy: true };
+      if (state) (out[id] ||= {})[type] = state;
+    }
+    return out;
+  }
+
+  const api = { SHOT_SIZES, MAX_REFS, namedIn, bindShots, shotPrompt, shotReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.StoryCast = api;
 })(typeof self === "undefined" ? globalThis : self);

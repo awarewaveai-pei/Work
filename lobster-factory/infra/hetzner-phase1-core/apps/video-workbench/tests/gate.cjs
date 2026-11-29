@@ -57,6 +57,7 @@ const tests = [
   "u4-scene-image",
   "style-literals",
   "w1-story-cast",
+  "w2-motion",
 ];
 const checks = [
   "server.cjs",

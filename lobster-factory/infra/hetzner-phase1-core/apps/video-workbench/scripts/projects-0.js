@@ -35,28 +35,66 @@ const shotMedia = (s) =>
     : s.image
       ? `<img src="${esc(s.image)}" alt="生成畫面" style="width:100%;max-height:220px;object-fit:contain">`
       : "";
-// Card U4.5: the video models 讓這鏡動起來 offers -- every one that starts from the picture (its first frame), can run, and
-// makes this ratio, in generation-policy.cjs videoModels order. One button each; a click sends that model, no click sends
-// nothing (the old tool's 「不要」).
-const motionSeconds = (m) => m.defaultDurationSec || m.durations[0];
+// Card U4.5 / W2: the video models this host can run at this ratio, in generation-policy.cjs videoModels order. 讓這鏡動起來
+// offers two rows of them (shared/story-cast.js): 「從這張畫面開始」 (first-frame models, need the shot's picture) and
+// 「用角色圖直接生」 (models taking several pictures, sent the bound cast's and scene's). One button each; nothing is
+// sent without a click.
 function motionModels(p) {
-  const fits = (m) => m.firstFrame && m.available !== false && (m.ratios || []).includes(p.ratio);
+  const fits = (m) => m.available !== false && (m.ratios || []).includes(p.ratio);
   return VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities).filter(fits);
 }
+// Card W2: each shot's running or failed picture / video job, read from the jobs list the top page broadcasts (no polling
+// of its own); refreshed on every vw:changed, the card redraws only when a shot's state changes.
+let shotJobsNow = {},
+  shotJobsSeen = "";
+function refreshShotJobs() {
+  const ids = (ep()?.shots || []).map((s) => s.id).filter(Boolean);
+  return VideoWorkbench.generations.list().then((jobs) => {
+    const next = StoryCast.shotJobs(jobs, ids), sig = JSON.stringify(next);
+    if (sig === shotJobsSeen) return false;
+    shotJobsNow = next;
+    shotJobsSeen = sig;
+    return true;
+  }, () => false);
+}
+// A job-state redraw never takes the focus from a field being typed in (Codex W2 r1 F2): it waits for the focus to leave.
+let jobsDrawWaiting = false;
+function drawJobStates() {
+  const a = document.activeElement;
+  if (dialog) spineUndrawn = true;
+  else if (a && $("workbench").contains(a) && /^(TEXTAREA|INPUT)$/.test(a.tagName)) jobsDrawWaiting = true;
+  else renderWorkbench();
+}
+document.addEventListener("focusout", () =>
+  setTimeout(() => {
+    if (!jobsDrawWaiting || !project()) return;
+    const a = document.activeElement;
+    if (a && $("workbench").contains(a) && /^(TEXTAREA|INPUT)$/.test(a.tagName)) return;
+    jobsDrawWaiting = false;
+    drawJobStates();
+  }),
+);
+const jobNote = (state, what) => (state?.busy ? `<p class="tiny" role="status">${what}生成中…</p>` : state?.error ? `<p class="tiny" role="status">${what}生成失敗：${esc(state.error)}</p>` : "");
 // Card U4: where else a shot's picture can come from. 圖庫素材 searches through the main system (same origin), so it is
-// offered only when the workbench is connected to it. Each motion button: label · seconds, and its NT$／秒 by data-paid
-// (shared/paid-price.js).
+// offered only when the workbench is connected to it. Card W2: each motion button says its seconds (StoryCast.motionSeconds,
+// from the shot's 時長) and the price of those seconds; data-paid stays for the paid-feature declaration.
 function shotSources(p, s, i) {
   const button = (act, label, extra = "") => `<button class="btn small outline" data-action="${act}" data-index="${i}"${extra}>${label}</button>`,
-    models = s.image ? motionModels(p) : [];
-  const motion = !s.image
+    video = shotJobsNow[s.id]?.video,
+    models = motionModels(p),
+    go = (route, r) =>
+      button("motionShot", `${esc(r.model.label)} · ${esc(r.seconds)} 秒 · ${esc(VideoWorkbenchVideoModels.priceText(r.model, r.seconds))}`, ` data-route="${route}" data-value="${esc(r.model.id)}" data-seconds="${esc(r.seconds)}" data-paid="video.motion" data-paid-model="${esc(r.model.id)}"${video?.busy ? " disabled" : ""}`),
+    frame = StoryCast.frameMotion(s, models),
+    cast = StoryCast.castMotion(p, s, models);
+  const fromFrame = !s.image
     ? ""
-    : `<div class="row" role="group" aria-label="讓這鏡動起來"><span class="tiny">讓這鏡動起來</span>${
-        models.length
-          ? models.map((m) => button("motionShot", `${esc(m.label)} · ${esc(motionSeconds(m))} 秒`, ` data-value="${esc(m.id)}" data-paid="video.motion" data-paid-model="${esc(m.id)}"`)).join("")
-          : '<span class="tiny">這個畫面比例沒有能從圖片開始的影片模型</span>'
-      }</div>`;
-  return `<div class="row">${button("swapShot", "換圖")}${VideoWorkbench.capabilities?.mainSystem ? button("stockShot", "圖庫素材") : ""}</div>${motion}`;
+    : `<div class="row" role="group" aria-label="從這張畫面開始"><span class="tiny">從這張畫面開始</span>${
+        frame.length ? frame.map((r) => go("frame", r)).join("") : '<span class="tiny">這個畫面比例沒有能從圖片開始的影片模型</span>'
+      }</div><p class="tiny">畫風照這張畫面，動作較少。</p>`;
+  const fromCast = `<div class="row" role="group" aria-label="用角色圖直接生"><span class="tiny">用角色圖直接生</span>${
+    cast.rows.length ? cast.rows.map((r) => go("cast", r)).join("") : `<span class="tiny">${esc(cast.reason)}</span>`
+  }</div>${cast.rows.length ? '<p class="tiny">送綁定的角色與場景參考圖，人物長相一致、動作較多；不需要鏡頭畫面。</p>' : ""}`;
+  return `<div class="row">${button("swapShot", "換圖")}${VideoWorkbench.capabilities?.mainSystem ? button("stockShot", "圖庫素材") : ""}</div><div class="tiny"><strong>讓這鏡動起來</strong></div>${fromFrame}${fromCast}${jobNote(video, "影片")}`;
 }
 // The reference pictures a shot's own picture uses (bound cast, then scene, in turns, at most 4): shared/story-cast.js.
 const shotReferences = (p, shot) => StoryCast.shotReferences(p, shot);
@@ -133,7 +171,11 @@ document.addEventListener("vw:changed", () => {
   try {
     s = JSON.parse(VideoWorkbench.storage.getItem(STORE) || "null");
   } catch {}
-  if (spineSignature(s) === spineSeen) return;
+  if (spineSignature(s) === spineSeen) {
+    // Card W2: a job's progress (no spine change) redraws the cards only when a shot's job state changed.
+    refreshShotJobs().then((changed) => changed && project() && drawJobStates());
+    return;
+  }
   loadState();
   // A top-page write always reaches the screen: drawn now, or when the open dialog closes (closeDialog). The 圖庫素材
   // dialog stays open across its own spine-set-shot, so its picture used to wait for a page reload.
@@ -212,13 +254,15 @@ function renderWorkbench() {
   const total = e.shots.length;
   const menu = `<div class="row"><button class="btn small outline" data-action="preview">◉　預覽整集</button><button class="btn small outline" data-action="export">↓　匯出片段 · 0</button><button class="btn small outline" data-action="cover">▧　更換封面</button><button class="btn small outline" data-action="settings">☷　生成設定</button></div>`;
   $("workbench").innerHTML = VideoWorkbench.sanitize(
-    `<div class="work-nav"><button class="btn small outline" data-action="backHome">←　專案列表</button><span class="eyebrow" style="color:var(--text-muted)">AWAREWAVE · 專案</span><span class="quiet">本機專案 · AI 依 API 用量計費</span></div><div class="work-grid"><aside class="bible"><div class="eyebrow">— 製作聖經 · BIBLE</div><h2>${esc(p.title)}</h2><div class="quiet">${esc(p.type === "series" ? "短影集" : "單支影片")} · ${p.episodes.length} 集 · ${esc(p.ratio)}</div><div class="fixed">♙　卡司、場景與風格定義一次，在所有鏡頭間保持一致。</div>${["character", "scene", "prop"].map((k) => entityList(k, p)).join("")}<div class="entity-group"><div class="entity-header">◉　風格錨點</div><div class="style-record"><h3>${esc(Styles.name(p.styleId ?? p.style))}</h3><div class="muted">${esc(styleText(p))}</div></div></div><button class="btn" style="width:100%;margin-top:20px" data-action="settings">☷　生成設定　⌃</button><p class="tiny">風格與負面提示詞的專案／本集兩層設定，會合成後用於實際內容。</p></aside><main class="work-content"><div class="work-top"><div><div class="quiet">專案　›　${esc(p.title)}</div><h1>第 ${state.episode + 1} 集 · ${esc(state.episode === 0 ? p.title : e.name)}</h1><div class="tiny">${total} 個鏡頭 · 約 ${e.shots.reduce((v, s) => v + Number(s.seconds || 5), 0)} 秒 · ${esc(p.ratio)} · ${e.shots.filter((s) => s.image).length}/${total} 已生成</div></div><div class="work-actions"><button class="btn primary" data-action="storyboard">✧　AI 分鏡</button><button class="btn" data-paid="video.image" data-action="batch">▤　批次生成</button><button class="btn" data-action="oneClick">✦　一鍵成片</button><button class="btn" data-action="fullVideo">✧　帶入影片生成</button><div style="position:relative"><button class="btn" data-action="toggleMore">⋯　更多</button><div class="panel" id="more-menu" hidden style="position:absolute;right:0;top:43px;z-index:4;width:205px;padding:7px">${menu}</div></div></div></div>${autoRunBanner(e)}${episodeSteps(e)}<div class="outline-box"><label>□ 本集大綱</label><textarea data-bind="episode.outline" placeholder="用幾句話寫下這一集的故事：誰、在哪裡、發生什麼、怎麼收尾">${esc(e.outline)}</textarea><div class="tiny">AI 分鏡會從這裡開始。改了大綱之後可以重新分鏡。</div></div><div class="episode-tabs">${p.episodes.map((x, i) => `<button class="${i === state.episode ? "on" : ""}" data-action="episode" data-index="${i}">EP${i + 1}　${esc(x.name)} ${x.shots.length}</button>`).join("")}<button data-action="addEpisode" aria-label="新增一集">＋</button></div>${total ? `<div class="split" style="margin-bottom:16px"><strong>本集鏡頭 <span class="quiet">${total} 個</span></strong><button class="btn small primary" data-action="addShot">＋　新增鏡頭</button></div><div class="shot-grid">${e.shots.map((s, i) => `<div class="shot"><div class="split"><h3>鏡頭 ${String(i + 1).padStart(2, "0")}</h3><button class="btn small danger" data-action="deleteShot" data-index="${i}" title="刪除鏡頭">×</button></div>${shotMedia(s)}<label>畫面描述</label><textarea data-bind="shot.${i}.text" placeholder="描述鏡頭內的動作與構圖">${esc(s.text)}</textarea><label>旁白</label><textarea data-bind="shot.${i}.line" placeholder="這一鏡要念的一句話（配音和字幕照它做）">${esc(s.line || "")}</textarea>${shotControls(p, s, i)}${imageModelRow(p, s, i)}<div class="row"><label style="margin:0">時長 <input aria-label="鏡頭時長" style="width:70px;padding:6px" type="number" min="1" max="120" data-bind="shot.${i}.seconds" value="${esc(s.seconds)}"></label><span class="tiny">秒</span><button class="btn small" data-paid="video.image"${sceneModel(p, s) ? ` data-paid-model="scene:${esc(sceneModel(p, s).id)}"` : ""} data-action="shotGenerate" data-index="${i}">生成畫面</button>${s.image ? `<button class="btn small outline" data-action="fixShot" data-index="${i}">修這張</button>` : ""}</div>${shotSources(p, s, i)}</div>`).join("")}</div>` : `<div class="work-empty panel"><h3>這一集還沒有鏡頭，從這裡開始</h3><div class="step"><span class="circle">1</span><div><strong>先建立角色與場景</strong><p>每個角色、場景、道具都可以上傳參考圖。鏡頭鎖定它們之後，長相與環境才會每一鏡都一致。</p><button class="btn small outline" data-action="asset" data-kind="character">♧　建立角色</button></div></div><div class="step"><span class="circle">2</span><div><strong>寫下大綱，讓 AI 分鏡</strong><p>AI 導演會先問幾個問題，再把故事拆成一顆一顆鏡頭，你可以逐鏡修改後再建立。</p><button class="btn small outline" data-action="storyboard">✧　AI 分鏡</button></div></div><div class="step"><span class="circle">3</span><div><strong>或者自己加一顆鏡頭</strong><p>想手動控制每一鏡的細節與鏡頭，就直接開始寫。</p><button class="btn small outline" data-action="addShot">＋　新增鏡頭</button></div></div></div>`}</main></div>`,
+    `<div class="work-nav"><button class="btn small outline" data-action="backHome">←　專案列表</button><span class="eyebrow" style="color:var(--text-muted)">AWAREWAVE · 專案</span><span class="quiet">本機專案 · AI 依 API 用量計費</span></div><div class="work-grid"><aside class="bible"><div class="eyebrow">— 製作聖經 · BIBLE</div><h2>${esc(p.title)}</h2><div class="quiet">${esc(p.type === "series" ? "短影集" : "單支影片")} · ${p.episodes.length} 集 · ${esc(p.ratio)}</div><div class="fixed">♙　卡司、場景與風格定義一次，在所有鏡頭間保持一致。</div>${["character", "scene", "prop"].map((k) => entityList(k, p)).join("")}<div class="entity-group"><div class="entity-header">◉　風格錨點</div><div class="style-record"><h3>${esc(Styles.name(p.styleId ?? p.style))}</h3><div class="muted">${esc(styleText(p))}</div></div></div><button class="btn" style="width:100%;margin-top:20px" data-action="settings">☷　生成設定　⌃</button><p class="tiny">風格與負面提示詞的專案／本集兩層設定，會合成後用於實際內容。</p></aside><main class="work-content"><div class="work-top"><div><div class="quiet">專案　›　${esc(p.title)}</div><h1>第 ${state.episode + 1} 集 · ${esc(state.episode === 0 ? p.title : e.name)}</h1><div class="tiny">${total} 個鏡頭 · 約 ${e.shots.reduce((v, s) => v + Number(s.seconds || 5), 0)} 秒 · ${esc(p.ratio)} · ${e.shots.filter((s) => s.image).length}/${total} 已生成</div></div><div class="work-actions"><button class="btn primary" data-action="storyboard">✧　AI 分鏡</button><button class="btn" data-paid="video.image" data-action="batch">▤　批次生成</button><button class="btn" data-action="oneClick">✦　一鍵成片</button><button class="btn" data-action="fullVideo">✧　帶入影片生成</button><div style="position:relative"><button class="btn" data-action="toggleMore">⋯　更多</button><div class="panel" id="more-menu" hidden style="position:absolute;right:0;top:43px;z-index:4;width:205px;padding:7px">${menu}</div></div></div></div>${autoRunBanner(e)}${episodeSteps(e)}<div class="outline-box"><label>□ 本集大綱</label><textarea data-bind="episode.outline" placeholder="用幾句話寫下這一集的故事：誰、在哪裡、發生什麼、怎麼收尾">${esc(e.outline)}</textarea><div class="tiny">AI 分鏡會從這裡開始。改了大綱之後可以重新分鏡。</div></div><div class="episode-tabs">${p.episodes.map((x, i) => `<button class="${i === state.episode ? "on" : ""}" data-action="episode" data-index="${i}">EP${i + 1}　${esc(x.name)} ${x.shots.length}</button>`).join("")}<button data-action="addEpisode" aria-label="新增一集">＋</button></div>${total ? `<div class="split" style="margin-bottom:16px"><strong>本集鏡頭 <span class="quiet">${total} 個</span></strong><button class="btn small primary" data-action="addShot">＋　新增鏡頭</button></div><div class="shot-grid">${e.shots.map((s, i) => `<div class="shot"><div class="split"><h3>鏡頭 ${String(i + 1).padStart(2, "0")}</h3><button class="btn small danger" data-action="deleteShot" data-index="${i}" title="刪除鏡頭">×</button></div>${shotMedia(s)}<label>畫面描述</label><textarea data-bind="shot.${i}.text" placeholder="描述鏡頭內的動作與構圖">${esc(s.text)}</textarea><label>旁白</label><textarea data-bind="shot.${i}.line" placeholder="這一鏡要念的一句話（配音和字幕照它做）">${esc(s.line || "")}</textarea>${shotControls(p, s, i)}${imageModelRow(p, s, i)}<div class="row"><label style="margin:0">時長 <input aria-label="鏡頭時長" style="width:70px;padding:6px" type="number" min="1" max="120" data-bind="shot.${i}.seconds" value="${esc(s.seconds)}"></label><span class="tiny">秒</span><button class="btn small" data-paid="video.image"${sceneModel(p, s) ? ` data-paid-model="scene:${esc(sceneModel(p, s).id)}"` : ""} data-action="shotGenerate" data-index="${i}"${shotJobsNow[s.id]?.image?.busy ? " disabled" : ""}>${shotJobsNow[s.id]?.image?.busy ? "生成中…" : "生成畫面"}</button>${s.image ? `<button class="btn small outline" data-action="fixShot" data-index="${i}">修這張</button>` : ""}</div>${jobNote(shotJobsNow[s.id]?.image, "畫面")}${shotSources(p, s, i)}</div>`).join("")}</div>` : `<div class="work-empty panel"><h3>這一集還沒有鏡頭，從這裡開始</h3><div class="step"><span class="circle">1</span><div><strong>先建立角色與場景</strong><p>每個角色、場景、道具都可以上傳參考圖。鏡頭鎖定它們之後，長相與環境才會每一鏡都一致。</p><button class="btn small outline" data-action="asset" data-kind="character">♧　建立角色</button></div></div><div class="step"><span class="circle">2</span><div><strong>寫下大綱，讓 AI 分鏡</strong><p>AI 導演會先問幾個問題，再把故事拆成一顆一顆鏡頭，你可以逐鏡修改後再建立。</p><button class="btn small outline" data-action="storyboard">✧　AI 分鏡</button></div></div><div class="step"><span class="circle">3</span><div><strong>或者自己加一顆鏡頭</strong><p>想手動控制每一鏡的細節與鏡頭，就直接開始寫。</p><button class="btn small outline" data-action="addShot">＋　新增鏡頭</button></div></div></div>`}</main></div>`,
   );
   wireReviewLinks();
   ProjectBible.mount(p, e); // card U9: the approved-version block and step 3's check results (scripts/projects-bible.js)
   const next = document.createElement("div"); next.dataset.vwNextSurface = "header"; next.className = "row";
   $("workbench").querySelector(".work-top")?.after(next);
   VideoWorkbench.renderNext(next, p, e, editRows(e), () => openQuickRender(true));
+  // Card W2: the shots' job states for this episode; one more draw only when they changed (the second call finds none).
+  refreshShotJobs().then((changed) => changed && project() === p && drawJobStates());
 }
 // Card PJ.2: the episode's 12 steps and its cuts (spec §6). States come from EpisodeSpine.stepStates; the edit file's
 // title is read from the edit file itself, never copied here (card PJ.1).
@@ -496,7 +540,7 @@ function renderDialog() {
   } else if (dialog.type === "storyboard") {
     html = modal(
       "AI 分鏡",
-      `<label>本集大綱</label><textarea id="story-outline" rows="6" placeholder="描述這一集的故事：發生什麼、誰出場、在哪裡、如何收尾…">${esc(ep()?.outline || "")}</textarea><div class="row"><span class="quiet">鏡頭數</span>${["自動", "4", "6", "8", "12"].map((a, i) => `<button class="chip ${dialog.count === a ? "on" : ""}" data-action="shotCount" data-value="${a}">${a}</button>`).join("")}</div><p class="quiet">AI 會依大綱與故事聖經（角色／場景／道具）規劃分鏡，建立前可逐一檢視與編輯。AI 分鏡依 API 用量計費。</p><div class="note">可用 AI 產生分鏡後編輯，或免費建立空白鏡頭。</div>`,
+      `<label>本集大綱</label><textarea id="story-outline" rows="6" placeholder="描述這一集的故事：發生什麼、誰出場、在哪裡、如何收尾…">${esc(ep()?.outline || "")}</textarea><div class="row"><span class="quiet">鏡頭數</span>${["自動", "2", "3", "4", "6", "8", "12"].map((a, i) => `<button class="chip ${dialog.count === a ? "on" : ""}" data-action="shotCount" data-value="${a}">${a}</button>`).join("")}</div><p class="quiet">AI 會依大綱與故事聖經（角色／場景／道具）規劃分鏡，建立前可逐一檢視與編輯。AI 分鏡依 API 用量計費。</p><div class="note">可用 AI 產生分鏡後編輯，或免費建立空白鏡頭。</div>`,
       `${btnCancel}<button class="btn" data-action="manualShots">建立空白鏡頭</button><button class="btn primary" data-paid="video.script" data-action="aiShots">✧　AI 產生分鏡（API 計費）</button>`,
       "wide",
     );
@@ -724,7 +768,10 @@ function createProject() {
   save();
   closeDialog();
   render();
-  notify("已建立專案，資料保存在此瀏覽器");
+  // Card W2: the projects live in the workbench server's state (backend/api.cjs /state; per organization in http mode),
+  // never only in this browser (shared/adapters.js keeps a cache copy).
+  // Said once the write has been handed on (Codex W2 r2); a failed server save shows the runtime's own error box.
+  VideoWorkbench.flush().then(() => notify(window.VW_CONFIG?.mode === "http" ? "已建立專案，存在影片工作台伺服器，同一個組織登入就看得到" : "已建立專案，存在這台電腦的影片工作台服務（不是只存在瀏覽器）"));
 }
 function downloadJson(name, data) {
   const content = new Blob([JSON.stringify(data, null, 2)], {
@@ -815,16 +862,30 @@ async function stockShot(index, kind, keyword, p = project(), e = ep()) {
   await putOnShot(index, asset, "stock", p, e);
   return StockPick.resultNote({ kind, tried, importedKind: imported.kind });
 }
-// Card U4: 讓這鏡動起來 -- the shot's picture as the first frame of a video job; settle puts the video on the shot.
-async function motionShot(index, modelId) {
+// Card U4 / W2: 讓這鏡動起來 -- route "frame": the shot's picture as the first frame; route "cast": the bound cast's and
+// scene's pictures as references (no picture needed). The row (model, seconds, pictures) is the one its button showed;
+// settle puts the video on the shot.
+async function motionShot(index, modelId, route, shown) {
   const p = project(),
     e = ep(),
     shot = e.shots[index],
-    m = motionModels(p).find((x) => x.id === modelId);
-  if (!shot?.image) throw Error("這個鏡頭還沒有畫面");
+    cast = route === "cast",
+    row = shot && (cast ? StoryCast.castMotion(p, shot, motionModels(p)).rows : StoryCast.frameMotion(shot, motionModels(p))).find((r) => r.model.id === modelId);
+  if (!shot) return;
+  if (!cast && !shot.image) throw Error("這個鏡頭還沒有畫面");
   if (!shot.text?.trim()) throw Error("請先填寫鏡頭畫面描述");
-  if (!m) throw Error("這個影片模型不能從這張圖開始，請換一個");
-  const seconds = motionSeconds(m);
+  if (!row) throw Error(cast ? "這個影片模型不能用這個鏡頭的角色圖，請換一個" : "這個影片模型不能從這張圖開始，請換一個");
+  // The button's seconds and price were drawn before the 時長 was edited (Codex W2 r1 F1): redraw and ask for a new click.
+  if (Number.isFinite(shown) && shown !== row.seconds) {
+    renderWorkbench();
+    throw Error(`時長改過了，這一鏡現在是 ${row.seconds} 秒，價格已更新，請再按一次`);
+  }
+  if (!shot.id) {
+    shot.id = crypto.randomUUID();
+    save();
+    await VideoWorkbench.flush();
+  }
+  const m = row.model, seconds = row.seconds;
   const job = await VideoWorkbench.generations.create({
     type: "video",
     prompt: StoryCast.shotPrompt(p, e, shot, styleText(p)),
@@ -832,8 +893,8 @@ async function motionShot(index, modelId) {
     duration: seconds,
     ratio: p.ratio,
     settings: { model: m.id, ratio: p.ratio, duration: seconds },
-    references: { images: [{ url: shot.image }] },
-    link: { projectId: p.id, episodeId: e.id, shotId: shot.id, tool: "generator", step: "shot", target: "shot:" + shot.id, from: [{ slot: "shot:" + shot.id, key: shot.image }] },
+    references: { images: cast ? row.refs : [{ url: shot.image }] },
+    link: { projectId: p.id, episodeId: e.id, shotId: shot.id, tool: "generator", step: "shot", target: "shot:" + shot.id, ...(cast ? {} : { from: [{ slot: "shot:" + shot.id, key: shot.image }] }) },
   });
   VideoWorkbench.showJob(job);
 }
@@ -1556,7 +1617,7 @@ async function action(a, button) {
     case "swapShot":
     case "motionShot":
       try {
-        if (a === "motionShot") await motionShot(index, button.dataset.value);
+        if (a === "motionShot") await motionShot(index, button.dataset.value, button.dataset.route, Number(button.dataset.seconds));
         else {
           const [asset] = await VideoWorkbench.pickAssets({ kind: "image", limit: 1 });
           if (asset) await putOnShot(index, asset, "library");
@@ -1766,6 +1827,8 @@ document.addEventListener("input", (e) => {
 });
 document.addEventListener("change", (e) => {
   const t = e.target;
+  // Card W2: a shot's 時長 decides its video buttons' seconds and price; they follow it once the field is left.
+  if (/^shot\.\d+\.seconds$/.test(t.dataset?.bind || "") ) setTimeout(drawJobStates); // waits while another field is being typed in; a stale button is refused (motionShot)
   if (t.id === "lockModel") {
     project().settings.lockModel = t.checked;
     save();
