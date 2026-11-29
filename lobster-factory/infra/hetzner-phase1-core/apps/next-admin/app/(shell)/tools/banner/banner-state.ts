@@ -671,18 +671,21 @@ export function templatePatch(t: (typeof TEMPLATES)[number], preset: PresetKey):
   return { ...base, balanceTitle: true, typeAuto: false, headlineSize, subtextSize: Math.round(headlineSize * 0.42) };
 }
 
-/** Every position button and template goes through here (R2-A applySemantic): the elements the patch moves lose their
- *  drag, so the button always shows. Tweaking a size = only that size's drags go. On the main size, a size tweak that
- *  does not set the field itself inherits the new value, so its drags of those elements go too. */
+/** Every template and AI 一鍵設計 layout goes through here (R2-A applySemantic): the elements the patch moves lose their
+ *  drag, so the layout always shows. A design-wide layout reaches every size (R4-I): on the main size each size's own
+ *  value of a field the patch sets goes (a field editShown pinned included), with its drags of the moved elements --
+ *  except type, which each size owns. In a size tweak only that size changes. Element edits use editShown. */
 export function applyLayout(st: State, patch: Partial<State>): State {
   const next = applySemantic(st, patch);
   if (st.editingSize) return next;
+  const fields = SIZE_KEYS.filter((f) => f in patch && !(OWN_TYPE as readonly string[]).includes(f));
+  const moved = semanticElems(patch);
   const sizeOverrides = { ...st.sizeOverrides };
   for (const k of Object.keys(sizeOverrides) as PresetKey[]) {
-    const o = sizeOverrides[k];
-    if (!o?.positions) continue;
-    const inherited = Object.fromEntries(Object.keys(patch).filter((f) => !(f in o)).map((f) => [f, true]));
-    sizeOverrides[k] = { ...o, positions: dropPositions(o.positions, semanticElems(inherited)) };
+    const o: SizePatch = { ...sizeOverrides[k] };
+    for (const f of fields) delete o[f];
+    if (o.positions) o.positions = dropPositions(o.positions, moved);
+    sizeOverrides[k] = o;
   }
   return { ...next, sizeOverrides };
 }

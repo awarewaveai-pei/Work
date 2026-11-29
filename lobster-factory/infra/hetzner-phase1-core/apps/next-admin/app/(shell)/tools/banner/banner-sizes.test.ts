@@ -158,6 +158,10 @@ describe("R4-I 全設計動作仍套到每個尺寸", () => {
     const t = TEMPLATES.find((x) => x.key === "sale-blast")!;
     const tpl = applyLayout(multi, templatePatch(t, multi.preset));
     for (const k of PICKED) expect(variantOf(tpl, k)).toMatchObject({ badgePos: "tr", textColor: "#ffffff", ctaText: "立即選購" });
+    // Codex R4-I F1: a template after a main-size edit (which pinned the other sizes) still reaches them
+    const urgency = TEMPLATES.find((x) => x.key === "urgency")!;
+    const after = applyLayout(editShown(multi, { badgePos: "tl", productScale: 0.6 }), templatePatch(urgency, multi.preset));
+    for (const k of PICKED) expect(variantOf(after, k).badgePos).toBe(urgency.patch.badgePos);
     const words = { ...multi, headline: "冬日", textColor: "#123456" };
     for (const k of PICKED) expect(variantOf(words, k)).toMatchObject({ headline: "冬日", textColor: "#123456" });
   });

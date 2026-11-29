@@ -368,14 +368,16 @@ describe("R2-B2: every position button and template moves its element over a dra
     }
   });
 
-  it("on the main size, a size tweak that inherits the field loses that drag; one that sets the field keeps it", () => {
+  // R4-I: applyLayout is the design-wide layout (templates, AI design; position buttons use editShown): it reaches every
+  // size, so a size's own value of the field goes with that element's drag
+  it("on the main size, every size loses its own value of the field and that element's drag; other drags stay", () => {
     const st: State = { ...dragged, positions: {}, multiSizes: ["r16x9", "r1x1"], sizeOverrides: {
       r16x9: { positions: { badge: { x: 0.02, y: 0.98 }, logo: { x: 0.9, y: 0.9 } } },
       r1x1: { badgePos: "tl", positions: { badge: { x: 0.02, y: 0.98 } } },
     } };
     const next = applyLayout(st, { badgePos: "tr" });
     expect(next.sizeOverrides.r16x9?.positions).toEqual({ logo: { x: 0.9, y: 0.9 } });
-    expect(next.sizeOverrides.r1x1?.positions).toEqual({ badge: { x: 0.02, y: 0.98 } });
+    expect(next.sizeOverrides.r1x1).toEqual({ positions: {} });
   });
 
   it("while a size is tweaked only that size's drag goes (the main design's stays)", () => {
