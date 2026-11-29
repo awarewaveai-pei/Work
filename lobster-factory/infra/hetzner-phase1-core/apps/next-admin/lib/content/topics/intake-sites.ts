@@ -6,25 +6,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { timingSafeEqual } from "@/lib/security/timingSafeEqual";
 import { getSupabaseWriteClient } from "@/lib/supabase-server";
-import { forbiddenTerms, requiredBlocks, siteLanguage, type SiteContentDefaults } from "@/lib/content/brand-voice";
+import { externalDailyCount, externalIntakeOn, forbiddenTerms, requiredBlocks, siteLanguage, type SiteContentDefaults } from "@/lib/content/brand-voice";
 import { subscriptionOrgAllowed } from "@/lib/content/text-road-guard";
 import { articleBodyImages } from "@/lib/content/image/article-image";
 import { listAccounts } from "@/lib/social/store";
 import { writerKeysFor, writerLimit, type WriterKey } from "@/lib/social/write-posts";
 import { topicTargets } from "./lanes";
-import { listTopics, orgTimeZone, recentTopics, taipeiParts, type Topic } from "./store";
-import { brandDay } from "./tick";
-
-/** content_defaults.externalIntake: only the exact stored true lets GPT hand in for the site (S3 sets it). */
-export function externalIntakeOn(d: SiteContentDefaults | undefined): boolean {
-  return (d as Record<string, unknown> | undefined)?.externalIntake === true;
-}
-
-/** content_defaults.externalDailyCount: articles GPT may hand in per day, an integer 1-10; anything else = 1. */
-export function externalDailyCount(d: SiteContentDefaults | undefined): number {
-  const n = (d as Record<string, unknown> | undefined)?.externalDailyCount;
-  return typeof n === "number" && Number.isInteger(n) && n >= 1 && n <= 10 ? n : 1;
-}
+import { listTopics, mcpHandInsForSite, recentTopics, taipeiParts, type Topic } from "./store";
 
 /** Bearer CONTENT_INTAKE_SECRET, the only guard of the internal content routes. An unset secret matches nobody (fail closed). */
 export function intakeAuthorized(req: Request): boolean {
@@ -63,8 +51,8 @@ export interface IntakePorts {
   recent(orgId: string, siteId: string): Promise<Array<Pick<Topic, "title" | "keyword">>>;
   /** The organization's topics of this Taipei month (store.ts listTopics). */
   month(orgId: string): Promise<MonthTopic[]>;
-  /** External topics of the site made today, on the organization's own day (tick.ts brandDay). */
-  externalToday(orgId: string, siteId: string): Promise<number>;
+  /** GPT's hand-ins for the site today (store.ts mcpHandInsForSite, the count the MCP door's cap reads). */
+  mcpToday(orgId: string, siteId: string): Promise<number>;
 }
 
 export interface IntakeSite { site_id: string; name: string; url: string; channels: WriterKey[]; daily_count: number }
@@ -124,7 +112,7 @@ export async function intakeBrief(probeSiteId: string, ports: IntakePorts = dbPo
   const d = r?.content_defaults ?? undefined;
   if (!r?.organization_id || !externalIntakeOn(d) || !(await ports.subscriptionAllowed(r.organization_id))) return null;
   const org = r.organization_id;
-  const [keys, recent, month, today] = await Promise.all([ports.connectedKeys(org), ports.recent(org, siteId), ports.month(org), ports.externalToday(org, siteId)]);
+  const [keys, recent, month, today] = await Promise.all([ports.connectedKeys(org), ports.recent(org, siteId), ports.month(org), ports.mcpToday(org, siteId)]);
   const t = (v: string | undefined) => (v ?? "").trim();
   const allowed = externalDailyCount(d);
   return {
@@ -151,9 +139,6 @@ function dbPorts(): IntakePorts {
   return supabasePorts(sb);
 }
 
-/** External topics of a site created within this window are read, then counted on the organization's day. */
-const TODAY_WINDOW_MS = 48 * 60 * 60 * 1000;
-
 function supabasePorts(sb: SupabaseClient): IntakePorts {
   return {
     sites: async (ids) => {
@@ -166,14 +151,6 @@ function supabasePorts(sb: SupabaseClient): IntakePorts {
       .filter((a) => a.status === "connected" && topicTargets(["article", "social"], a.platform)).map((a) => a.platform)),
     recent: (orgId, siteId) => recentTopics(sb, orgId, siteId),
     month: (orgId) => listTopics(sb, orgId, taipeiParts(new Date().toISOString()).month),
-    externalToday: async (orgId, siteId) => {
-      const now = new Date();
-      const tz = await orgTimeZone(sb, orgId);
-      const { data, error } = await sb.from("content_topics").select("created_at").eq("organization_id", orgId).eq("site_id", siteId)
-        .eq("source_ref->>via", "external").gte("created_at", new Date(now.getTime() - TODAY_WINDOW_MS).toISOString());
-      if (error) throw new Error(`content_intake:today:${error.message}`);
-      const day = brandDay(now, tz);
-      return ((data ?? []) as Array<{ created_at: string }>).filter((x) => brandDay(new Date(x.created_at), tz) === day).length;
-    },
+    mcpToday: (orgId, siteId) => mcpHandInsForSite(sb, orgId, siteId),
   };
 }

@@ -52,7 +52,7 @@ export const TEXT_ROAD_CODEX_MODELS = SUB_CODEX_MODEL_IDS;
 /** The four fields "套用到所有網站" copies, and nothing else. */
 export const TEXT_ROAD_FIELDS = ["textChain", "textApiModel", "textClaudeModel", "textCodexModel"] as const;
 
-/** Card S3 (PLAN-GPT-INTAKE): how many articles the MCP door takes for a site per Taipei day; each its own PATCH field like the modes. */
+/** Card S3 (PLAN-GPT-INTAKE): how many articles the MCP door takes for a site per day of its organization (store.ts mcpHandInsToday); each its own PATCH field like the modes. */
 export const EXTERNAL_DAILY_COUNTS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
 export interface SiteContentDefaults {
@@ -66,7 +66,7 @@ export interface SiteContentDefaults {
   dailyTrendTopics?: boolean;
   /** S3: the MCP door (ChatGPT's submit_article) takes articles for this site. Off unless exactly true; the web form ignores it. */
   externalIntake?: boolean;
-  /** S3: the most MCP-door articles a Taipei day (EXTERNAL_DAILY_COUNTS); read only through externalDailyCount(). */
+  /** S3: the most MCP-door articles a day of the organization (EXTERNAL_DAILY_COUNTS); read only through externalDailyCount(). */
   externalDailyCount?: number;
   youtubePrivacy?: YoutubePrivacy;
   /** Card R2: the intro styles the site's automatic videos take in turn (public/editor-shared/intro-styles.js ids, the

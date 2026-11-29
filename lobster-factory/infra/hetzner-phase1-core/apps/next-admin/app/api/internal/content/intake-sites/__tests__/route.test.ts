@@ -1,6 +1,6 @@
 // S1+S2: both read-only intake routes over the real intakeSites / intakeBrief, with in-memory ports behind them:
 // no secret = 401, a site with externalIntake off and a customer's site are not listed, nothing returned carries a key,
-// and today's remaining hand-ins = externalDailyCount minus today's external topics.
+// and today's remaining hand-ins = externalDailyCount minus GPT's hand-ins today.
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { IntakePorts, IntakeSiteRow } from "@/lib/content/topics/intake-sites";
 
@@ -35,7 +35,7 @@ world.ports = {
     { title: "做過", keyword: "k3", status: "drafted", scheduled_for: null, site_id: "wp-aw", started_on: "2026-11-29" },
     { title: "別站", keyword: "k4", status: "approved", scheduled_for: null, site_id: "wp-off", started_on: null },
   ],
-  externalToday: async () => state.today,
+  mcpToday: async () => state.today,
 } satisfies IntakePorts;
 
 const get = (handler: (r: Request) => Promise<Response>, path: string, secret: string | null = "s3cret") =>

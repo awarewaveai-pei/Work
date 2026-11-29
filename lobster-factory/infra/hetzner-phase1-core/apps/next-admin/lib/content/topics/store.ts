@@ -4,6 +4,7 @@
 // stand in for "could not read" (same rule as lib/schedules/store.ts).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isTimeZone } from "@/lib/social/time";
+import { brandDay } from "./tick";
 
 export const TOPIC_STATUSES = ["proposed", "approved", "rejected", "generating", "drafted", "waiting_video", "embedded",
   "reviewed", "scheduled", "publishing", "published", "failed"] as const;
@@ -178,12 +179,28 @@ export async function externalTopicByRequest(sb: SupabaseClient, siteId: string,
   return asTopics(data)[0] ?? null;
 }
 
-/** S3: how many external topics (source_ref.via = "external", either door) were made for the site since `since` (ISO). */
-export async function externalTopicsSince(sb: SupabaseClient, siteId: string, since: string): Promise<number> {
-  const { count, error } = await sb.from("content_topics").select("id", { count: "exact", head: true }).eq("site_id", siteId)
-    .eq("source_ref->>via", "external").gte("created_at", since);
-  if (error) fail("external_since", error);
-  return count ?? 0;
+/** An external topic as the daily count reads it: when it was made and which door handed it in. */
+export interface ExternalHandIn { created_at: string; submitted_via: string | null }
+
+/** The one rule of a site's 每天幾篇 (S3 externalDailyCount): only GPT's hand-ins (submitted_via = "mcp"; the web form is a
+ *  person's and takes none of it), counted on the organization's own day (tick.ts brandDay, the day its daily start cap
+ *  counts; no zone = the UTC day). */
+export function mcpHandInsToday(rows: readonly ExternalHandIn[], tz: string | null, now: Date): number {
+  const day = brandDay(now, tz);
+  return rows.filter((r) => r.submitted_via === "mcp" && brandDay(new Date(r.created_at), tz) === day).length;
+}
+
+/** Wider than any organization's day, whatever its zone: the rows read before mcpHandInsToday picks today's. */
+const HAND_IN_WINDOW_MS = 48 * 60 * 60 * 1000;
+
+/** How many articles GPT handed in for the site today (mcpHandInsToday): get_brief's remaining and the MCP door's cap both
+ *  read this. */
+export async function mcpHandInsForSite(sb: SupabaseClient, organizationId: string, siteId: string, now = new Date()): Promise<number> {
+  const tz = await orgTimeZone(sb, organizationId);
+  const { data, error } = await sb.from("content_topics").select("created_at, submitted_via:source_ref->>submitted_via").eq("site_id", siteId)
+    .eq("source_ref->>via", "external").gte("created_at", new Date(now.getTime() - HAND_IN_WINDOW_MS).toISOString());
+  if (error) fail("mcp_hand_ins", error);
+  return mcpHandInsToday((data ?? []) as ExternalHandIn[], tz, now);
 }
 
 /** Inserts new topics; a keyword the brand already has that month is skipped, not an error. Returns what was added. */

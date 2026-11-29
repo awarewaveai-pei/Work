@@ -4,7 +4,7 @@
 // organization the owner's subscription may serve, a site whose 接受外部交稿 is on (S3)) -> the same request again returns the same topic (and starts one
 // the daily cap held back) -> one 'manual' topic with source_ref.via = "external" carrying what make.ts
 // externalSubmission reads -> started as 「核准並開始」 starts a topic (the topic's blocker incl. its features, the
-// brand's daily cap), the making run after the answer. A new MCP topic also waits for the site's 每天幾篇 (S3, Taipei day).
+// brand's daily cap), the making run after the answer. A new MCP topic also waits for the site's 每天幾篇 (S3, store.ts mcpHandInsToday).
 import { after } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseWriteClient } from "@/lib/supabase-server";
@@ -17,7 +17,7 @@ import { isMintedDesignUrl } from "@/lib/storage/r2";
 import { listAccounts } from "@/lib/social/store";
 import { isWriterKey, writerKeysFor } from "@/lib/social/write-posts";
 import { storedDailyLimit, storedPerTopicCap } from "@/lib/schedules/store";
-import { externalTopicByRequest, externalTopicsSince, fromTaipei, move, proposeTopics, taipeiParts, type NewTopic, type Topic, type TopicStatus } from "./store";
+import { externalTopicByRequest, mcpHandInsForSite, move, proposeTopics, taipeiParts, type NewTopic, type Topic, type TopicStatus } from "./store";
 import { DAILY_START_CAP, makeStarted, type TickDeps } from "./tick";
 import { topicDeps, topicTargets } from "./make";
 
@@ -45,8 +45,8 @@ export type AcceptResult =
 export interface AcceptPorts {
   /** The active site's organization and stored settings (null = no such active site or no organization). */
   site(siteId: string): Promise<{ organizationId: string; defaults: SiteContentDefaults } | null>;
-  /** External topics made for the site since `since` (ISO). */
-  externalSince(siteId: string, since: string): Promise<number>;
+  /** GPT's hand-ins for the site today (store.ts mcpHandInsForSite, the count get_brief's remaining reads). */
+  mcpToday(orgId: string, siteId: string): Promise<number>;
   subscriptionAllowed(orgId: string): Promise<boolean>;
   /** The writer keys of the organization's connected channels a topic of these formats writes for. */
   connectedKeys(orgId: string, formats: readonly string[]): Promise<string[]>;
@@ -66,7 +66,7 @@ function dbPorts(sb: SupabaseClient): AcceptPorts {
       const s = await loadSiteBrand(sb, siteId);
       return s?.organizationId ? { organizationId: s.organizationId, defaults: s.defaults } : null;
     },
-    externalSince: (siteId, since) => externalTopicsSince(sb, siteId, since),
+    mcpToday: (orgId, siteId) => mcpHandInsForSite(sb, orgId, siteId),
     subscriptionAllowed: (orgId) => subscriptionOrgAllowed(orgId),
     connectedKeys: async (orgId, formats) => writerKeysFor((await listAccounts(orgId, { hydrateProfile: false }))
       .filter((a) => a.status === "connected" && topicTargets(formats, a.platform)).map((a) => a.platform)),
@@ -138,11 +138,11 @@ export async function acceptExternalSubmission(input: ExternalInput, who: Submit
     return { ok: true, topicId: earlier.id, created: false, missingSocial, ...(await startNow(ports, deps, cap, earlier)) };
   }
 
-  // S3: a new MCP topic only under the site's daily count (the same request again, above, is not a new one). Counted
-  // over both doors' external topics of the Taipei day: the count is how many outside articles the site takes a day.
+  // S3: a new MCP topic only under the site's daily count (the same request again, above, is not a new one); the web
+  // door's articles take none of it (store.ts mcpHandInsToday)
   if (who.via === "mcp") {
-    const limit = externalDailyCount(site.defaults), today = taipeiParts(new Date().toISOString());
-    if ((await ports.externalSince(input.siteId, fromTaipei(today.month, today.day, 0))) >= limit)
+    const limit = externalDailyCount(site.defaults);
+    if ((await ports.mcpToday(orgId, input.siteId)) >= limit)
       return { ok: false, code: "blocked", error: `今天的外部交稿已達上限 ${limit} 篇` };
   }
   const meta = parseArticleMeta(input.markdown)!;

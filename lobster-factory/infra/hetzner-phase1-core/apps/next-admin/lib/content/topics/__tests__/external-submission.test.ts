@@ -27,7 +27,7 @@ function world(opts: { allowed?: boolean; intake?: boolean; today?: number } = {
   } as unknown as TickDeps;
   const ports: AcceptPorts = {
     site: async (id) => (id === "site1" ? { organizationId: "org1", defaults: { externalIntake: opts.intake ?? true, externalDailyCount: 2 } } : null),
-    externalSince: async () => opts.today ?? rows.length,
+    mcpToday: async () => opts.today ?? rows.length,
     subscriptionAllowed: async () => opts.allowed ?? true,
     connectedKeys: async () => ["facebook", "threads"],
     byRequest: async (siteId, requestId) => rows.find((r) => r.site_id === siteId && r.source_ref.request_id === requestId) ?? null,
