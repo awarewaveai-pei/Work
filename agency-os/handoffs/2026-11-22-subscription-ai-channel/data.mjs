@@ -120,7 +120,7 @@ export const STEPS = [
   { n: 42, code: 'S3', group: 'B3d', title: '十站擴充：網站設定加「接受外部交稿」「每天幾篇」', plain: '每個網站可以分別決定要不要讓 ChatGPT 交稿、每天收幾篇。只管 MCP 那條路，網頁表單不受影響。由 SDK API 工人做。',
     gate: '全套測試通過；沒開的網站 MCP 交稿被擋；當天篇數滿了被擋。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: '42a447cce', depends: ['G6'], card: 'briefs/S3-site-intake-settings.md' },
   { n: 43, code: 'SM', group: 'B3d', title: '十站擴充：開關與篇數規則合成一份', plain: 'S1 和 S3 同時做，各自寫了一份「讀開關」和「算今天交了幾篇」。合成一份：每天幾篇只算 ChatGPT 交的（網頁是你親手交，不佔額度），「今天」用網站所屬組織自己的時區。由 SDK API 工人做。',
-    gate: '全套測試通過；get_brief 顯示的剩餘篇數和實際擋下的時機一致。', risk: 'Low', model: 'Opus 5.5', status: 'in_progress', depends: ['S3'], card: 'briefs/S-merge-one-rule.md' },
+    gate: '全套測試通過；get_brief 顯示的剩餘篇數和實際擋下的時機一致。', risk: 'Low', model: 'Opus 5.5', status: 'done', commit: '670744487', depends: ['S3'], card: 'briefs/S-merge-one-rule.md' },
   { n: 44, code: 'W1', group: 'B3d', title: '網頁交稿入口：content.aware-wave.com 與 app 的題目頁', plain: '在題目頁加一個「交付外部稿件」區塊：貼文章、上傳圖片、填各頻道的社群文字，送出就建題目。各公司的人只看得到自己的網站；你用員工身分可以操作全部。產品門和員工頁共用同一個畫面。',
     gate: '全套測試通過；別的公司的網站看不到也交不了；兩邊都能實際交一篇。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'dd88dc7a7', depends: ['G3'], card: 'briefs/W1-W2-web-submit.md' },
 ];
@@ -362,5 +362,13 @@ export const RISKS = [
     { card: 'S3', risk: '新開關預設是關，部署後 ChatGPT 交稿會被擋，直到網站打開。', act: '部署時監工在設定頁把 AwareWave 打開；Soulful 等你決定。' },
     { card: 'S3', risk: '同一站兩篇同時送到，上限可能多放一篇。', act: 'S4 改成逐件排隊後就不會發生。' },
     { card: 'S3', risk: '設定頁只單獨截圖，沒在完整頁面看過。', act: '部署後監工實際打開網站設定頁看。' },
+  ] },
+  { batch: '十站擴充第一批部署與開通（11-30，SDK 工人）', rows: [
+    { card: 'SM', risk: '部署 next-admin 與交稿工具，打開 AwareWave、Soulful 的 GPT 交稿。', act: '已完成：兩個服務部署健康、冒煙測試全過；兩站都開、每天 1 篇，改之前有備份（主機 /root/backups/）。Soulful 原本就標記可用你的訂閱，沒改。' },
+    { card: 'SM', risk: '用正式資料呼叫 get_sites、get_brief。', act: '通過：兩站都在、沒帶密鑰被擋、回傳沒有任何金鑰。AwareWave 今天的 1 篇已被 G6 實測那篇用掉；網頁交的那篇沒算進去，符合規則。' },
+    { card: 'SM', risk: 'AwareWave 的頻道清單沒有 YouTube。', act: '不處理：GPT 交稿只有文章加社群，YouTube 只在有影片時才用，清單和收件處判斷一致。' },
+    { card: 'SM', risk: 'AwareWave 的網站策略（語氣、禁用詞等）幾乎都沒填，GPT 拿到的寫作方向很少。', act: '要你補：到網站設定頁填語氣、讀者、禁用詞。Soulful 已經有填。' },
+    { card: 'SM', risk: 'Soulful 在題目管線裡一個題目都沒有，get_brief 的近期與待寫題目是空的。', act: '不處理：這是資料實況，GPT 會自己找題目並避開 Soulful 網站上的舊文。' },
+    { card: 'S3', risk: '設定頁只單獨截圖過。', act: '已看（11-30）：content.aware-wave.com 的我的網站頁顯示「GPT 訂閱交稿：開，每天 1 篇」，產品門只顯示狀態不能改，符合設計。員工頁的按鈕因登入過期沒看到。' },
   ] },
 ];
