@@ -121,7 +121,13 @@ export const STEPS = [
     gate: '全套測試通過；沒開的網站 MCP 交稿被擋；當天篇數滿了被擋。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: '42a447cce', depends: ['G6'], card: 'briefs/S3-site-intake-settings.md' },
   { n: 43, code: 'SM', group: 'B3d', title: '十站擴充：開關與篇數規則合成一份', plain: 'S1 和 S3 同時做，各自寫了一份「讀開關」和「算今天交了幾篇」。合成一份：每天幾篇只算 ChatGPT 交的（網頁是你親手交，不佔額度），「今天」用網站所屬組織自己的時區。由 SDK API 工人做。',
     gate: '全套測試通過；get_brief 顯示的剩餘篇數和實際擋下的時機一致。', risk: 'Low', model: 'Opus 5.5', status: 'done', commit: '670744487', depends: ['S3'], card: 'briefs/S-merge-one-rule.md' },
-  { n: 44, code: 'W1', group: 'B3d', title: '網頁交稿入口：content.aware-wave.com 與 app 的題目頁', plain: '在題目頁加一個「交付外部稿件」區塊：貼文章、上傳圖片、填各頻道的社群文字，送出就建題目。各公司的人只看得到自己的網站；你用員工身分可以操作全部。產品門和員工頁共用同一個畫面。',
+  { n: 44, code: 'S4', group: 'B3d', title: '十站擴充：交稿逐件排隊，外部稿不吃自動產文的每日上限', plain: '十站同時交稿時，一次只做一篇，避免主機被擠爆；排隊的稿重開機也不會丟。GPT 交的稿只受各站「每天幾篇」限制，不再跟自動產文搶每天的開始名額。由 SDK API 工人做。',
+    gate: '全套測試通過；連交三篇依序做完、不重複不遺漏；組織上限滿了外部稿照樣能開始。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['SM'], card: 'briefs/S4-S5-queue-and-cap.md' },
+  { n: 45, code: 'S6', group: 'B3d', title: '十站擴充：MCP 固定網址 mcp.aware-wave.com', plain: '交稿工具現在用臨時網址，主機一重開就換，ChatGPT 的連線就斷。改成固定的 mcp.aware-wave.com，只開放交稿需要的路徑。舊網址等你在 ChatGPT 換好才關。由 SDK API 工人做。',
+    gate: '新網址能連上 MCP；錯的路徑被擋；舊網址照常可用到你換好為止。', risk: 'High', model: 'Opus 5.5', status: 'in_progress', depends: ['SM'], card: 'briefs/S6-fixed-mcp-url.md' },
+  { n: 46, code: 'S7', group: 'B3d', title: '十站擴充：每日報告 get_daily_report', plain: 'GPT 交完稿後可以查今天每站交了幾篇、各篇做到哪、哪篇卡住、哪些等你按發布，回報給你。數字跟題目頁一致。由 SDK API 工人做。',
+    gate: '全套測試通過；報告數字跟題目頁一致；網頁交的稿不算進 GPT 篇數。', risk: 'Low', model: 'Opus 5.5', status: 'in_progress', depends: ['SM'], card: 'briefs/S7-daily-report.md' },
+  { n: 47, code: 'W1', group: 'B3d', title: '網頁交稿入口：content.aware-wave.com 與 app 的題目頁', plain: '在題目頁加一個「交付外部稿件」區塊：貼文章、上傳圖片、填各頻道的社群文字，送出就建題目。各公司的人只看得到自己的網站；你用員工身分可以操作全部。產品門和員工頁共用同一個畫面。',
     gate: '全套測試通過；別的公司的網站看不到也交不了；兩邊都能實際交一篇。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'dd88dc7a7', depends: ['G3'], card: 'briefs/W1-W2-web-submit.md' },
 ];
 
