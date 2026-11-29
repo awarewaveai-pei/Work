@@ -45,4 +45,25 @@ final class MemberSyncTest extends TestCase {
 		$this->assertSame( array( '+' . MemberSync::ROLE ), $users[7]->writes );
 		$this->assertSame( array( array( 'wp_user_id' => 7, 'email' => 'member@example.com', 'test' => true, 'changed' => true ) ), $out['users'] );
 	}
+
+	public function test_an_administrator_who_is_also_a_customer_is_skipped(): void {
+		$both   = new MemberSyncFakeUser( array( 'administrator', 'customer' ), 'boss@example.com' );
+		$lookup = function ( int $id ) use ( $both ) { return $id === 3 ? $both : false; };
+
+		$out = MemberSync::apply( array( 3 => true ), $lookup );
+
+		$this->assertSame( array( 3 ), $out['skipped'] );
+		$this->assertSame( array(), $out['users'] );   // no email answered either
+		$this->assertSame( array(), $both->writes );
+	}
+
+	public function test_a_signature_is_accepted_once(): void {
+		$store = array();
+		$get   = function ( string $k ) use ( &$store ) { return $store[ $k ] ?? false; };
+		$set   = function ( string $k, $v, int $ttl ) use ( &$store ) { $store[ $k ] = $v; return true; };
+
+		$this->assertTrue( MemberSync::claim( 'sig-a', $get, $set ) );
+		$this->assertFalse( MemberSync::claim( 'sig-a', $get, $set ) );
+		$this->assertTrue( MemberSync::claim( 'sig-b', $get, $set ) );
+	}
 }

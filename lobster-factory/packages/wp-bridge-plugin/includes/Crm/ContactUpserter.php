@@ -3,8 +3,8 @@
  * ContactUpserter — upserts one FluentCRM contact (email is the unique key) and attaches lists / tags.
  *
  * RED LINE: no automation sequences, no campaign, no mail. A new contact is created `subscribed` (the caller has
- * already established consent); an existing contact keeps its status, so an unsubscribed person is never re-subscribed
- * by a sync. Lists and tags are matched by title and created when missing.
+ * already established consent) unless the call gives `new_contact_status` = transactional; an existing contact keeps
+ * its status, so an unsubscribed person is never re-subscribed by a sync. Lists and tags are matched by title and created when missing.
  *
  * Managed tags: with `managed_tag_prefix`, the caller owns every tag whose title starts with that prefix. The given
  * tags are the whole managed set: a prefixed tag the contact has but the call does not name is detached; tags outside
@@ -21,6 +21,8 @@ final class ContactUpserter {
 	private const SUBSCRIBER_MODEL = '\FluentCrm\App\Models\Subscriber';
 	private const LIST_MODEL       = '\FluentCrm\App\Models\Lists';
 	private const TAG_MODEL        = '\FluentCrm\App\Models\Tag';
+	/** The statuses a caller may give a NEW contact (FluentCRM 3.3.5 app/Functions/helpers.php:575-583 lists both). */
+	private const NEW_CONTACT_STATUSES = array( 'subscribed', 'transactional' );
 
 	/**
 	 * @param array<string,mixed> $spec {
@@ -31,6 +33,7 @@ final class ContactUpserter {
 	 *     @type string[] $lists      List titles to attach.
 	 *     @type string[] $tags       Tag titles to attach.
 	 *     @type string   $managed_tag_prefix Optional. Tags with this title prefix are replaced by `tags`, not added to.
+	 *     @type string   $new_contact_status Optional. subscribed (default) | transactional; anything else = bad_status.
 	 * }
 	 * @return array<string,mixed> status=committed|failed plus contact_id/created or reason.
 	 */
@@ -43,13 +46,19 @@ final class ContactUpserter {
 		if ( $email === '' || ! is_email( $email ) ) {
 			return array( 'status' => 'failed', 'reason' => 'email_required' );
 		}
+		// A new contact's status: absent = subscribed (callers that already hold consent); a sync that holds no marketing
+		// consent (member tags) passes transactional, which FluentCRM campaigns never select. Nothing else is accepted.
+		$newStatus = isset( $spec['new_contact_status'] ) ? (string) $spec['new_contact_status'] : 'subscribed';
+		if ( ! in_array( $newStatus, self::NEW_CONTACT_STATUSES, true ) ) {
+			return array( 'status' => 'failed', 'reason' => 'bad_status' );
+		}
 
 		$model = self::SUBSCRIBER_MODEL;
 		try {
 			$contact = $model::where( 'email', $email )->first();
 			$created = false;
 			if ( ! $contact ) {
-				$data = array( 'email' => $email, 'status' => 'subscribed' );
+				$data = array( 'email' => $email, 'status' => $newStatus );
 				foreach ( array( 'first_name', 'last_name', 'phone' ) as $field ) {
 					if ( ! empty( $spec[ $field ] ) ) {
 						$data[ $field ] = trim( (string) $spec[ $field ] );
@@ -139,7 +148,10 @@ final class ContactUpserter {
 	}
 
 	/**
-	 * Ids of the named lists/tags, creating the missing ones.
+	 * Ids of the named lists/tags, creating the missing ones. A title matches byte for byte: MySQL's _ci collation would
+	 * return a hand-typed `Aw·TEST` for `AW·TEST`, which the managed-prefix detach (strpos, byte exact) could then never
+	 * remove. A new row whose slug another row already has gets a hash suffix: FluentCRM has no unique index on slug
+	 * (database/migrations/Tags.php) but its own tag form refuses a duplicate slug (TagsController.php `unique:fc_tags,slug`).
 	 *
 	 * @param string[] $titles
 	 * @return int[]
@@ -147,9 +159,19 @@ final class ContactUpserter {
 	private function ids( string $model, array $titles ): array {
 		$ids = array();
 		foreach ( $titles as $title ) {
-			$row = $model::where( 'title', $title )->first();
+			$row = null;
+			foreach ( $model::where( 'title', $title )->get() as $candidate ) {
+				if ( (string) $candidate->title === $title ) {
+					$row = $candidate;
+					break;
+				}
+			}
 			if ( ! $row ) {
-				$row = $model::create( array( 'title' => $title, 'slug' => sanitize_title( $title ) ) );
+				$slug = sanitize_title( $title );
+				if ( $model::where( 'slug', $slug )->first() ) {
+					$slug .= '-' . substr( md5( $title ), 0, 8 );
+				}
+				$row = $model::create( array( 'title' => $title, 'slug' => $slug ) );
 			}
 			if ( $row && ! empty( $row->id ) ) {
 				$ids[] = (int) $row->id;

@@ -2,7 +2,7 @@
 // sends the same thing, a TEST unit's member gets the TEST role.
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { MANAGED_TAG_PREFIX, memberSyncSignature, syncMemberCrm, type MemberCrmDeps } from "../member-crm-sync";
+import { MANAGED_TAG_PREFIX, MEMBER_CONTACT_STATUS, memberSyncSignature, syncMemberCrm, type MemberCrmDeps } from "../member-crm-sync";
 import type { Extras } from "../member-tags-reads";
 import type { BillingLedger } from "../tables";
 
@@ -31,6 +31,7 @@ function setup(ops: Array<{ productKey: string; operatedBy: string }>) {
     db: fakeDb(),
     env: { PAYMENTS_WOO_SECRET: "s3cret" },
     now: () => 1_800_000_000_000,
+    nonce: () => "fixed-nonce",
     gate: async () => ({ allowed: true, mode: "normal" as never }),
     bridgeClients: async () => [{ id: "env:aw", name: "aw", baseUrl: "https://aware-wave.com" }],
     ledger: async () => ({ rows: [ledgerRow(CUST, "customer", [{ product_key: "content", status: "active" }]), ledgerRow(TEST, "test")], partial: false }),
@@ -73,7 +74,7 @@ describe("syncMemberCrm (M4)", () => {
     const a = await syncMemberCrm({}, deps);
     const b = await syncMemberCrm({}, deps);
     expect(a).toEqual(b);
-    expect(storeCalls[0]).toEqual(storeCalls[1]);
+    expect(storeCalls.slice(0, 2)).toEqual(storeCalls.slice(2));
     expect(upserts.slice(0, 2)).toEqual(upserts.slice(2));
     expect(storeCalls[0].headers["X-AwareWave-Member-Sync-Signature"]).toBe(memberSyncSignature("s3cret", 1_800_000_000, storeCalls[0].body));
   });
@@ -81,8 +82,15 @@ describe("syncMemberCrm (M4)", () => {
   it("gives a TEST unit's member the TEST role and tag, a customer's member neither", async () => {
     const { deps, storeCalls, upserts } = setup([]);
     await syncMemberCrm({}, deps);
-    expect(JSON.parse(storeCalls[0].body).members).toEqual([{ wp_user_id: 7, test: false }, { wp_user_id: 9, test: true }]);
+    expect(storeCalls.flatMap((c) => JSON.parse(c.body).members)).toEqual([{ wp_user_id: 7, test: false }, { wp_user_id: 9, test: true }]);
     expect(upserts.find((u) => u.email === "u9@example.com")!.tags).toEqual([`${MANAGED_TAG_PREFIX}TEST`]);
     expect((upserts.find((u) => u.email === "u7@example.com")!.tags as string[]).includes(`${MANAGED_TAG_PREFIX}TEST`)).toBe(false);
+  });
+
+  it("never gives marketing consent: every contact it may create is transactional", async () => {
+    const { deps, upserts } = setup([]);
+    await syncMemberCrm({}, deps);
+    expect(MEMBER_CONTACT_STATUS).toBe("transactional");
+    expect(upserts.map((u) => u.new_contact_status)).toEqual(["transactional", "transactional"]);
   });
 });

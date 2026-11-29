@@ -1,6 +1,7 @@
 // POST /api/ops/member-crm-sync {organizationId?} -- owner/admin staff push the member tags into aware-wave.com's FluentCRM
 // and the TEST role into its WordPress (M4; lib/entitlements/member-crm-sync.ts). No body / no organizationId = every
-// member. Staff-triggered only, no schedule. Each synced unit gets one audit row; the answer carries no email.
+// member. Staff-triggered only, no schedule. Each member gets its audit row as soon as its writes are done; the answer
+// carries no email.
 import { NextResponse } from "next/server";
 import { getSupabaseWriteClient } from "@/lib/supabase-server";
 import { staffAdmin } from "@/lib/accounts/client-route-guards";
@@ -26,13 +27,14 @@ export async function POST(request: Request): Promise<Response> {
   const db = getSupabaseWriteClient();
   if (!db) return NextResponse.json({ ok: false, error: "supabase_not_configured" }, { status: 503 });
 
-  const result = await syncMemberCrm(organizationId ? { organizationId } : {}, { db });
-  if (result.ok === false) return result.blockedMode ? blockedChangeResponse(result.blockedMode) : NextResponse.json(result, { status: 502 });
-  for (const m of result.members) {
-    await recordOpsAudit(m.organizationId, staff.role, staff.source, "member_crm_synced", {
+  // the audit row is written as each member finishes, not after the batch: a run killed half way keeps every write audited
+  const result = await syncMemberCrm(organizationId ? { organizationId } : {}, {
+    db,
+    onMember: (m) => recordOpsAudit(m.organizationId, staff.role, staff.source, "member_crm_synced", {
       actor_user_id: staff.actorUserId, wp_user_id: m.wpUserId, test: m.test, role_changed: m.roleChanged,
       tags: m.tags, tags_attached: m.tagsAttached ?? null, tags_detached: m.tagsDetached ?? null, error: m.error ?? null,
-    });
-  }
+    }),
+  });
+  if (result.ok === false) return result.blockedMode ? blockedChangeResponse(result.blockedMode) : NextResponse.json(result, { status: 502 });
   return NextResponse.json(result, { status: result.members.some((m) => m.error) ? 207 : 200 });
 }

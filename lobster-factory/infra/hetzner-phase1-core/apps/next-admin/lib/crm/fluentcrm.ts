@@ -71,6 +71,9 @@ export interface BridgeContactSpec {
   /** Tags with this title prefix are the caller's: `tags` replaces them (missing ones detached); others untouched.
    *  Needs wp-bridge >= 0.24.0; an older bridge ignores it and only adds (no tags_attached in the answer). */
   managed_tag_prefix?: string;
+  /** A NEW contact's status (wp-bridge >= 0.24.0): absent = subscribed; transactional = no marketing consent. An
+   *  existing contact keeps its status either way. */
+  new_contact_status?: "subscribed" | "transactional";
 }
 
 export interface BridgeContactResponse {

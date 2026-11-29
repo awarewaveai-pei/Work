@@ -5,8 +5,9 @@
 //      every tag starting with MANAGED_TAG_PREFIX is this system's and is REPLACED by the computed set; tags outside the
 //      prefix (typed by hand in FluentCRM) are never touched (wp-bridge ContactUpserter, >= 0.24.0).
 // Tags come from data only. A read that fails or is cut short stops the whole run before any write: with replacement, a
-// missing input would detach correct tags. Never creates a sequence or sends mail; an unsubscribed contact stays so.
-import { createHash, createHmac } from "node:crypto";
+// missing input would detach correct tags. Never creates a sequence or sends mail; an unsubscribed contact stays so; a
+// contact this sync creates is transactional, never subscribed (an existing contact's status is not changed).
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AWARE_WAVE_KEY_ID, findSiteByKeyId } from "@/lib/payments/sites";
 import { listBridgeClientsWithRegistered, wpSiteKey, type BridgeClient } from "@/lib/payments/woo";
@@ -20,6 +21,8 @@ import { readExtras, type Extras } from "./member-tags-reads";
 
 /** The one prefix that marks a FluentCRM tag as this system's (C D3: computed, never typed). */
 export const MANAGED_TAG_PREFIX = "AW·";
+/** The status of a FluentCRM contact this sync creates: never subscribed (syncing tags is not marketing consent). */
+export const MEMBER_CONTACT_STATUS = "transactional" as const;
 
 /** The FluentCRM tags of one member: role, each 「產品／方式」 pair, each way. Sorted, so the same data = the same list. */
 export function crmTags(t: MemberTags): string[] {
@@ -47,6 +50,9 @@ export interface MemberCrmDeps {
   extras?: (db: SupabaseClient) => Promise<{ extras: Extras; failed: boolean }>;
   gate?: typeof checkProductionChangeAllowed;
   now?: () => number;
+  nonce?: () => string;
+  /** Called once per member right after its writes (the route records the audit row here). */
+  onMember?: (m: MemberCrmRow) => Promise<void>;
 }
 export interface MemberCrmRow { organizationId: string; wpUserId: number; test: boolean; roleChanged: boolean; tags: string[]; tagsAttached?: number; tagsDetached?: number; error?: string }
 export type MemberCrmResult =
@@ -107,35 +113,47 @@ export async function syncMemberCrm(opts: { organizationId?: string }, deps: Mem
   }
   if (planned.length === 0) return { ok: true, members: [], missing: [], skipped };
 
-  // 1. TEST role, and each member's email on that site
-  const body = JSON.stringify({ members: planned.map((m) => ({ wp_user_id: m.wpUserId, test: m.test })) });
-  const ts = Math.floor((deps.now ?? Date.now)() / 1000);
-  let answer: { ok?: boolean; users?: Array<{ wp_user_id?: unknown; email?: unknown; changed?: unknown }>; missing?: unknown[] };
-  try {
-    const res = await (deps.fetchImpl ?? fetch)(`${base}/wp-json/aware-wave-store/v1/member-sync`, {
-      method: "POST", body, cache: "no-store", signal: AbortSignal.timeout(20_000),
-      headers: { "content-type": "application/json", "X-AwareWave-Member-Sync-Timestamp": String(ts), "X-AwareWave-Member-Sync-Signature": memberSyncSignature(env[site.envVar]!, ts, body) },
-    });
-    if (!res.ok) return { ok: false, error: `member_sync_http_${res.status}` };
-    answer = await res.json();
-  } catch { return { ok: false, error: "member_sync_unreachable" }; }
-  if (answer.ok !== true || !Array.isArray(answer.users)) return { ok: false, error: "member_sync_bad_body" };
-  const emails = new Map<number, { email: string; changed: boolean }>();
-  for (const u of answer.users) if (typeof u.email === "string" && u.email.includes("@")) emails.set(Number(u.wp_user_id), { email: u.email, changed: u.changed === true });
-
-  // 2. FluentCRM tags, the managed set replaced
+  // One member at a time: its store call (TEST role + its email), then its contact, then onMember (the route's audit
+  // row) -- a run killed half way leaves no written member without its audit.
+  const secret = env[site.envVar]!;
+  const bridgeId = bridge.id;
   const upsert = deps.upsert ?? upsertContact;
+  const missing: number[] = [];
   for (const m of planned) {
-    const u = emails.get(m.wpUserId);
-    if (!u) { m.error = "no_wp_user"; continue; }
-    m.roleChanged = u.changed;
-    const r = await upsert({ email: u.email, tags: m.tags, managed_tag_prefix: MANAGED_TAG_PREFIX }, { clientId: bridge.id });
-    if (r.ok === false) { m.error = r.error; continue; }
-    if (r.value.status !== "committed") { m.error = r.value.reason ?? r.value.status; continue; }
+    await syncOne(m);
+    if (deps.onMember) await deps.onMember(m);
+  }
+  return { ok: true, members: planned, missing, skipped };
+
+  async function syncOne(m: MemberCrmRow): Promise<void> {
+    // 1. TEST role and the member's email on that site. The nonce makes every request's signature new (the store
+    //    accepts a signature once), so a second run within the same second is not refused as a replay.
+    const body = JSON.stringify({ members: [{ wp_user_id: m.wpUserId, test: m.test }], nonce: (deps.nonce ?? randomUUID)() });
+    const ts = Math.floor((deps.now ?? Date.now)() / 1000);
+    let answer: { ok?: boolean; users?: Array<{ wp_user_id?: unknown; email?: unknown; changed?: unknown }>; missing?: unknown[]; skipped?: unknown[] };
+    try {
+      const res = await (deps.fetchImpl ?? fetch)(`${base}/wp-json/aware-wave-store/v1/member-sync`, {
+        method: "POST", body, cache: "no-store", signal: AbortSignal.timeout(20_000),
+        headers: { "content-type": "application/json", "X-AwareWave-Member-Sync-Timestamp": String(ts), "X-AwareWave-Member-Sync-Signature": memberSyncSignature(secret, ts, body) },
+      });
+      if (!res.ok) { m.error = `member_sync_http_${res.status}`; return; }
+      answer = await res.json();
+    } catch { m.error = "member_sync_unreachable"; return; }
+    if (answer.ok !== true || !Array.isArray(answer.users)) { m.error = "member_sync_bad_body"; return; }
+    const listed = (xs: unknown) => Array.isArray(xs) && xs.map(Number).includes(m.wpUserId);
+    if (listed(answer.skipped)) { m.error = "not_customer_role"; return; }   // an admin (or admin + customer): the store left it alone
+    if (listed(answer.missing)) { m.error = "no_wp_user"; missing.push(m.wpUserId); return; }
+    const u = answer.users.find((x) => Number(x.wp_user_id) === m.wpUserId);
+    if (!u || typeof u.email !== "string" || !u.email.includes("@")) { m.error = "member_sync_bad_body"; return; }
+    m.roleChanged = u.changed === true;
+
+    // 2. FluentCRM tags, the managed set replaced. A member-tag sync holds no marketing consent: a contact it creates is
+    //    transactional (campaigns never select it).
+    const r = await upsert({ email: u.email, tags: m.tags, managed_tag_prefix: MANAGED_TAG_PREFIX, new_contact_status: MEMBER_CONTACT_STATUS }, { clientId: bridgeId });
+    if (r.ok === false) { m.error = r.error; return; }
+    if (r.value.status !== "committed") { m.error = r.value.reason ?? r.value.status; return; }
     // an older bridge ignores the prefix and only adds: say so instead of reporting a replacement that did not happen
-    if (typeof r.value.tags_attached !== "number") { m.error = "bridge_ignores_managed_prefix"; continue; }
+    if (typeof r.value.tags_attached !== "number") { m.error = "bridge_ignores_managed_prefix"; return; }
     m.tagsAttached = r.value.tags_attached; m.tagsDetached = r.value.tags_detached ?? 0;
   }
-  const missing = (Array.isArray(answer.missing) ? answer.missing : []).map(Number).filter((n) => Number.isInteger(n));
-  return { ok: true, members: planned, missing, skipped };
 }

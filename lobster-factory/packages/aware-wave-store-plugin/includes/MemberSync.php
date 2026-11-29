@@ -3,8 +3,10 @@
  * Member sync (M4, ADR 021 D3): next-admin lib/entitlements/member-crm-sync.ts tells this site which members belong to a
  * TEST unit. One way, app -> WordPress: POST /wp-json/aware-wave-store/v1/member-sync {members:[{wp_user_id, test}]}.
  * A TEST member gets the secondary role ROLE (its other roles stay); a member that is not TEST loses ROLE and nothing
- * else. Only users with the member role (MEMBER_ROLE) are touched: an administrator the request names is reported in
- * `skipped`, never written. Idempotent: a member already right is not written. The answer names each member's email, which the app uses
+ * else. Only a plain member is touched: roles include MEMBER_ROLE and are all within {MEMBER_ROLE, ROLE}; anyone else
+ * (an administrator, an administrator who is also a customer) is reported in `skipped`, never written and its email
+ * never answered. A signature is accepted once (replay within the time window = 401), so an old request cannot put a
+ * role back. Idempotent: a member already right is not written. The answer names each member's email, which the app uses
  * as the FluentCRM contact key (customer_identities keeps only the WordPress user id). Signed with the payment secret
  * under its own label, as Reconcile: a member-sync signature is never a payment-event or reconcile signature.
  * Rollback: remove_role( MemberSync::ROLE ).
@@ -29,6 +31,29 @@ final class MemberSync {
 
 	public static function signature( string $secret, int $ts, string $body ): string {
 		return base64_encode( hash_hmac( 'sha256', "awarewave-member-sync-v1\n{$ts}\n" . hash( 'sha256', $body ), $secret, true ) );
+	}
+
+	/** A member and nothing more: MEMBER_ROLE present, every role within {MEMBER_ROLE, ROLE}. */
+	public static function isPlainMember( array $roles ): bool {
+		return in_array( self::MEMBER_ROLE, $roles, true ) && array_diff( $roles, array( self::MEMBER_ROLE, self::ROLE ) ) === array();
+	}
+
+	/**
+	 * Accept a verified signature once: true the first time, false when it was already used within MAX_SKEW_SEC (after
+	 * that the timestamp check refuses it anyway). Called only after verify, so unsigned noise writes nothing.
+	 *
+	 * @param callable(string):mixed|null            $get  get_transient
+	 * @param callable(string,mixed,int):mixed|null  $set  set_transient
+	 */
+	public static function claim( string $signature, ?callable $get = null, ?callable $set = null ): bool {
+		$key = 'awstore_msync_' . substr( hash( 'sha256', $signature ), 0, 32 );
+		$get = $get ?? 'get_transient';
+		$set = $set ?? 'set_transient';
+		if ( $get( $key ) !== false ) {
+			return false;
+		}
+		$set( $key, 1, 2 * self::MAX_SKEW_SEC );
+		return true;
 	}
 
 	public static function verify( string $secret, int $ts, string $body, string $signature, int $now ): bool {
@@ -70,8 +95,8 @@ final class MemberSync {
 	}
 
 	/**
-	 * Only a member (role MEMBER_ROLE) is touched: any other user the request names (an administrator, a shop manager) is
-	 * neither given nor stripped of ROLE, only reported in `skipped`.
+	 * Only a plain member (isPlainMember) is touched: any other user the request names (an administrator, also one who is
+	 * a customer too, a shop manager) is neither given nor stripped of ROLE, only reported in `skipped`.
 	 *
 	 * @param array<int,bool>                $members
 	 * @param callable(int):(object|false)|null $lookup  WordPress user by id (get_userdata); tests pass a fake
@@ -90,7 +115,7 @@ final class MemberSync {
 				continue;
 			}
 			$roles = (array) $user->roles;
-			if ( ! in_array( self::MEMBER_ROLE, $roles, true ) ) {
+			if ( ! self::isPlainMember( $roles ) ) {
 				$skipped[] = $id;
 				continue;
 			}
@@ -126,6 +151,9 @@ final class MemberSync {
 							$sig  = (string) $req->get_header( str_replace( '-', '_', strtolower( self::SIG_HEADER ) ) );
 							if ( ! self::verify( $settings->paymentsSecret, $ts, $body, $sig, time() ) ) {
 								return new \WP_REST_Response( array( 'ok' => false, 'error' => 'unauthorized' ), 401 );
+							}
+							if ( ! self::claim( $sig ) ) {
+								return new \WP_REST_Response( array( 'ok' => false, 'error' => 'replayed' ), 401 );
 							}
 							$members = self::parse( $body );
 							if ( $members === null ) {
