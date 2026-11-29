@@ -21,6 +21,7 @@ final class EmailVerification {
 	const QUERY_VERIFY  = 'awbridge_verify_email';
 	const QUERY_RESEND  = 'awbridge_resend_verify';
 	const TTL           = 172800; // 48 h
+	const VERIFIED_NOTICE = '信箱已確認。';
 
 	public static function normalizeEmail( string $email ): string {
 		return strtolower( trim( $email ) );
@@ -114,8 +115,27 @@ final class EmailVerification {
 		return self::isVerified( (string) get_user_meta( $userId, self::META_VERIFIED, true ), (string) $user->user_email );
 	}
 
+	/** The raw (unescaped) resend URL. wp_nonce_url() would hand back an already-escaped one, and every caller escapes
+	 *  once through resendLink() -- escaping twice turned "&_wpnonce" into "&amp;amp;_wpnonce" and broke the link. */
 	public static function resendUrl(): string {
-		return wp_nonce_url( add_query_arg( self::QUERY_RESEND, '1', home_url( '/' ) ), 'awbridge_resend_verify' );
+		return add_query_arg(
+			array(
+				self::QUERY_RESEND => '1',
+				'_wpnonce'         => wp_create_nonce( 'awbridge_resend_verify' ),
+			),
+			home_url( '/' )
+		);
+	}
+
+	/** The one resend anchor: escapes the raw URL exactly once. */
+	public static function resendLink( string $rawUrl, string $class = '' ): string {
+		return '<a' . ( $class !== '' ? ' class="' . htmlspecialchars( $class, ENT_QUOTES, 'UTF-8' ) . '"' : '' )
+			. ' href="' . htmlspecialchars( $rawUrl, ENT_QUOTES, 'UTF-8' ) . '">重寄確認信</a>';
+	}
+
+	/** The one unverified-email notice on the My Account page (MyAccountDoors and MemberInvite print none of their own). */
+	public static function unverifiedNoticeHtml( string $rawResendUrl ): string {
+		return '<div class="woocommerce-info">你的信箱還沒確認，確認後才能購買訂閱與點數。 ' . self::resendLink( $rawResendUrl ) . '</div>';
 	}
 
 	public function handleRequests(): void {
@@ -136,7 +156,7 @@ final class EmailVerification {
 			update_user_meta( $uid, self::META_VERIFIED, self::normalizeEmail( (string) $user->user_email ) );
 			delete_user_meta( $uid, self::META_PENDING );
 			do_action( WelcomeGift::VERIFIED, $uid ); // the sign-up gift, if one is set (WelcomeGift)
-			$this->notice( '信箱已確認，可以購買了。', 'success' );
+			$this->notice( self::VERIFIED_NOTICE, 'success' );
 		} else {
 			$this->notice( '這個確認連結已失效（過期、已用過，或信箱已更改）。請登入後在「我的帳號」重寄確認信。', 'error' );
 		}
@@ -167,7 +187,7 @@ final class EmailVerification {
 		if ( $uid < 1 || self::isUserVerified( $uid ) ) {
 			return;
 		}
-		echo '<div class="woocommerce-info">你的信箱還沒確認，確認後才能購買訂閱與點數。 <a href="' . esc_url( self::resendUrl() ) . '">重寄確認信</a></div>';
+		echo self::unverifiedNoticeHtml( self::resendUrl() ); // phpcs:ignore WordPress.Security.EscapeOutput -- escaped in resendLink()
 	}
 
 	private function notice( string $message, string $type ): void {
