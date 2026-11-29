@@ -179,6 +179,13 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
       <SubHead first={true}>產品圖</SubHead>
       <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
         <input ref={productFileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={handleProductUpload} />
+        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+        {s.productImage && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={s.productImage} alt="產品圖" data-testid="banner-product-thumb"
+            style={{ width: 64, height: 64, flexShrink: 0, objectFit: "contain", borderRadius: 6, border: "1px solid var(--border)",
+              background: "repeating-conic-gradient(var(--backdrop-transparent) 0% 25%, var(--card-bg) 0% 50%) 0 0 / 12px 12px" }} />
+        )}
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => productFileRef.current?.click()}>
             {s.productImage ? "換圖" : "上傳產品圖"}
@@ -200,6 +207,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
               移除
             </button>
           )}
+        </div>
         </div>
         {s.productImage && (
           <>

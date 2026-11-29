@@ -43,6 +43,48 @@ export function wrapChars<T>(items: T[], ch: (t: T) => string, fits: (line: T[])
     .map((l) => { let a = 0, b = l.length; while (a < b && blank(l[a])) a++; while (b > a && blank(l[b - 1])) b--; return l.slice(a, b); })
     .filter((l) => l.length);
 }
+let segmenter: Intl.Segmenter | null | undefined;
+/** Word / phrase boundaries of `text` as end offsets (UTF-16 index). Intl.Segmenter zh-Hant "word"; no Segmenter = every character. */
+function wordEnds(text: string): number[] {
+  if (segmenter === undefined) segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter("zh-Hant", { granularity: "word" }) : null;
+  if (!segmenter) return Array.from(text).map((_, i, a) => a.slice(0, i + 1).join("").length);
+  // the dictionary splits a word it lacks (療癒) into single characters: a run of those is one phrase, not a break per character
+  const segs = Array.from(segmenter.segment(text), (s) => ({ end: s.index + s.segment.length, one: Array.from(s.segment).length === 1 && CJK_CHAR.test(s.segment) }));
+  return segs.filter((s, i) => !(s.one && segs[i + 1]?.one)).map((s) => s.end);
+}
+/** wrapChars that breaks between words / phrases: a break opportunity is a Segmenter boundary, never before a closing mark
+ *  nor after an opening bracket (`rules`), so ，、。！？；： end their line with the phrase before them. A phrase wider than
+ *  `fits` alone goes down to wrapChars (characters, 避頭尾) -- the only case a word is broken. Same contract as wrapChars. */
+export function wrapPhrases<T>(items: T[], ch: (t: T) => string, fits: (line: T[]) => boolean, rules: boolean): T[][] {
+  const ends = new Set(wordEnds(items.map(ch).join("")));
+  const units: T[][] = [];
+  let at = 0;
+  for (const it of items) {
+    const c = ch(it), prev = units[units.length - 1];
+    const glue = prev && (c === " " || (rules && (NO_START.has(c) || NO_END.has(ch(prev[prev.length - 1])))));
+    if (prev && (glue || !ends.has(at))) prev.push(it); else units.push([it]);
+    at += c.length;
+  }
+  const trim = (l: T[]) => { let b = l.length; while (b > 0 && ch(l[b - 1]) === " ") b--; return l.slice(0, b); };
+  const lines: T[][] = [];
+  let line: T[] = [];
+  for (const u of units) {
+    if (!line.length || fits(trim([...line, ...u]))) { line = [...line, ...u]; continue; }
+    lines.push(line);
+    line = u;
+  }
+  lines.push(line);
+  // a phrase alone wider than the column: characters
+  const out: T[][] = [];
+  for (const l of lines) {
+    if (fits(trim(l))) { out.push(l); continue; }
+    const parts = wrapChars(l, ch, fits, rules);
+    out.push(...parts);
+  }
+  return out
+    .map((l) => { let a = 0, b = l.length; while (a < b && ch(l[a]) === " ") a++; while (b > a && ch(l[b - 1]) === " ") b--; return l.slice(a, b); })
+    .filter((l) => l.length);
+}
 const CJK_CHAR = /[぀-ヿ㄀-ㄯ㐀-䶿一-鿿豈-﫿]/;
 const LATIN_CHAR = /[A-Za-z0-9]/;
 /** 中英間距: a half-width space between a CJK character and a Latin letter / digit (either order), unless one is there. */
@@ -397,7 +439,7 @@ function compose(f: BannerFields, size: LayoutSize, measure: LayoutMeasure, hs: 
     const parsed = parseAccentRuns(f.headline);
     const runs = f.cjkSpacing ? autospaceRuns(parsed) : parsed;
     const items = runs.flatMap((r) => Array.from(r.text).map((ch) => ({ ch, accent: r.accent, w: width(hW, hFont, hs, ch, f.letterSpacing) })));
-    const wrap = (maxW: number) => wrapChars(items, (i) => i.ch, (l) => l.reduce((sum, i) => sum + i.w, 0) <= maxW, f.kinsoku);
+    const wrap = (maxW: number) => wrapPhrases(items, (i) => i.ch, (l) => l.reduce((sum, i) => sum + i.w, 0) <= maxW, f.kinsoku);
     let lines = wrap(colW);
     // even lines: the narrowest width that still gives this many lines
     if (balance && lines.length > 1) {
@@ -427,7 +469,7 @@ function compose(f: BannerFields, size: LayoutSize, measure: LayoutMeasure, hs: 
     const w = (t: string) => width(bW, font, ss, t, ls);
     let lines: string[];
     if (/[　-鿿豈-﫿]/.test(text)) {
-      lines = wrapChars(Array.from(text), (c) => c, (l) => w(l.join("")) <= colW, f.kinsoku).map((l) => l.join(""));
+      lines = wrapPhrases(Array.from(text), (c) => c, (l) => w(l.join("")) <= colW, f.kinsoku).map((l) => l.join(""));
     } else {
       lines = [];
       let cur = "";

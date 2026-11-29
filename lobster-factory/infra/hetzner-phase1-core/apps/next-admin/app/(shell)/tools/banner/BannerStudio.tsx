@@ -405,7 +405,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
                     onClick={() => setS((prev) => ({ ...leaveSize(prev), saved: false }))}>完成，回主尺寸</button>
                 )}
               </div>
-              <div style={{ display: "flex", gap: 8, overflow: "auto", flex: 1, minHeight: 0, alignItems: "stretch" }}>
+              <div style={{ display: "flex", gap: 8, overflow: "auto", flex: 1, minHeight: 0, alignItems: "stretch", containerType: "size" }}>
                 {picked.map((k) => {
                   const tweaked = Object.keys(s.sizeOverrides[k] ?? {}).length > 0;
                   return (
@@ -414,7 +414,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
                       onClick={() => setS((prev) => ({ ...enterSize(prev, k), saved: false }))} title="點一下單獨微調這個尺寸">
                       {thumbs[k]
                         // eslint-disable-next-line @next/next/no-img-element
-                        ? <img src={thumbs[k]} alt={presetLabel(k)} style={{ display: "block", flex: "1 1 0", minHeight: 0, maxWidth: "none", aspectRatio: `${PRESETS[k].w} / ${PRESETS[k].h}` }} />
+                        ? <img src={thumbs[k]} alt={presetLabel(k)} style={{ display: "block", flex: "none", width: "auto", maxWidth: "none", height: "max(24px, calc(100cqh - 34px))", aspectRatio: `${PRESETS[k].w} / ${PRESETS[k].h}` }} />
                         : <span style={{ display: "flex", alignItems: "center", flex: 1, fontSize: 11 }}>產生中…</span>}
                       <span style={{ fontSize: 11 }}><b>{presetLabel(k)}</b>{tweaked ? "・已微調" : ""}</span>
                     </button>

@@ -2,7 +2,7 @@
 // placement; a position control always moves its element (even over an old AI answer's coordinates); the automatic
 // title has no lone-character line (R4: its size range is tested in R4-A); the reflection grows and stays in the canvas.
 import { describe, expect, it } from "vitest";
-import { applySemantic, areaOnCanvas, layoutBanner, reservedAreas, LOGO_AUTO, LOGO_CLEAR, LOGO_TITLE, REF_PX, type LayoutMeasure } from "./banner-layout";
+import { applySemantic, wrapPhrases, areaOnCanvas, layoutBanner, reservedAreas, LOGO_AUTO, LOGO_CLEAR, LOGO_TITLE, REF_PX, type LayoutMeasure } from "./banner-layout";
 import { DEFAULT_CTA_SHADOW, DEFAULT_TEXT_SHADOW, type BannerFields, type ElemBox, type ElemKey, type ElemPositions } from "./banner-layers";
 import { INIT, PRESETS, RATIO_PRESET, TEMPLATES, applyLayout, enterSize, mainOf, templatePatch, variantOf, withSizeBackgrounds, type PresetKey, type State } from "./banner-state";
 import { COMPOSITION, TEXT_SHARE_MAX, type LayoutSize } from "./composition";
@@ -515,5 +515,29 @@ describe("R4-B 合成 prompt 分區跟著版面幾何", () => {
     expect(r.p).toContain(`Keep the top band y ${Math.round(r.text.y0 * 100)}%-${Math.round(r.text.y1 * 100)}%`);
     expect(r.p).toContain("the product stays below it");
     expect(r.p).not.toContain("column");
+  });
+});
+
+describe("R4-F2: a title breaks between words / phrases, a word only when it alone is wider than the column", () => {
+  const TITLE = "用香氣與色彩，療癒自己";
+  const lineStrs = (key: string, balanceTitle: boolean) => {
+    const f: BannerFields = { ...base, headline: TITLE, typeAuto: true, balanceTitle };
+    return layoutBanner(f, SIZES[key], measure).headline!.lines.map((l) => l.map((r) => r.text).join(""));
+  };
+  it("4:5 breaks after 「，」 (balanced title); no size breaks inside 色彩 / 療癒 / 自己", () => {
+    expect(lineStrs("r4x5", true)).toEqual(["用香氣與色彩，", "療癒自己"]);
+    for (const key of ["r2x3", "r3x4", "r4x5", "r9x16"]) for (const b of [false, true]) {
+      const ls = lineStrs(key, b);
+      for (const w of ["色彩", "療癒", "自己"]) expect(ls.some((l) => l.includes(w[0]) && !l.includes(w) ), `${key} ${b}: ${ls}`).toBe(false);
+      expect(ls.join("")).toBe(TITLE);
+    }
+  });
+  it("a phrase wider than the column still breaks by characters, 避頭尾 kept", () => {
+    const cw = (c: string) => (/[一-鿿，。]/.test(c) ? 10 : 5.5);
+    const fits = (n: number) => (l: string[]) => l.reduce((s, c) => s + cw(c), 0) <= n;
+    const lines = wrapPhrases(Array.from("精油調香藝術創作，療癒"), (c) => c, fits(50), true).map((l) => l.join(""));
+    expect(lines.join("")).toBe("精油調香藝術創作，療癒");
+    expect(lines.every((l) => fits(50)(Array.from(l)))).toBe(true);
+    expect(lines.slice(1).every((l) => !"，。".includes(l[0]))).toBe(true);
   });
 });
