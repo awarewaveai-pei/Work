@@ -81,4 +81,31 @@ npm test --prefix lobster-factory/infra/hetzner-phase1-core/apps/aw-image-probe
 
 `node repair-owned-draft.mjs <site_id> <request_id>` 預設只預覽；加 `--apply` 只可修本 MCP 成功紀錄所屬的草稿，先在 state/repair-backups 保存完整內容，再以 CAS 將已知尾端圖片 wrapper 換成 core/image。文章文字與既有圖片替代文字保留，圖片 ID／來源必須逐一相符；拒絕已公開文章、非本工具紀錄，以及含額外文字／區塊或媒體不符的尾段。
 
-目前沿用原臨時 Cloudflare Tunnel；程序或主機重開可能換公開網址。這次不另建網域、排程或 AI 引擎。正式 MCP 仍沿用原秘密路徑與三個舊工具。
+## 固定網址（S6，2026-11-30）
+
+ChatGPT 連線網址：`https://mcp.aware-wave.com/mcp/<PROBE_SECRET>`。秘密在主機 `/root/aw-image-probe/.env` 的 `PROBE_SECRET`，不寫進任何文件。舊的臨時 trycloudflare Tunnel（`tunnel.sh`）在操作者把 ChatGPT 改到新網址並確認可用之前保留，之後由監工關。
+
+| 層 | 做法 | 主機位置 |
+|---|---|---|
+| DNS | Cloudflare `A mcp → 145.239.195.47`，開代理 | record ID 存 `/root/aw-image-probe/mcp-dns-record.id` |
+| nginx | 主機 nginx 獨立 vhost（同 `trust`／`video-svc` 型）：`cf-only.conf`；只代理 `= /health` 與 `^~ /mcp/` 到 `127.0.0.1:8787`，其他一律 404；`/mcp/` 關 buffering、timeout 600s、`limit_req zone=general`、body 2m；`access_log off`（路徑含秘密） | `/etc/nginx/sites-available/mcp.aware-wave.com`（+ sites-enabled 連結） |
+| 憑證 | certbot `--nginx` 獨立一張 `mcp.aware-wave.com`，自動續期與其他張相同 | `/etc/letsencrypt/live/mcp.aware-wave.com/` |
+
+改 vhost 只走 `safe-infra-patch.sh host-nginx /etc/nginx/sites-available/mcp.aware-wave.com mcp.aware-wave.com/health`（失敗自動還原；備份在 `/root/lobster-phase1/safe-patch-backups/`）。錯的秘密路徑由 probe 回 404；`GET` 正確路徑回 405（只收 POST）。Cloudflare WAF 未改：Bot Fight Mode 開著、rate limit 每 IP 50 次／10 秒對 `mcp` 有效。
+
+驗證：
+
+```bash
+curl -s https://mcp.aware-wave.com/health          # {"ok":true,"version":"0.4.0"}
+curl -s -o /dev/null -w "%{http_code}" https://mcp.aware-wave.com/   # 404
+# initialize 只在主機跑，秘密從 .env 讀、不印出
+```
+
+回復（整個拆掉，舊 Tunnel 不受影響）：
+
+```bash
+rm /etc/nginx/sites-enabled/mcp.aware-wave.com && nginx -t && systemctl reload nginx
+mv /etc/nginx/sites-available/mcp.aware-wave.com /root/lobster-phase1/safe-patch-backups/
+certbot delete --cert-name mcp.aware-wave.com
+# Cloudflare: DELETE /zones/<aware-wave.com zone>/dns_records/$(cat /root/aw-image-probe/mcp-dns-record.id)
+```
