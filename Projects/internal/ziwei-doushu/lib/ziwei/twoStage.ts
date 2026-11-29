@@ -2,13 +2,14 @@ import type { IFunctionalAstrolabe } from 'iztro/lib/astro/FunctionalAstrolabe';
 import { computeChart, computeHoroscope, type ChartRequest } from '@/lib/ziwei';
 import { analyzeZiwei } from './analyze';
 import { computeZiweiDeepFacts, type ZiweiDeepFacts, type ZiweiFact } from './deep';
-import { deepChapters, paidListFromChapters, palaceLayout, ZIWEI_GLOSSARY } from './deepChapters';
+import { deepChapters, minorStarsAppendix, paidListFromChapters, palaceLayout, ZIWEI_GLOSSARY } from './deepChapters';
 import { toContext } from '@/lib/divination/systems/ziwei';
 import type { Fact, HookItem, ReadingChapter, ReadingPlan } from '@/lib/ai/twoStage/types';
 import type { Vocabulary } from '@/lib/ai/twoStage/factCheck';
 import { STAR_PROFILES } from './stars';
 import { SIX_LUCKY, SIX_UNLUCKY } from './brightness';
 import { PATTERN_NAMES } from './patterns';
+import { SHADOW_NAMES } from './shadowStars';
 
 /**
  * 紫微兩段式解讀的確定性部分(卡 Z2;SPEC §8):簡批要給模型的 facts、免費附贈段、
@@ -119,7 +120,12 @@ export function planZiweiReading(birth: Omit<ChartRequest, 'locale'>, today: str
   };
   // 既有 facts 的英文標籤 soul/body 是「命主/身主星」,模型曾誤讀成「身宮」(Z2 實跑);給模型看中文名
   base.facts.forEach((f) => add({ id: BRIEF_LABELS[f.label] ?? f.label, value: f.value }));
-  [...yearly, ...(bonus?.facts ?? []), ...hookFacts].forEach((f) => add(toFact(f)));
+  // 簡批六段對應的宮裡的煞星、化忌(知識表的低階/高階),讓「至少一句高階運用」有素材
+  const briefPalaces = ['命宮', '夫妻', '官祿', '財帛', '疾厄', '僕役'];
+  const shadows = deep.facts.filter(
+    (f) => f.category === 'shadow' && !f.id.startsWith('shadow:陷:') && (briefPalaces.includes(f.palaces[0]) || f.id === 'shadow:化忌:流年' || f.id === 'shadow:化忌:生年'),
+  );
+  [...yearly, ...(bonus?.facts ?? []), ...hookFacts, ...shadows].forEach((f) => add(toFact(f)));
 
   return {
     systemId: 'ziwei',
@@ -131,7 +137,8 @@ export function planZiweiReading(birth: Omit<ChartRequest, 'locale'>, today: str
     hooks,
     paidList: paidListFromChapters(chapters, deep),
     chapters,
-    vocab: { ...ZIWEI_VOCAB, layout: palaceLayout(astro) },
+    vocab: { ...ZIWEI_VOCAB, layout: palaceLayout(astro), claims: axisClaims(deep) },
+    appendix: minorStarsAppendix(astro),
     glossary: ZIWEI_GLOSSARY,
   };
 }
@@ -149,5 +156,43 @@ export const ZIWEI_VOCAB: Vocabulary = {
   mask: ['紫微斗數', '天機不可洩漏', '天機不可泄漏', '天馬行空'],
   patterns: [new RegExp(`(?:${MUTAGEN_STARS.join('|')})化[祿權科忌]`, 'g')],
   normalizeCorpus: (s) => s.replace(/[（(][廟旺得利平不陷][）)]/g, ''),
+  // 吉凶標籤式字眼一律改寫成結構描述(監工 2026-11-29 補充:用結構分析,不做吉凶標籤)
+  banned: [
+    ...['好運', '壞運', '大吉', '小吉', '凶險', '凶兆', '吉利', '背運', '倒楣', '劫數'].map((w) => ({ re: new RegExp(w), label: w })),
+    // 把人定死的宿命化、恐嚇性用詞(產品宗旨 2026-11-29)
+    ...['宿命', '注定', '註定', '破敗', '命中帶', '逃不過', '躲不掉', '剋夫', '剋妻', '克夫', '克妻', '血光', '厄運', '衰運', '大難', '災劫', '一敗塗地', '在劫難逃'].map(
+      (w) => ({ re: new RegExp(w), label: w }),
+    ),
+    { re: /(?<![具沒所享])有利(?![益害息潤率])/, label: '有利' },
+    { re: /不利(?![用益息])/, label: '不利' },
+    { re: /吉凶(?!並見)/, label: '吉凶' },
+    { re: /(?<![時氣])走運(?!動)/, label: '走運' },
+  ],
+  // 主結論依據:每個小節至少點名一顆主星或一個四化
+  anchor: new RegExp(`(?:${MAJORS.join('|')})|化[祿權科忌]`),
+  // 煞星與化忌一律成對寫低階與高階(操作者 2026-11-29);落陷主星只在提示詞要求,核對器不查(見 RISKS)
+  paired: { names: SHADOW_NAMES },
 };
 
+const PALACES_RE = '(命宮|兄弟宮|夫妻宮|子女宮|財帛宮|疾厄宮|遷移宮|僕役宮|官祿宮|田宅宮|福德宮|父母宮)';
+
+/** 主軸一致性:後文說「主戰場在…」只能是程式算出的那組宮;說「衝突主要來自…」只能是程式判定的那一邊。 */
+function axisClaims(deep: ZiweiDeepFacts): NonNullable<Vocabulary['claims']> {
+  const battle = deep.facts.find((f) => f.id === 'axis:主戰場');
+  const conflict = deep.facts.find((f) => f.id === 'axis:衝突來源');
+  const out: NonNullable<Vocabulary['claims']>[number][] = [];
+  if (battle) {
+    const center = String(battle.detail.center);
+    out.push({
+      re: new RegExp(`主戰場(?:就)?(?:在|是|落在|集中在|位於|[：:])\\s*(?:以)?${PALACES_RE}`),
+      allowed: [center.endsWith('宮') ? center : `${center}宮`],
+      label: '主戰場',
+    });
+  }
+  if (conflict) {
+    const d = String(conflict.detail.dominant);
+    // 內外並重時三種說法都放行(「衝突來自內在與外在」也是對的)
+    out.push({ re: /衝突(?:主要|多半|大多|主要是)?來自(內在|外在|內外)/, allowed: d === '內外並重' ? ['內在', '外在', '內外'] : [d], label: '衝突來源' });
+  }
+  return out;
+}

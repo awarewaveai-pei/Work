@@ -1,6 +1,7 @@
 import type { IFunctionalAstrolabe } from 'iztro/lib/astro/FunctionalAstrolabe';
 import type { Fact, PaidItem, ReadingChapter } from '@/lib/ai/twoStage/types';
-import type { PalaceKey } from './stars';
+import { GOD12_NOTES, GOD12_SETS, PALACE_ORDER, STAR_NOTES, type PalaceKey } from './stars';
+import { SHADOW_STARS } from './shadowStars';
 import type { ZiweiDeepFacts, ZiweiFact, ZiweiFactCategory } from './deep';
 
 /**
@@ -10,7 +11,9 @@ import type { ZiweiDeepFacts, ZiweiFact, ZiweiFactCategory } from './deep';
  */
 
 /** 以宮位為主角的本命 fact 類別(fact.palaces[0] = 主角宮)。 */
-const NATAL_BY_PALACE: ZiweiFactCategory[] = ['reading', 'surround', 'flying', 'jia'];
+const NATAL_BY_PALACE: ZiweiFactCategory[] = ['reading', 'surround', 'flying', 'jia', 'sha_cluster', 'shadow'];
+/** 主軸判定(〇章算好)在每一章都附上,各章與主軸一致、可以引用。 */
+const AXIS: ZiweiFactCategory[] = ['axis'];
 /** 運限四化:落點(palaces[0])在本章宮位時一併給。 */
 const SCOPE_MUTAGENS: ZiweiFactCategory[] = ['decadal_mutagen', 'yearly_mutagen'];
 
@@ -28,8 +31,19 @@ interface ChapterSpec {
   scopeMutagens: boolean;
   /** 另外附上哪些宮的逐宮斷語(運限章用:讓模型知道運限落到的那一格本身是什麼星) */
   readingOf?: (deep: ZiweiDeepFacts) => string[];
-  kind?: 'normal' | 'summary';
+  /** 另外附上的 fact(運限章的運限化忌低階/高階、主軸章的煞忌密集區低階/高階) */
+  extra?: (deep: ZiweiDeepFacts) => ZiweiFact[];
+  kind?: 'lead' | 'normal' | 'summary';
+  requiredSections?: string[];
+  itemsMustInclude?: { section: string; text: string }[];
 }
+
+/** 主軸章最後一段的固定標題(產品宗旨 2026-11-29)。 */
+export const AXIS_CLOSING = '最大的優勢與最吃力的地方';
+
+/** 落在某些宮的 shadow(煞星、化忌、落陷、負面組合)。 */
+const shadowsIn = (deep: ZiweiDeepFacts, palaces: string[]) =>
+  deep.facts.filter((f) => f.category === 'shadow' && palaces.includes(f.palaces[0]));
 
 /** 十年節奏章列到哪一段大限為止(起始虛歲上限):76 起的那段到 85 歲;更晚的大限對讀者沒有意義(Z2b 核對回饋)。 */
 export const MAX_TIMELINE_START_AGE = 76;
@@ -39,11 +53,21 @@ const palacesOf = (deep: ZiweiDeepFacts, pred: (f: ZiweiFact) => boolean) => [
   ...new Set(deep.facts.filter(pred).map((f) => f.palaces[0]).filter(Boolean)),
 ];
 
-const GUIDE_LIFE = '把相關的星、宮、四化合起來回答本章的問題,不要一條事實寫一段。';
+const GUIDE_LIFE = '把相關的星、宮、四化合起來回答本章的問題,不要一條事實寫一段;結論要和「〇、這張盤的主軸」一致,可以直接引用它。';
 
 function specs(bodyPalace: PalaceKey, lunarYear: number): ChapterSpec[] {
   const self: PalaceKey[] = bodyPalace === '命宮' || bodyPalace === '福德' ? ['命宮', '福德'] : ['命宮', '福德', bodyPalace];
   return [
+    {
+      id: 'axis', title: '〇、這張盤的主軸', question: '這張盤的人生結構是什麼?推動力在哪、衝突從哪來、卡點怎麼流動?',
+      guide:
+        '先給整體結構,再談細節,不可反過來。依序寫四小段:① 人生推動力的主戰場(照事實的主戰場宮組寫,不得自己另挑宮);② 衝突主要來自內在還是外在,兩邊怎麼互動(照事實的衝突來源與化忌飛向);③ 化忌真正的作用是阻礙、逼迫還是修正,它怎麼流動、在什麼條件下被引動(照化忌流向);④ 煞忌密集區:逐一寫是固定存在還是運限引動、內耗型還是事件型、原生命題還是運限引動,沒有就說「盤面不支持」。接著用一句話總結這個人的人生結構。最後一個小節標題固定為「### ${AXIS_CLOSING}」:寫這張盤最大的優勢(指名星與宮)、最吃力的地方(指名星與宮),以及兩者怎麼搭配著用。主結論只能由主星落宮、四化(生年、大限、流年、流月)與三方四正得出;雜曜只能加減分,不得推翻主結論。',
+      length: [1500, 2500], palaces: [], whole: ['axis', 'sha_cluster'], scopeMutagens: false, kind: 'lead',
+      requiredSections: [AXIS_CLOSING],
+      readingOf: (d) => d.facts.find((f) => f.id === 'axis:主戰場')?.palaces ?? [],
+      // 煞忌密集區裡的煞星與化忌,帶上知識表的低階/高階
+      extra: (d) => shadowsIn(d, d.facts.filter((f) => f.category === 'sha_cluster').flatMap((f) => f.palaces)),
+    },
     {
       id: 'self', title: '一、你是怎樣的人', question: '我是怎樣的人?我的天賦、盲點與內在矛盾是什麼?',
       guide: `${GUIDE_LIFE}本章同時是後面各章的基礎:寫清楚核心性格、天賦、盲點,以及兩股相反力量如何在同一個人身上拉扯。格局只寫事實列出的。`,
@@ -66,7 +90,7 @@ function specs(bodyPalace: PalaceKey, lunarYear: number): ChapterSpec[] {
     },
     {
       id: 'wellbeing', title: '五、身心照顧', question: '我的身心容易在哪裡累積壓力?生活節奏要注意什麼?',
-      guide: `${GUIDE_LIFE}只談作息、壓力型態與生活節奏;事實裡提到的身體部位只能寫成「可多留意」,不得寫成會得某種病;有不適請就醫。`,
+      guide: `${GUIDE_LIFE}只談作息、壓力型態與生活節奏;不寫任何具體身體部位或病名(事實裡有也不寫);有不適請就醫。`,
       length: [1200, 2000], palaces: ['疾厄', '福德', '命宮'], whole: [], scopeMutagens: false,
     },
     {
@@ -80,22 +104,26 @@ function specs(bodyPalace: PalaceKey, lunarYear: number): ChapterSpec[] {
       length: [2000, 3000], palaces: [], whole: ['decadal', 'decadal_mutagen', 'decadal_timeline', 'mutagen_stack'], scopeMutagens: false,
       // 目前大限命宮與大限四化落到的宮,附上它們本身的星曜斷語
       readingOf: (d) => palacesOf(d, (f) => f.category === 'decadal' || f.category === 'decadal_mutagen'),
+      extra: (d) => d.facts.filter((f) => f.category === 'shadow' && f.scope === 'decadal'),
     },
     {
       id: 'year', title: `八、農曆 ${lunarYear} 年`, question: '今年的主題是什麼?最該做與最該避開的事是什麼?',
       guide: '先寫今年的主題,再寫四化牽動了哪些生活領域,最後各列三件「最該做」與「最該避開」,每件都寫出依據。',
       length: [1500, 2500], palaces: [], whole: ['yearly', 'yearly_mutagen', 'yearly_overlay', 'mutagen_stack'], scopeMutagens: false,
       readingOf: (d) => palacesOf(d, (f) => f.category === 'yearly' || f.category === 'yearly_mutagen'),
+      extra: (d) => d.facts.filter((f) => f.category === 'shadow' && f.scope === 'yearly'),
     },
     {
       id: 'months', title: '九、逐月行事曆', question: '今年每個月適合做什麼、要留意什麼?',
-      guide: '每個流月一小節,小節標題用「### 農曆N月」(閏月寫「### 閏N月上半」或「### 閏N月下半」),依事實的順序;每小節 200–300 字,寫這個月的重心、適合做的事、要留意的事;有標記的月份把原因寫清楚。',
+      guide: '每個流月一小節,小節標題用「### 農曆N月」(閏月寫「### 閏N月上半」或「### 閏N月下半」),依事實的順序;每小節 200–300 字,用同一套標準逐月比較:這個月的焦點落在哪一格、四化牽動哪些生活領域、可以怎麼安排;化祿或化忌進入當月焦點的三方四正時,寫清楚它在結構上牽動什麼,不要寫成好月、壞月。事實缺的月份直接說明。',
       length: [2400, 4000], palaces: [], whole: ['monthly'], scopeMutagens: false,
     },
     {
       id: 'actions', title: '十、給你的行動清單', question: '讀完之後,我具體可以做哪幾件事?',
-      guide: '把前面各章最重要的事收成 5–8 件具體可做的事,用編號清單;每件寫成一個動作(何時、做什麼),後面括號標明依據哪一章與哪個星或宮。只能收前面各章已寫過的內容,不新增論斷。',
+      guide: '分四個小節,標題一字不改:「### 必修的課題」「### 可以調整的做法」「### 不值得硬拚的事」「### 可以借力的方向」;每小節 1–3 件,用條列(- 開頭),每件寫成一個具體動作或判斷,後面括號標明依據哪一章與哪個星或宮。「必修的課題」每一項都要寫出「可用的優勢:」接一顆星或一個宮(用哪個優勢來修這門課)。「可以借力的方向」至少一件來自某顆煞星或化忌的高階運用(盤上有的話)。只能收前面各章已寫過的內容,不新增論斷。',
       length: [800, 1500], palaces: [], whole: [], scopeMutagens: false, kind: 'summary',
+      requiredSections: ['必修的課題', '可以調整的做法', '不值得硬拚的事', '可以借力的方向'],
+      itemsMustInclude: [{ section: '必修的課題', text: '可用的優勢' }],
     },
   ];
 }
@@ -105,12 +133,15 @@ const toFact = (f: ZiweiFact): Fact => ({ id: f.id, value: f.text });
 /** 一章的 facts:主角宮的本命各類 fact(依 deep.facts 原順序)+ 整類 fact + 落在主角宮的運限四化。 */
 export function selectChapterFacts(
   deep: ZiweiDeepFacts,
-  spec: Pick<ChapterSpec, 'palaces' | 'whole' | 'scopeMutagens' | 'readingOf'>,
+  spec: Pick<ChapterSpec, 'palaces' | 'whole' | 'scopeMutagens' | 'readingOf' | 'extra'>,
 ): ZiweiFact[] {
   const set = new Set<string>(spec.palaces);
   const readings = new Set<string>(spec.readingOf?.(deep) ?? []);
+  const extra = new Set((spec.extra?.(deep) ?? []).map((f) => f.id));
   return deep.facts.filter(
     (f) =>
+      extra.has(f.id) ||
+      AXIS.includes(f.category) ||
       (spec.whole.includes(f.category) &&
         !(f.category === 'decadal_timeline' && Number(String(f.detail.ageRange).split('-')[0]) > MAX_TIMELINE_START_AGE)) ||
       (NATAL_BY_PALACE.includes(f.category) && set.has(f.palaces[0])) ||
@@ -126,7 +157,9 @@ export function deepChapters(deep: ZiweiDeepFacts): ReadingChapter[] {
   return specs(bodyPalace, deep.lunarYear)
     .map((s): ReadingChapter => {
       const facts =
-        s.kind === 'summary' ? deep.facts.filter((f) => f.hook || f.id === 'body:身宮') : selectChapterFacts(deep, s);
+        s.kind === 'summary'
+          ? deep.facts.filter((f) => f.hook || f.id === 'body:身宮' || f.category === 'axis' || f.category === 'shadow')
+          : selectChapterFacts(deep, s);
       return {
         id: s.id,
         title: s.title,
@@ -134,6 +167,8 @@ export function deepChapters(deep: ZiweiDeepFacts): ReadingChapter[] {
         guide: s.guide,
         kind: s.kind ?? 'normal',
         length: s.length,
+        requiredSections: s.requiredSections,
+        itemsMustInclude: s.itemsMustInclude,
         facts: facts.map(toFact),
       };
     })
@@ -156,6 +191,7 @@ export function paidListFromChapters(chapters: ReadingChapter[], deep: ZiweiDeep
     (f) => f.category === 'decadal_timeline' && Number(String(f.detail.ageRange).split('-')[0]) === decEnd + 1,
   );
   const lines: Record<string, string> = {
+    axis: '這張盤的主軸：你人生的推動力集中在哪裡、衝突從內在還是外在來、卡住的地方怎麼流動',
     self: `你是怎樣的人：核心性格、天賦、盲點與內在矛盾${firstPattern ? `，以及「${firstPattern.id.slice('pattern:'.length)}」這股助力該怎麼用` : ''}`,
     love: `感情與婚姻：你需要的關係型態、容易卡住的地方，和適合你的相處方式${starsOf('夫妻') ? `（從你感情位置的${starsOf('夫妻')}看）` : ''}`,
     career: `事業：適合你的工作方式與角色、要避開的環境${starsOf('官祿') ? `（從你事業位置的${starsOf('官祿')}看）` : ''}`,
@@ -166,9 +202,9 @@ export function paidListFromChapters(chapters: ReadingChapter[], deep: ZiweiDeep
       dec && !dec.detail.childhood
         ? `人生的十年節奏：每十年的主題，現在 ${dec.detail.ageRange} 歲這十年怎麼走${next ? `，以及 ${next.detail.ageRange} 歲那十年要先準備什麼` : ''}`
         : '人生的十年節奏：每十年的主題與現在這段要怎麼走',
-    year: `農曆 ${deep.lunarYear} 年：今年的主題、最該做與最該避開的事`,
-    months: `逐月行事曆：農曆 ${deep.lunarYear} 年每個月適合做什麼、要留意什麼`,
-    actions: '給你的行動清單：把整份報告收成 5–8 件具體可做的事',
+    year: `農曆 ${deep.lunarYear} 年：今年的主題、牽動的生活領域，以及最該做與最該避開的事`,
+    months: `逐月行事曆：農曆 ${deep.lunarYear} 年每個月的焦點與可以怎麼安排`,
+    actions: '給你的行動清單：必修的課題、可以調整的做法、不值得硬拚的事、可以借力的方向',
   };
   return chapters.map((c) => ({ text: lines[c.id] ?? c.title, factIds: c.facts.map((f) => f.id) }));
 }
@@ -232,5 +268,71 @@ export const ZIWEI_GLOSSARY: Record<string, string> = {
   流月: '某一個農曆月的運勢。',
   流月命宮: '這個農曆月被當成焦點的那一格。',
   五行局: '依出生資料算出的五行類別，決定大限從幾歲開始。',
+  主戰場: '人生推動力最集中的一組宮位：一格加上它的三方四正，主星與四化在這裡最密集。',
+  煞忌密集區: '煞星與化忌聚在同一格的地方，代表這個領域比較容易耗神或出狀況，需要特別經營。',
+  內耗型: '煞忌落在代表自己內心的格子（命宮、福德宮、身宮），多半表現為心裡反覆拉扯。',
+  事件型: '煞忌落在代表外在事務的格子，多半表現為具體的事情或人際狀況。',
+  原生命題: '出生就帶著的課題，不靠運限觸發，一輩子都在。',
+  運限引動: '平時不明顯，到了某個大限或某一年被運限的化忌碰到才浮上來。',
+  疊: '兩層的同一種四化落在同一格，力量疊加。',
+  沖: '四化落在某一格的正對面，從對面牽動那一格。',
+  雜曜: '主星與六吉六煞以外的小星，只能替主結論加減分，不能推翻主結論。',
+  神煞: '依年份或宮位排出的一組組小神（例如長生十二神），用來看氣質與時機，不單獨下結論。',
+  運限宮位: '命盤上的同一格，在某個大限或某一年會被當成另一個角色來看；例如本命夫妻宮在某十年被當成大限命宮。',
+  低階表現: '沒意識到、被一股力量帶著走時的樣子。',
+  高階運用: '看清楚這股力量之後，刻意把它用在對的地方。',
   虛歲: '傳統算法的年齡：出生就算一歲，之後每過一個農曆新年加一歲，通常比實際年齡多一到兩歲。',
 };
+
+/**
+ * 雜曜在本盤的加權方向(本站約定,依 stars.ts 的分類):只加減分、不推翻主結論。
+ * 幸運、封賞、矜貴、才藝類=加分;孤傲、健康類=減分;思想、精神、交際類=看搭配。
+ */
+const MINOR_WEIGHT: Record<string, string> = {
+  幸運類: '加分', 封賞類: '加分', 矜貴類: '加分', 才藝類: '加分',
+  孤傲類: '減分', 健康類: '減分',
+  思想類: '看搭配', 精神類: '看搭配', 交際類: '看搭配',
+};
+
+/** 附錄「這張盤的雜曜與神煞一覽」:程式列出全部雜曜(含一句白話與加權方向)與每宮的四組十二神;不經模型。 */
+export function minorStarsAppendix(astro: IFunctionalAstrolabe): string {
+  const lines = [
+    '## 附：這張盤的雜曜與神煞一覽',
+    '',
+    '雜曜與神煞只替主結論加分或減分，不推翻主結論；下面是這張盤上全部的雜曜與神煞，各一句白話。煞星另列低階表現與高階運用。',
+    '',
+    '### 六煞（低階表現／高階運用）',
+  ];
+  let shaCount = 0;
+  for (const name of PALACE_ORDER) {
+    const p = astro.palaces.find((x) => String(x.name) === name);
+    for (const s of p?.minorStars ?? []) {
+      const e = SHADOW_STARS[String(s.name)];
+      if (!e) continue;
+      shaCount++;
+      lines.push(`- **${s.name}**（${name.endsWith('宮') ? name : `${name}宮`}）：${e.nature}低階表現：${e.low}高階運用：${e.high}`);
+    }
+  }
+  if (!shaCount) lines.push('- 這張盤沒有六煞。');
+  lines.push('');
+  for (const name of PALACE_ORDER) {
+    const p = astro.palaces.find((x) => String(x.name) === name);
+    if (!p) continue;
+    const minors = p.adjectiveStars
+      .map((s) => String(s.name))
+      .map((n) => {
+        const note = STAR_NOTES[n];
+        return note ? `${n}（${note.note}；${MINOR_WEIGHT[note.group] ?? '看搭配'}）` : `${n}`;
+      });
+    const gods = GOD12_SETS.map(([field, label]) => {
+      const g = String(p[field] ?? '');
+      const note = GOD12_NOTES[field][g];
+      return g ? `${label}「${g}」${note ? `：${note}` : ''}` : '';
+    }).filter(Boolean);
+    lines.push(`### ${name.endsWith('宮') ? name : `${name}宮`}`);
+    lines.push(`- 雜曜：${minors.length ? minors.join('、') : '無'}`);
+    lines.push(`- 神煞：${gods.join('；')}`);
+    lines.push('');
+  }
+  return lines.join('\n').trimEnd();
+}

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { checkFacts } from './factCheck';
-import { generateBrief, validateBrief } from './generate';
+import { generateBrief, pairMisses, pairedLabels, sectionMisses, unanchoredSections, validateBrief, weaknessLabels, weaknessMisses } from './generate';
 import { CLOSING_HEADING } from './prompts';
 import type { Llm, ReadingPlan } from './types';
 import { ZIWEI_VOCAB } from '@/lib/ziwei/twoStage';
@@ -29,6 +29,7 @@ const plan: ReadingPlan = {
     layout: { 命宮: ['天府', '天魁'], 夫妻宮: ['武曲', '破軍'], 遷移宮: ['廉貞', '七殺'], 疾厄宮: ['祿存', '天機', '太陰'] },
   },
   glossary: {},
+  appendix: '',
 };
 
 /** 合格的簡批:六段各點名一顆 facts 裡的星,免費段與兩個鉤子齊全。 */
@@ -40,7 +41,7 @@ function brief(over: Partial<Record<string, string>> = {}): string {
     事業財富: '天府守成,宜穩健。',
     健康: '天府之人作息宜規律。',
     人際貴人: '破軍帶來變動的人脈。',
-    今年運勢: '2026年廉貞化忌入遷移宮,外出宜謹慎。',
+    今年運勢: '2026年廉貞化忌入遷移宮,外出宜謹慎。〔高階:化忌〕把這份在意變成出門前的準備清單。',
     ...over,
   };
   return [
@@ -79,9 +80,9 @@ describe('事實核對器', () => {
   });
 
   it('宮星對照不誤擋正確句型(對宮／三方、運限宮與運限星、大限內的子區間),頓號連列的星逐顆核對', () => {
-    const corpus = [...plan.briefFacts, { id: 'x', value: '七殺在遷移宮。大限 2025–2034 年。流年擎羊。' }];
+    const corpus = [...plan.briefFacts, { id: 'x', value: '七殺在遷移宮。大限 2025–2034 年。流年擎羊、流年陀羅。' }];
     const ok = checkFacts(
-      '七殺在命宮的對宮,七殺落在命宮三方四正。大限的命宮有破軍,這十年的命宮武曲。流年擎羊落在命宮。2026-2030 年先打基礎。',
+      '七殺在命宮的對宮,七殺落在命宮三方四正。大限的命宮有破軍,這十年的命宮武曲。流年擎羊落在命宮。今年另外排在命宮的陀羅,另外排出的擎羊在夫妻宮。2026-2030 年先打基礎。',
       corpus,
       plan.vocab,
     );
@@ -113,5 +114,59 @@ describe('簡批結構', () => {
     const bad = await generateBrief(plan, lying);
     expect(bad).toMatchObject({ ok: false, error: 'unsupported_claims', detail: ['七殺'] });
     expect('text' in bad).toBe(false);
+  });
+});
+
+describe('事實核對器 Z2b 補充:吉凶標籤、主軸一致、小節依據', () => {
+  const vocab = {
+    ...plan.vocab,
+    claims: [
+      { re: /主戰場(?:在|是)(?:以)?(命宮|僕役宮|遷移宮)/, allowed: ['僕役宮', '兄弟宮'], label: '主戰場' },
+      { re: /衝突主要來自(內在|外在|內外)/, allowed: ['外在'], label: '衝突來源' },
+    ],
+  };
+
+  it('擋下吉凶標籤字眼與和主軸相反的說法', () => {
+    const r = checkFacts('今年是好運的一年,對事業有利。主戰場在命宮。衝突主要來自內在。', plan.briefFacts, vocab);
+    expect(r.unsupported).toEqual(['標籤:好運', '標籤:有利', '主戰場:命宮', '衝突來源:內在']);
+    // 一般用字不誤擋
+    expect(checkFacts('他具有利他精神,沒有利益衝突,也不利用別人。', plan.briefFacts, vocab).unsupported).toEqual([]);
+    expect(checkFacts('主戰場在僕役宮,衝突主要來自外在。', plan.briefFacts, vocab).unsupported).toEqual([]);
+  });
+
+  it('只靠雜曜、沒有主星或四化的小節不放行', () => {
+    const text = '## 一章\n### 有依據\n命宮天府穩重。\n### 只有雜曜\n寡宿讓你話少。\n### 有四化\n化忌提醒你多溝通。';
+    expect(unanchoredSections(text, plan)).toEqual(['只有雜曜']);
+  });
+});
+
+describe('煞星與化忌的低階／高階成對寫法', () => {
+  it('提到煞星或化忌的章必須同時有低階與高階標記;簡批至少要高階;標記換成看得懂的標籤', () => {
+    expect(pairMisses('擎羊讓你說話快。〔高階:擎羊〕把刀對準問題。', plan, 'both')).toEqual(['擎羊']);
+    expect(pairMisses('〔低階:擎羊〕說話快。〔高階:擎羊〕把刀對準問題。', plan, 'both')).toEqual([]);
+    expect(pairMisses('流年廉貞化忌入遷移宮。', plan, 'high')).toEqual(['化忌']);
+    expect(pairedLabels('〔高階:化忌〕把在意變成專注。')).toBe('**化忌的高階運用**：把在意變成專注。');
+  });
+});
+
+describe('產品宗旨:劣勢必配應對與優勢、必備小節、宿命化用詞', () => {
+  it('〔劣勢〕後面沒有〔應對〕、或〔應對〕沒點名優勢 → 不合格;配好 → 合格並換成標籤', () => {
+    expect(weaknessMisses('〔劣勢〕財帛宮擎羊讓你花錢急。', plan)).toEqual(['財帛宮擎羊讓你花錢急。']);
+    expect(weaknessMisses('〔劣勢〕花錢急。〔應對〕先等一晚再買。', plan)).toEqual(['花錢急。〔應對〕先等一晚再買。']);
+    expect(weaknessMisses('〔劣勢〕花錢急。〔應對〕大額支出前用命宮天府的盤點習慣先列清單。', plan)).toEqual([]);
+    expect(weaknessLabels('〔劣勢〕花錢急。〔應對〕先列清單。')).toBe('**吃力的地方**：花錢急。**怎麼應對、用哪個優勢補**：先列清單。');
+  });
+
+  it('必備小節缺了、必修的課題某項沒寫可用的優勢 → 不合格', () => {
+    const ch = {
+      id: 'actions', title: '十', question: '', guide: '', kind: 'summary' as const, length: [0, 0] as [number, number], facts: [],
+      requiredSections: ['必修的課題', '可以借力的方向'],
+      itemsMustInclude: [{ section: '必修的課題', text: '可用的優勢' }],
+    };
+    expect(sectionMisses('## 十\n### 必修的課題\n- 一(可用的優勢:命宮天府)\n- 二', ch)).toEqual(['缺小節:可以借力的方向', '必修的課題第2項缺「可用的優勢」']);
+  });
+
+  it('宿命化、恐嚇性用詞直接擋', () => {
+    expect(checkFacts('這是注定的,逃不過。', plan.briefFacts, plan.vocab).unsupported).toEqual(['標籤:注定', '標籤:逃不過']);
   });
 });

@@ -4,7 +4,18 @@ import { generateKeyPairSync } from 'node:crypto';
 // 只測深度報告的擁有權守衛:模型呼叫換成假的,記錄有沒有走到
 const llmMock = vi.fn(async (req: { system: string }) => {
   const title = /本章標題:「## (.+?)」/.exec(req.system)?.[1] ?? '';
-  return { text: `## ${title}\n內容。`, usage: { model: 'gpt-6.2-sol', input: 1, cachedInput: 0, output: 1 } };
+  // 行動清單:四個必備小節、必修每項配優勢、借力有煞忌高階;主軸章:最後一節固定標題
+  const borrow = title.startsWith('十、')
+    ? [
+        '\n### 必修的課題\n- 先談清楚分工(可用的優勢:命宮天府)。',
+        '### 可以調整的做法\n- 一次只改一步。',
+        '### 不值得硬拚的事\n- 不必事事求全。',
+        '### 可以借力的方向\n〔低階:化忌〕容易卡住。〔高階:化忌〕把在意變成專注(依據第一章命宮天府)。',
+      ].join('\n')
+    : title.startsWith('〇、')
+      ? '\n### 最大的優勢與最吃力的地方\n僕役宮天梁穩重。'
+      : '';
+  return { text: `## ${title}\n內容。${borrow}`, usage: { model: 'gpt-6.2-sol', input: 1, cachedInput: 0, output: 1 } };
 });
 vi.mock('@/lib/ai/providers/openai', () => ({ openaiComplete: llmMock }));
 

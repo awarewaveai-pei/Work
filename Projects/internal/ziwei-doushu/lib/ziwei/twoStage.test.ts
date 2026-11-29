@@ -16,11 +16,12 @@ describe('紫微兩段式解讀:鉤子挑選(純程式)', () => {
     // 本月(農曆十月)流月無標記 → 免費段改寫最強格局;格局權重相同時取 detectPatterns 的第一個
     expect(plan.bonus).toEqual({ heading: '格局精讀：金輿扶駕格', factIds: ['pattern:金輿扶駕格'] });
     // 權重高→低、每組一條、排除免費段已寫的格局:流年化忌 85 > 大限化忌 80 > 格局 65 > 化忌落點(子女)53
+    // 權重:流年化忌 85 > 大限化忌 80 > 被流年化忌引動的煞忌密集區(遷移)75 > 格局 65;每組一條
     expect(plan.hooks.map((h) => [h.factId, h.chapter])).toEqual([
       ['yearly:化忌', '八、農曆 2026 年'], // 同時在感情章(落遷移宮),取運限章
       ['decadal:化忌', '七、人生的十年節奏'], // 同時在錢章(落田宅宮),取運限章
+      ['sha_cluster:遷移', '三、事業與適合的工作型態'], // 遷移宮同屬感情、事業兩章,取後者
       ['pattern:日月夾命格', '一、你是怎樣的人'],
-      ['surround:子女', '二、感情與婚姻'],
     ]);
   });
 
@@ -43,7 +44,7 @@ describe('紫微深度報告 Z2b:十章人生問題的 facts 交叉挑選', () =
 
   it('十章依人生問題排列', () => {
     expect(plan.chapters.map((c) => c.id)).toEqual([
-      'self', 'love', 'career', 'money', 'wellbeing', 'people', 'decades', 'year', 'months', 'actions',
+      'axis', 'self', 'love', 'career', 'money', 'wellbeing', 'people', 'decades', 'year', 'months', 'actions',
     ]);
   });
 
@@ -53,6 +54,9 @@ describe('紫微深度報告 Z2b:十章人生問題的 facts 交叉挑選', () =
       'decadal:化權', 'yearly:化祿', 'yearly:化科', 'yearly:化忌',
       'flying:福德', 'flying:遷移', 'flying:子女', 'flying:夫妻',
       'reading:夫妻', 'reading:子女', 'reading:遷移', 'reading:福德',
+      'shadow:陀羅', 'shadow:化忌:生年', 'shadow:化忌:流年', // 這四宮裡的煞星與化忌(知識表的低階/高階)
+      'axis:主戰場', 'axis:衝突來源', 'axis:化忌流向', // 主軸判定每章都附
+      'sha_cluster:遷移', // 遷移宮被流年化忌引動的煞忌密集區
     ]);
   });
 
@@ -70,6 +74,43 @@ describe('紫微深度報告 Z2b:十章人生問題的 facts 交叉挑選', () =
     for (const item of plan.paidList) {
       expect(item.text).not.toMatch(/三方四正|三合|暗合|相夾|飛化|宮干|\d+\s*(宮|組|段|個格局)/);
     }
-    expect(plan.paidList[6].text).toContain('26-35 歲');
+    expect(plan.paidList[7].text).toContain('26-35 歲');
+    // 不寫吉凶標籤式字眼
+    for (const item of plan.paidList) expect(item.text).not.toMatch(/有利|不利|留意|好運|壞運|吉|凶/);
   });
+});
+
+describe('紫微深度報告 Z2b 補充:主軸章與附錄', () => {
+  const plan = planZiweiReading(A, '2026-11-29');
+
+  it('主軸章最先寫,只拿主軸判定、煞忌密集區與主戰場宮組的逐宮斷語', () => {
+    const axis = plan.chapters[0];
+    expect(axis.kind).toBe('lead');
+    expect(axis.facts.map((f) => f.id)).toEqual([
+      'reading:兄弟', 'reading:子女', 'reading:僕役', 'reading:父母',
+      // 三個煞忌密集區(財帛、遷移、田宅)裡的煞星、落陷主星與運限化忌
+      'shadow:地空', 'shadow:陷:巨門', 'shadow:陀羅', 'shadow:擎羊', 'shadow:火星', 'shadow:化忌:大限', 'shadow:化忌:流年',
+      'axis:主戰場', 'axis:衝突來源', 'axis:化忌流向',
+      'sha_cluster:財帛', 'sha_cluster:遷移', 'sha_cluster:田宅',
+    ]);
+  });
+
+  it('附錄由程式列出全部雜曜與神煞,每個附一句白話與加權方向', () => {
+    expect(plan.appendix).toMatch(/^## 附：這張盤的雜曜與神煞一覽/);
+    expect(plan.appendix).toContain('寡宿（話少內斂'); // 命宮的寡宿
+    expect(plan.appendix).toContain('減分');
+    expect((plan.appendix.match(/^### /gm) ?? []).length).toBe(13); // 六煞一節 + 十二宮
+    // 六煞列帶低階與高階兩欄
+    expect(plan.appendix).toMatch(/\*\*擎羊\*\*（財帛宮）：.+低階表現：.+高階運用：/);
+  });
+});
+
+describe('紫微深度報告 Z2b 補充:身宮落在外在宮', () => {
+  it('身宮在官祿(寅時)時只算內在一邊,外在少了官祿,不重複計分', () => {
+    // 安身宮訣:寅申時身在官祿
+    const plan = planZiweiReading({ ...A, hour: 4, minute: 0, trueSolar: false }, '2026-11-29');
+    const axis = plan.chapters[0].facts.find((f) => f.id === 'axis:衝突來源')!.value;
+    expect(axis).toMatch(/內在（命宮、福德宮、官祿宮）/);
+    expect(axis).toMatch(/外在（遷移宮、財帛宮）/);
+  }, 20_000);
 });

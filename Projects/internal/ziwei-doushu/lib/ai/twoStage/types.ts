@@ -37,10 +37,14 @@ export interface ReadingChapter {
   question: string;
   /** 本章特有的寫法指引(例如逐月章每月一小節) */
   guide: string;
-  /** normal = 一般章;summary = 讀完其他章的成品後才寫(行動清單) */
-  kind: 'normal' | 'summary';
+  /** lead = 最先寫、成品給其餘各章當輸入(主軸);normal = 一般章;summary = 讀完其他章的成品後才寫(行動清單) */
+  kind: 'lead' | 'normal' | 'summary';
   /** 目標字數(下限、上限) */
   length: [number, number];
+  /** 必須出現的「### 」小節標題(一字不改) */
+  requiredSections?: string[];
+  /** 某小節裡每一個條列項都必須包含的字(例:必修的課題每項都要寫「可用的優勢」) */
+  itemsMustInclude?: { section: string; text: string }[];
   facts: Fact[];
 }
 
@@ -60,7 +64,12 @@ export interface ReadingPlan {
   vocab: import('./factCheck').Vocabulary;
   /** 名詞小辭典:報告用到的術語才列,由程式附在報告最後(不經模型) */
   glossary: Record<string, string>;
+  /** 程式產生的附錄(markdown,含「## 」標題),接在各章之後、辭典之前;不經模型 */
+  appendix: string;
 }
+
+/** 深度報告每章最後由程式附上的事實清單標題;DeepReport 依此收合。單一來源。 */
+export const BASIS_HEADING = '盤面依據';
 
 /** 一次模型呼叫的 token 用量(成本估算用)。 */
 export interface Usage {

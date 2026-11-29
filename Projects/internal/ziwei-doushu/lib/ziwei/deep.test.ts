@@ -163,3 +163,49 @@ describe('紫微深度計算 Z2b:宮干四化、身宮、逐宮斷語(盤 A)', (
     expect(d.facts.filter((x) => x.category === 'reading')).toHaveLength(12);
   });
 });
+
+describe('紫微深度計算 Z2b 補充:主軸判定(盤 A,目標 2026-11-29)', () => {
+  const d = deep(A, '2026-11-29');
+
+  it('主戰場:以僕役(午)為中心的三方四正得分最高', () => {
+    // 手算:僕役 天梁 1;兄弟 太陽 1+生年化祿 2;子女 天同 1+生年化忌 2;父母 天機、太陰 2+生年化科 2 → 11
+    //   大限丁:太陰祿(父母)、天同權(子女)、天機科(父母) +3;流年丙:天同祿(子女)、天機權(父母) +2 → 16
+    const f = byId(d, 'axis:主戰場');
+    expect(f.detail.center).toBe('僕役');
+    expect(f.detail.score).toBe(16);
+    expect(f.palaces).toEqual(['僕役', '兄弟', '子女', '父母']);
+  });
+
+  it('衝突來源:內在(命、福德;身宮在福德)0 分,外在 5 分 → 外在', () => {
+    // 手算外在:官祿 鈴星 1;遷移 陀羅 1+流年廉貞化忌 1;財帛 擎羊、火星 2 → 5
+    const f = byId(d, 'axis:衝突來源');
+    expect(f.detail).toMatchObject({ dominant: '外在', innerScore: 0, outerScore: 5 });
+  });
+
+  it('化忌流向:大限巨門化忌入田宅(辰),落在生年化忌(子女,戌)的對宮 → 沖', () => {
+    expect(String(byId(d, 'axis:化忌流向').text)).toContain('巨門化忌入田宅宮（落在生年化忌的對宮，沖）');
+  });
+
+  it('煞忌密集區:財帛(擎羊、火星)固定存在;遷移(陀羅)與田宅(地空)被運限化忌引動', () => {
+    expect(byId(d, 'sha_cluster:財帛').detail).toMatchObject({ fixed: true, triggered: false, kind: '事件型', origin: '原生命題' });
+    expect(byId(d, 'sha_cluster:遷移').detail).toMatchObject({ fixed: false, triggered: true, origin: '運限引動' });
+    expect(byId(d, 'sha_cluster:田宅').detail).toMatchObject({ triggered: true });
+    expect(d.facts.filter((f) => f.category === 'sha_cluster')).toHaveLength(3);
+  });
+});
+
+describe('紫微深度計算 Z2b 補充:煞星與化忌的低階／高階素材(盤 A)', () => {
+  const d = deep(A, '2026-11-29');
+  it('盤上每顆煞星、每個化忌、每顆落陷主星各一條,帶知識表的低階與高階', () => {
+    // 手算:財帛 擎羊、火星;遷移 陀羅;僕役 地劫;官祿 鈴星;田宅 地空;生年化忌天同(子女)、大限化忌巨門(田宅)、流年化忌廉貞(遷移)
+    const ids = d.facts.filter((f) => f.category === 'shadow').map((f) => f.id);
+    for (const id of ['shadow:擎羊', 'shadow:火星', 'shadow:陀羅', 'shadow:地劫', 'shadow:鈴星', 'shadow:地空', 'shadow:化忌:生年', 'shadow:化忌:大限', 'shadow:化忌:流年']) {
+      expect(ids).toContain(id);
+    }
+    expect(byId(d, 'shadow:擎羊').palaces).toEqual(['財帛']);
+    expect(byId(d, 'shadow:擎羊').text).toMatch(/低階表現：.+高階運用：/);
+    // 落陷:太陽在兄弟(子)陷、巨門在田宅(辰)陷
+    expect(ids).toContain('shadow:陷:太陽');
+    expect(ids).toContain('shadow:陷:巨門');
+  });
+});

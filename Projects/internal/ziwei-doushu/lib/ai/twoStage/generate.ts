@@ -1,7 +1,7 @@
 import { AiNotConfiguredError } from '../errors';
 import { checkFacts, type Vocabulary } from './factCheck';
 import { buildBriefPrompt, buildChapterPrompt, CLOSING_HEADING } from './prompts';
-import type { Llm, ReadingChapter, ReadingPlan, Usage } from './types';
+import { BASIS_HEADING, type Llm, type ReadingChapter, type ReadingPlan, type Usage } from './types';
 
 /**
  * 兩段式解讀的生成與把關(卡 Z2)。模型輸出先過結構驗證、再過事實核對;任一不過就整份不給(不退回舊版長文,不給半份)。
@@ -85,13 +85,28 @@ export function validateBrief(text: string, plan: ReadingPlan, vocab: Vocabulary
 /** 生成簡批:結構驗證 → 事實核對(對簡批 facts,用本盤詞表)→ 去掉鉤子標記。 */
 export async function generateBrief(plan: ReadingPlan, llm: Llm): Promise<GenerateResult> {
   const { system, user } = buildBriefPrompt(plan);
-  const r = await llm({ model: TWO_STAGE_MODELS.brief(), system, user, maxTokens: 16000, effort: 'low' });
-  const usage = [r.usage];
-  const structure = validateBrief(r.text, plan, plan.vocab);
-  if (structure.length) return { ok: false, error: 'bad_structure', detail: structure, usage };
-  const check = checkFacts(r.text, plan.briefFacts, plan.vocab);
-  if (!check.ok) return { ok: false, error: 'unsupported_claims', detail: check.unsupported, usage };
-  return { ok: true, text: r.text.replace(MARKER, '').replace(/\n{3,}/g, '\n\n').trim(), usage };
+  const usage: Usage[] = [];
+  let note = '';
+  let last: GenerateResult = { ok: false, error: 'bad_structure', detail: [], usage };
+  // 不過就附錯誤重寫一次(同深度報告的各章);兩次都不過才回錯
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const r = await llm({ model: TWO_STAGE_MODELS.brief(), system, user: note ? `${user}\n\n${note}` : user, maxTokens: 16000, effort: 'low' });
+    usage.push(r.usage);
+    const structure = [
+      ...validateBrief(r.text, plan, plan.vocab),
+      ...pairMisses(r.text, plan, 'high').map((n) => `缺高階運用:${n}`),
+      ...weaknessMisses(r.text, plan).map((w) => `劣勢缺應對或優勢:${w}`),
+    ];
+    const check = checkFacts(r.text, plan.briefFacts, plan.vocab);
+    if (!structure.length && check.ok) {
+      return { ok: true, text: weaknessLabels(pairedLabels(r.text.replace(MARKER, ''))).replace(/\n{3,}/g, '\n\n').trim(), usage };
+    }
+    last = structure.length
+      ? { ok: false, error: 'bad_structure', detail: structure, usage }
+      : { ok: false, error: 'unsupported_claims', detail: check.unsupported, usage };
+    note = `上一版有以下問題,請整份重寫並修正:${[...structure, ...check.unsupported].join('、')}。${RETRY_LEGEND}`;
+  }
+  return last;
 }
 
 /**
@@ -143,7 +158,7 @@ class ChapterCallError extends Error {
 
 /** 重試時附給模型的白話說明(錯誤代號本身看不懂)。 */
 const RETRY_LEGEND =
-  '說明:「X宮Y」或「Y→X宮」表示 Y 這顆星不在 X 宮,請改寫位置或刪掉這句;年份、歲數或年份區間表示事實裡沒有這個數字;星名或格局名表示本章事實沒有它;heading 表示第一行必須是規定的章標題。';
+  '說明:「劣勢缺應對或優勢」表示某個〔劣勢〕後面沒有〔應對〕段,或〔應對〕段沒有點名可用的優勢(星或宮);「缺小節:X」表示必須有「### X」這個小節;「…缺「可用的優勢」」表示那一項要寫出可用的優勢;「標籤:注定」這類表示用了宿命化或恐嚇的字,請改寫;「缺低階或高階:X」表示提到 X 卻沒有同時寫出〔低階:X〕與〔高階:X〕兩段;「借力方向缺煞忌的高階運用」表示「可以借力的方向」要有一件以〔高階:星名〕開頭;「X宮Y」或「Y→X宮」表示 Y 這顆星不在 X 宮,請改寫位置或刪掉這句;年份、歲數或年份區間表示事實裡沒有這個數字;星名或格局名表示本章事實沒有它;「標籤:」表示用了吉凶標籤式字眼,請改寫成結構描述;「主戰場:」「衝突來源:」表示和主軸章的判定不一致;「小節無主星或四化」表示那個小節只靠雜曜或沒有依據,請補上主星或四化;heading 表示第一行必須是規定的章標題。';
 
 /** 一章:產生 → 驗標題與事實;不過就把錯誤附回去重寫一次(只一次)。核對的事實 = 本章 facts。 */
 async function writeChapter(
@@ -171,12 +186,117 @@ async function writeChapter(
     errors = [];
     if (splitSections(text)[0]?.[0] !== ch.title) errors.push(`${ch.id}:heading`);
     // 行動清單另可引用前面各章的成品,但核對仍只認 facts(成品本身也是從 facts 寫出來、已核過)
-    const corpus = others.length ? [...ch.facts, ...plan.chapters.flatMap((c) => c.facts)] : ch.facts;
+    const corpus = ch.kind === 'summary' ? plan.chapters.flatMap((c) => c.facts) : ch.facts;
     errors.push(...checkFacts(text, corpus, plan.vocab).unsupported.map((u) => `${ch.id}:${u}`));
+    if (ch.kind !== 'summary') errors.push(...unanchoredSections(text, plan).map((t) => `${ch.id}:小節無主星或四化:${t}`));
+    errors.push(...pairMisses(text, plan, 'both').map((n) => `${ch.id}:缺低階或高階:${n}`));
+    errors.push(...weaknessMisses(text, plan).map((w) => `${ch.id}:劣勢缺應對或優勢:${w}`));
+    errors.push(...sectionMisses(text, ch).map((w) => `${ch.id}:${w}`));
+    if (ch.kind === 'summary' && plan.vocab.paired && plan.chapters.some((c) => c.facts.some((f) => f.id.startsWith('shadow:')))) {
+      const borrow = text.split(/\n(?=###\s)/).find((p) => /^###\s*可以借力的方向/.test(p)) ?? '';
+      if (!/〔高階:[^〕]+〕/.test(borrow)) errors.push(`${ch.id}:借力方向缺煞忌的高階運用`);
+    }
     if (!errors.length) break;
     note = `上一版有以下問題,請整章重寫並修正(只能用本章事實裡的內容):${errors.join('、')}。${RETRY_LEGEND}`;
   }
-  return { ch, text, usage, errors };
+  return { ch, text: errors.length ? text : withBasis(weaknessLabels(pairedLabels(text)), ch), usage, errors };
+}
+
+/** 「### 」小節裡沒有任何主結論依據(主星或四化)的標題;只靠雜曜下結論的小節不放行。 */
+export function unanchoredSections(text: string, plan: ReadingPlan): string[] {
+  const anchor = plan.vocab.anchor;
+  if (!anchor) return [];
+  const out: string[] = [];
+  const parts = text.split(/\n(?=###\s)/).slice(1);
+  for (const part of parts) {
+    const [head, ...body] = part.split('\n');
+    const b = body.join('\n');
+    // 「盤面不支持」的小節本來就沒有可點名的星(例如沒有煞忌密集區),不算缺依據
+    if (!anchor.test(b) && !b.includes('盤面不支持')) out.push(head.replace(/^###\s*/, '').slice(0, 20));
+  }
+  return out;
+}
+
+const PAIR_MARK = /〔(低階|高階):([^〕]{1,8})〕/g;
+
+/**
+ * 成對寫法檢查:文中(去掉標記後)出現的煞星/化忌名稱,both=必須有低階與高階兩個標記;high=至少有高階標記(簡批)。
+ */
+export function pairMisses(text: string, plan: ReadingPlan, need: 'both' | 'high'): string[] {
+  const names = plan.vocab.paired?.names ?? [];
+  const plain = text.replace(PAIR_MARK, '');
+  const marks = [...text.matchAll(PAIR_MARK)].map((m) => `${m[1]}:${m[2]}`);
+  return names.filter(
+    (n) => plain.includes(n) && (!marks.includes(`高階:${n}`) || (need === 'both' && !marks.includes(`低階:${n}`))),
+  );
+}
+
+/** 驗完後把〔低階:擎羊〕換成「**擎羊的低階表現**：」,讀者看得懂、也不留原始標記。 */
+export function pairedLabels(text: string): string {
+  return text.replace(PAIR_MARK, (_m, kind: string, name: string) => `**${name}的${kind === '低階' ? '低階表現' : '高階運用'}**：`);
+}
+
+const WEAK = /〔劣勢〕/g;
+const REPLY = '〔應對〕';
+
+/**
+ * 劣勢與出路成對(產品宗旨 2026-11-29):每個〔劣勢〕之後、下一個〔劣勢〕或小節結束之前,必須有〔應對〕,
+ * 而且〔應對〕那段要點名一個優勢(主星或宮名)。回傳不合格的劣勢句開頭(≤16 字)。
+ */
+export function weaknessMisses(text: string, plan: ReadingPlan): string[] {
+  const anchor = plan.vocab.anchor;
+  const out: string[] = [];
+  const starts = [...text.matchAll(WEAK)].map((m) => m.index!);
+  starts.forEach((at, k) => {
+    const sectionEnd = text.indexOf('\n#', at);
+    const end = Math.min(starts[k + 1] ?? text.length, sectionEnd < 0 ? text.length : sectionEnd);
+    const seg = text.slice(at, end);
+    const r = seg.indexOf(REPLY);
+    const reply = r < 0 ? '' : seg.slice(r);
+    const namesStrength =
+      !!reply &&
+      ((anchor?.test(reply) ?? false) ||
+        plan.vocab.terms.some((t) => reply.includes(t)) ||
+        /(命|兄弟|夫妻|子女|財帛|疾厄|遷移|僕役|官祿|田宅|福德|父母)宮/.test(reply));
+    if (!namesStrength) out.push(seg.replace(WEAK, '').slice(0, 16));
+  });
+  return out;
+}
+
+/** 驗完後把〔劣勢〕〔應對〕換成看得懂的標籤。 */
+export function weaknessLabels(text: string): string {
+  return text.replace(WEAK, '**吃力的地方**：').split(REPLY).join('**怎麼應對、用哪個優勢補**：');
+}
+
+/** 章的必備小節(標題一字不改)與「某小節每個條列項都要含某字」。 */
+export function sectionMisses(text: string, ch: ReadingChapter): string[] {
+  const out: string[] = [];
+  const sections = text.split(/\n(?=###\s)/).slice(1).map((p) => {
+    const [head, ...body] = p.split('\n');
+    return { title: head.replace(/^###\s*/, '').trim(), body: body.join('\n') };
+  });
+  // 標題比對忽略標點與空白(模型常把半形逗號寫成全形)
+  const key = (s: string) => s.replace(/[\s,，、:：。.!！?？「」]/g, '');
+  for (const t of ch.requiredSections ?? []) if (!sections.some((s) => key(s.title) === key(t))) out.push(`缺小節:${t}`);
+  const titled = (t: string) => sections.find((s) => key(s.title) === key(t));
+  for (const rule of ch.itemsMustInclude ?? []) {
+    const sec = titled(rule.section);
+    if (!sec) continue;
+    const items = sec.body.split('\n').filter((l) => /^\s*([-*]|\d+\.)\s+/.test(l));
+    if (!items.length) out.push(`${rule.section}沒有條列項`);
+    items.forEach((l, i) => {
+      if (!l.includes(rule.text)) out.push(`${rule.section}第${i + 1}項缺「${rule.text}」`);
+    });
+  }
+  return out;
+}
+
+/** 本章「盤面依據」:程式列出本章用到的主軸、三方四正、四化與運限事實(逐宮斷語另在各章內文,不重列);畫面上預設收合。 */
+export { BASIS_HEADING };
+function withBasis(text: string, ch: ReadingChapter): string {
+  const keep = ch.facts.filter((f) => !f.id.startsWith('reading:'));
+  if (!keep.length) return text;
+  return `${text}\n\n### ${BASIS_HEADING}\n\n${keep.map((f) => `- ${f.value}`).join('\n')}`;
 }
 
 /** 章的錯誤分兩類回報:標題壞了=bad_structure;對不到事實=unsupported_claims(營運從回應分得出來)。 */
@@ -212,18 +332,28 @@ export async function generateDeepReport(
   llm: Llm,
   model: string = TWO_STAGE_MODELS.report(),
 ): Promise<GenerateResult> {
+  const lead = plan.chapters.filter((c) => c.kind === 'lead');
   const normal = plan.chapters.filter((c) => c.kind === 'normal');
   const summary = plan.chapters.filter((c) => c.kind === 'summary');
+  // 主軸章先寫;它的成品當作其餘各章的輸入(各章結論要與主軸一致,核對器另查主戰場與衝突來源的說法)
+  const zero = collect(await Promise.allSettled(lead.map((ch) => writeChapter(plan, ch, llm, model))), lead.map((c) => c.id));
+  const usage = zero.usage;
+  if (zero.failedCalls.length) return { ok: false, error: 'call_failed', detail: zero.failedCalls, usage };
+  const badLead = verdict(zero.done.flatMap((x) => x.errors), usage);
+  if (badLead) return badLead;
+  // 傳給其餘各章的主軸成品去掉「盤面依據」:依據列的事實不在別章 facts 裡,照抄會被判不支持
+  const leadContext = zero.done.map((x) => ({ title: x.ch.title, text: x.text.split(`\n\n### ${BASIS_HEADING}`)[0] }));
+
   const first = collect(
-    await Promise.allSettled(normal.map((ch) => writeChapter(plan, ch, llm, model))),
+    await Promise.allSettled(normal.map((ch) => writeChapter(plan, ch, llm, model, leadContext))),
     normal.map((c) => c.id),
   );
-  const usage = first.usage;
+  usage.push(...first.usage);
   if (first.failedCalls.length) return { ok: false, error: 'call_failed', detail: first.failedCalls, usage };
   const bad = verdict(first.done.flatMap((x) => x.errors), usage);
   if (bad) return bad;
 
-  const others = first.done.map((x) => ({ title: x.ch.title, text: x.text }));
+  const others = [...zero.done, ...first.done].map((x) => ({ title: x.ch.title, text: x.text.split(`\n\n### ${BASIS_HEADING}`)[0] }));
   const second = collect(
     await Promise.allSettled(summary.map((ch) => writeChapter(plan, ch, llm, model, others))),
     summary.map((c) => c.id),
@@ -233,7 +363,7 @@ export async function generateDeepReport(
   const badTail = verdict(second.done.flatMap((x) => x.errors), usage);
   if (badTail) return badTail;
 
-  const body = [...first.done, ...second.done].map((x) => x.text).join('\n\n');
-  const appendix = glossarySection(body, plan.glossary);
-  return { ok: true, text: appendix ? `${body}\n\n${appendix}` : body, usage };
+  const body = [...zero.done, ...first.done, ...second.done].map((x) => x.text).join('\n\n');
+  const tail = [plan.appendix, glossarySection(`${body}\n${plan.appendix}`, plan.glossary)].filter(Boolean);
+  return { ok: true, text: [body, ...tail].join('\n\n'), usage };
 }

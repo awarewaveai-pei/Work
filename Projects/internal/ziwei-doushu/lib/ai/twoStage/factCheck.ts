@@ -19,6 +19,17 @@ export interface Vocabulary {
    * 「X宮(的)Y」與「Y(化祿…)坐／在／入X宮」兩種寫法;位置前面接流年／大限／流月時是運限宮名,不核。
    */
   layout?: Record<string, readonly string[]>;
+  /** 標籤式字眼(吉凶、好運壞運、有利不利…):命中就擋,要改寫成結構描述;用 regex 排除「具有利他」「不利用」這類一般用字 */
+  banned?: readonly { re: RegExp; label: string }[];
+  /** 與主軸一致:re 的第一個擷取群組必須是 allowed 之一(例如「主戰場在○○」只能是程式算出的宮組) */
+  claims?: readonly { re: RegExp; allowed: readonly string[]; label: string }[];
+  /** 每個「### 」小節至少要有一個主結論依據(紫微:主星或「化X」),只靠雜曜的小節不放行 */
+  anchor?: RegExp;
+  /**
+   * 成對寫法:文中出現 names 裡的詞時,同一章必須同時有〔低階:詞〕與〔高階:詞〕兩個標記(簡批只要求高階)。
+   * 標記由程式驗完後換成看得懂的標籤(pairedLabel),畫面上不出現原始標記。
+   */
+  paired?: { names: readonly string[] };
 }
 
 export interface FactCheckResult {
@@ -44,9 +55,9 @@ const hasNumber = (corpus: string, token: string) =>
 const YEAR = /(?<!\d)(1[89]\d{2}|2[0-2]\d{2})(?!\d)/g;
 const YEAR_RANGE = /(?<!\d)(1[89]\d{2}|2[0-2]\d{2})-(1[89]\d{2}|2[0-2]\d{2})(?!\d)/g;
 /** 宮名前面接這些詞時講的是運限宮(大限命宮、流年官祿宮、這十年的命宮…),不拿本命盤比。 */
-const SCOPE_PREFIX = '(?<!流年|大限|流月|運限|小限|即|流年的|大限的|流月的|這十年的|今年的|這個月的|本月的|當月的)';
+const SCOPE_PREFIX = '(?<!流年|大限|流月|運限|小限|即|流年的|大限的|流月的|這十年的|今年的|這個月的|本月的|當月的|排在|排到|排進|落到)';
 /** 星名前面接這些詞時是運限的流耀或運限四化(流年擎羊、大限的天同),不拿本命位置比。 */
-const STAR_SCOPE_PREFIX = '(?<!流年|大限|流月|流|運|流年的|大限的|流月的)';
+const STAR_SCOPE_PREFIX = '(?<!流年|大限|流月|流|運|流年的|大限的|流月的|排出的|另外的|另外排出的)';
 /** 宮名後面接這些詞時是在說它的對宮、三方或兩鄰,星不必在這一宮本身。 */
 const PLACE_RELATION_AHEAD = '(?!的對宮|對宮|的三方|三方|的兩側|兩側|兩旁|旁邊|的旁|的鄰|的左右|左右|對面|的對面)';
 const BRIGHT = '(?:[（(][廟旺得利平不陷][）)])?';
@@ -112,5 +123,11 @@ export function checkFacts(text: string, facts: readonly Fact[], vocab: Vocabula
   for (const m of nText.matchAll(AGE_RANGE)) if (!hasNumber(nCorpus, `${m[1]}-${m[2]}`)) miss(`${m[1]}-${m[2]}歲`);
   for (const m of nText.matchAll(YEAR_RANGE)) if (!yearRangeSupported(nCorpus, Number(m[1]), Number(m[2]))) miss(`${m[1]}-${m[2]}`);
   if (vocab.layout) for (const x of layoutMisses(masked, vocab.layout, vocab.terms)) miss(x);
+  for (const b of vocab.banned ?? []) if (b.re.test(masked)) miss(`標籤:${b.label}`);
+  for (const c of vocab.claims ?? []) {
+    for (const m of masked.matchAll(new RegExp(c.re.source, c.re.flags.includes('g') ? c.re.flags : `${c.re.flags}g`))) {
+      if (!c.allowed.includes(m[1])) miss(`${c.label}:${m[1]}`);
+    }
+  }
   return { ok: bad.length === 0, unsupported: bad };
 }
