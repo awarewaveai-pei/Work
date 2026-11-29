@@ -219,7 +219,8 @@ export interface VideoModelComparison {
 
 // The video models the app runs (operator 2026-11-30: only these three). Prices = cost-model.ts (Gemini: the 720p video
 // tokens per second, an estimate; the bill is the run's usage). Strengths / tradeoffs = the 2026-11-30 runs on the 實測紀錄
-// tab (MeasuredRuns.tsx story-papercut / story-live). Speed was not measured: all three 中等.
+// tab (MeasuredRuns.tsx story-papercut / story-live). Speed = Replicate predict_time of the 2026-11-30 5 s runs: Kling 4.0 Flash 47-54 s (快), Seedance 2.0 Mini 134 s (慢);
+// Gemini was not timed (中等 = unmeasured).
 const GEMINI_OMNI = GEMINI_VIDEO_RATES["gemini-omni-1.2-flash"];
 const geminiOmniUsdPerSec = (GEMINI_OMNI.videoTokensPerSec * GEMINI_OMNI.outputPerM) / 1e6;
 const fiveSecNtd = (usdPerSec: number) => `5 秒約 NT$${(usdPerSec * 5 * TWD_RATE).toFixed(1)}`;
@@ -259,8 +260,8 @@ export const VIDEO_MODEL_COMPARISONS: readonly VideoModelComparison[] = [
     costNote: `$${VIDEO_MOTION_RATES["seedance-2-0-mini"].usdPerSec}/秒（Replicate 帳單）；${fiveSecNtd(VIDEO_MOTION_RATES["seedance-2-0-mini"].usdPerSec)}；有聲，可關`,
     maxDurationSec: 15,
     outputRes: "720p",
-    speed: "中等",
-    speedRank: 3,
+    speed: "慢",
+    speedRank: 4,
     strengths: "2026-11-30 實測：剪紙風最準、人物一致、有聲；唯一能關掉聲音",
     tradeoffs: "不收看起來像真人的角色圖（E005，不扣錢）；背景會照抄角色圖",
     sourceKeys: ["storyPapercut", "storyLive", "seedanceReplicate"],
@@ -275,8 +276,8 @@ export const VIDEO_MODEL_COMPARISONS: readonly VideoModelComparison[] = [
     costNote: `$${VIDEO_MOTION_RATES["kling-v4-flash"].usdPerSec}/秒（Replicate 標價）；${fiveSecNtd(VIDEO_MOTION_RATES["kling-v4-flash"].usdPerSec)}；有聲（關不掉）`,
     maxDurationSec: 20,
     outputRes: "720p",
-    speed: "中等",
-    speedRank: 3,
+    speed: "快",
+    speedRank: 2,
     strengths: "2026-11-30 實測：人物一致、動作最自然、有聲；真人照片角色圖也收",
     tradeoffs: "剪紙專案也拍成一般動畫；真人風開頭照抄角色圖姿勢，結尾可能自己跳鏡頭",
     sourceKeys: ["storyPapercut", "storyLive", "klingReplicate"],
