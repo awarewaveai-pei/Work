@@ -10,7 +10,7 @@ import { ntdLabel, removeBgNtd } from "../banner-design";
 import type { GroundingOpts } from "../product-grounding";
 import { FIELD_RANGES } from "../field-ranges";
 import {
-  BG_PLACE_RESET, PRESETS, aiBgPromptOf, applyLayout, groundingOn, narrowedSizes, sceneTextOf, selectedSizes, withSharedBackground,
+  BG_PLACE_RESET, PRESETS, aiBgPromptOf, editShown, groundingOn, narrowedSizes, sceneTextOf, selectedSizes, withSharedBackground,
   type BgMode, type ProductPos, type State,
 } from "../banner-state";
 import { candidateNtd, generateBgPicture, imageNtd } from "../scene-flow";
@@ -219,7 +219,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
                     className={s.productPos === pos ? "btn btn-primary" : "btn btn-ghost"}
                     style={{ fontSize: 11, padding: "3px 8px" }}
                     data-testid={`banner-product-pos-${pos}`}
-                    onClick={() => setS((prev) => ({ ...applyLayout(prev, { productPos: pos }), saved: false, error: null }))}>
+                    onClick={() => setS((prev) => ({ ...editShown(prev, { productPos: pos }), saved: false, error: null }))}>
                     {{ center: "中央", left: "左", right: "右", "bottom-right": "右下" }[pos]}
                   </button>
                 ))}
@@ -354,7 +354,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
               style={{ width: 32, height: 26, border: "none", background: "none", cursor: "pointer" }} />
           </label>
           <button className="btn btn-ghost" style={{ fontSize: 12, padding: "2px 8px" }} data-testid="banner-bg-reset"
-            onClick={() => setS((prev) => ({ ...prev, ...BG_PLACE_RESET, saved: false, error: null }))}>重設</button>
+            onClick={() => setS((prev) => ({ ...editShown(prev, BG_PLACE_RESET), saved: false, error: null }))}>重設</button>
         </div>
       )}
 

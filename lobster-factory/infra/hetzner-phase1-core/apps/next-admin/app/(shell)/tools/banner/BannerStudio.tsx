@@ -8,7 +8,7 @@ import { clampField } from "./field-ranges";
 import { useBrandKit } from "./kit/useBrandKit";
 import { useSceneFlow } from "./steps/SceneFlow";
 import {
-  BANNER_FONTS_CSS, INIT, PRESETS, RATIO_PRESET, TEMPLATES, applyLayout, canClear, clearDesign, clearSizeTweak, editingSizeOf, enterSize, isUntouched, leaveSize,
+  BANNER_FONTS_CSS, INIT, PRESETS, RATIO_PRESET, TEMPLATES, applyLayout, canClear, clearDesign, clearSizeTweak, editShown, editingSizeOf, enterSize, isUntouched, leaveSize,
   presetLabel, pushHistory, restoreSnapshot, selectedSizes, templatePatch, variantOf,
   type BannerStaffApi, type PresetKey, type State,
 } from "./banner-state";
@@ -101,7 +101,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
   }, []);
 
   const set = useCallback(<K extends keyof State>(key: K, val: State[K]) =>
-    setS((prev) => ({ ...prev, [key]: val, saved: key === "saved" ? (val as boolean) : false, error: null }))
+    setS((prev) => ({ ...editShown(prev, { [key]: val } as Partial<State>), saved: key === "saved" ? (val as boolean) : false, error: null }))
   , []);
 
   const p        = PRESETS[s.preset];
@@ -212,7 +212,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      setS((prev) => ({ ...prev, bgImgScale: clampField("bgImgScale", prev.bgImgScale * Math.exp(-e.deltaY * 0.0015)) ?? prev.bgImgScale, saved: false, error: null }));
+      setS((prev) => ({ ...editShown(prev, { bgImgScale: clampField("bgImgScale", prev.bgImgScale * Math.exp(-e.deltaY * 0.0015)) ?? prev.bgImgScale }), saved: false, error: null }));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
@@ -292,7 +292,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
                   onClick={() => { const next = clearDesign(s); setCleared(next); commitHistoryNow(next); }}>清除設計</button>
                 {hasPositions && (
                   <button className="btn btn-ghost" style={{ fontSize: 13, padding: "2px 9px" }} data-testid="banner-auto-layout"
-                    onClick={() => setS((prev) => ({ ...prev, positions: {}, saved: false, error: null }))}>回到自動排版</button>
+                    onClick={() => setS((prev) => ({ ...editShown(prev, { positions: {} }), saved: false, error: null }))}>回到自動排版</button>
                 )}
               </div>
             </div>
@@ -336,12 +336,12 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
                       const x = snap(Math.max(0, Math.min(1, el.cx + (e.clientX - el.x) / el.w)));
                       const y = snap(Math.max(0, Math.min(1, el.cy + (e.clientY - el.y) / el.h)));
                       setGuides({ key: el.key, v: x.line, h: y.line });
-                      setS((prev) => ({ ...prev, positions: { ...prev.positions, [el.key]: { x: x.v, y: y.v } }, saved: false, error: null }));
+                      setS((prev) => ({ ...editShown(prev, { positions: { ...prev.positions, [el.key]: { x: x.v, y: y.v } } }), saved: false, error: null }));
                       return;
                     }
                     const d = bgDragRef.current;
                     if (!d) { setHoverHit(hitAt(e)); return; }
-                    setS((prev) => ({ ...prev, bgImgX: clampOff(d.bx + (e.clientX - d.x) / d.w), bgImgY: clampOff(d.by + (e.clientY - d.y) / d.h), saved: false, error: null }));
+                    setS((prev) => ({ ...editShown(prev, { bgImgX: clampOff(d.bx + (e.clientX - d.x) / d.w), bgImgY: clampOff(d.by + (e.clientY - d.y) / d.h) }), saved: false, error: null }));
                   }}
                   onPointerUp={endDrag}
                   onPointerCancel={endDrag}
@@ -394,7 +394,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
               <div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12, minHeight: 24 }}>
                 <b style={{ flexShrink: 0 }}>{picked.length} 個尺寸</b>
                 <span style={{ color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
-                  {s.editingSize ? `單獨微調 ${presetLabel(s.editingSize.key)}：位置、字級、對齊只改這張` : "點縮圖單獨微調那個尺寸"}
+                  {s.editingSize ? `單獨微調 ${presetLabel(s.editingSize.key)}：位置、字級、對齊只改這張` : "拖曳、位置、字級只改上面這張；點縮圖改那個尺寸"}
                 </span>
                 {Object.keys(s.sizeOverrides[editing] ?? {}).length > 0 && (
                   <button className="btn btn-ghost" style={{ fontSize: 11, padding: "1px 6px", flexShrink: 0 }} data-testid="banner-multi-clear-tweak"

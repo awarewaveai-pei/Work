@@ -1,7 +1,7 @@
 "use client";
 import { badgeShadowOf } from "../banner-layers";
 import { FIELD_RANGES } from "../field-ranges";
-import { applyLayout, type BadgePos, type BadgeStyle, type TrustType } from "../banner-state";
+import { editShown, type BadgePos, type BadgeStyle, type TrustType } from "../banner-state";
 import type { StepSlot } from "./order";
 import { AccordionSection, PresetChips, ShadowControls, StepCard, type StepCtx } from "./ui";
 
@@ -63,7 +63,7 @@ export default function StepMarketing({ slot, s, set, setS }: StepCtx & { slot: 
                     className={s.badgePos === pos ? "btn btn-primary" : "btn btn-ghost"}
                     style={{ fontSize: 11, padding: "2px 8px" }}
                     data-testid={`banner-badge-pos-${pos}`}
-                    onClick={() => setS((prev) => ({ ...applyLayout(prev, { badgePos: pos }), saved: false, error: null }))}>
+                    onClick={() => setS((prev) => ({ ...editShown(prev, { badgePos: pos }), saved: false, error: null }))}>
                     {{ tl: "左上", tr: "右上" }[pos]}
                   </button>
                 ))}

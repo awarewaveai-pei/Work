@@ -395,18 +395,33 @@ function onMain(st: State, fn: (m: State) => State): State {
 export function backgroundFields(image: string | null, hasProduct: boolean, area: PicArea | null, canvasEdited = false) {
   return { bgImage: image, bgImageHasProduct: hasProduct, bgProductArea: hasProduct ? area : null, bgCanvasEdited: hasProduct && canvasEdited, ...BG_PLACE_RESET };
 }
-/** R4-G invariant: a background write aimed at one size never changes what another size shows. A size without its own
- *  background fields shows the main size's, so before a write gives the main size a picture of its own (not a background
- *  every size shares) every picked size still inheriting them gets them written into its override as it shows them now. */
-export function pinInherited(m: State): State["sizeOverrides"] {
+/** R4-G / R4-I invariant: a write aimed at one size never changes what another size shows. A size without its own value
+ *  of a field shows the main size's, so before the main size alone changes `fields` (its own background, an element
+ *  edit) every picked size still inheriting them gets them written into its override as it shows them now. */
+export function pinInherited(m: State, fields: readonly (typeof SIZE_KEYS)[number][] = BG_SIZE_KEYS): State["sizeOverrides"] {
   const sizeOverrides = { ...m.sizeOverrides };
+  if (!fields.length) return sizeOverrides;
   for (const k of selectedSizes(m)) {
     if (k === m.preset) continue;
-    const v = variantOf(m, k), o: Record<string, unknown> = { ...sizeOverrides[k] };
-    for (const f of BG_SIZE_KEYS) if (o[f] === undefined) o[f] = v[f];
+    const o: Record<string, unknown> = { ...sizeOverrides[k] };
+    const missing = fields.filter((f) => o[f] === undefined);
+    if (!missing.length) continue;
+    const v = variantOf(m, k);
+    for (const f of missing) o[f] = v[f];
     sizeOverrides[k] = o as SizePatch;
   }
   return sizeOverrides;
+}
+/** R4-I: the one way a direct element edit on the size shown is written (drag, 回到自動排版, position / alignment buttons,
+ *  type / scale sliders, logo size, background drag / zoom / reset): it changes only that size. In a size tweak the live
+ *  state is that size; on the main size the other picked sizes first hold the size fields it changes (pinInherited) --
+ *  a type field is skipped, no other size inherits the main size's type (variantOf). Position-like fields drop the moved
+ *  elements' drags (applySemantic) so the button shows. Design-wide actions (templates, AI design) use applyLayout. */
+export function editShown(st: State, patch: Partial<State>): State {
+  const next = applySemantic(st, patch);
+  if (st.editingSize) return next;
+  const changed = SIZE_KEYS.filter((f) => !(OWN_TYPE as readonly string[]).includes(f) && !sameField(st[f], next[f]));
+  return { ...next, sizeOverrides: pinInherited(st, changed) };
 }
 /** R3-C: one background for every size (uploaded, generated, an AI 一鍵設計 scene picked): the main size gets it centred,
  *  every size's own picture and placement go, so each size crops this one. */
