@@ -1,4 +1,24 @@
 # Worklog
+## 2026-11-29（續7）— 平台：批 13／14 併 main；W6 aware-wave.com 店面外掛正式開啟；M9 關訪客結帳
+
+- [根因] P2 剩下的程式卡（U25、U24、U26、U18）與第一批正式站卡（W6＝ADR 021 G8、M9＝G6）。
+- [步驟]
+  - 批 13：U25 功能層目錄（`featureCatalog()` 單一合併）、U24 最近使用（只本人；Codex：一次付費寫兩筆 usage → `recordUse` 列加 `use: true`，`can.ts:180-185`，所有付費入口先 recordUse，`service-usage.ts:33`）。併 `447c9c822`。
+  - 批 14：U26 `buildCatalogIndex()`＋`catalog.json` diff 閘（退回：只列客人可用產品，`isPublicProduct` 由門開關＋非 SAFETY_GATE 功能判斷）；U18 頂列搜尋（退回：員工外框開員工頁，網址依外框種類在 `search-index.ts` 一處算）。併 `4b924fe36`、`7903af725`。
+  - W6（操作者 2026-11-27「可以開始」，工人在其 session 由操作者交監工確認）：備份 `/root/backups/w6-aware-wave-20261128T175243Z/`；本機正式佈景 twentytwentyfive 1.4 跑 local-member-flow 8/8；store 1.3.4→1.4.0（`f13e9e7f2`，公開 repo tag v1.4.0）；seller_sites aware-wave-com active（rollout 守門要求先 active，`rollout-wp-bridge.ps1:103-107`）；兩把密鑰進 vault（`AUTH_WP_HANDOFF_SECRET`、`PAYMENTS_WOO_SECRET`）與 `/root/lobster-phase1/.env`（safe-infra-patch file＋compose 原檔重建）；`PAYMENTS_PROVIDERS=local,woo`；WP 選項兩把密鑰、target、payments_enabled=1；最後啟用外掛。
+  - M9（操作者 2026-11-29「可以開始」）：`woocommerce_enable_guest_checkout` yes→no。
+  - 監工流程失誤：U24、U26 兩次先推 main 才寫監工台，已補寫。
+- [驗證]
+  - 整合樹 tsc 0；vitest 6164 passed／0 failed；`node scripts/export-catalog.mjs --check` PASS。
+  - curl：`/api/auth/wp-handoff`、`/api/webhooks/awarewave-wp-member` 未簽章 → 401 invalid_signature；工人以外掛程式真簽章 handoff：wp_user 7 → 200、1／6 → 404 not_a_member。
+  - ssh：`printenv` 兩把密鑰各 49 bytes、PAYMENTS_PROVIDERS=local,woo、next-admin healthy；`wp plugin get aware-wave-store` active 1.4.0；payment_events 2→2（#46 credit_pack event_id 固定，`PaymentEvents.php:118`）。
+  - M9：`WC()->checkout()->is_registration_required()`=yes、`is_registration_enabled()`=no；首頁、我的帳號 200。aware-wave.com 無上架商品，結帳畫面未實走。
+- [未做／剩餘風險] 無真實金流外掛（只有 0 元註冊禮）；開放註冊與真人走查待 W7；新密鑰只在本機 vault 與主機。
+- [rollback] W6：停用外掛 → seller_sites disabled → `.env.bak.safe-patch-20261128-181621` 經 safe-infra-patch file 寫回＋compose 重建 → 外掛回 `/root/backups/wordpress/lobster-wordpress-awstore-1.3.4-20261128T181242Z.tgz`。M9：`wp option update woocommerce_enable_guest_checkout yes`。
+- REALTEST_EVIDENCE: tool=SSH | cmd=wp plugin get / printenv | wc -c / psql payment_events / wp eval is_registration_required | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/4m/0n
+  - external oracle = Codex CLI（2026-11-27-partialreview-a2ebafa2.md）；W6／M9 為設定變更，監工逐段實查
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=buildCatalogIndex | hits=12
 ## 2026-11-29（續6）— oracle：AI 解讀排版、兩段式解讀（Z1＋Z2）、命盤版面、會員出生資料、表單存檔（外掛 0.5.4）上線
 
 - [根因] 操作者 2026-11-29：① AI 解讀顯示 markdown 原始記號（`components/AiReading.tsx` 原樣輸出 `{text}`）；② 「之前有說要分免付錢和付費可讀進階版」（SPEC §8，WordPress 階段後排）；③ 訂閱後 Fluent Forms 0 筆（0.5.3 刻意不寫入）→「表單裡應該要有我的資料」；④「生日細項乾脆填在會員資料裡」；⑤ 紫微命盤一個畫面看不完、空白太多（`.ziwei-grid { aspect-ratio: 1 }`，2026-11-27 改版把工具框變寬後盤高跟著變大——監工改版造成）。決定：收款用 WooCommerce、先做內容（已寫入 SPEC §8，`eb1c5e139`）。

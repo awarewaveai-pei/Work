@@ -82,7 +82,7 @@
 | U26 | 登記表匯出 `catalog.json` | 新腳本＋test | Low | Sonnet | U25 | 14 | 已併 |
 | U18 | 頂列搜尋 | NA `app/PlatformFrame.tsx`、新搜尋元件 | Low | Sonnet | K5、U22 | 14 | 已併 |
 | W6 | 正式站重開店外掛與兩把密鑰（＝G8）；補：檢查清單加「邀請落地頁 `/?aw_invite=` 打得開」（邀請掛在付款模組下）；啟用前換正式站佈景跑一次 `scripts/local-member-flow.ps1` | 正式站設定與 `seller_sites` 資料（非程式） | **High** | Opus＋操作者 go | W5 | P2 | 已併（2026-11-28 正式站開啟，store 1.4.0） |
-| M9 | aware-wave.com 關掉訪客結帳（G6） | 正式站 WooCommerce 設定（非程式）；NA 無 | **High** | Sonnet（`wordpress-maintenance-agent` 備份閘） | — | P2 | |
+| M9 | aware-wave.com 關掉訪客結帳（G6） | 正式站 WooCommerce 設定（非程式）；NA 無 | **High** | Sonnet（`wordpress-maintenance-agent` 備份閘） | — | P2 | 已併（2026-11-29 正式站設定，訪客結帳 no） |
 | M4 | 標籤寫進 FluentCRM、WordPress 加 TEST 角色（G3 寫入端） | 沿用既有 NA `lib/crm/fluentcrm.ts`＋wp-bridge `lobster-factory/packages/wp-bridge-plugin/includes/Crm/ContactUpserter.php`（加標籤寫入，不新建接頭）；TEST 角色註冊位置展開時定 | **High** | Opus | M3、W6 | P2 | |
 | M7 | 既有客戶逐一代辦成會員（G2） | 無程式；操作紀錄 | **High** | Opus＋操作者 | M5、M6、W6 | P2 | |
 | W7 | 真人走查：註冊→付款→進入→扣點；補：用測試會員實看 `/portal/launcher`（U8）與 `/portal/wallet`（U10，管理者與被授權的人各一次） | 無程式；走查紀錄 | Medium | 操作者 | W6、M5、M6、M8、M9、M10 | P2 | |
@@ -138,7 +138,7 @@
 | M6 | 代辦（外掛端）：會員從邀請連結註冊或登入、驗證 email 後，外掛把一次性碼隨簽章事件送回 app | PL 新 `includes/MemberInvite.php`、主檔註冊 | 沒帶碼的會員行為不變 | 外掛單元測試（沿用 `tests/BillingFakes.php`、`stubs/`）；W5 腳本走一遍 | **High** | W2、M5 後 |
 | M7 | 既有客戶（Soulful 等）逐一代辦成會員（G2） | 無程式 | 2 列測試 identities：屬 TEST 單位者保留；其餘列出給操作者決定 | 每個 active 客戶單位有一列 identities | **High**（正式資料） | M5、M6、W6 後（P2） |
 | M8 | 轉移會員（換管理者／聯絡人離職，C D5） | 新 security definer 函式（刪舊列＋寫新列＋稽核，同一交易；identities 本身仍不給 update）；新路由＋`AccountsCard.tsx` 按鈕 | 既有列只在轉移時被替換 | 轉移後舊帳號失去管理者、新帳號取得；稽核一列；非 owner／admin 員工 → 403 | **High** | M5 後 |
-| M9 | aware-wave.com 關訪客結帳（G6） | 正式站 WooCommerce 設定；先 `wordpress-maintenance-agent` 備份閘 | 已存在的訪客訂單不動 | 訪客結帳頁要求登入；登入後結帳照常 | **High**（正式站） | P2 |
+| M9 | aware-wave.com 關訪客結帳（G6） | 正式站 WooCommerce 設定；先 `wordpress-maintenance-agent` 備份閘 | 已存在的訪客訂單不動 | 訪客結帳頁要求登入；登入後結帳照常 | **High**（正式站） | 已併（2026-11-29 正式站設定，訪客結帳 no） |
 | M10 | WordPress 刪會員／改 email → 簽章事件 → app 標記或拒 | PL 新 `includes/MemberEvents.php`；NA 新 webhook 路由、`identities.ts` | 既有會員無事件即無變化 | 刪除事件後該 identities 不再能進門（`wp-handoff` 回 `not_a_member`）；改 email 事件記稽核、不改 identities | **High**（auth） | 已併 |
 | M11 | aware-wave.com 也照 `loginSources` 進門（G11） | `awarewave-wp.ts:75-80` 的例外刪掉（現只檢查 `customer-wp`）；`products.ts` 其餘 8 列（`:54,59,65,72,81,86,90,97`）的 `loginSources` 加 `"awarewave-wp"`（現只有 `:43,46,49` 三列有） | 行為對 aware-wave.com 不變（今天全開，加完清單仍全開）；之後新產品要明寫才開 | 每個 served 門 `wp-handoff` 照舊 200；把某門的 `awarewave-wp` 拿掉 → 403 `login_source_not_allowed`（突變一次）；`products.test.ts` 綠 | **High**（登入通道） | W1、K8、U22 後 |
 

@@ -63,6 +63,7 @@ export const PROGRESS = {
   U26: 'done',
   U18: 'done',
   W6: 'done',
+  M9: 'review',
 };
 export const COMMITS = {
   K1: 'd2201ecf7',
@@ -354,6 +355,8 @@ export const RISKS = [
   { card: 'W6', said: '付款通知已開，但 aware-wave.com 目前沒有真的金流外掛，只有 0 元註冊禮。', handling: '記下：真實收款（店面設定 4b-6、真實付款演練）不在本卡。' },
   { card: 'W6', said: 'aware-wave.com 仍允許訪客結帳，但程式假設結帳一定已登入。', handling: '下一張 M9 關掉訪客結帳。' },
   { card: 'W6', said: '兩把新密鑰只存在這台筆電的密鑰庫與主機。', handling: '記下：換機時照密鑰庫匯入流程搬。' },
+  { card: 'M9', said: 'aware-wave.com 關掉訪客結帳（原值 yes → no）。', handling: '已驗證：WooCommerce 判定結帳必須登入、結帳頁不開放註冊；首頁與我的帳號正常。既有訂單沒動。退回：wp option update woocommerce_enable_guest_checkout yes。' },
+  { card: 'M9', said: 'aware-wave.com 目前沒有上架商品，網站也還沒開放註冊，所以新客人現在買不了任何東西。', handling: '記下：這是開放註冊前的現況，等真人走查（W7）與開放註冊一起處理；只有用程式判斷驗證，沒有實際走一次結帳畫面。' },
 ];
 
 // 已有預設、沒答就照做的題目（DISPATCH §8）。
