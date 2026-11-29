@@ -1,4 +1,22 @@
 # Worklog
+## 2026-11-30（續4）— 影片模型只留 Gemini／Seedance 2.0 Mini／Kling 4.0 Flash；破框三模型實測
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`（批 6）。
+
+- 操作者：「只要那三個，其他都刪掉，要徹底查每個頁面」；「破不了框就不留，之前有紀錄」（Runway 5 次沒衝出、Luma 沒乾淨衝出、Veo 無破框紀錄）。
+- W12 `0979b4114`（SDK Opus 5.5，US$9.13）：NA `video-motion-models.ts`／`cost-model.ts` 只留 Seedance、Kling，四個 slug 在 `MEDIA_MODELS` 標 retired；VW `generation-policy.cjs` 舊 id 進停用清單＋替代規則（一般→預設、靜音→Seedance `generate_audio:false`、舊破框→破框可用、舊無聲破框草稿保持無聲）；`breakout-rules.js` 刪 `CHINESE_ORIGIN`，`PROMPT_MAX` 改 4000；各頁文字改三模型；NA 比較頁影片類三筆。監工 `957d7a73f` 把比較頁速度改成實測（Kling 47–54 秒／5 秒片＝快、Seedance 134 秒＝慢、Gemini 未量）。
+- 部署：`sg-deploy.sh video-workbench` 2026-11-29T19:40:15Z complete，deployed `957d7a73f`，healthy。線上逐頁：生成器只三顆；專案鏡頭卡三個（從這張畫面開始＝Seedance、Kling）；破框只 Seedance NT$14.4、Kling NT$15＋生成音效／無聲。next-admin 端被主機 `DEPLOY_HOLD`（橫幅 R3）擋住，未上線。
+- W13 `ef89913aa`（SDK Opus 5.5，US$0.89＋US$2.18）：11-15 拿鐵原照已不在 → 小夜主圖＋重新生成的拿鐵照 × 三模型，直呼 API：Gemini 兩張都衝出（非第一格，破框工具選不到）；Seedance 兩張衝出但重畫愛心／導覽列；Kling 兩張都沒衝出。寫進實測紀錄頁 6 列＋抽格圖。模型費約 NT$81.5。
+- RISKS：R25–R31 見 DISPATCH 批 6。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench → healthy、smoke all OK；容器內 videoModels＝gemini-omni-1.2-flash seedance-2-0-mini[ff] kling-v4-flash[ff]；Chrome 線上生成器／專案／破框三頁實看 | exit=0 | ms=300000
+- REALTEST_EVIDENCE: tool=Bash | cmd=NA tsc＋vitest lib/ai lib/content ai-models 919/919；VW gate ok＋replicate-video／w2-motion／generate-parity／replicate-video-ui／breakout／p6-main-system exit 0；W13 六支 Replicate／Google 真跑 succeeded | exit=0 | ms=900000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/0n
+  - W12 Codex 第 1 輪 1 項已修（舊無聲破框草稿換 Seedance 變有聲）；第 2 輪額度用完
+- ORACLE_WAIVED: W12 第 2 輪 Codex 額度用完（至 2026-12-01 05:51），書面自審＋突變（拔 breakoutMute → breakout.cjs 紅、還原綠）；W13 只改實測紀錄資料
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=runway-gen4-turbo|veo-3-1|luma-ray-3-2 | hits=8
+  - 8 檔：cost-model.ts RETIRED_VIDEO_MOTION_RATES（只供還在跑的舊 job 扣款）、generation-policy.cjs 停用清單、6 個測試檔的舊 id 替代斷言
 ## 2026-11-30（續3）— 平台：會員／付款事件不再丟失（店面外掛 1.5.3），wp-member-2 孤兒清除
 
 - [根因] WP 刪會員當下本來就送 `member_deleted`（`MemberEvents.php`），但開關關閉回 `disabled`、重試用完回 `gave_up` 時事件直接丟掉；外掛啟用（2026-11-28）前刪的 WP user 2 沒有事件 → app identity 殘留。付款事件（`PaymentSender.php`）同一類。

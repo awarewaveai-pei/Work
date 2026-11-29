@@ -45,6 +45,21 @@
 - 2026-11-30 操作者取消「不用中國模型」、要有聲音。監工直呼 Replicate（未經工作台）鏡頭 2 同兩張角色圖、5 秒、720p：Seedance 2.0 Mini（剪紙、人物一致、最佳）、Kling 3.0 Omni（剪紙背景、人物偏立體、近景）、Kling 4.0 Flash（人物一致、動作好、無剪紙風；US$0.094/s）、Seedance 2.0 Fast（把風格參考圖當牆上掛畫、兩側黑 ✗）。四支皆有 aac 音軌。檔在 `D:\tmp\video-story-test\sound-test\`；prediction id 在 `runs.json`。實扣（操作者貼 Replicate 帳單）：Mini US$0.45、Kling 4 Flash 0.47、Seedance Fast 0.75、Kling 3 Omni 1.13（5 秒）→ 每秒 Mini 0.09／Gemini Omni 約 0.072。本輪 NT$90，累計約 NT$245。同提示詞 Gemini Omni 5 秒（直呼 Interactions API，`sound-test/gemini-omni.mp4`）：照描述最準（開窗、星星飄出）、人物一致、有聲，但畫風是柔和插畫＋少量剪紙裝飾，非紅色剪紙；usage 32419 tokens ≈ US$0.36（NT$11.5）。累計約 NT$257。
 - 真人風（`D:\tmp\video-story-test\real-test\`）：flux-kontext-pro 把小夜立繪轉真人照（`ref-real.png`）→ 同鏡頭 2、1 張圖、5 秒：Gemini Omni 最佳（真人、照描述、人物一致、有聲，約 NT$11.4）；Kling 4.0 Flash 真人一致但開頭照抄立繪姿勢、最後一秒跳成背影換鏡（NT$15）；Seedance 2.0 Mini **拒絕真人臉參考圖**（E005 flagged as sensitive）→ 真人風不能用 Seedance。Replicate 餘額 < US$5（429 限流訊息）。累計約 NT$285。
 
+## 批 6（2026-11-30）
+| 卡 | 內容 | 模型 | 狀態 |
+|---|---|---|---|
+| W12 | 影片模型只留 Gemini／Seedance 2.0 Mini／Kling 4.0 Flash；Runway、Luma、Veo 3.1、Veo 3.1 Fast 全刪（含破框：操作者「破不了框就不留，之前有紀錄」） | Opus 5.5 SDK US$9.13（前兩次派出在動手前停掉：操作者兩度改範圍） | main `0979b4114`＋監工改比較頁速度為實測 `957d7a73f`；VW 部署 2026-11-29T19:40:15Z complete，healthy。線上：生成器只三顆、專案鏡頭卡只三個（從這張畫面開始＝Seedance、Kling）、破框只 Seedance NT$14.4／Kling NT$15＋生成音效／無聲 |
+| W13 | 破框實測：兩張照片（小夜主圖、重新生成的拿鐵照；11-15 原拿鐵照已不在）× Gemini／Seedance 2.0 Mini／Kling 4.0 Flash，直呼 API | Opus 5.5 SDK US$0.89（找照片停下）＋US$2.18 | main `ef89913aa`（實測紀錄頁 6 列＋`public/guides/breakout-2026-11-30.jpg`）。結果：Gemini 兩張都衝出（小夜那支最乾淨；但非第一格，破框工具選不到）；Seedance 兩張都衝出但重畫愛心／導覽列（工具的鎖定還原能否蓋回待頁面實跑）；Kling 兩張都沒衝出。模型費約 NT$81.5 |
+
+### 批 6 RISKS
+- R25 next-admin 端（比較頁、實測紀錄頁、價目、內容產線清單）未上線：主機 `DEPLOY_HOLD`（橫幅 R3）擋住 03:00 自動部署；舊 next-admin 的內容產線仍認得 Runway 等 id，直到下次部署。
+- R26 Seedance 靜音價沿用有聲價（未實測）。
+- R27 沒有 Gemini 金鑰時預設換 Seedance（不收真人角色圖，被拒不扣錢）。
+- R28 `scripts/storyboards-0.js` 範例提示詞仍寫「Runway Gen-3」：給外部工具的範例文字、受分鏡靈感雜湊基準保護 → 不改。
+- R30 W13 直呼 API，沒經破框工具的鎖定還原；貼文畫面用 PIL 照版型重畫 → 頁面實跑一支 Seedance 才知道介面能否蓋回。
+- R31 W13 有 3 支在建立時被 Replicate 429（餘額 < US$5）擋下、未扣錢，工人間隔 15 秒重送（非生成失敗重試）→ 接受；儲值仍待操作者。
+- R29 W12 第 2 輪 Codex 額度用完（至 12/01 05:51）→ 書面自審＋突變（舊無聲破框草稿保持無聲）；`ORACLE_WAIVED`。
+
 ## RISKS 紀錄
 ### 批 5（2026-11-30）— W10＋W11，一起看過
 - R18 Kling 只收 PNG／JPEG：WebP 圖送出前就擋、白話說明（Codex 第 1 輪）→ 接受；角色圖多為 PNG。
