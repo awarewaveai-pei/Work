@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { INIT, IN_FLIGHT, PRESETS, designSig, pushHistory, restoreSnapshot, toggleSizePick, variantOf, type PresetKey, type State } from "./banner-state";
+import { INIT, IN_FLIGHT, PRESETS, designSig, enterSize, pushHistory, restoreSnapshot, toggleSizePick, variantOf, withSizeBackgrounds, type PresetKey, type State } from "./banner-state";
 import { EMPTY_VIEW, imageNtd, otherSizesLabel, otherSizesNtd, sceneFlow, type FlowView, type OkCell, type PictureOps, type SceneSource } from "./scene-flow";
 import { areaOnCanvas, layoutBanner, REF_PX } from "./banner-layout";
 
@@ -435,5 +435,75 @@ describe("R4-F Codex 第二輪 權限擋下不清候選／再點同一張", () =
     expect(variantOf(h.state(), "r16x9").bgImage).toBe(other);
     expect(await h.flow.pick(0, c)).toBe(true);
     expect(variantOf(h.state(), "r16x9").bgImage).toBe(c.image);
+  });
+});
+
+// ── R4-G (named tests): a background write aimed at one size never changes what another size shows ──
+const BG_FIELDS = ["bgImage", "bgImageHasProduct", "bgProductArea", "bgCanvasEdited", "bgImgScale", "bgImgX", "bgImgY"] as const;
+const bgOf = (st: State, k: PresetKey) => Object.fromEntries(BG_FIELDS.map((f) => [f, variantOf(st, k)[f]]));
+const MAIN_DRAWN = { image: DRAWN, area: areaOf.r4x5 };
+/** The candidate clicked (wide sizes show its master through their own placement), then the main size drawn on its own
+ *  (the write drawOthers makes for a main size no crop holds). */
+async function mainDrawnOnItsOwn() {
+  const h = harness(design);
+  const c = await drawAndPick(h);
+  const before = { r9x16: bgOf(h.state(), "r9x16"), r16x9: bgOf(h.state(), "r16x9") };
+  expect(before.r16x9.bgImage).toBe(c.image);
+  Object.assign(h.state(), withSizeBackgrounds(h.state(), { r4x5: MAIN_DRAWN }, ["r4x5"]));
+  return { h, c, before };
+}
+
+describe("R4-G F-a 主尺寸單獨生成不改其他尺寸", () => {
+  it("every other size's background fields are unchanged after the main size is drawn on its own", async () => {
+    const { h, before } = await mainDrawnOnItsOwn();
+    expect(h.state()).toMatchObject({ bgImage: DRAWN, bgProductArea: areaOf.r4x5 });
+    expect(bgOf(h.state(), "r9x16")).toEqual(before.r9x16);
+    expect(bgOf(h.state(), "r16x9")).toEqual(before.r16x9);
+  });
+  it("critic M1: after tweaking a pinned size, dragging the main size's picture does not move it", async () => {
+    const { h } = await mainDrawnOnItsOwn();
+    // a size the master shows centred (no crop holds it): its pinned placement equals the main size's 1 / 0 / 0
+    const st = h.state(), r16 = { ...st.sizeOverrides.r16x9, bgImgScale: 1, bgImgX: 0, bgImgY: 0 };
+    Object.assign(h.state(), { sizeOverrides: { ...st.sizeOverrides, r16x9: r16 } });
+    const before = bgOf(h.state(), "r16x9");
+    const back = enterSize(enterSize(h.state(), "r16x9"), "r4x5"); // into the size and out: leaveSize stores what differs
+    const dragged = { ...back, bgImgX: 0.2, bgImgY: -0.1, bgImgScale: 1.4 };
+    expect(bgOf(dragged, "r16x9")).toEqual(before);
+  });
+});
+
+describe("R4-G F-b 有自己圖的尺寸升為主尺寸不改其他尺寸", () => {
+  it("dropping the main size promotes a size with its own drawing; the size inheriting the old main picture keeps it", () => {
+    const A = "data:image/png;base64,MAIN45", B = "data:image/png;base64,OWN916";
+    const st: State = { ...design, bgMode: "ai", bgImage: A, bgImageHasProduct: true, bgProductArea: areaOf.r4x5,
+      sizeOverrides: { r9x16: { bgImage: B, bgImageHasProduct: true, bgProductArea: areaOf.r9x16, bgCanvasEdited: false }, r16x9: { bgImgX: 0.02 } } };
+    const before = bgOf(st, "r16x9");
+    const next = toggleSizePick(enterSize(st, "r9x16"), "r4x5");
+    expect(next.editingSize).toBeNull();
+    expect(next).toMatchObject({ preset: "r9x16", bgImage: B, multiSizes: ["r16x9"] });
+    expect(bgOf(next, "r16x9")).toEqual(before);
+  });
+});
+
+describe("R4-G F-c 主尺寸單獨生成後新加的尺寸仍免費套候選", () => {
+  it("a size picked after the main size was drawn on its own gets the candidate master + its own placement, no paid call", async () => {
+    const { h, c, before } = await mainDrawnOnItsOwn();
+    Object.assign(h.state(), toggleSizePick(h.state(), "r1x1"));
+    expect(variantOf(h.state(), "r1x1").bgImage).toBe(DRAWN); // inherits the main size's drawing until placed
+    expect(h.flow.addedOf(h.state(), c)).toEqual(["r1x1"]);
+    vi.clearAllMocks();
+    expect(await h.flow.placeAdded(c)).toBe(true);
+    expect(h.generate).not.toHaveBeenCalled();
+    expect(h.pics.locate).not.toHaveBeenCalled();
+    expect(h.pics.expand).not.toHaveBeenCalled();
+    const st = h.state(), v = variantOf(st, "r1x1"), pic = h.sizes.get(c.image)!, size = PRESETS.r1x1;
+    expect(st.sizeOverrides.r1x1).toMatchObject({ bgImage: c.image, bgProductArea: c.area });
+    expect(st.sizeOverrides.r1x1?.bgImgScale).toBeDefined();
+    const b = drawn(v.bgProductArea!, pic, v, size);
+    expect(b.x).toBeGreaterThanOrEqual(-0.5); expect(b.x + b.w).toBeLessThanOrEqual(size.w + 0.5);
+    expect(b.y).toBeGreaterThanOrEqual(-0.5); expect(b.y + b.h).toBeLessThanOrEqual(size.h + 0.5);
+    expect(st).toMatchObject({ bgImage: DRAWN });
+    expect(bgOf(st, "r16x9")).toEqual(before.r16x9);
+    expect(h.flow.addedOf(st, c)).toEqual([]);
   });
 });

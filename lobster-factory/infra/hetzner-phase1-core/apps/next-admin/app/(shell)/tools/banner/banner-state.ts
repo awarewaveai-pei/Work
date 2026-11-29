@@ -329,7 +329,9 @@ export const SIZE_KEYS = [
 export type SizePatch = Partial<Pick<State, (typeof SIZE_KEYS)[number]>>;
 export const pickSize = (st: State): SizePatch => Object.fromEntries(SIZE_KEYS.map((k) => [k, st[k]])) as SizePatch;
 /** The background fields a size may hold for itself (its own picture and where it sits). */
-const BG_SIZE_KEYS = ["bgImage", "bgImageHasProduct", "bgProductArea", "bgCanvasEdited", "bgImgScale", "bgImgX", "bgImgY"] as const satisfies readonly (typeof SIZE_KEYS)[number][];
+const BG_PIC_KEYS = ["bgImage", "bgImageHasProduct", "bgProductArea", "bgCanvasEdited"] as const satisfies readonly (typeof SIZE_KEYS)[number][];
+const BG_PLACE_KEYS = ["bgImgScale", "bgImgX", "bgImgY"] as const satisfies readonly (typeof SIZE_KEYS)[number][];
+const BG_SIZE_KEYS = [...BG_PIC_KEYS, ...BG_PLACE_KEYS] as const;
 // pictures are multi-MB data URLs: compare by reference first, never stringify one that is the same
 const sameField = (a: unknown, b: unknown) => a === b || (typeof a !== "string" && typeof b !== "string" && JSON.stringify(a) === JSON.stringify(b));
 
@@ -370,7 +372,10 @@ export function leaveSize(st: State): State {
   const back: State = { ...st, ...main, editingSize: null };
   const base = variantOf(back, key, false);
   const diff = SIZE_KEYS.filter((f) => !sameField(st[f], base[f]));
-  const keys = diff.some((f) => (OWN_TYPE as readonly string[]).includes(f)) ? [...new Set([...diff, ...OWN_TYPE])] : diff;
+  const has = (g: readonly string[]) => diff.some((f) => g.includes(f));
+  // R4-G: a size's own picture keeps its own placement, a placement is kept whole -- a field equal to the main size's
+  // today must not start following the main size's next drag / picture
+  const keys = [...new Set([...diff, ...(has(OWN_TYPE) ? OWN_TYPE : []), ...(has(BG_PIC_KEYS) ? BG_SIZE_KEYS : has(BG_PLACE_KEYS) ? BG_PLACE_KEYS : [])])];
   const patch = Object.fromEntries(keys.map((f) => [f, st[f]])) as SizePatch;
   return { ...back, sizeOverrides: { ...st.sizeOverrides, [key]: patch } };
 }
@@ -387,6 +392,19 @@ function onMain(st: State, fn: (m: State) => State): State {
  *  Every bgImage write goes through this (withSharedBackground, withSizeBackgrounds, the canvas editor's return). */
 export function backgroundFields(image: string | null, hasProduct: boolean, area: PicArea | null, canvasEdited = false) {
   return { bgImage: image, bgImageHasProduct: hasProduct, bgProductArea: hasProduct ? area : null, bgCanvasEdited: hasProduct && canvasEdited, ...BG_PLACE_RESET };
+}
+/** R4-G invariant: a background write aimed at one size never changes what another size shows. A size without its own
+ *  background fields shows the main size's, so before a write gives the main size a picture of its own (not a background
+ *  every size shares) every picked size still inheriting them gets them written into its override as it shows them now. */
+function pinInherited(m: State): State["sizeOverrides"] {
+  const sizeOverrides = { ...m.sizeOverrides };
+  for (const k of selectedSizes(m)) {
+    if (k === m.preset) continue;
+    const v = variantOf(m, k), o: Record<string, unknown> = { ...sizeOverrides[k] };
+    for (const f of BG_SIZE_KEYS) if (o[f] === undefined) o[f] = v[f];
+    sizeOverrides[k] = o as SizePatch;
+  }
+  return sizeOverrides;
 }
 /** R3-C: one background for every size (uploaded, generated, an AI 一鍵設計 scene picked): the main size gets it centred,
  *  every size's own picture and placement go, so each size crops this one. */
@@ -408,12 +426,13 @@ export interface BakedPicture { image: string; area: PicArea | null }
 /** R3-C: 合成進場景 per size over the `sizes` it ran for -- each size that got a picture holds it (centred) with its
  *  product area as its own background; a size of this run whose call failed loses its own background (an older run's
  *  picture and area are stale) and crops the main size's, whose product area maps onto it (R3-E). The main size's
- *  picture is the main design's; the main size failing keeps the main picture it had. */
+ *  picture is the main design's (the sizes inheriting it pinned first, pinInherited); the main size failing keeps the
+ *  main picture it had. */
 export function withSizeBackgrounds(st: State, pics: Partial<Record<PresetKey, BakedPicture>>, sizes: readonly PresetKey[]): State {
   const bg = (p: BakedPicture) => backgroundFields(p.image, true, p.area);
   return onMain(st, (m) => {
     const own = pics[m.preset];
-    const sizeOverrides = { ...m.sizeOverrides };
+    const sizeOverrides = own ? pinInherited(m) : { ...m.sizeOverrides };
     for (const k of sizes) {
       if (k === m.preset) continue;
       const p = pics[k];
@@ -430,8 +449,8 @@ export function withSizeBackgrounds(st: State, pics: Partial<Record<PresetKey, B
  *  size in `own` holds its own picture (9:16's outpainted column, a size drawn on its own), centred. Every size of the
  *  run gets its placement written explicitly; one in neither (not croppable, waiting for its own drawing) shows the
  *  master centred -- never the main size's placement, which is made for another ratio. A size showing the master
- *  inherits the picture from the main size (one copy; a later main background reaches it) unless the main size holds
- *  its own picture or is not placed (it may get its own drawing next, which must not move under the others). */
+ *  inherits the picture from the main size (one copy; a later shared background reaches it) unless the main size holds
+ *  its own picture; the main size drawn on its own later pins it first (withSizeBackgrounds -> pinInherited). */
 export function withMasterBackground(st: State, master: BakedPicture, placed: Partial<Record<PresetKey, Pick<State, "bgImgScale" | "bgImgX" | "bgImgY">>>,
   own: Partial<Record<PresetKey, BakedPicture>>, sizes: readonly PresetKey[]): State {
   const fields = (k: PresetKey): SizePatch => {
@@ -439,7 +458,7 @@ export function withMasterBackground(st: State, master: BakedPicture, placed: Pa
     return o ? backgroundFields(o.image, true, o.area) : { ...backgroundFields(master.image, true, master.area), ...placed[k] };
   };
   return onMain(st, (m) => {
-    const sizeOverrides = { ...m.sizeOverrides }, mainOwn = !!own[m.preset] || !placed[m.preset];
+    const sizeOverrides = { ...m.sizeOverrides }, mainOwn = !!own[m.preset];
     // a size outside the run loses its own background too (picked later, it must not show an older picture)
     for (const k of new Set([...Object.keys(sizeOverrides) as PresetKey[], ...sizes])) {
       if (k === m.preset) continue;
@@ -482,9 +501,11 @@ export function selectedSizes(st: State): PresetKey[] {
 }
 /** The size shown and edited now. */
 export const editingSizeOf = (st: State): PresetKey => st.editingSize?.key ?? st.preset;
-/** Make picked size `k` the main one (the old main size was dropped): the design as it looked at `k` becomes the main design. */
+/** Make picked size `k` the main one (the old main size was dropped): the design as it looked at `k` becomes the main design.
+ *  The other sizes inheriting the old main background keep it (pinInherited): `k`'s own picture must not reach them. */
 export function promoteMain(st: State, k: PresetKey, dropped: PresetKey): State {
-  const m = leaveSize(st);
+  const left = leaveSize(st);
+  const m = { ...left, sizeOverrides: pinInherited(left) };
   const v = variantOf(m, k);
   const sizeOverrides = { ...m.sizeOverrides };
   delete sizeOverrides[k];

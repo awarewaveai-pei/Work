@@ -13,7 +13,7 @@ import { reservedAreas } from "./banner-layout";
 import { guardDrawn, type GuardResult, type PxBox } from "./design-colors";
 import { guardLane, sameDrawInputs } from "./contrast-run";
 import {
-  PRESETS, groundingOn, mainOf, measureBackground, pictureAspect, sceneBackground, selectedSizes, variantOf, withMasterBackground, withSharedBackground,
+  PRESETS, groundingOn, leaveSize, mainOf, measureBackground, pictureAspect, sceneBackground, selectedSizes, variantOf, withMasterBackground, withSharedBackground,
   withSizeBackgrounds, type BakedPicture, type PresetKey, type State,
 } from "./banner-state";
 import { locateNtd } from "@/lib/studio/locate-product";
@@ -311,12 +311,15 @@ export function sceneFlow(deps: {
     return masterPlacements(pic, cell.area, selectedSizes(st)).left.filter((k) => stillShows(st, cell, k));
   }
 
-  /** Sizes picked after `cell` was clicked (Codex R4-F1 F1): they still show its master but hold no placement of their
-   *  own (withMasterBackground writes one for every size it ran over), so they borrow the main size's -- placeAdded. */
+  /** Sizes picked after `cell` was clicked (Codex R4-F1 F1) while it is still on the design (some picked size shows its
+   *  master): they hold neither a picture nor a placement of their own (withMasterBackground writes one for every size it
+   *  ran over), so they borrow the main size's -- which may be its own drawing (R4-G). placeAdded gives them the master. */
   function addedOf(st: State, cell: SceneCell | undefined): PresetKey[] {
     if (!cell || cell.state !== "ok" || !cell.area || !sizeOf.get(cell.image)) return [];
-    const m = mainOf(st);
-    return selectedSizes(st).filter((k) => k !== m.preset && stillShows(st, cell, k) && m.sizeOverrides[k]?.bgImgScale === undefined);
+    const sel = selectedSizes(st);
+    if (!sel.some((k) => stillShows(st, cell, k))) return [];
+    const m = leaveSize(st), own = (k: PresetKey) => m.sizeOverrides[k]?.bgImage !== undefined || m.sizeOverrides[k]?.bgImgScale !== undefined;
+    return sel.filter((k) => k !== m.preset && !own(k));
   }
   /** Free: the addedOf sizes get their own placement on `cell`'s master (a size no crop holds: centred, then leftOf);
    *  every other size keeps what it shows now (its placement, drag included, or its own drawn picture). */
