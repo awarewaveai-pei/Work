@@ -1,9 +1,9 @@
 // R4-D (operator 2026-11-27「照三點改」): the one scene flow behind AI 一鍵設計 and 畫面「AI 合成進場景」. Invariants:
 // money is spent only on a priced button; every size of one design is the same scene; both entries run this module
-// (steps/SceneFlow.tsx is its React side). R4-E (operator 2026-11-29): with a product, N priced 16:9 candidates -> a click
-// previews one (free) -> 「套用到所有尺寸」 (priced) measures the product, frames ONE 16:9 master on it (outpainting past
-// the picture) and gives every picked size that master + its own placement (still draggable); 9:16 gets the master's
-// product column outpainted; a size no crop can hold is offered its own priced drawing (R4-D extend).
+// (steps/SceneFlow.tsx is its React side). R4-F1 (operator 2026-11-30): every candidate is a 16:9 picture with its own
+// composition direction; with a product ONE paid candidate = generate -> measure the product -> outpaint the master
+// canvas (master-crop.ts masterCanvas), so a click (free) puts that finished master on every size through its own
+// placement and the preview IS the result. A size no crop holds is offered its own priced drawing (R4-D extend).
 import { roleHeader } from "@/lib/ops-role";
 import { fetchAwaitingCodex } from "@/lib/studio/codex-wait";
 import { STUDIO_MODEL_OPTIONS, modelCompositesProduct, modelsFor, type ModelAspectRatio, type StudioModel } from "@/lib/studio/model-options";
@@ -17,7 +17,7 @@ import {
   withSizeBackgrounds, type BakedPicture, type PresetKey, type State,
 } from "./banner-state";
 import { locateNtd } from "@/lib/studio/locate-product";
-import { MASTER_KEY, frameMaster, masterCrop, placementOf, storyStrip, type Placement, type PxRect } from "./master-crop";
+import { MASTER_KEY, masterCanvas, masterPlacements, type PxRect } from "./master-crop";
 
 /** NT$ of one picture from `model` (the 圖片模型 button's price). */
 export const imageNtd = (model: StudioModel): number => STUDIO_MODEL_OPTIONS.find((m) => m.value === model)?.costNt ?? 0;
@@ -66,46 +66,39 @@ export const otherSizesLabel = (n: number, model: StudioModel, mode: OtherSizesM
 
 /** What the candidates are drawn from. `model` is already the one that runs (compositeModel with a product). */
 export interface SceneSource { scene: string; product: string | null; model: StudioModel; styleRefs: string[] }
-/** One candidate cell: drawing, drawn (the product picture it was drawn with, null = plain scene; its product area),
- *  or failed (the message with the at-most-billed amount). */
+/** One candidate cell: drawing, drawn (with a product: the finished 16:9 master, `area` = the MEASURED product box as
+ *  shares of it, `product` = the product picture it was drawn with; a plain scene: the picture, null, null), or failed
+ *  (the message with the at-most-billed amount). */
 export type SceneCell = { state: "wait" } | { state: "ok"; image: string; product: string | null; area: PicArea | null } | { state: "err"; error: string };
 export type OkCell = Extract<SceneCell, { state: "ok" }>;
-/** `applied` = the run of 「套用到所有尺寸」 on the picked picture `cell`: `mains` = every picture that run (and the own
- *  drawings of its left sizes) put on the main size -- the master, 9:16's column, a main size drawn on its own. Paid
- *  follow-ups belong to the run while the main size shows one of them (every picture the run made is listed: any of
- *  its sizes may be made the main size). `left` = the picked sizes it
- *  could not crop (offered their own priced drawing); `note` = what happened to the money / the run, null = nothing to say. */
-/** One run of 「套用到所有尺寸」 on picked picture `cell` (what the design shows). */
-export interface AppliedRun { cell: string; mains: readonly string[]; sizes: readonly PresetKey[] }
-/** What has been paid for on one candidate picture: its measured, framed master and every paid picture for a size
- *  (9:16's column, a size drawn on its own). Invariant: kept per picture from the moment it is paid until new candidates
- *  are drawn -- a re-pick, another candidate, a failed contrast check or adding sizes never drops or re-buys it. */
-export interface PaidWork { frame: MasterFrame | null; own: Partial<Record<PresetKey, BakedPicture>> }
-export interface FlowView {
-  cells: SceneCell[]; picked: number | null; sizeJobs: Partial<Record<PresetKey, string>>; src: SceneSource | null;
-  applying: boolean; applied: AppliedRun | null; left: PresetKey[]; note: string | null;
-}
-export const EMPTY_VIEW: FlowView = { cells: [], picked: null, sizeJobs: {}, src: null, applying: false, applied: null, left: [], note: null };
-const NO_APPLY = { applying: false, applied: null, left: [], note: null } as const satisfies Partial<FlowView>;
+export interface FlowView { cells: SceneCell[]; picked: number | null; sizeJobs: Partial<Record<PresetKey, string>>; src: SceneSource | null }
+export const EMPTY_VIEW: FlowView = { cells: [], picked: null, sizeJobs: {}, src: null };
 export const SIZE_DRAWING = "生成中…";
 
 const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const TEXT_ELEMS = ["headline", "subtext", "price", "trust"] as const;
 
-/** R4-E: NT$ ceiling of measuring the product on a picture (lib/studio/locate-product.ts, the route's own call). */
+/** NT$ ceiling of measuring the product on a picture (lib/studio/locate-product.ts, the route's own call). */
 export const LOCATE_NTD = locateNtd();
-/** NT$ of one outpaint (bria-expand: the master past the picture's edge; 9:16's column). */
+/** NT$ of one outpaint (bria-expand: the master canvas past the picture's edge). */
 export const EXPAND_NTD = modelsFor("outpaint").find((m) => m.value === "bria-expand")?.costNt ?? 0;
-/** The most 「套用到所有尺寸」 spends: measure + outpaint the master + outpaint 9:16's column when 9:16 is picked. A size
- *  no crop holds is not drawn by it (its own priced button). */
-export const applyAllNtd = (sizes: readonly PresetKey[], paid: PaidWork | null = null): number =>
-  (paid?.frame ? 0 : LOCATE_NTD + EXPAND_NTD) + (sizes.includes("r9x16") && !paid?.own.r9x16 ? EXPAND_NTD : 0);
-export const applyAllLabel = (sizes: readonly PresetKey[], paid: PaidWork | null = null): string => {
-  const ntd = applyAllNtd(sizes, paid);
-  return `套用到所有 ${sizes.length} 個尺寸（${ntd > 0 ? `最多 ${ntdLabel(ntd).replace(/^約 /, "")}` : "免費，沿用這張的底圖"}）`;
-};
+/** NT$ of one candidate: with a product composited the most it spends (picture + measure + outpaint), else the picture. */
+export const candidateNtd = (model: StudioModel, composited: boolean): number => imageNtd(model) + (composited ? LOCATE_NTD + EXPAND_NTD : 0);
+/** `ntd` as printed on a candidate price: 「最多」 when a product is composited (the outpaint runs only when needed). */
+export const candidateLabel = (ntd: number, composited: boolean): string => (composited ? `最多 ${ntdLabel(ntd).replace(/^約 /, "")}` : ntdLabel(ntd));
 
-/** The picture work 「套用到所有尺寸」 needs (browser defaults below; the tests pass their own). */
+/** R4-F1: the composition direction candidate `i` adds to the shared prompt, so N candidates are N different pictures of
+ *  the one scene (scene words, product area and text area stay the same). */
+export const CANDIDATE_COMPOSITIONS = [
+  "eye-level camera, soft key light from the left, props grouped low on the left side",
+  "camera slightly above, looking down about 20 degrees, warm light from the right, props spread along the back",
+  "low camera close to the surface, soft backlight with a rim on the product, few props and more open space",
+  "wider framing that shows more of the place, daylight from a window behind, props in the foreground corners",
+] as const;
+export const withComposition = (prompt: string, i: number): string =>
+  `${prompt} Composition of this version: ${CANDIDATE_COMPOSITIONS[i % CANDIDATE_COMPOSITIONS.length]}; the product position and the clear text area stay exactly as specified.`;
+
+/** The picture work a product candidate needs (browser defaults below; the tests pass their own). */
 export interface PictureOps {
   size(src: string): Promise<{ w: number; h: number }>;
   /** Rect `r` (px) of `src` as a JPEG data URL, at most `maxSide` px a side. */
@@ -144,72 +137,30 @@ export const browserPictures: PictureOps = {
   },
 };
 
-/** Free preview of a picked 16:9 candidate: each picked size cut around the area the product was ASKED into (not
- *  measured yet -- the AI draws it bigger), as placements of the one picture. A size that cannot hold it stays centred. */
-function askedPlacements(pic: { w: number; h: number }, area: PicArea, sizes: readonly PresetKey[]): Partial<Record<PresetKey, Placement>> {
-  const box = { x: area.x0 * pic.w, y: area.y0 * pic.h, w: (area.x1 - area.x0) * pic.w, h: (area.y1 - area.y0) * pic.h };
-  return Object.fromEntries(sizes.flatMap((k) => {
-    const c = masterCrop(k, pic.w, pic.h, box), at = c.ok ? placementOf(pic, c.crop, PRESETS[k]) : null;
-    return at ? [[k, at]] : [];
-  }));
-}
-
-/** The paid, once-per-picture part of 「套用到所有尺寸」: the product measured on `image` and the 16:9 frame around it
- *  (the master outpainted when the frame passes the picture). Picture px; `billed` = what it cost. */
-export interface MasterFrame { image: string; W: number; H: number; frame: PxRect; box: PxRect; billed: string[] }
-/** What 「套用到所有尺寸」 computed: the master (picture + product box, picture shares), every croppable size's
- *  placement on it, the sizes holding their own picture (9:16, or kept from the run) and the sizes left over. */
-export interface MasterPlan { master: BakedPicture; placed: Partial<Record<PresetKey, Placement>>; own: Partial<Record<PresetKey, BakedPicture>>; left: PresetKey[]; notes: string[] }
-const failWith = (billed: readonly string[]) => (what: string, err?: unknown) =>
-  new Error(`${what}${err ? `（${errText(err)}）` : ""}，沒有套用；最多已計費${billed.join("＋")}`);
-/** Paid: measure, frame, outpaint the master if the frame passes the picture. Throws (with what was billed). */
-export async function measureMaster(image: string, product: string | null, pics: PictureOps): Promise<MasterFrame> {
-  const billed = [`量商品${ntdLabel(LOCATE_NTD)}`], fail = failWith(billed);
-  let { w: W, h: H } = await pics.size(image);
+/** Paid part of one product candidate after its picture: the product measured on `image`, the master canvas outpainted
+ *  when it passes the picture (masterCanvas). Throws naming `billed` (the picture's charge first) plus what it ran. */
+export async function finishMaster(image: string, product: string | null, pics: PictureOps, billed: string[]):
+  Promise<{ image: string; area: PicArea; w: number; h: number }> {
+  const fail = (what: string, err?: unknown) => new Error(`${what}${err ? `（${errText(err)}）` : ""}；最多已計費${billed.join("＋")}`);
+  let W: number, H: number;
+  try { ({ w: W, h: H } = await pics.size(image)); } catch (err) { throw fail("讀不到生成的圖", err); }
+  billed.push(`量商品${ntdLabel(LOCATE_NTD)}`);
   let a: PicArea;
   try { a = await pics.locate(image, product); } catch (err) { throw fail("量不到商品", err); }
   let box: PxRect = { x: a.x0 * W, y: a.y0 * H, w: (a.x1 - a.x0) * W, h: (a.y1 - a.y0) * H };
-  const fm = frameMaster(W, H, box);
-  if (!fm) throw fail("量到的商品框不在圖上");
-  let master = image, frame = fm.frame;
-  if (fm.outside) {
-    const x0 = Math.min(0, Math.floor(frame.x)), y0 = Math.min(0, Math.floor(frame.y));
-    const canvas = { W: Math.max(W, Math.ceil(frame.x + frame.w)) - x0, H: Math.max(H, Math.ceil(frame.y + frame.h)) - y0, x: -x0, y: -y0 };
+  const plan = masterCanvas(W, H, box);
+  if (!plan) throw fail("量到的商品框不在圖上");
+  let master = image;
+  if (plan.expand) {
+    const c = plan.expand;
     billed.push(`擴圖${ntdLabel(EXPAND_NTD)}`);
-    try { master = await pics.expand(await pics.crop(image, { x: 0, y: 0, w: W, h: H }), canvas); } catch (err) { throw fail("底圖擴圖失敗", err); }
-    const got = await pics.size(master), k = got.w / canvas.W; // bria shrinks a canvas over 5000 px: follow its scale
-    const moved = (r: PxRect): PxRect => ({ x: (r.x - x0) * k, y: (r.y - y0) * k, w: r.w * k, h: r.h * k });
-    box = moved(box); frame = moved(frame); W = got.w; H = got.h;
+    let got: { w: number; h: number };
+    try { master = await pics.expand(await pics.crop(image, { x: 0, y: 0, w: W, h: H }), c); got = await pics.size(master); }
+    catch (err) { throw fail("底圖擴圖失敗", err); }
+    const k = got.w / c.W; // bria shrinks a canvas over 5000 px: follow its scale
+    box = { x: (box.x + c.x) * k, y: (box.y + c.y) * k, w: box.w * k, h: box.h * k }; W = got.w; H = got.h;
   }
-  return { image: master, W, H, frame, box, billed };
-}
-/** Every size of `sizes` on master `mf`: free placements; 9:16 keeps `keep.r9x16` or gets its column outpainted (paid);
- *  a size `keep` holds a paid picture for stays on it (never re-bought). */
-export async function placeSizes(mf: MasterFrame, sizes: readonly PresetKey[], keep: Partial<Record<PresetKey, BakedPicture>>, pics: PictureOps): Promise<MasterPlan> {
-  const { image: master, W, H, frame, box } = mf, billed = [...mf.billed];
-  const inFrame = { ...box, x: box.x - frame.x, y: box.y - frame.y };
-  const placed: MasterPlan["placed"] = {}, own: MasterPlan["own"] = {}, left: PresetKey[] = [], notes: string[] = [];
-  for (const k of sizes) {
-    if (keep[k]) { own[k] = keep[k]; continue; }
-    if (k === "r9x16") continue;
-    const c = masterCrop(k, frame.w, frame.h, inFrame);
-    const at = c.ok ? placementOf({ w: W, h: H }, { ...c.crop, x: c.crop.x + frame.x, y: c.crop.y + frame.y }, PRESETS[k]) : null;
-    if (at) placed[k] = at; else left.push(k);
-  }
-  if (sizes.includes("r9x16") && !own.r9x16) {
-    const plan = storyStrip(frame, box);
-    if (!plan) left.push("r9x16");
-    else {
-      billed.push(`9:16 擴圖${ntdLabel(EXPAND_NTD)}`);
-      try { own.r9x16 = { image: await pics.expand(await pics.crop(master, plan.strip), plan.canvas), area: plan.area }; }
-      catch (err) { left.push("r9x16"); notes.push(`9:16 擴圖失敗（${errText(err)}），其他尺寸已套用；這次最多已計費${billed.join("＋")}`); }
-    }
-  }
-  return { master: { image: master, area: { x0: box.x / W, y0: box.y / H, x1: (box.x + box.w) / W, y1: (box.y + box.h) / H } }, placed, own, left, notes };
-}
-/** measureMaster + placeSizes for a first run on `image`. */
-export async function planMaster(image: string, product: string | null, sizes: readonly PresetKey[], pics: PictureOps): Promise<MasterPlan> {
-  return placeSizes(await measureMaster(image, product, pics), sizes, {}, pics);
+  return { image: master, area: { x0: box.x / W, y0: box.y / H, x1: (box.x + box.w) / W, y1: (box.y + box.h) / H }, w: W, h: H };
 }
 
 /** Contrast on `st` as the renderer draws it: every picked size rendered for its text boxes, the background measured from
@@ -252,59 +203,32 @@ export async function drawOtherSizes(st: State, sizes: readonly PresetKey[], o: 
   return { pics, errs };
 }
 
-/** What paid work on a picked cell is paid against still holds: the main picture is the cell's picture (or the master
- *  「套用到所有尺寸」 made from it) with the product baked in, and that product is the one on the page now (a 換圖 after
- *  the pick must not pay for the old product). Checked when a button is offered and again before paid pictures apply. */
-function stillPicked(st: State, cell: OkCell, run: readonly string[] = []): boolean {
-  const m = mainOf(st);
-  return !!cell.product && cell.product === m.productImage && !!m.bgImage && (m.bgImage === cell.image || run.includes(m.bgImage)) && m.bgImageHasProduct;
-}
-
-/** The other picked sizes a picked cell can still be drawn at (stillPicked; a plain scene is cropped by every size for
- *  free). */
-export function otherSizesOf(st: State, cell: SceneCell | undefined): PresetKey[] {
-  if (!cell || cell.state !== "ok" || !stillPicked(st, cell)) return [];
-  return selectedSizes(st).filter((k) => k !== mainOf(st).preset);
-}
-/** The sizes of `left` (the ones 「套用到所有尺寸」 could not crop) that can still be drawn on their own -- the main size
- *  included: a main size no crop holds shows the master centred until it is drawn. */
-export function leftSizesOf(st: State, cell: SceneCell | undefined, applied: FlowView["applied"], left: readonly PresetKey[]): PresetKey[] {
-  if (!cell || cell.state !== "ok" || applied?.cell !== cell.image || !stillPicked(st, cell, applied.mains)) return [];
-  return selectedSizes(st).filter((k) => left.includes(k));
-}
-/** The sizes 「套用到所有尺寸」 would place for a picked cell: every picked size, while the cell (or its run) is still
- *  the main picture -- offered again only when a size was picked after the run (it has no placement of its own). */
-export function applySizesOf(st: State, cell: SceneCell | undefined, applied: FlowView["applied"]): PresetKey[] {
-  if (!cell || cell.state !== "ok") return [];
-  const run = applied?.cell === cell.image ? applied : null, sizes = selectedSizes(st);
-  if (!stillPicked(st, cell, run?.mains ?? [])) return [];
-  // the main size back on the free preview (undo after a run): offered again
-  // by reference: a run always writes a new area object, undo brings back the preview's own (cell.area)
-  const m = mainOf(st), preview = m.bgImage === cell.image && m.bgProductArea === cell.area;
-  return run && !preview && sizes.every((k) => run.sizes.includes(k)) ? [] : sizes;
+/** Size `k` still shows picked cell `cell` (its master, product baked in) and the product on the page is the one it was
+ *  drawn with (a 換圖 after the pick must not pay for the old product). Checked when the button is offered and again
+ *  before the paid pictures apply. */
+function stillShows(st: State, cell: OkCell, k: PresetKey): boolean {
+  const v = variantOf(st, k);
+  return !!cell.product && cell.product === mainOf(st).productImage && v.bgImage === cell.image && v.bgImageHasProduct;
 }
 
 /** The flow's actions on the page's state (`current` / `apply`) and its own view. Picks and other-size runs share one
- *  guardLane: the newest claim wins (contrast-run.ts), so an older pick's late pictures are dropped. */
+ *  guardLane: the newest claim wins (contrast-run.ts), so an older pick's late pictures are dropped. `blocked` = why a
+ *  product candidate (it also measures and outpaints) may not run on this account; null / absent = it may. */
 export function sceneFlow(deps: {
   current(): State; apply(fn: (prev: State) => State): void; view(fn: (v: FlowView) => FlowView): void;
   check(st: State): Promise<GuardResult>; generate?: Generate; areas?: DrawnAreas; pictures?: PictureOps;
+  blocked?(src: SceneSource): string | null;
 }) {
   const generate = deps.generate ?? generateBgPicture, areas = deps.areas ?? drawnAreas, pics = deps.pictures ?? browserPictures;
   const lane = guardLane<State, GuardResult>({ same: sameDrawInputs, current: deps.current, apply: deps.apply });
   const merge = (built: State, g: GuardResult): State => ({ ...built, ...g.patch, error: null });
   const failed = (what: string) => (prev: State, err: unknown): State => ({ ...prev, error: `對比檢查失敗（${errText(err)}）：${what}` });
   let drawId = 0, paidRuns = 0;
-  let applied: FlowView["applied"] = null; // the view's, kept here so the paid steps read it synchronously
-  const setApplied = (a: FlowView["applied"]) => { applied = a; };
-  const runOf = (cell: OkCell): readonly string[] => (applied?.cell === cell.image ? applied.mains : []);
-  // PaidWork per candidate picture (cleared only when new candidates are drawn)
-  const paidFor = new Map<string, PaidWork>();
-  const paidOf = (image: string): PaidWork | null => paidFor.get(image) ?? null;
-  const keepPaid = (image: string, w: Partial<PaidWork>) => {
-    const was = paidFor.get(image) ?? { frame: null, own: {} };
-    paidFor.set(image, { frame: w.frame ?? was.frame, own: { ...was.own, ...w.own } });
-  };
+  // per candidate master: its px size, and the sizes drawn on their own for it (paid). Kept until new candidates are
+  // drawn, so a re-pick, another candidate and back, or a failed check never drops or re-buys what was paid.
+  const sizeOf = new Map<string, { w: number; h: number }>();
+  const ownFor = new Map<string, Partial<Record<PresetKey, BakedPicture>>>();
+  const forget = () => { sizeOf.clear(); ownFor.clear(); };
   // Invariant: one paid run at a time, held from the click until its pictures are applied (contrast check included).
   // It holds `generating` (save / export / 清除設計 / sizes / AI 一鍵設計 / the other entry's buttons wait). Every entry
   // that claims the lane -- draw, drawOthers, hold (through paid()) and pick -- is refused HERE while it runs, not only
@@ -316,136 +240,139 @@ export function sceneFlow(deps: {
     try { await job(); return true; } finally { if (--paidRuns === 0) deps.apply((prev) => ({ ...prev, generating: false })); }
   };
 
-  /** Paid: `n` candidates -- with a product, 16:9 masters (MASTER_KEY's layout) with it composited in; a plain scene at
-   *  the main size. false = refused (a paid run is still in progress), nothing sent. */
+  /** Paid: `n` 16:9 candidates (MASTER_KEY's layout), each with its own composition direction; with a product each one
+   *  is finished into its master (finishMaster). false = refused (a paid run is still in progress), nothing sent. */
   function draw(st: State, n: number, src: SceneSource): Promise<boolean> { return paid(() => drawNow(st, n, src)); }
   async function drawNow(st: State, n: number, src: SceneSource): Promise<void> {
     const id = ++drawId;
     lane.claim(); // a pick still checking or other sizes still drawing belong to the old candidates
-    setApplied(null); paidFor.clear();
+    forget();
     deps.view(() => ({ ...EMPTY_VIEW, cells: Array.from({ length: n }, () => ({ state: "wait" })), src }));
     const cell = (i: number, c: SceneCell) => { if (id === drawId) deps.view((v) => ({ ...v, cells: v.cells.map((x, j) => (j === i ? c : x)) })); };
-    const m = mainOf(st), k = src.product ? MASTER_KEY : m.preset;
+    const all = (error: string) => { if (id === drawId) deps.view((v) => ({ ...v, cells: v.cells.map(() => ({ state: "err", error })) })); };
+    const blocked = src.product ? deps.blocked?.(src) ?? null : null;
+    if (blocked) { all(`${blocked}（合成商品要量商品、擴圖），未生成、未計費`); return; }
+    let a: Awaited<ReturnType<DrawnAreas>>;
     try {
-      const a = await areas(variantOf(m, k), k, src.model);
+      a = await areas(variantOf(mainOf(st), MASTER_KEY), MASTER_KEY, src.model);
       if (src.product && !a.product) throw new Error("no_product_area");
-      const prompt = src.product
-        ? compositePrompt({ scene: src.scene, productArea: a.product!, textArea: a.text, visible: a.visible })
-        : scenePrompt({ subject: src.scene, vibe: "", textArea: a.text, productArea: null });
-      const refs = src.product ? [src.product, ...src.styleRefs].slice(0, maxRefs(src.model)) : [];
-      await Promise.all(Array.from({ length: n }, async (_, i) => {
-        try { cell(i, { state: "ok", product: src.product, area: src.product ? a.product : null, image: await generate({ model: src.model, prompt, aspect: a.aspect, refs }) }); }
-        catch (err) { cell(i, { state: "err", error: `${errText(err)}（最多已計費${ntdLabel(imageNtd(src.model))}）` }); }
-      }));
-    } catch (err) {
-      // the layout could not be read: nothing was sent, nothing billed
-      if (id === drawId) deps.view((v) => ({ ...v, cells: v.cells.map(() => ({ state: "err", error: `版面讀取失敗（${errText(err)}），未生成、未計費` })) }));
-    }
+    } catch (err) { all(`版面讀取失敗（${errText(err)}），未生成、未計費`); return; } // nothing was sent
+    const prompt = src.product
+      ? compositePrompt({ scene: src.scene, productArea: a.product!, textArea: a.text, visible: a.visible })
+      : scenePrompt({ subject: src.scene, vibe: "", textArea: a.text, productArea: null });
+    const refs = src.product ? [src.product, ...src.styleRefs].slice(0, maxRefs(src.model)) : [];
+    await Promise.all(Array.from({ length: n }, async (_, i) => {
+      let image: string;
+      try { image = await generate({ model: src.model, prompt: withComposition(prompt, i), aspect: a.aspect, refs }); }
+      catch (err) { cell(i, { state: "err", error: `${errText(err)}（最多已計費${ntdLabel(imageNtd(src.model))}）` }); return; }
+      if (!src.product) { cell(i, { state: "ok", image, product: null, area: null }); return; }
+      try {
+        const mf = await finishMaster(image, src.product, pics, [`圖片${ntdLabel(imageNtd(src.model))}`]);
+        if (id === drawId) sizeOf.set(mf.image, { w: mf.w, h: mf.h });
+        cell(i, { state: "ok", image: mf.image, product: src.product, area: mf.area });
+      } catch (err) { cell(i, { state: "err", error: errText(err) }); }
+    }));
   }
 
-  /** Free: candidate `i` becomes the background of every picked size (a baked 16:9 master: each size cut around the
-   *  asked product area, askedPlacements; else centred), contrast checked. */
+  /** Free: candidate `i` becomes the background of every picked size -- its master through each size's own placement
+   *  (masterPlacements; a size no crop holds shows it centred and is offered its own drawing, leftOf), a plain scene
+   *  centred -- contrast checked. */
   async function pick(i: number, cell: OkCell): Promise<boolean> {
     if (paidRuns) return false;
-    if (applied?.cell === cell.image) { deps.view((v) => ({ ...v, picked: i })); return true; } // already on every size
+    // already on the design (a size still shows this master): clicking it again keeps every size's drag / zoom
+    const now = deps.current();
+    if (selectedSizes(now).some((k) => stillShows(now, cell, k))) { deps.view((v) => ({ ...v, picked: i })); return true; }
     const bg = sceneBackground(cell.image, cell.product, mainOf(deps.current()).productImage, cell.area);
     const token = lane.claim();
     let before: number | null = null;
     deps.view((v) => { before = v.picked; return { ...v, picked: i, sizeJobs: {} }; });
-    // an unreadable picture previews centred (free; 「套用到所有尺寸」 reads it again and says so if it still fails)
-    const pic = bg.bgImageHasProduct && cell.area ? await pics.size(cell.image).catch(() => null) : null;
-    // a plain scene under a product the program draws: grounding on
+    // an unreadable master shows centred on every size (free)
+    const pic = bg.bgImageHasProduct && cell.area
+      ? sizeOf.get(cell.image) ?? await pics.size(cell.image).then((p) => { sizeOf.set(cell.image, p); return p; }).catch(() => null)
+      : null;
     const ok = await lane.runAs(token, (prev) => {
       if (pic && cell.area) {
         const sizes = selectedSizes(prev);
-        return withMasterBackground(prev, { image: cell.image, area: cell.area }, askedPlacements(pic, cell.area, sizes), {}, sizes);
+        return withMasterBackground(prev, { image: cell.image, area: cell.area }, masterPlacements(pic, cell.area, sizes).placed, ownFor.get(cell.image) ?? {}, sizes);
       }
+      // a plain scene under a product the program draws: grounding on
       return { ...withSharedBackground(prev, bg), ...(!bg.bgImageHasProduct && prev.productImage ? { grounding: groundingOn(prev.grounding) } : {}) };
     }, deps.check, merge, failed("沒有換成這張場景，請再點一次。"));
-    // the run on the design ends only when a preview replaces it; a failed one leaves both (its left sizes keep buttons)
-    if (ok) { setApplied(null); deps.view((v) => ({ ...v, ...NO_APPLY })); }
-    else if (lane.isLatest(token)) deps.view((v) => ({ ...v, picked: before }));
+    if (!ok && lane.isLatest(token)) deps.view((v) => ({ ...v, picked: before }));
     return ok;
   }
 
-  /** Paid: other picked sizes drawn on their own from the picked cell (otherSizesOf), or with `only` just those sizes
-   *  「套用到所有尺寸」 could not crop (leftSizesOf, the main size included), applied while stillPicked holds.
-   *  false = refused (nothing to draw, or a paid run is still in progress), nothing sent. */
-  function drawOthers(cell: OkCell, src: SceneSource, mode: OtherSizesMode, only?: readonly PresetKey[]): Promise<boolean> {
-    const sizesNow = (st: State) => (only ? leftSizesOf(st, cell, applied, only) : otherSizesOf(st, cell));
-    if (!sizesNow(deps.current()).length) return Promise.resolve(false);
-    return paid(() => drawOthersNow(cell, src, mode, sizesNow, !!only));
-  }
-  async function drawOthersNow(cell: OkCell, src: SceneSource, mode: OtherSizesMode, sizesNow: (st: State) => PresetKey[], ofRun: boolean): Promise<void> {
-    const others = sizesNow(deps.current()), run = runOf(cell);
-    const token = lane.claim();
-    deps.view((v) => ({ ...v, sizeJobs: Object.fromEntries(others.map((k) => [k, SIZE_DRAWING])) }));
-    const { pics, errs } = await drawOtherSizes(deps.current(), others, { src, picked: cell.image, mode }, { generate, areas });
-    if (!lane.isLatest(token)) return; // a newer pick / draw owns the sizes now
-    // what they were paid against changed while they were drawn (main picture / product replaced, size dropped):
-    // those paid pictures are not applied -- say so per size
-    const now = deps.current(), gone = !stillPicked(now, cell, run), live = selectedSizes(now);
-    const billed = `（已計費${ntdLabel(imageNtd(otherSizesModel(src.model, mode)))}）`;
-    const unused = Object.keys(pics).filter((k) => gone || !live.includes(k as PresetKey))
-      .map((k) => [k, `${gone ? "主背景或商品已換" : "這個尺寸已取消"}，這張沒有套用${billed}`]);
-    deps.view((v) => ({ ...v, sizeJobs: { ...errs, ...Object.fromEntries(unused) } }));
-    if (gone || unused.length === Object.keys(pics).length) return;
-    // a size leaves `left` only once its picture is applied (a failed contrast check keeps its button)
-    // a size of the run whose drawing failed keeps what the run wrote (the master centred), never another size's picture
-    const landed = await lane.runAs(token, (prev) => {
-      if (!stillPicked(prev, cell, run)) return prev;
-      const sizes = others.filter((k) => selectedSizes(prev).includes(k) && (!ofRun || pics[k]));
-      return withSizeBackgrounds(prev, Object.fromEntries(sizes.flatMap((k) => (pics[k] ? [[k, pics[k]]] : []))), sizes);
-    }, deps.check, (built, g) => ({ ...built, ...g.patch }), failed("其他尺寸的圖沒有套用，請再按一次。"));
-    if (!landed) return;
-    if (ofRun) keepPaid(cell.image, { own: pics });
-    if (ofRun && applied?.cell === cell.image) setApplied({ ...applied, mains: [...applied.mains, ...Object.values(pics).map((p) => p!.image)] });
-    deps.view((v) => ({ ...v, applied: ofRun ? applied : v.applied, left: v.left.filter((k) => !(k in pics) || unused.some(([u]) => u === k)) }));
+  /** The picked sizes no crop of `cell`'s master holds that still show it (centred) -- offered their own priced drawing. */
+  function leftOf(st: State, cell: SceneCell | undefined): PresetKey[] {
+    if (!cell || cell.state !== "ok" || !cell.area) return [];
+    const pic = sizeOf.get(cell.image);
+    if (!pic) return [];
+    return masterPlacements(pic, cell.area, selectedSizes(st)).left.filter((k) => stillShows(st, cell, k));
   }
 
-  /** Paid (最多 applyAllNtd): planMaster on the picked cell, then every picked size gets the master and its placement in
-   *  one write (withMasterBackground), applied while stillPicked holds. A failure before there is a master applies
-   *  nothing, pays nothing more and says what was billed. false = refused (not offered, or a paid run in progress). */
-  function applyAll(cell: OkCell): Promise<boolean> {
-    if (!applySizesOf(deps.current(), cell, applied).length) return Promise.resolve(false);
-    return paid(() => applyAllNow(cell));
+  /** Sizes picked after `cell` was clicked (Codex R4-F1 F1): they still show its master but hold no placement of their
+   *  own (withMasterBackground writes one for every size it ran over), so they borrow the main size's -- placeAdded. */
+  function addedOf(st: State, cell: SceneCell | undefined): PresetKey[] {
+    if (!cell || cell.state !== "ok" || !cell.area || !sizeOf.get(cell.image)) return [];
+    const m = mainOf(st);
+    return selectedSizes(st).filter((k) => k !== m.preset && stillShows(st, cell, k) && m.sizeOverrides[k]?.bgImgScale === undefined);
   }
-  async function applyAllNow(cell: OkCell): Promise<void> {
-    const token = lane.claim(), sizes = selectedSizes(deps.current());
-    deps.view((v) => ({ ...v, applying: true, note: null, sizeJobs: {} })); // an earlier run stays until this one lands
-    // what this picture already paid for is reused (re-pick, sizes added, a failed check): only what is new may cost
-    let plan: MasterPlan;
-    try {
-      const mf = paidOf(cell.image)?.frame ?? await measureMaster(cell.image, cell.product, pics);
-      keepPaid(cell.image, { frame: mf });
-      plan = await placeSizes(mf, sizes, paidOf(cell.image)!.own, pics);
-      keepPaid(cell.image, { own: plan.own });
-    } catch (err) { deps.view((v) => ({ ...v, applying: false, note: errText(err) })); return; }
-    if (!lane.isLatest(token)) return;
-    const run = runOf(cell);
-    if (!stillPicked(deps.current(), cell, run)) {
-      deps.view((v) => ({ ...v, applying: false, note: "主背景或商品已換，沒有套用（量商品與擴圖最多已計費）" }));
-      return;
-    }
-    const ok = await lane.runAs(token, (prev) => {
-      if (!stillPicked(prev, cell, run)) return prev;
-      const live = selectedSizes(prev);
-      return withMasterBackground(prev, plan.master, plan.placed, plan.own, sizes.filter((k) => live.includes(k)));
-    }, deps.check, merge, failed("沒有套用到所有尺寸，請再按一次。"));
-    // every picture of the run counts as its main picture: any of its sizes may become the main size later
-    if (ok) setApplied({ cell: cell.image, mains: [...run, plan.master.image, ...Object.values(plan.own).map((p) => p!.image)], sizes });
-    // failed check: the design kept the earlier run (if any), so the view keeps it and its left sizes too
-    deps.view((v) => ({ ...v, applying: false, applied, left: ok ? plan.left : v.left,
-      note: ok ? plan.notes.join("；") || null : "沒有套用到所有尺寸（對比檢查失敗）；量商品與擴圖最多已計費" }));
+  /** Free: the addedOf sizes get their own placement on `cell`'s master (a size no crop holds: centred, then leftOf);
+   *  every other size keeps what it shows now (its placement, drag included, or its own drawn picture). */
+  async function placeAdded(cell: OkCell): Promise<boolean> {
+    const pic = sizeOf.get(cell.image), area = cell.area;
+    if (paidRuns || !pic || !area || !addedOf(deps.current(), cell).length) return false;
+    return lane.runAs(lane.claim(), (prev) => {
+      const added = addedOf(prev, cell), sizes = selectedSizes(prev);
+      if (!added.length) return prev;
+      const placed: Partial<Record<PresetKey, Pick<State, "bgImgScale" | "bgImgX" | "bgImgY">>> = masterPlacements(pic, area, added).placed;
+      const own: Partial<Record<PresetKey, BakedPicture>> = {};
+      for (const k of sizes) {
+        if (added.includes(k)) continue;
+        const v = variantOf(prev, k);
+        if (v.bgImage === cell.image) placed[k] = { bgImgScale: v.bgImgScale, bgImgX: v.bgImgX, bgImgY: v.bgImgY };
+        else if (v.bgImage && v.bgImageHasProduct) own[k] = { image: v.bgImage, area: v.bgProductArea };
+      }
+      return withMasterBackground(prev, { image: cell.image, area }, placed, own, sizes);
+    }, deps.check, merge, failed("新加的尺寸沒有套用這張，請再按一次。"));
+  }
+
+  /** Paid: the leftOf sizes drawn on their own from the picked master (R4-D extend), each applied while it still shows
+   *  that master. false = refused (nothing to draw, or a paid run is still in progress), nothing sent. */
+  function drawOthers(cell: OkCell, src: SceneSource, mode: OtherSizesMode): Promise<boolean> {
+    if (!leftOf(deps.current(), cell).length) return Promise.resolve(false);
+    return paid(() => drawOthersNow(cell, src, mode));
+  }
+  async function drawOthersNow(cell: OkCell, src: SceneSource, mode: OtherSizesMode): Promise<void> {
+    const others = leftOf(deps.current(), cell);
+    const token = lane.claim();
+    deps.view((v) => ({ ...v, sizeJobs: Object.fromEntries(others.map((k) => [k, SIZE_DRAWING])) }));
+    const { pics: drawn, errs } = await drawOtherSizes(deps.current(), others, { src, picked: cell.image, mode }, { generate, areas });
+    if (!lane.isLatest(token)) return; // a newer pick / draw owns the sizes now
+    // what they were paid against changed while they were drawn (master / product replaced, size dropped): those paid
+    // pictures are not applied -- say so per size
+    const now = deps.current(), live = selectedSizes(now);
+    const billed = `（已計費${ntdLabel(imageNtd(otherSizesModel(src.model, mode)))}）`;
+    const unused = new Map((Object.keys(drawn) as PresetKey[]).filter((k) => !live.includes(k) || !stillShows(now, cell, k))
+      .map((k) => [k, `${live.includes(k) ? "主背景或商品已換" : "這個尺寸已取消"}，這張沒有套用${billed}`]));
+    deps.view((v) => ({ ...v, sizeJobs: { ...errs, ...Object.fromEntries(unused) } }));
+    const use = (Object.keys(drawn) as PresetKey[]).filter((k) => !unused.has(k));
+    if (!use.length) return;
+    const picsOf = (ks: readonly PresetKey[]) => Object.fromEntries(ks.map((k) => [k, drawn[k]!])) as Partial<Record<PresetKey, BakedPicture>>;
+    const landed = await lane.runAs(token, (prev) => {
+      const sizes = use.filter((k) => selectedSizes(prev).includes(k) && stillShows(prev, cell, k));
+      return sizes.length ? withSizeBackgrounds(prev, picsOf(sizes), sizes) : prev;
+    }, deps.check, (built, g) => ({ ...built, ...g.patch }), failed("其他尺寸的圖沒有套用，請再按一次。"));
+    if (landed) ownFor.set(cell.image, { ...ownFor.get(cell.image), ...picsOf(use) });
   }
 
   /** Paid work that starts outside the flow and ends in candidates (AI 一鍵設計: the design call, then its scenes) holds
    *  the one paid slot for its whole span: the old candidates are cleared first and `drawHere` draws the new ones inside
    *  the slot. false = refused (another paid run holds it), nothing sent. */
   function hold(job: (drawHere: (st: State, n: number, src: SceneSource) => Promise<void>) => Promise<void>): Promise<boolean> {
-    return paid(async () => { drawId++; lane.claim(); setApplied(null); paidFor.clear(); deps.view(() => EMPTY_VIEW); await job(drawNow); });
+    return paid(async () => { drawId++; lane.claim(); forget(); deps.view(() => EMPTY_VIEW); await job(drawNow); });
   }
 
-  return { draw, pick, drawOthers, applyAll, hold, paidOf };
+  return { draw, pick, leftOf, addedOf, placeAdded, drawOthers, hold };
 }
 export type SceneFlow = ReturnType<typeof sceneFlow>;

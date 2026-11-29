@@ -7,6 +7,8 @@
 //    (+ margin where the picture leaves room for it: a product against the picture's edge gets none on that side);
 //    a size that cannot is `ok: false` (draw it on its own, priced). A box that is not a real box on the picture
 //    (zero / NaN / partly outside it) is refused, never cropped.
+// R4-F1 (operator 2026-11-30): the master is built per candidate (masterCanvas: frame + phone band outpainted) and the
+//    phone sizes are cut from the band (phoneCrop), so the free preview of a candidate IS the result.
 import { PRESETS, type PresetKey } from "./banner-state";
 import { FIELD_RANGES } from "./field-ranges";
 
@@ -85,22 +87,62 @@ export function placementOf(pic: { w: number; h: number }, crop: PxRect, size: {
 }
 
 /** Operator 2026-11-29 (one file for Stories + Reels): on 9:16 the product is ~30% tall, its centre at 48% (inside
- *  33-63%); the words take 14-31% and the bottom 35% stays free (composition.ts safe band). */
+ *  33-63%); the words take 14-31% and the bottom 35% stays free (composition.ts safe band). R4-F1: every phone size. */
 export const STORY_TARGET = { h: 0.30, cy: 0.48 } as const;
-/** The 9:16 picture built from the master: `strip` (master px, the product's column at its own scale) placed at
- *  `canvas.x / canvas.y` on a `canvas.W` x `canvas.H` canvas whose top and bottom are outpainted; `area` = the
- *  product's shares on that picture. null = the product does not fit the column (drawn on its own). */
-export function storyStrip(frame: PxRect, p: PxRect, margin = 0.04):
-  { strip: PxRect; canvas: { W: number; H: number; x: number; y: number }; area: { x0: number; y0: number; x1: number; y1: number } } | null {
-  const H = Math.round(p.h / STORY_TARGET.h), W = Math.round((H * 9) / 16), m = margin * W;
-  if (p.w + 2 * m > W || W > frame.w) return null;
-  const pcx = p.x + p.w / 2, pcy = p.y + p.h / 2, top = pcy - STORY_TARGET.cy * H; // master row of the canvas's top
-  const x = Math.round(clamp(pcx - W / 2, frame.x, frame.x + frame.w - W));
-  if (p.x - m < x || p.x + p.w + m > x + W) return null;
-  const y0 = Math.ceil(Math.max(frame.y, top)), y1 = Math.floor(Math.min(frame.y + frame.h, top + H));
-  if (y1 - y0 < p.h || y1 - y0 >= H) return null; // nothing to outpaint = not a 9:16 of this frame
-  const dy = Math.round(y0 - top);
-  const px0 = p.x - x, py0 = p.y - top;
-  return { strip: { x, y: y0, w: W, h: y1 - y0 }, canvas: { W, H, x: 0, y: dy },
-    area: { x0: px0 / W, y0: py0 / H, x1: (px0 + p.w) / W, y1: (py0 + p.h) / H } };
+
+/** R4-F1: the master canvas of a generated W x H picture with product box `p` (picture px) = the bounding box of the
+ *  picture, the 16:9 frame (MASTER_TARGET) and the phone band (the frame's x-range x the rows where the product is
+ *  STORY_TARGET tall). `expand` null = nothing passes the picture by more than OUTSIDE_TOLERANCE (no paid outpaint);
+ *  else the picture goes at x / y on a W x H canvas (ints). null = `p` is not a real box on the picture. */
+export function masterCanvas(W: number, H: number, p: PxRect): { expand: { W: number; H: number; x: number; y: number } | null } | null {
+  if (!boxOnPicture(W, H, p)) return null;
+  const fh = p.h / MASTER_TARGET.h, fw = fh * MASTER_RATIO, bh = p.h / STORY_TARGET.h, tol = OUTSIDE_TOLERANCE * fw;
+  const pcx = p.x + p.w / 2, pcy = p.y + p.h / 2, fx = pcx - MASTER_TARGET.cx * fw, fy = pcy - MASTER_TARGET.cy * fh, by = pcy - STORY_TARGET.cy * bh;
+  const x0 = Math.min(0, fx), y0 = Math.min(0, fy, by), x1 = Math.max(W, fx + fw), y1 = Math.max(H, fy + fh, by + bh);
+  if (-x0 <= tol && -y0 <= tol && x1 - W <= tol && y1 - H <= tol) return { expand: null };
+  const ix = Math.floor(x0), iy = Math.floor(y0);
+  return { expand: { W: Math.ceil(x1) - ix, H: Math.ceil(y1) - iy, x: -ix, y: -iy } };
+}
+
+/** R4-F1: the crop of phone size `k` on a W x H master: as tall as the phone band (product STORY_TARGET.h of it), product
+ *  centre at x .5 / y STORY_TARGET.cy, clamped inside the master and around the whole product. Too wide / tall for the
+ *  master or the product = not croppable (that size is drawn on its own). */
+export function phoneCrop(k: PresetKey, W: number, H: number, p: PxRect): MasterCrop {
+  if (!boxOnPicture(W, H, p)) return { key: k, ok: false, reason: "bad_box" };
+  const ps = PRESETS[k], r = ps.w / ps.h;
+  const h = Math.min(Math.round(p.h / STORY_TARGET.h), H), w = Math.round(h * r); // a band a few px past the master: fit
+  if (w > W) return { key: k, ok: false, reason: "product_too_wide" };
+  if (p.w > w) return { key: k, ok: false, reason: "product_too_wide" };
+  const pcx = p.x + p.w / 2, pcy = p.y + p.h / 2;
+  const x = clamp(clamp(pcx - w / 2, p.x + p.w - w, p.x), 0, W - w), y = clamp(clamp(pcy - STORY_TARGET.cy * h, p.y + p.h - h, p.y), 0, H - h);
+  const crop = { x: Math.round(x), y: Math.round(y), w, h };
+  return { key: k, ok: true, crop, out: { w: ps.w, h: ps.h }, upscale: ps.w / crop.w };
+}
+
+/** R4-F1: every size's crop on one master (`p` = the measured product, master px): wide sizes (group card / web) cut
+ *  inside the 16:9 frame (masterCrop), phone sizes from the phone band (phoneCrop). */
+export function cropOnMaster(k: PresetKey, W: number, H: number, p: PxRect): MasterCrop {
+  if (PRESETS[k].group === "phone") return phoneCrop(k, W, H, p);
+  const fm = frameMaster(W, H, p);
+  if (!fm) return { key: k, ok: false, reason: "bad_box" };
+  // the master holds the frame (masterCanvas); a frame still past it (no expand) is pulled onto it
+  const fw = Math.min(fm.frame.w, W), fh = Math.min(fm.frame.h, H);
+  const f = { x: clamp(fm.frame.x, 0, W - fw), y: clamp(fm.frame.y, 0, H - fh), w: fw, h: fh };
+  const inFrame = { ...p, x: p.x - f.x, y: p.y - f.y };
+  if (!boxOnPicture(f.w, f.h, inFrame)) return { key: k, ok: false, reason: "product_too_wide" };
+  const c = masterCrop(k, f.w, f.h, inFrame);
+  return c.ok ? { ...c, crop: { ...c.crop, x: Math.round(c.crop.x + f.x), y: Math.round(c.crop.y + f.y) } } : c;
+}
+
+/** R4-F1: the placement of every size of `sizes` on a `pic`-sized master with product `area` (shares); `left` = the
+ *  sizes no crop holds (shown centred, offered their own priced drawing). */
+export function masterPlacements(pic: { w: number; h: number }, area: { x0: number; y0: number; x1: number; y1: number }, sizes: readonly PresetKey[]):
+  { placed: Partial<Record<PresetKey, Placement>>; left: PresetKey[] } {
+  const p = { x: area.x0 * pic.w, y: area.y0 * pic.h, w: (area.x1 - area.x0) * pic.w, h: (area.y1 - area.y0) * pic.h };
+  const placed: Partial<Record<PresetKey, Placement>> = {}, left: PresetKey[] = [];
+  for (const k of sizes) {
+    const c = cropOnMaster(k, pic.w, pic.h, p), at = c.ok ? placementOf(pic, c.crop, PRESETS[k]) : null;
+    if (at) placed[k] = at; else left.push(k);
+  }
+  return { placed, left };
 }

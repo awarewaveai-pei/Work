@@ -1,34 +1,34 @@
 // Card R4-D (named tests): a candidate click spends nothing; the other-sizes button's price; the other sizes extend the
-// picked picture into each size's product area; both entries run the one scene flow.
+// picked picture into each size's product area; both entries run the one scene flow. R4-F1: every candidate a finished
+// 16:9 master (generate -> locate -> outpaint), a click puts it on every size (the preview is the result).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { INIT, IN_FLIGHT, PRESETS, designSig, pushHistory, restoreSnapshot, toggleSizePick, variantOf, type PresetKey, type State } from "./banner-state";
-import {
-  EMPTY_VIEW, EXPAND_NTD, LOCATE_NTD, applyAllLabel, applyAllNtd, applySizesOf, imageNtd, leftSizesOf, otherSizesLabel, otherSizesNtd, otherSizesOf, sceneFlow,
-  type FlowView, type OkCell, type PictureOps, type SceneSource,
-} from "./scene-flow";
+import { EMPTY_VIEW, imageNtd, otherSizesLabel, otherSizesNtd, sceneFlow, type FlowView, type OkCell, type PictureOps, type SceneSource } from "./scene-flow";
 import { areaOnCanvas, layoutBanner, REF_PX } from "./banner-layout";
 
-const PRODUCT = "data:image/png;base64,PPPP", SCENE = "data:image/png;base64,SSSS";
+const PRODUCT = "data:image/png;base64,PPPP", SCENE = "data:image/png;base64,SSSS", DRAWN = "data:image/png;base64,DRAWN";
 const areaOf: Record<string, { x0: number; y0: number; x1: number; y1: number }> = {
   r4x5: { x0: 0.3, y0: 0.5, x1: 0.7, y1: 0.95 }, r1x1: { x0: 0.3, y0: 0.4, x1: 0.7, y1: 0.95 }, r9x16: { x0: 0.25, y0: 0.6, x1: 0.75, y1: 0.95 }, r16x9: { x0: 0.6, y0: 0.2, x1: 0.95, y1: 0.9 },
 };
 const areas = vi.fn(async (_v: State, k: PresetKey) => ({
-  text: { x0: 0.05, y0: 0.05, x1: 0.55, y1: 0.4 }, product: areaOf[k], aspect: PRESETS_ASPECT[k], visible: { x0: 0, y0: 0, x1: 1, y1: 1 },
+  text: { x0: 0.05, y0: 0.05, x1: 0.55, y1: 0.4 }, product: areaOf[k] ?? areaOf.r16x9, aspect: PRESETS_ASPECT[k] ?? "16:9", visible: { x0: 0, y0: 0, x1: 1, y1: 1 },
 }));
 const PRESETS_ASPECT: Record<string, "4:5" | "9:16" | "16:9" | "1:1"> = { r1x1: "1:1", r4x5: "4:5", r9x16: "9:16", r16x9: "16:9" };
 const src: SceneSource = { scene: "spa counter", product: PRODUCT, model: "nano-banana-2", styleRefs: [] };
 // R4-E run 2: the AI drew the product 84% tall on a 2752 x 1536 picture
 const BIG = { x0: 1800 / 2752, y0: 225 / 1536, x1: 2160 / 2752, y1: 1505 / 1536 };
+// a product wider than any crop of its master: every size is left to its own drawing
+const WIDE = { x0: 0.05, y0: 0.4, x1: 0.95, y1: 0.6 };
 /** Picture work without a browser: sizes by name; an outpaint answers at its canvas, shrunk past 5000 px as bria does. */
-function fakePictures() {
+function fakePictures(box = BIG) {
   const sizes = new Map<string, { w: number; h: number }>([[SCENE, { w: 2752, h: 1536 }], ["data:image/png;base64,OTHER", { w: 2752, h: 1536 }]]);
   let n = 0;
   const pics = {
     size: vi.fn(async (s: string) => { const got = sizes.get(s); if (!got) throw new Error("unknown picture"); return got; }),
     crop: vi.fn(async (_s: string, r: { w: number; h: number }) => { const out = `data:image/jpeg;base64,CROP${++n}`; sizes.set(out, { w: Math.round(r.w), h: Math.round(r.h) }); return out; }),
-    locate: vi.fn(async () => BIG),
+    locate: vi.fn(async () => box),
     expand: vi.fn(async (_s: string, c: { W: number; H: number }) => {
       const k = Math.min(1, 5000 / Math.max(c.W, c.H)), out = `data:image/png;base64,EXP${++n}`;
       sizes.set(out, { w: Math.round(c.W * k), h: Math.round(c.H * k) }); return out;
@@ -37,26 +37,39 @@ function fakePictures() {
   return { pics, sizes };
 }
 
-function harness(start: State) {
+function harness(start: State, box = BIG) {
   let st = start, view: FlowView = EMPTY_VIEW;
   const generate = vi.fn(async () => SCENE);
-  const { pics, sizes } = fakePictures();
+  const { pics, sizes } = fakePictures(box);
   const flow = sceneFlow({
     current: () => st, apply: (fn) => { st = fn(st); }, view: (fn) => { view = fn(view); },
     check: async () => ({ patch: {}, unmet: [] } as never), generate, areas, pictures: pics,
   });
   return { flow, generate, pics, sizes, state: () => st, view: () => view };
 }
+/** One candidate drawn (paid) and clicked (free); returns its cell. */
+async function drawAndPick(h: { flow: ReturnType<typeof sceneFlow>; state(): State; view(): FlowView }): Promise<OkCell> {
+  await h.flow.draw(h.state(), 1, src);
+  const c = h.view().cells[0] as OkCell;
+  expect(c.state).toBe("ok");
+  expect(await h.flow.pick(0, c)).toBe(true);
+  return c;
+}
 const design: State = { ...INIT, preset: "r4x5", multiSizes: ["r9x16", "r16x9"], productImage: PRODUCT, aiBgCompositeProduct: true };
-const cell: OkCell = { state: "ok", image: SCENE, product: PRODUCT, area: areaOf.r4x5 };
+const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("R4-D 點縮圖＝免費預覽", () => {
-  it("picking a candidate applies it to the main size and calls no generation", async () => {
+  it("picking a candidate applies it to every size and calls nothing paid", async () => {
     const h = harness(design);
-    expect(await h.flow.pick(0, cell)).toBe(true);
+    await h.flow.draw(h.state(), 1, src);
+    const c = h.view().cells[0] as OkCell;
+    vi.clearAllMocks();
+    expect(await h.flow.pick(0, c)).toBe(true);
     expect(h.generate).not.toHaveBeenCalled();
-    expect(h.state()).toMatchObject({ bgImage: SCENE, bgImageHasProduct: true, bgProductArea: areaOf.r4x5 });
-    expect(variantOf(h.state(), "r9x16").bgImage).toBe(SCENE); // other sizes crop it until the paid button
+    expect(h.pics.locate).not.toHaveBeenCalled();
+    expect(h.pics.expand).not.toHaveBeenCalled();
+    expect(h.state()).toMatchObject({ bgImage: c.image, bgImageHasProduct: true, bgProductArea: c.area });
+    expect(variantOf(h.state(), "r9x16").bgImage).toBe(c.image);
     expect(h.view().picked).toBe(0);
   });
 });
@@ -72,19 +85,162 @@ describe("R4-D 生成其他尺寸的價錢", () => {
 });
 
 describe("R4-D 其他尺寸＝延伸選中的圖", () => {
-  it("each other size is one call: the picked picture then the product as references, that size's ratio and product area", async () => {
-    const h = harness(design);
-    await h.flow.pick(0, cell);
-    await h.flow.drawOthers(cell, src, "extend");
-    expect(h.generate).toHaveBeenCalledTimes(2);
+  it("each size no crop holds is one call: the picked master then the product as references, that size's ratio and product area", async () => {
+    const h = harness(design, WIDE);
+    const c = await drawAndPick(h);
+    expect(h.flow.leftOf(h.state(), c)).toEqual(["r9x16", "r4x5", "r16x9"]);
+    h.generate.mockClear();
+    h.generate.mockResolvedValue(DRAWN);
+    expect(await h.flow.drawOthers(c, src, "extend")).toBe(true);
+    expect(h.generate).toHaveBeenCalledTimes(3);
     for (const k of ["r9x16", "r16x9"] as const) {
       const call = (h.generate.mock.calls as unknown as [{ refs: string[]; aspect: string; prompt: string }][]).find(([o]) => o.aspect === PRESETS_ASPECT[k])![0];
-      expect(call.refs).toEqual([SCENE, PRODUCT]);
+      expect(call.refs).toEqual([c.image, PRODUCT]);
       expect(call.prompt).toContain("Redraw that SAME scene at this picture's aspect ratio");
       const a = areaOf[k], pc = (v: number) => `${Math.round(v * 100)}%`;
       expect(call.prompt).toContain(`x ${pc(a.x0)}-${pc(a.x1)}`);
       expect(variantOf(h.state(), k)).toMatchObject({ bgImageHasProduct: true, bgProductArea: a });
     }
+    expect(h.flow.leftOf(h.state(), c)).toEqual([]); // drawn: not offered again
+  });
+});
+
+describe("R4-D 付費生成中點縮圖不作廢已付費的圖", () => {
+  it("a pick while the other sizes are drawing is refused; the paid pictures still land", async () => {
+    const h = harness(design, WIDE);
+    const c = await drawAndPick(h);
+    const waiting: (() => void)[] = [];
+    h.generate.mockImplementation(() => new Promise<string>((r) => { waiting.push(() => r(SCENE)); }));
+    const release = () => waiting.splice(0).forEach((f) => f());
+    const run = h.flow.drawOthers(c, src, "extend");
+    await tick();
+    expect(h.state().generating).toBe(true);
+    expect(await h.flow.pick(1, { ...c, image: "data:image/png;base64,OTHER" })).toBe(false);
+    release(); await tick(); release();
+    await run;
+    expect(h.state()).toMatchObject({ bgImage: SCENE, generating: false });
+    expect(variantOf(h.state(), "r9x16").bgProductArea).toEqual(areaOf.r9x16);
+  });
+});
+
+describe("R4-D Codex F1 換商品後不付費畫舊商品", () => {
+  it("after 換圖 the picked cell offers no other sizes and the button spends nothing", async () => {
+    const h = harness(design, WIDE);
+    const c = await drawAndPick(h);
+    expect(h.flow.leftOf(h.state(), c).length).toBeGreaterThan(0);
+    Object.assign(h.state(), { productImage: "data:image/png;base64,NEWPRODUCT" });
+    expect(h.flow.leftOf(h.state(), c)).toEqual([]);
+    h.generate.mockClear();
+    expect(await h.flow.drawOthers(c, src, "extend")).toBe(false);
+    expect(h.generate).not.toHaveBeenCalled();
+  });
+});
+
+describe("R4-D Codex F2 付費中取消的尺寸不寫入", () => {
+  it("a size dropped while the other sizes draw gets no picture and is named as billed, not applied", async () => {
+    const h = harness(design, WIDE);
+    const c = await drawAndPick(h);
+    const waiting: (() => void)[] = [];
+    h.generate.mockImplementation(() => new Promise<string>((r) => { waiting.push(() => r(DRAWN)); }));
+    const release = () => waiting.splice(0).forEach((f) => f());
+    const run = h.flow.drawOthers(c, src, "extend");
+    await tick();
+    // StepSize disables the size buttons while generating; the flow must still hold if the picked sizes change
+    Object.assign(h.state(), toggleSizePick(h.state(), "r9x16"));
+    release(); await tick(); release();
+    await run;
+    expect(h.state().multiSizes).toEqual(["r16x9"]);
+    expect(h.state().sizeOverrides.r9x16?.bgImage).not.toBe(DRAWN);
+    expect(h.view().sizeJobs.r9x16).toMatch(/^這個尺寸已取消，這張沒有套用（已計費/);
+    expect(variantOf(h.state(), "r16x9").bgProductArea).toEqual(areaOf.r16x9);
+  });
+});
+
+/** A flow whose first contrast check (the pick) passes and later ones wait for `release`. */
+function slowCheckRig() {
+  let st: State = design, view: FlowView = EMPTY_VIEW, checking: (() => void) | null = null, checks = 0;
+  const generate = vi.fn(async () => SCENE);
+  const flow = sceneFlow({
+    current: () => st, apply: (fn) => { st = fn(st); }, view: (fn) => { view = fn(view); }, generate, areas, pictures: fakePictures(WIDE).pics,
+    check: () => { checks++; return checks === 1 ? Promise.resolve({ patch: {}, unmet: [] } as never)
+      : new Promise((r) => { checking = () => r({ patch: {}, unmet: [] } as never); }); },
+  });
+  return { flow, generate, state: () => st, view: () => view, release: () => checking?.(), checking: () => checking };
+}
+
+describe("R4-D Codex 複審 付費進行中不能再付費", () => {
+  it("while the paid pictures are still being contrast-checked, a second paid click and a new candidate draw are refused", async () => {
+    const h = slowCheckRig();
+    const c = await drawAndPick(h);
+    h.generate.mockClear();
+    const run = h.flow.drawOthers(c, src, "extend");
+    for (let i = 0; i < 20 && !h.checking(); i++) await tick();
+    expect(h.checking()).not.toBeNull();              // pictures drawn, contrast check pending
+    expect(h.generate).toHaveBeenCalledTimes(3);
+    expect(h.state().generating).toBe(true);
+    expect(await h.flow.drawOthers(c, src, "extend")).toBe(false);
+    expect(await h.flow.draw(h.state(), 2, src)).toBe(false);
+    expect(h.generate).toHaveBeenCalledTimes(3);      // nothing paid twice
+    h.release(); expect(await run).toBe(true);
+    expect(h.state().generating).toBe(false);
+    expect(variantOf(h.state(), "r9x16").bgProductArea).toEqual(areaOf.r9x16);
+    expect(h.view().sizeJobs).toEqual({});
+  });
+});
+
+describe("R4-D Codex 第三、四輪 AI 一鍵設計與付費場景互斥", () => {
+  it("AI 一鍵設計 pressed while paid other sizes are being checked is refused; the paid sizes still land", async () => {
+    const h = slowCheckRig();
+    const c = await drawAndPick(h);
+    const run = h.flow.drawOthers(c, src, "extend");
+    for (let i = 0; i < 20 && !h.checking(); i++) await tick();
+    const job = vi.fn(async () => {});
+    expect(await h.flow.hold(job)).toBe(false);
+    expect(job).not.toHaveBeenCalled();             // the design call is never sent
+    h.release(); expect(await run).toBe(true);
+    expect(variantOf(h.state(), "r9x16").bgProductArea).toEqual(areaOf.r9x16);
+    expect(h.view().picked).toBe(0);
+  });
+  it("while AI 一鍵設計's design call runs, 合成進場景 is refused; the design's own scenes are drawn", async () => {
+    const h = slowCheckRig();
+    let answer: (() => void) | null = null;
+    const design1 = h.flow.hold(async (drawHere) => {
+      await new Promise<void>((r) => { answer = r; });   // the paid design call
+      await drawHere(h.state(), 2, src);
+    });
+    await tick();
+    expect(h.state().generating).toBe(true);
+    expect(await h.flow.draw(h.state(), 3, src)).toBe(false);
+    answer!(); expect(await design1).toBe(true);
+    expect(h.generate).toHaveBeenCalledTimes(2);
+    expect(h.view().cells.map((c) => c.state)).toEqual(["ok", "ok"]);
+    expect(h.state().generating).toBe(false);
+    const ai = readFileSync(join(__dirname, "steps/StepAi.tsx"), "utf8");
+    expect(ai).toContain("await flow.hold(async (drawHere) => {");
+    expect(ai).toContain("await drawHere(applied, scenesWanted, {");
+    expect(ai).not.toMatch(/flow\.(draw|reset)\(/);
+  });
+});
+
+describe("R4-F1 候選量商品中拒絕第二筆", () => {
+  it("while a candidate's product is being measured, a pick, a candidate draw, other sizes and AI 一鍵設計 are refused", async () => {
+    const h = harness(design);
+    let answer: (() => void) | null = null;
+    h.pics.locate.mockImplementationOnce(() => new Promise((r) => { answer = () => r(BIG); }));
+    const run = h.flow.draw(h.state(), 1, src);
+    for (let i = 0; i < 20 && !answer; i++) await tick();
+    expect(h.state().generating).toBe(true);
+    const other: OkCell = { state: "ok", image: "data:image/png;base64,OTHER", product: PRODUCT, area: BIG };
+    expect(await h.flow.pick(0, other)).toBe(false);
+    expect(await h.flow.draw(h.state(), 2, src)).toBe(false);
+    expect(await h.flow.drawOthers(other, src, "extend")).toBe(false);
+    const job = vi.fn(async () => {});
+    expect(await h.flow.hold(job)).toBe(false);
+    expect(job).not.toHaveBeenCalled();
+    answer!(); expect(await run).toBe(true);
+    expect(h.generate).toHaveBeenCalledTimes(1);
+    expect(h.pics.locate).toHaveBeenCalledTimes(1);
+    expect(h.state().generating).toBe(false);
   });
 });
 
@@ -101,127 +257,6 @@ describe("R4-D 兩個入口共用一套流程", () => {
       expect(src).toContain("<ScenePicker ");
       expect(src).not.toMatch(/useSceneFlow\(|compositeSizes|compositePrompt|drawnAreas/);
     }
-  });
-});
-
-describe("R4-D 付費生成中點縮圖不作廢已付費的圖", () => {
-  it("a pick while the other sizes are drawing is refused; the paid pictures still land", async () => {
-    const h = harness(design);
-    await h.flow.pick(0, cell);
-    const waiting: (() => void)[] = [];
-    h.generate.mockImplementation(() => new Promise<string>((r) => { waiting.push(() => r(SCENE)); }));
-    const release = () => waiting.splice(0).forEach((f) => f());
-    const run = h.flow.drawOthers(cell, src, "extend");
-    await new Promise((r) => setTimeout(r, 0));
-    expect(h.state().generating).toBe(true);
-    expect(await h.flow.pick(1, { ...cell, image: "data:image/png;base64,OTHER" })).toBe(false);
-    release(); await new Promise((r) => setTimeout(r, 0)); release();
-    await run;
-    expect(h.state()).toMatchObject({ bgImage: SCENE, generating: false });
-    expect(variantOf(h.state(), "r9x16").bgProductArea).toEqual(areaOf.r9x16);
-  });
-});
-
-describe("R4-D Codex F1 換商品後不付費畫舊商品", () => {
-  it("after 換圖 the picked cell offers no other sizes and the button spends nothing", async () => {
-    const h = harness(design);
-    await h.flow.pick(0, cell);
-    expect(otherSizesOf(h.state(), cell)).toEqual(["r9x16", "r16x9"]);
-    const swapped: State = { ...h.state(), productImage: "data:image/png;base64,NEWPRODUCT" };
-    expect(otherSizesOf(swapped, cell)).toEqual([]);
-    const h2 = harness(swapped);
-    await h2.flow.drawOthers(cell, src, "extend");
-    expect(h2.generate).not.toHaveBeenCalled();
-  });
-});
-
-describe("R4-D Codex F2 付費中取消的尺寸不寫入", () => {
-  it("a size dropped while the other sizes draw gets no picture and is named as billed, not applied", async () => {
-    const h = harness(design);
-    await h.flow.pick(0, cell);
-    const waiting: (() => void)[] = [];
-    h.generate.mockImplementation(() => new Promise<string>((r) => { waiting.push(() => r(SCENE)); }));
-    const release = () => waiting.splice(0).forEach((f) => f());
-    const run = h.flow.drawOthers(cell, src, "extend");
-    await new Promise((r) => setTimeout(r, 0));
-    // StepSize disables the size buttons while generating; the flow must still hold if the picked sizes change
-    const dropped = toggleSizePick(h.state(), "r9x16");
-    Object.assign(h.state(), dropped);
-    release(); await new Promise((r) => setTimeout(r, 0)); release();
-    await run;
-    expect(h.state().multiSizes).toEqual(["r16x9"]);
-    expect(h.state().sizeOverrides.r9x16?.bgImage).toBeUndefined();
-    expect(h.view().sizeJobs.r9x16).toMatch(/^這個尺寸已取消，這張沒有套用（已計費/);
-    expect(variantOf(h.state(), "r16x9").bgProductArea).toEqual(areaOf.r16x9);
-  });
-});
-
-describe("R4-D Codex 複審 付費進行中不能再付費", () => {
-  it("while the paid pictures are still being contrast-checked, a second paid click and a new candidate draw are refused", async () => {
-    let st: State = design, view: FlowView = EMPTY_VIEW, checking: (() => void) | null = null, checks = 0;
-    const generate = vi.fn(async () => SCENE);
-    const flow = sceneFlow({
-      current: () => st, apply: (fn) => { st = fn(st); }, view: (fn) => { view = fn(view); }, generate, areas, pictures: fakePictures().pics,
-      check: () => { checks++; return checks === 1 ? Promise.resolve({ patch: {}, unmet: [] } as never)
-        : new Promise((r) => { checking = () => r({ patch: {}, unmet: [] } as never); }); },
-    });
-    await flow.pick(0, cell);
-    const run = flow.drawOthers(cell, src, "extend");
-    for (let i = 0; i < 20 && !checking; i++) await new Promise((r) => setTimeout(r, 0));
-    expect(checking).not.toBeNull();               // pictures drawn, contrast check pending
-    expect(generate).toHaveBeenCalledTimes(2);
-    expect(st.generating).toBe(true);
-    expect(await flow.drawOthers(cell, src, "extend")).toBe(false);
-    expect(await flow.draw(st, 2, src)).toBe(false);
-    expect(generate).toHaveBeenCalledTimes(2);     // nothing paid twice
-    checking!(); expect(await run).toBe(true);
-    expect(st.generating).toBe(false);
-    expect(variantOf(st, "r9x16").bgProductArea).toEqual(areaOf.r9x16);
-    expect(view.sizeJobs).toEqual({});
-  });
-});
-
-describe("R4-D Codex 第三、四輪 AI 一鍵設計與付費場景互斥", () => {
-  const rig = () => {
-    let st: State = design, view: FlowView = EMPTY_VIEW, checking: (() => void) | null = null, checks = 0;
-    const generate = vi.fn(async () => SCENE);
-    const flow = sceneFlow({
-      current: () => st, apply: (fn) => { st = fn(st); }, view: (fn) => { view = fn(view); }, generate, areas, pictures: fakePictures().pics,
-      check: () => { checks++; return checks === 1 ? Promise.resolve({ patch: {}, unmet: [] } as never)
-        : new Promise((r) => { checking = () => r({ patch: {}, unmet: [] } as never); }); },
-    });
-    return { flow, generate, st: () => st, view: () => view, release: () => checking?.(), checking: () => checking };
-  };
-  it("AI 一鍵設計 pressed while paid other sizes are being checked is refused; the paid sizes still land", async () => {
-    const h = rig();
-    await h.flow.pick(0, cell);
-    const run = h.flow.drawOthers(cell, src, "extend");
-    for (let i = 0; i < 20 && !h.checking(); i++) await new Promise((r) => setTimeout(r, 0));
-    const job = vi.fn(async () => {});
-    expect(await h.flow.hold(job)).toBe(false);
-    expect(job).not.toHaveBeenCalled();             // the design call is never sent
-    h.release(); expect(await run).toBe(true);
-    expect(variantOf(h.st(), "r9x16").bgProductArea).toEqual(areaOf.r9x16);
-    expect(h.view().picked).toBe(0);
-  });
-  it("while AI 一鍵設計's design call runs, 合成進場景 is refused; the design's own scenes are drawn", async () => {
-    const h = rig();
-    let answer: (() => void) | null = null;
-    const design1 = h.flow.hold(async (drawHere) => {
-      await new Promise<void>((r) => { answer = r; });   // the paid design call
-      await drawHere(h.st(), 2, src);
-    });
-    await new Promise((r) => setTimeout(r, 0));
-    expect(h.st().generating).toBe(true);
-    expect(await h.flow.draw(h.st(), 3, src)).toBe(false);
-    answer!(); expect(await design1).toBe(true);
-    expect(h.generate).toHaveBeenCalledTimes(2);
-    expect(h.view().cells.map((c) => c.state)).toEqual(["ok", "ok"]);
-    expect(h.st().generating).toBe(false);
-    const ai = readFileSync(join(__dirname, "steps/StepAi.tsx"), "utf8");
-    expect(ai).toContain("await flow.hold(async (drawHere) => {");
-    expect(ai).toContain("await drawHere(applied, scenesWanted, {");
-    expect(ai).not.toMatch(/flow\.(draw|reset)\(/);
   });
 });
 
@@ -256,9 +291,8 @@ describe("R4-D Codex 第六輪 等長的新圖也進復原紀錄", () => {
   });
 });
 
-// ── R4-E (named tests): one 16:9 master, every size = that master + its own placement ──
-const all: State = { ...design, multiSizes: ["r9x16", "r1x1", "r4x3", "r16x9", "r3x1"] };
-const master: OkCell = { state: "ok", image: SCENE, product: PRODUCT, area: { x0: 0.6, y0: 0.2, x1: 0.95, y1: 0.9 } };
+// ── R4-F1 (named tests): every candidate a finished 16:9 master; a click puts it on every size, preview = result ──
+const ALL_SIZES = Object.keys(PRESETS) as PresetKey[];
 /** Where the renderer draws picture-share `a` on a `size` canvas, NOT clipped (banner-layers.ts 背景). */
 const drawn = (a: { x0: number; y0: number; x1: number; y1: number }, pic: { w: number; h: number }, v: State, size: { w: number; h: number }) => {
   const sc = Math.max(size.w / pic.w, size.h / pic.h) * v.bgImgScale, sw = pic.w * sc, sh = pic.h * sc;
@@ -266,91 +300,95 @@ const drawn = (a: { x0: number; y0: number; x1: number; y1: number }, pic: { w: 
   return { x: left + a.x0 * sw, y: top + a.y0 * sh, w: (a.x1 - a.x0) * sw, h: (a.y1 - a.y0) * sh };
 };
 
-describe("R4-E 套用到所有尺寸＝量＋擴圖＋各尺寸位置", () => {
-  it("the price names the most it spends; one measure, the master and 9:16's column outpainted, no picture redrawn", async () => {
-    expect(applyAllNtd(["r4x5", "r16x9"])).toBeCloseTo(LOCATE_NTD + EXPAND_NTD);
-    expect(applyAllNtd(["r4x5", "r9x16"])).toBeCloseTo(LOCATE_NTD + 2 * EXPAND_NTD);
-    expect(applyAllLabel(["r4x5", "r9x16"])).toMatch(/^套用到所有 2 個尺寸（最多 NT\$/);
-    const h = harness(all);
-    await h.flow.pick(0, master);
-    expect(applySizesOf(h.state(), master, h.view().applied)).toEqual(["r9x16", "r4x5", "r1x1", "r4x3", "r16x9", "r3x1"]);
-    expect(await h.flow.applyAll(master)).toBe(true);
-    expect(h.pics.locate).toHaveBeenCalledTimes(1);
-    expect(h.pics.expand).toHaveBeenCalledTimes(2);
-    expect(h.generate).not.toHaveBeenCalled();
-    expect(h.view().applied?.mains).toEqual([h.state().bgImage, variantOf(h.state(), "r9x16").bgImage]);
-    expect(applySizesOf(h.state(), master, h.view().applied)).toEqual([]); // applied: the button is gone, not paid twice
+describe("R4-F1 候選＝各自構圖、各自量好補齊的 16:9 底圖", () => {
+  it("3 candidates: 3 distinct prompts with the same scene / product-area text; each one generate, locate and expand", async () => {
+    const h = harness(design);
+    expect(await h.flow.draw(h.state(), 3, src)).toBe(true);
+    const prompts = (h.generate.mock.calls as unknown as [{ prompt: string; aspect: string }][]).map(([o]) => o);
+    expect(new Set(prompts.map((o) => o.prompt)).size).toBe(3);
+    const shared = prompts.map((o) => o.prompt.slice(0, o.prompt.indexOf(" Composition of this version:")));
+    expect(new Set(shared).size).toBe(1);
+    expect(shared[0]).toContain("spa counter");
+    const a = areaOf.r16x9, pc = (v: number) => `${Math.round(v * 100)}%`;
+    expect(shared[0]).toContain(`x ${pc(a.x0)}-${pc(a.x1)}`);
+    expect(prompts.every((o) => o.aspect === "16:9")).toBe(true);
+    expect(h.pics.locate).toHaveBeenCalledTimes(3);
+    expect(h.pics.expand).toHaveBeenCalledTimes(3);
+    const cells = h.view().cells as OkCell[];
+    expect(cells.map((c) => c.state)).toEqual(["ok", "ok", "ok"]);
+    for (const c of cells) expect(c.image).toMatch(/EXP/); // the finished master, not the raw picture
   });
-
-  it("每個尺寸的商品框完整在畫面內 -- through its own placement, still a drag of the one master", async () => {
-    const h = harness(all);
-    await h.flow.pick(0, master);
-    await h.flow.applyAll(master);
-    const st = h.state(), mainPic = st.bgImage!, pic = h.sizes.get(mainPic)!;
-    expect(h.view().left).toEqual([]);
-    for (const k of ["r4x5", "r1x1", "r4x3", "r16x9", "r3x1"] as PresetKey[]) {
-      const v = variantOf(st, k), size = PRESETS[k];
-      expect(v.bgImage).toBe(mainPic); // the master itself, no cropped copy
-      expect(v.bgImageHasProduct).toBe(true);
-      const b = drawn(v.bgProductArea!, pic, v, size);
-      expect(b.x).toBeGreaterThanOrEqual(0); expect(b.y).toBeGreaterThanOrEqual(0);
-      expect(b.x + b.w).toBeLessThanOrEqual(size.w + 0.5); expect(b.y + b.h).toBeLessThanOrEqual(size.h + 0.5);
-      expect(areaOnCanvas(v.bgProductArea!, pic, v, size.w, size.h)!.h).toBeCloseTo(b.h, 3);
-    }
-    const story = variantOf(st, "r9x16");
-    expect(story.bgImage).not.toBe(mainPic); // its own outpainted column, centred
-    expect(story).toMatchObject({ bgImgScale: 1, bgImgX: 0, bgImgY: 0, bgImageHasProduct: true });
-    expect(story.bgProductArea!.y0).toBeGreaterThanOrEqual(0.33 - 0.005);
-    expect(story.bgProductArea!.y1).toBeLessThanOrEqual(0.63 + 0.005);
-  });
-});
-
-describe("R4-E 量不到商品／擴圖失敗＝不扣第二次、說明已計費", () => {
-  it("no box: nothing else is paid, nothing applied, the note says the measure was billed", async () => {
-    const h = harness(all);
-    await h.flow.pick(0, master);
-    const before = h.state();
+  it("locate fails: that candidate is an err cell naming what was billed, its outpaint is never called", async () => {
+    const h = harness(design);
     h.pics.locate.mockRejectedValueOnce(new Error("product_not_found"));
-    expect(await h.flow.applyAll(master)).toBe(true);
+    await h.flow.draw(h.state(), 1, src);
+    const c = h.view().cells[0];
+    expect(c.state).toBe("err");
+    expect(c.state === "err" && c.error).toMatch(/^量不到商品（product_not_found）；最多已計費圖片.*＋量商品/);
     expect(h.pics.expand).not.toHaveBeenCalled();
-    expect(h.generate).not.toHaveBeenCalled();
-    expect(h.state().bgImage).toBe(before.bgImage);
-    expect(h.state().sizeOverrides).toEqual(before.sizeOverrides);
-    expect(h.view().note).toMatch(/^量不到商品（product_not_found），沒有套用；最多已計費量商品/);
-    expect(h.state().generating).toBe(false);
   });
-  it("the master's outpaint fails: no second outpaint, nothing applied, both charges named", async () => {
-    const h = harness(all);
-    await h.flow.pick(0, master);
-    const before = h.state();
-    h.pics.expand.mockRejectedValueOnce(new Error("genfill_failed"));
-    await h.flow.applyAll(master);
-    expect(h.pics.expand).toHaveBeenCalledTimes(1);
-    expect(h.state().sizeOverrides).toEqual(before.sizeOverrides);
-    expect(h.view().note).toMatch(/^底圖擴圖失敗（genfill_failed），沒有套用；最多已計費量商品.*＋擴圖/);
+  it("a plain scene is drawn 16:9 too, with no locate / expand", async () => {
+    const h = harness({ ...design, productImage: null });
+    await h.flow.draw(h.state(), 2, { ...src, product: null });
+    expect((h.generate.mock.calls as unknown as [{ aspect: string }][]).map(([o]) => o.aspect)).toEqual(["16:9", "16:9"]);
+    expect(h.pics.locate).not.toHaveBeenCalled();
+    expect(h.pics.expand).not.toHaveBeenCalled();
   });
 });
 
-describe("R4-E 付費中拒絕第二筆", () => {
-  it("while 套用到所有尺寸 is measuring, a second apply, a pick, a candidate draw, other sizes and AI 一鍵設計 are refused", async () => {
-    const h = harness(all);
-    await h.flow.pick(0, master);
-    let answer: (() => void) | null = null;
-    h.pics.locate.mockImplementationOnce(() => new Promise((r) => { answer = () => r(BIG); }));
-    const run = h.flow.applyAll(master);
-    await new Promise((r) => setTimeout(r, 0));
-    expect(h.state().generating).toBe(true);
-    expect(await h.flow.applyAll(master)).toBe(false);
-    expect(await h.flow.pick(1, { ...master, image: "data:image/png;base64,OTHER" })).toBe(false);
-    expect(await h.flow.draw(h.state(), 2, src)).toBe(false);
-    expect(await h.flow.drawOthers(master, src, "extend")).toBe(false);
-    const job = vi.fn(async () => {});
-    expect(await h.flow.hold(job)).toBe(false);
-    expect(job).not.toHaveBeenCalled();
-    answer!(); expect(await run).toBe(true);
-    expect(h.pics.locate).toHaveBeenCalledTimes(1);
+describe("R4-F1 點一張＝每個尺寸的商品框完整在畫面內", () => {
+  it("Codex F1: a size picked after the click gets its own placement (free) and keeps the other sizes' drags", async () => {
+    const h = harness({ ...design, multiSizes: ["r16x9"] });
+    const c = await drawAndPick(h);
+    Object.assign(h.state(), { sizeOverrides: { ...h.state().sizeOverrides, r16x9: { ...h.state().sizeOverrides.r16x9, bgImgX: 0.01 } } });
+    Object.assign(h.state(), toggleSizePick(h.state(), "r9x16"));
+    expect(h.flow.addedOf(h.state(), c)).toEqual(["r9x16"]);
+    vi.clearAllMocks();
+    expect(await h.flow.placeAdded(c)).toBe(true);
     expect(h.generate).not.toHaveBeenCalled();
-    expect(h.state().generating).toBe(false);
+    expect(h.flow.addedOf(h.state(), c)).toEqual([]);
+    const st = h.state(), pic = h.sizes.get(c.image)!, v = variantOf(st, "r9x16"), size = PRESETS.r9x16;
+    const b = drawn(v.bgProductArea!, pic, v, size);
+    expect(b.x).toBeGreaterThanOrEqual(-0.5); expect(b.x + b.w).toBeLessThanOrEqual(size.w + 0.5);
+    expect(variantOf(st, "r16x9").bgImgX).toBe(0.01);
+    expect(await h.flow.pick(0, c)).toBe(true);           // Codex round 2: clicking it again keeps the drag
+    expect(variantOf(h.state(), "r16x9").bgImgX).toBe(0.01);
+  });
+  it("all 12 sizes (R4-E run-2 picture: 2752x1536, product x1800 y225 w360 h1280) through their own placement", async () => {
+    const h = harness({ ...design, multiSizes: ALL_SIZES.filter((k) => k !== "r4x5") });
+    const c = await drawAndPick(h);
+    expect(h.generate).toHaveBeenCalledTimes(1); // the click spent nothing
+    const st = h.state(), pic = h.sizes.get(c.image)!;
+    expect(h.flow.leftOf(st, c)).toEqual([]);
+    for (const k of ALL_SIZES) {
+      const v = variantOf(st, k), size = PRESETS[k];
+      expect(v).toMatchObject({ bgImage: c.image, bgImageHasProduct: true });
+      const b = drawn(v.bgProductArea!, pic, v, size);
+      expect(b.x).toBeGreaterThanOrEqual(-0.5); expect(b.y).toBeGreaterThanOrEqual(-0.5);
+      expect(b.x + b.w).toBeLessThanOrEqual(size.w + 0.5); expect(b.y + b.h).toBeLessThanOrEqual(size.h + 0.5);
+    }
+  });
+  it("phone sizes with a full word stack: no text box over the product, everything inside; 9:16 inside 14-65%", async () => {
+    const full: State = { ...design, multiSizes: ["r9x16", "r2x3", "r3x4", "r1x1"],
+      headline: "不會畫畫也能被療癒的週末午後", subtext: "週末兩小時，跟著老師畫出第一幅作品", showPrice: true, priceNow: "NT$1,280", priceWas: "NT$1,600",
+      ctaText: "立即報名", trustType: "stars", trustStars: 5, trustText: "4.9 分" };
+    const h = harness(full);
+    const c = await drawAndPick(h);
+    const pic = h.sizes.get(c.image)!;
+    const measure = { text: (font: string, t: string) => { const px = Number(/(\d+)px/.exec(font)?.[1] ?? REF_PX); return Array.from(t).reduce((n, ch) => n + (/[　-鿿]/.test(ch) ? px : px * 0.55), 0); },
+      image: (s: string) => (s === c.image ? pic : s === PRODUCT ? { w: 800, h: 1000 } : null) };
+    const hit = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => a.x < b.x + b.w - 1 && b.x < a.x + a.w - 1 && a.y < b.y + b.h - 1 && b.y < a.y + a.h - 1;
+    for (const k of ["r9x16", "r2x3", "r3x4", "r4x5", "r1x1"] as PresetKey[]) {
+      const size = PRESETS[k], L = layoutBanner(variantOf(h.state(), k), size, measure);
+      const prod = L.product!.box, words = (["headline", "subtext", "price", "cta", "trust"] as const).flatMap((e) => (L.boxes[e] ? [L.boxes[e]!] : []));
+      expect(words.length, k).toBe(5);
+      for (const b of [prod, ...words]) {
+        expect(b.x, k).toBeGreaterThanOrEqual(-1); expect(b.y, k).toBeGreaterThanOrEqual(-1);
+        expect(b.x + b.w, k).toBeLessThanOrEqual(size.w + 1); expect(b.y + b.h, k).toBeLessThanOrEqual(size.h + 1);
+      }
+      for (const b of words) expect(hit(b, prod), `${k} word over the product`).toBe(false);
+      if (k === "r9x16") for (const b of [prod, ...words]) { expect(b.y).toBeGreaterThanOrEqual(0.14 * size.h - 1); expect(b.y + b.h).toBeLessThanOrEqual(0.65 * size.h + 1); }
+    }
   });
 });
 
@@ -368,145 +406,5 @@ describe("R4-E 舊設計載入不變", () => {
       const size = PRESETS[k];
       expect(layoutBanner(variantOf(old, k), size, measure).product?.box).toEqual(areaOnCanvas(area, pic, { bgImgScale: 1, bgImgX: 0, bgImgY: 0 }, size.w, size.h));
     }
-  });
-});
-
-describe("R4-E Codex F1/F2 裁不進的尺寸（含主尺寸）可補畫，檢查失敗按鈕不消失", () => {
-  const WIDE = { x0: 0.3, y0: 0.4, x1: 0.95, y1: 0.6 }; // too wide for a square crop of the frame
-  const square: State = { ...design, preset: "r1x1", multiSizes: ["r16x9"] };
-  it("the main size no crop holds is offered and drawn on its own; a failed contrast check keeps it offered", async () => {
-    let st: State = square, view: FlowView = EMPTY_VIEW, checks = 0, failNext = false;
-    const { pics } = fakePictures();
-    pics.locate.mockResolvedValue(WIDE);
-    const generate = vi.fn(async () => "data:image/png;base64,DRAWN11");
-    const flow = sceneFlow({
-      current: () => st, apply: (fn) => { st = fn(st); }, view: (fn) => { view = fn(view); }, generate, areas, pictures: pics,
-      check: async () => { checks++; if (failNext) throw new Error("contrast"); return { patch: {}, unmet: [] } as never; },
-    });
-    await flow.pick(0, master);
-    await flow.applyAll(master);
-    expect(view.left).toContain("r1x1");
-    const left = leftSizesOf(st, master, view.applied, view.left);
-    expect(left).toContain("r1x1");
-    failNext = true;
-    expect(await flow.drawOthers(master, src, "extend", left)).toBe(true);
-    expect(view.left).toContain("r1x1"); // paid picture not applied: its button stays
-    failNext = false;
-    expect(await flow.drawOthers(master, src, "extend", leftSizesOf(st, master, view.applied, view.left))).toBe(true);
-    expect(st.bgImage).toBe("data:image/png;base64,DRAWN11");
-    expect(view.left).not.toContain("r1x1");
-    expect(checks).toBeGreaterThan(2);
-  });
-});
-
-describe("R4-E Codex 第二輪 同批補畫部分成功", () => {
-  it("main 1:1 drawn, 9:16 failed: 9:16 is still offered and still shows the master, not the 1:1 picture", async () => {
-    let st: State = { ...design, preset: "r1x1", multiSizes: ["r9x16"] }, view: FlowView = EMPTY_VIEW;
-    const { pics } = fakePictures();
-    pics.locate.mockResolvedValue({ x0: 0.3, y0: 0.4, x1: 0.95, y1: 0.6 });
-    const generate = vi.fn(async (o: { aspect: string }) => { if (o.aspect === "9:16") throw new Error("busy"); return "data:image/png;base64,DRAWN11"; });
-    const flow = sceneFlow({
-      current: () => st, apply: (fn) => { st = fn(st); }, view: (fn) => { view = fn(view); }, generate, areas, pictures: pics,
-      check: async () => ({ patch: {}, unmet: [] } as never),
-    });
-    await flow.pick(0, master);
-    await flow.applyAll(master);
-    const masterPic = st.bgImage;
-    expect(view.left).toEqual(expect.arrayContaining(["r1x1", "r9x16"]));
-    await flow.drawOthers(master, src, "extend", leftSizesOf(st, master, view.applied, view.left));
-    expect(st.bgImage).toBe("data:image/png;base64,DRAWN11");
-    expect(variantOf(st, "r9x16").bgImage).toBe(masterPic);
-    expect(leftSizesOf(st, master, view.applied, view.left)).toEqual(["r9x16"]);
-  });
-});
-
-describe("R4-E Codex 第三輪 套用後加尺寸／預覽失敗", () => {
-  it("a size picked after the run offers the button again; a failed preview of another candidate keeps the run", async () => {
-    let st: State = { ...design, multiSizes: ["r16x9"] }, view: FlowView = EMPTY_VIEW, fail = false;
-    const flow = sceneFlow({
-      current: () => st, apply: (fn) => { st = fn(st); }, view: (fn) => { view = fn(view); }, generate: vi.fn(async () => SCENE), areas,
-      pictures: fakePictures().pics, check: async () => { if (fail) throw new Error("contrast"); return { patch: {}, unmet: [] } as never; },
-    });
-    await flow.pick(0, master);
-    await flow.applyAll(master);
-    expect(applySizesOf(st, master, view.applied)).toEqual([]);
-    st = { ...st, multiSizes: ["r9x16", "r16x9"] };
-    expect(applySizesOf(st, master, view.applied)).toEqual(["r9x16", "r4x5", "r16x9"]);
-    const run = view.applied;
-    fail = true;
-    expect(await flow.pick(1, { ...master, image: "data:image/png;base64,OTHER" })).toBe(false);
-    expect(view.applied).toEqual(run);
-    expect(view.picked).toBe(0);
-  });
-});
-
-describe("R4-E Codex 第九輪 同一張圖再套用＝不重買、不丟已付費的圖", () => {
-  it("after a size was drawn on its own (paid), adding a size and applying again keeps that picture and re-buys nothing", async () => {
-    let st: State = { ...design, preset: "r1x1", multiSizes: ["r16x9"] }, view: FlowView = EMPTY_VIEW;
-    const { pics } = fakePictures();
-    pics.locate.mockResolvedValue({ x0: 0.3, y0: 0.4, x1: 0.95, y1: 0.6 }); // too wide for the square crop: 1:1 is left
-    const generate = vi.fn(async () => "data:image/png;base64,DRAWN11");
-    const flow = sceneFlow({
-      current: () => st, apply: (fn) => { st = fn(st); }, view: (fn) => { view = fn(view); }, generate, areas, pictures: pics,
-      check: async () => ({ patch: {}, unmet: [] } as never),
-    });
-    await flow.pick(0, master);
-    await flow.applyAll(master);
-    expect(view.left).toContain("r1x1");
-    await flow.drawOthers(master, src, "extend", leftSizesOf(st, master, view.applied, view.left));
-    expect(st.bgImage).toBe("data:image/png;base64,DRAWN11");
-    const locates = pics.locate.mock.calls.length, expands = pics.expand.mock.calls.length, draws = generate.mock.calls.length;
-    st = { ...st, multiSizes: ["r16x9", "r4x3"] };                                 // a size picked after the run
-    expect(applySizesOf(st, master, view.applied)).toContain("r4x3");
-    expect(applyAllNtd(["r1x1", "r4x3", "r16x9"], flow.paidOf(master.image))).toBe(0); // the button says free
-    expect(await flow.applyAll(master)).toBe(true);
-    expect(pics.locate.mock.calls.length).toBe(locates);                           // not measured again
-    expect(pics.expand.mock.calls.length).toBe(expands);                           // master not outpainted again
-    expect(generate.mock.calls.length).toBe(draws);                                // 1:1 not drawn again
-    expect(st.bgImage).toBe("data:image/png;base64,DRAWN11");                      // the paid picture stays
-    expect(leftSizesOf(st, master, view.applied, view.left)).not.toContain("r1x1"); // and is not offered again
-    expect(variantOf(st, "r4x3").bgImage).not.toBe("data:image/png;base64,DRAWN11");
-  });
-});
-
-describe("R4-E critic M1/m1 已付費的成果跟著那張圖，不跟著這次按鈕", () => {
-  it("re-picking the applied picture, another candidate and back, or a failed check never drops or re-buys what was paid", async () => {
-    let st: State = { ...design, preset: "r1x1", multiSizes: ["r16x9"] }, view: FlowView = EMPTY_VIEW, fail = false;
-    const { pics } = fakePictures();
-    pics.locate.mockResolvedValue({ x0: 0.3, y0: 0.4, x1: 0.95, y1: 0.6 }); // 1:1 is left: drawn on its own (paid)
-    const generate = vi.fn(async () => "data:image/png;base64,DRAWN11");
-    const flow = sceneFlow({
-      current: () => st, apply: (fn) => { st = fn(st); }, view: (fn) => { view = fn(view); }, generate, areas, pictures: pics,
-      check: async () => { if (fail) throw new Error("contrast"); return { patch: {}, unmet: [] } as never; },
-    });
-    await flow.pick(0, master);
-    fail = true;
-    await flow.applyAll(master);                                  // paid, then the check fails: nothing applied
-    fail = false;
-    const paidOnce = { locate: pics.locate.mock.calls.length, expand: pics.expand.mock.calls.length };
-    expect(flow.paidOf(master.image)?.frame).toBeTruthy();         // kept although the check failed
-    await flow.applyAll(master);
-    expect(pics.locate.mock.calls.length).toBe(paidOnce.locate);    // not measured again
-    expect(pics.expand.mock.calls.length).toBe(paidOnce.expand);    // not outpainted again
-    await flow.drawOthers(master, src, "extend", leftSizesOf(st, master, view.applied, view.left));
-    const draws = generate.mock.calls.length;
-    expect(await flow.pick(0, master)).toBe(true);                // the applied picture again: no-op
-    expect(st.bgImage).toBe("data:image/png;base64,DRAWN11");
-    await flow.pick(1, { ...master, image: "data:image/png;base64,OTHER" });
-    await flow.pick(0, master);                                   // back to it: a free preview
-    expect(applyAllNtd(["r1x1", "r16x9"], flow.paidOf(master.image))).toBe(0);
-    await flow.applyAll(master);
-    expect(pics.locate.mock.calls.length).toBe(paidOnce.locate);
-    expect(pics.expand.mock.calls.length).toBe(paidOnce.expand);
-    expect(generate.mock.calls.length).toBe(draws);                // 1:1 not drawn again
-    expect(st.bgImage).toBe("data:image/png;base64,DRAWN11");     // its paid picture back
-  });
-});
-
-describe("R4-E worker RISK 缺擴圖權限＝按鈕先停用，不先扣量商品", () => {
-  it("the apply button is gated on studio.image and, when it may outpaint, studio.fill (before anything is billed)", () => {
-    const ui = readFileSync(join(__dirname, "steps/SceneFlow.tsx"), "utf8");
-    expect(ui).toContain('const blockedBy = !canUse("studio.image") ? "studio.image" : fills && !canUse("studio.fill") ? "studio.fill" : null;');
-    expect(ui).toMatch(/disabled=\{flow\.busy \|\| s\.generating \|\| !!blockedBy\}/);
   });
 });

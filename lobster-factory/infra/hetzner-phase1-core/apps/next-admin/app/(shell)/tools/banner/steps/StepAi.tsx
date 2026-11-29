@@ -17,7 +17,7 @@ import {
   COPY_TONES, PRESETS, applyLayout, groundingOn, leaveSize, mainOf, measureBackground, presetLabel, sanitizeDesign, selectedSizes,
   type BannerStaffApi, type CopyVariant, type PresetKey, type SizePatch, type State,
 } from "../banner-state";
-import { compositeModel, guardOnDrawn, imageNtd } from "../scene-flow";
+import { candidateLabel, candidateNtd, compositeModel, guardOnDrawn } from "../scene-flow";
 import type { StepSlot } from "./order";
 import { SceneCountRow, ScenePicker, type SceneFlowHandle } from "./SceneFlow";
 import { StepCard, type StepCtx } from "./ui";
@@ -42,7 +42,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
   // an uploaded picture is the user's: the design keeps it and draws no scenes
   const drawsScenes = !(mainOf(s).bgMode === "upload" && !!mainOf(s).bgImage);
   const hasProduct = !!mainOf(s).productImage;
-  const sceneNtd = imageNtd(hasProduct ? compositeModel(s.aiBgModel) : s.aiBgModel);
+  const sceneNtd = candidateNtd(hasProduct ? compositeModel(s.aiBgModel) : s.aiBgModel, hasProduct);
 
   // ── AI 一鍵設計整張：LLM 回傳一個 State patch（renderer 直接吃 → 幾乎零渲染成本）──
   async function generateFullDesign() {
@@ -206,12 +206,12 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
           <button title={why("video.script")} className="btn btn-primary" disabled={(s.designing || s.generating || flow.busy || s.copyGenerating || !s.copyBrief.trim() || brand.status === "loading") || !canUse("video.script")}
             onClick={generateFullDesign} data-testid="banner-ai-design">
             {aiRetrying === "design" ? "重試中…" : s.designing ? "設計中…" : flow.busy ? "場景生成中…" : brand.status === "loading" ? "正在載入品牌色…"
-              : `✨ AI 一鍵設計整張（${drawsScenes ? `設計 ${ntdLabel(bannerCallNtd(designModel, "design", picked.length))} ＋ 場景候選 ${flow.count} 張，每張 ${ntdLabel(sceneNtd)}` : ntdLabel(bannerCallNtd(designModel, "design", picked.length))}）`}
+              : `✨ AI 一鍵設計整張（${drawsScenes ? `設計 ${ntdLabel(bannerCallNtd(designModel, "design", picked.length))} ＋ 場景候選 ${flow.count} 張，每張 ${candidateLabel(sceneNtd, hasProduct)}` : ntdLabel(bannerCallNtd(designModel, "design", picked.length))}）`}
           </button>
         </div>
         {drawsScenes ? (
           <>
-            <SceneCountRow flow={flow} eachNtd={sceneNtd} />
+            <SceneCountRow flow={flow} eachNtd={sceneNtd} composited={hasProduct} />
             <span className="form-hint" style={{ margin: 0 }}>圖片模型：{STUDIO_MODEL_OPTIONS.find((mo) => mo.value === (hasProduct ? compositeModel(s.aiBgModel) : s.aiBgModel))?.label}（在「畫面」步驟換{hasProduct ? "；有商品圖時用會合成商品的模型" : ""}）</span>
           </>
         ) : (

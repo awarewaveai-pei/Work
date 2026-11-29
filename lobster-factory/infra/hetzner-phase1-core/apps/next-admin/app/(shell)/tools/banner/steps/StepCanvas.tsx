@@ -13,7 +13,7 @@ import {
   BG_PLACE_RESET, PRESETS, aiBgPromptOf, applyLayout, groundingOn, narrowedSizes, selectedSizes, withSharedBackground,
   type BgMode, type ProductPos, type State,
 } from "../banner-state";
-import { generateBgPicture, imageNtd } from "../scene-flow";
+import { candidateLabel, candidateNtd, generateBgPicture, imageNtd } from "../scene-flow";
 import type { StepSlot } from "./order";
 import { SceneCountRow, ScenePicker, type SceneFlowHandle } from "./SceneFlow";
 import { AccordionSection, PresetChips, StepCard, SubHead, type StepCtx } from "./ui";
@@ -557,7 +557,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
             )}
           </div>
 
-          {compositing && <SceneCountRow flow={flow} eachNtd={imageNtd(s.aiBgModel)} />}
+          {compositing && <SceneCountRow flow={flow} eachNtd={candidateNtd(s.aiBgModel, true)} composited />}
           <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4 }}>
             <button
               className="btn btn-primary"
@@ -566,7 +566,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
               {s.generating || flow.busy
                 ? "生成中…"
                 : compositing
-                  ? `合成產品到場景：候選 ${flow.count} 張（${ntdLabel(flow.count * imageNtd(s.aiBgModel))}）`
+                  ? `合成產品到場景：候選 ${flow.count} 張（${candidateLabel(flow.count * candidateNtd(s.aiBgModel, true), true)}）`
                   : `${s.bgImage && s.bgMode === "ai" ? "重新生成" : "生成背景"}（${ntdLabel(imageNtd(s.aiBgModel))}）`}
             </button>
             {s.bgImage && s.bgMode === "ai" && (
