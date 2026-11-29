@@ -6,6 +6,7 @@ import type { Dictionary } from '@/lib/i18n/dictionaries';
 import { ogCardUrl, ogParamsFromContext } from '@/lib/og';
 import { readParentTicket, requestInterpretation } from '@/lib/ai/memberRequest';
 import ReadingText from '@/components/ReadingText';
+import SaveReading from '@/components/SaveReading';
 
 /**
  * 可重用的 AI 解讀區塊 (Phase A — AI 問答入口)。
@@ -87,6 +88,7 @@ export default function AiReading({
       {text ? (
         <div className="glass-card p-6 mt-4">
           <ReadingText text={text} />
+          <SaveReading tool={context.systemId} locale={context.locale} text={text} />
           <div
             style={{
               marginTop: '1rem',

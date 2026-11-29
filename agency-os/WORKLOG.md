@@ -14,6 +14,60 @@
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/0m/0n
 - BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=create_test_post|aw-image-probe|PROBE_SITES_JSON | hits=29
 - ORACLE_WAIVED: Claude Max quota blocked until 2026-11-29T18:10:00+08:00; no paid API fallback; written adversarial self-review and isolated site/draft guard mutation red-green evidence completed.
+## 2026-11-29（續9）— 影片工作台「故事片人物一致」批 0 上線實走、批 1（W1＋W3）驗收併入
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`（操作者 2026-11-29 授權監工派工、判風險、部署）。
+
+- 批 0 部署：`sg-deploy.sh video-workbench` 05:52:48Z complete（`DEPLOY_HOLD_OVERRIDE=1`，只限 video-workbench；橫幅暫停不動）。線上：`/generated/*.png` 200；Gemini Omni 3 張參考圖 job `3ba1e88a` succeeded（`task: "reference_to_video"` 對真供應商成立）；Runway 讓這鏡動起來 job `f369057f` succeeded。
+- 線上實走（專案「實測｜深夜的塔羅牌」）：角色頁建角色＋主圖 → 加入素材庫 → 專案角色帶入 → 鏡頭綁角色後生畫面，請求 `references.images` 1 張（先前 0 張），臉與髮型照主圖。
+- W1 `c3d1cd3ac`（Opus 5.5）：`shared/story-cast.js` 新增（綁定、提示詞、參考圖、帶入角色，純函式）；專案角色視窗「從我的角色帶入」；`noAi` → `aiShots`，接錯的「AI 生成參考圖」塊刪除；生圖與生影片共用 `shotPrompt`；AI 輔助有回饋。
+- W3 `937d9d4b6`＋`dacbac2ad`（Sonnet 5.5）：角色頁風格鈕改用 theme token、風格清單改讀 `visualStyles`（115 項，含剪紙）、三個 `<select>` 改按鈕、假表頭刪除、「AI 生成設定圖」預填名稱與角色設定。
+- 一起看 RISKS（監工判定）：
+  - R1 名稱是別人姓名的子字串會綁錯（專案只有「阿明」、鏡頭寫「阿明媽媽」）→ 可在鏡頭卡點掉；記錄，不開卡。
+  - R2 舊專案已綁角色的鏡頭，重新生圖時提示詞多一行「角色：」→ 這是 W1 的目的，接受。
+  - R3 W3 補充那一行（`characters-0.js` 預填）沒再跑 Codex → 監工讀 diff：值經 `esc()`，只是預設文字；接受。
+  - R4 W3 回報 verify-build-gates 324/325 → `check-claude-sync` 在 linked worktree 本來就拒絕（CLAUDE.md R1），非產品問題。
+  - R5 Veo 3.1 `reference_images` 未對真供應商測 → 等 W2 把按鈕接上專案頁後測（NT$51）。
+- 下一批：W2（讓這鏡動起來：用角色圖直接生、秒數照鏡頭、卡片進度、鏡頭數 2／3）、W4（生圖標價 NT$6.08 對實扣 NT$0.62–1.36；素材庫同圖兩筆；影片 job `costUsd` 交回時為空）。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=Bash | cmd=整合處（W1＋W3 同一工作樹）node tests/gate.cjs = gate ok；node tests/w1-story-cast.cjs PASS；node tests/w3-character-style.cjs PASS | exit=0 | ms=140000
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench（批 0）→ healthy 6s、smoke all OK；線上 fetch /generated/b1491399…png = 200 | exit=0 | ms=220000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/4m/0n
+  - external oracle = Codex CLI：W1 兩輪（`agency-os/reports/oracle/2026-11-29-review-c15e22b9.md` 3 項、`…-53f96f6d.md` 1 項；2 項修、1 項屬預期、1 項列 R1）；W3 兩輪（1 項修、第二輪 0 項）
+  - 監工本機 4192 實看：角色頁 0 個 select、115 個風格鈕字可讀、含剪紙；專案角色視窗有「從我的角色帶入」、無 `noAi`；AI 分鏡後鏡頭自動綁角色
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=data-action="noAi" | hits=0
+## 2026-11-29（續8）— oracle：會員的算命結果存進帳號（外掛 0.5.5「我的解讀」）上線；深度報告重做（Z2b）進行中
+
+- [根因] 操作者 2026-11-29：「那會員的算命結果會存在哪裡？」——查實只存出生資料（`aworacle_charts`／`aworacle_persons`），AI 解讀文字從未保存。另：深度報告「一點幫助都沒有，而且沒有解析」（一條 fact 一小段、術語無白話、建議通用）→ 派 Z2b 重做（十章以人生問題為軸，進行中，未併入）。
+- [步驟] 工人 `oracle-my-readings`（Opus 5.5）：外掛 `8645578b1`（新表 `{prefix}aworacle_readings`，`Members\Readings`；明文欄只有 id／user_id／tier／digest／time，其餘以 Vault 加密；REST `aworacle/v1/readings`；父頁 `awOracleSaveReading`／`awOracleLoginUrl`；`[aw_oracle_my_readings]`；`[aw_oracle_my_charts]`＝我的出生資料→我的解讀→我的命盤；隱私匯出／清除／刪帳號／解除安裝涵蓋）、引擎 `538512da6`（`lib/ai/saveReading.ts`、`components/SaveReading.tsx`，只在同源父頁出現）、審查修正 `00e145b65`。監工 cherry-pick → 發佈 `v0.5.5`（鏡像 sha `b4cadf3e…`）→ oracle 站安裝 → `sg-deploy.sh oracle-web`（`f545d738e`，`DEPLOY_HOLD_OVERRIDE=1` 只部署 oracle-web）。
+- [驗證] 引擎 `npx tsc --noEmit` exit 0、`npx vitest run` 633 過；外掛 release CI 過（工人 phpunit 51、本機 WordPress `readings-check.php` 20/20、擁有權與擦除各一次突變）。正式站：外掛 active 0.5.5、`aworacle_readings` 表存在、`/`、`/my-charts/`、`/tools/ziwei/`、`/daily-letter/`、`/wp-json/` 200、無 PHP Fatal、smoke all OK。
+- [未驗／剩餘風險] 正式站未以登入會員實點「存到我的帳號」→ 會員頁看到 → 刪除；請求只能建立免費簡批，付費深度由 Z3 伺服器端 `Reading::withPurchase` 掛上；上限簡批 100 筆、深度 500 筆、單筆 40,000 字。Z2b 會改 `TwoStageReading.tsx`，併入時留意 `538512da6` 加的兩行（第 7、64 行）。
+- [rollback] 外掛裝回鏡像 `v0.5.4`（表留著無害）；引擎映像 `oracle-web:rollback-20261129-061222`。
+- REALTEST_EVIDENCE: tool=SSH | cmd=wp plugin install v0.5.5；sg-deploy.sh oracle-web（smoke all OK）；wp eval SHOW TABLES aworacle_readings | exit=0 | ms=300000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/4n
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,Projects | grep=awOracleSaveReading | hits=6
+- ORACLE_WAIVED: 工人 critic 一輪（4 minor 已修）＋擁有權、擦除兩個守衛各一次突變；監工讀 commit 說明、跑合併後引擎全套測試、正式站檢查。
+## 2026-11-29（續7）— 平台：批 13／14 併 main；W6 aware-wave.com 店面外掛正式開啟；M9 關訪客結帳
+
+- [根因] P2 剩下的程式卡（U25、U24、U26、U18）與第一批正式站卡（W6＝ADR 021 G8、M9＝G6）。
+- [步驟]
+  - 批 13：U25 功能層目錄（`featureCatalog()` 單一合併）、U24 最近使用（只本人；Codex：一次付費寫兩筆 usage → `recordUse` 列加 `use: true`，`can.ts:180-185`，所有付費入口先 recordUse，`service-usage.ts:33`）。併 `447c9c822`。
+  - 批 14：U26 `buildCatalogIndex()`＋`catalog.json` diff 閘（退回：只列客人可用產品，`isPublicProduct` 由門開關＋非 SAFETY_GATE 功能判斷）；U18 頂列搜尋（退回：員工外框開員工頁，網址依外框種類在 `search-index.ts` 一處算）。併 `4b924fe36`、`7903af725`。
+  - W6（操作者 2026-11-27「可以開始」，工人在其 session 由操作者交監工確認）：備份 `/root/backups/w6-aware-wave-20261128T175243Z/`；本機正式佈景 twentytwentyfive 1.4 跑 local-member-flow 8/8；store 1.3.4→1.4.0（`f13e9e7f2`，公開 repo tag v1.4.0）；seller_sites aware-wave-com active（rollout 守門要求先 active，`rollout-wp-bridge.ps1:103-107`）；兩把密鑰進 vault（`AUTH_WP_HANDOFF_SECRET`、`PAYMENTS_WOO_SECRET`）與 `/root/lobster-phase1/.env`（safe-infra-patch file＋compose 原檔重建）；`PAYMENTS_PROVIDERS=local,woo`；WP 選項兩把密鑰、target、payments_enabled=1；最後啟用外掛。
+  - M9（操作者 2026-11-29「可以開始」）：`woocommerce_enable_guest_checkout` yes→no。
+  - 監工流程失誤：U24、U26 兩次先推 main 才寫監工台，已補寫。
+- [驗證]
+  - 整合樹 tsc 0；vitest 6164 passed／0 failed；`node scripts/export-catalog.mjs --check` PASS。
+  - curl：`/api/auth/wp-handoff`、`/api/webhooks/awarewave-wp-member` 未簽章 → 401 invalid_signature；工人以外掛程式真簽章 handoff：wp_user 7 → 200、1／6 → 404 not_a_member。
+  - ssh：`printenv` 兩把密鑰各 49 bytes、PAYMENTS_PROVIDERS=local,woo、next-admin healthy；`wp plugin get aware-wave-store` active 1.4.0；payment_events 2→2（#46 credit_pack event_id 固定，`PaymentEvents.php:118`）。
+  - M9：`WC()->checkout()->is_registration_required()`=yes、`is_registration_enabled()`=no；首頁、我的帳號 200。aware-wave.com 無上架商品，結帳畫面未實走。
+- [未做／剩餘風險] 無真實金流外掛（只有 0 元註冊禮）；開放註冊與真人走查待 W7；新密鑰只在本機 vault 與主機。
+- [rollback] W6：停用外掛 → seller_sites disabled → `.env.bak.safe-patch-20261128-181621` 經 safe-infra-patch file 寫回＋compose 重建 → 外掛回 `/root/backups/wordpress/lobster-wordpress-awstore-1.3.4-20261128T181242Z.tgz`。M9：`wp option update woocommerce_enable_guest_checkout yes`。
+- REALTEST_EVIDENCE: tool=SSH | cmd=wp plugin get / printenv | wc -c / psql payment_events / wp eval is_registration_required | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/4m/0n
+  - external oracle = Codex CLI（2026-11-27-partialreview-a2ebafa2.md）；W6／M9 為設定變更，監工逐段實查
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=buildCatalogIndex | hits=12
 ## 2026-11-29（續6）— oracle：AI 解讀排版、兩段式解讀（Z1＋Z2）、命盤版面、會員出生資料、表單存檔（外掛 0.5.4）上線
 
 - [根因] 操作者 2026-11-29：① AI 解讀顯示 markdown 原始記號（`components/AiReading.tsx` 原樣輸出 `{text}`）；② 「之前有說要分免付錢和付費可讀進階版」（SPEC §8，WordPress 階段後排）；③ 訂閱後 Fluent Forms 0 筆（0.5.3 刻意不寫入）→「表單裡應該要有我的資料」；④「生日細項乾脆填在會員資料裡」；⑤ 紫微命盤一個畫面看不完、空白太多（`.ziwei-grid { aspect-ratio: 1 }`，2026-11-27 改版把工具框變寬後盤高跟著變大——監工改版造成）。決定：收款用 WooCommerce、先做內容（已寫入 SPEC §8，`eb1c5e139`）。

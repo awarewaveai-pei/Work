@@ -63,6 +63,8 @@ export const PROGRESS = {
   U26: 'done',
   U18: 'done',
   W6: 'done',
+  M9: 'done',
+  M7: 'review',
 };
 export const COMMITS = {
   K1: 'd2201ecf7',
@@ -110,6 +112,7 @@ export const COMMITS = {
   U26: '1289bc7bc',
   U18: '94fa67469',
   W6: 'f13e9e7f2',
+  M9: '727de6d22',
   M6: '71b50a370',
   M8: '3a721e688',
   U13: '1eff89930',
@@ -354,6 +357,11 @@ export const RISKS = [
   { card: 'W6', said: '付款通知已開，但 aware-wave.com 目前沒有真的金流外掛，只有 0 元註冊禮。', handling: '記下：真實收款（店面設定 4b-6、真實付款演練）不在本卡。' },
   { card: 'W6', said: 'aware-wave.com 仍允許訪客結帳，但程式假設結帳一定已登入。', handling: '下一張 M9 關掉訪客結帳。' },
   { card: 'W6', said: '兩把新密鑰只存在這台筆電的密鑰庫與主機。', handling: '記下：換機時照密鑰庫匯入流程搬。' },
+  { card: 'M9', said: 'aware-wave.com 關掉訪客結帳（原值 yes → no）。', handling: '已驗證：WooCommerce 判定結帳必須登入、結帳頁不開放註冊；首頁與我的帳號正常。既有訂單沒動。退回：wp option update woocommerce_enable_guest_checkout yes。' },
+  { card: 'M9', said: 'aware-wave.com 目前沒有上架商品，網站也還沒開放註冊，所以新客人現在買不了任何東西。', handling: '記下：這是開放註冊前的現況，等真人走查（W7）與開放註冊一起處理；只有用程式判斷驗證，沒有實際走一次結帳畫面。' },
+  { card: 'M7', said: 'Soulful 的聯絡人在 aware-wave.com 沒有帳號，而網站不開放註冊。', handling: '已處理：監工派工人用 Soulful 在 app 的同一個 email 開 WordPress 帳號（不寄信、email 待驗證），並在 app 產生 14 天有效的一次性邀請（2026-12-13 到期）。連結交給操作者轉寄，不寫進任何檔案。' },
+  { card: 'M7', said: '建帳號時驗證信被擋下；聯絡人要在「我的帳號」按「重寄確認信」。', handling: '給聯絡人的說明已寫進這一步；聯絡人完成後，監工查 Soulful 有一列會員連結才算完成。' },
+  { card: 'M7', said: '邀請是伺服器端代做，紀錄上的身分是「管理員（監工代做）」，沒有員工帳號。', handling: '記下：這次是操作者同意後由監工代做。' },
 ];
 
 // 已有預設、沒答就照做的題目（DISPATCH §8）。
