@@ -42,6 +42,8 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
   // an uploaded picture is the user's: the design keeps it and draws no scenes
   const drawsScenes = !(mainOf(s).bgMode === "upload" && !!mainOf(s).bgImage);
   const hasProduct = !!mainOf(s).productImage;
+  // its scenes would be refused (no studio.image / studio.fill): stop before the paid design call, not after
+  const scenesBlocked = drawsScenes && hasProduct ? flow.compositeBlocked : null;
   const sceneNtd = candidateNtd(hasProduct ? compositeModel(s.aiBgModel) : s.aiBgModel, hasProduct);
 
   // ── AI 一鍵設計整張：LLM 回傳一個 State patch（renderer 直接吃 → 幾乎零渲染成本）──
@@ -203,7 +205,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
             onClick={generateCopy} data-testid="banner-ai-copy">
             {aiRetrying === "copy" ? "重試中…" : s.copyGenerating ? "生成中…" : `生成文案（${ntdLabel(bannerCallNtd(copyModel, "copy"))}）`}
           </button>
-          <button title={why("video.script")} className="btn btn-primary" disabled={(s.designing || s.generating || flow.busy || s.copyGenerating || !s.copyBrief.trim() || brand.status === "loading") || !canUse("video.script")}
+          <button title={scenesBlocked ?? why("video.script")} className="btn btn-primary" disabled={(s.designing || s.generating || flow.busy || s.copyGenerating || !s.copyBrief.trim() || brand.status === "loading") || !canUse("video.script") || !!scenesBlocked}
             onClick={generateFullDesign} data-testid="banner-ai-design">
             {aiRetrying === "design" ? "重試中…" : s.designing ? "設計中…" : flow.busy ? "場景生成中…" : brand.status === "loading" ? "正在載入品牌色…"
               : `✨ AI 一鍵設計整張（${drawsScenes ? `設計 ${ntdLabel(bannerCallNtd(designModel, "design", picked.length))} ＋ 場景候選 ${flow.count} 張，每張 ${candidateLabel(sceneNtd, hasProduct)}` : ntdLabel(bannerCallNtd(designModel, "design", picked.length))}）`}

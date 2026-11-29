@@ -25,7 +25,8 @@ export function useSceneFlow(o: { sRef: MutableRefObject<State>; setS: Dispatch<
     blocked: () => gate.current() }));
   const [mode] = useState(modeFromUrl);
   const busy = view.cells.some((c) => c.state === "wait") || Object.values(view.sizeJobs).includes(SIZE_DRAWING);
-  return { ...flow, view, count, setCount, busy, mode };
+  // why a product candidate cannot be drawn on this account (null = it can): AI 一鍵設計 checks it before its paid design call
+  return { ...flow, view, count, setCount, busy, mode, compositeBlocked: gate.current() };
 }
 export type SceneFlowHandle = ReturnType<typeof useSceneFlow>;
 
@@ -62,7 +63,7 @@ export function ScenePicker({ flow, s }: { flow: SceneFlowHandle; s: State }) {
           <button key={i} type="button" className="choice-card" aria-pressed={picked === i} data-testid={`banner-scene-${i}`} disabled={flow.busy || s.generating}
             onClick={() => void flow.pick(i, c)} style={{ padding: 2 }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={c.image} alt={`場景 ${i + 1}`} style={{ display: "block", width: "100%", aspectRatio: "16 / 9", objectFit: "cover", borderRadius: 4 }} />
+            <img src={c.image} alt={`場景 ${i + 1}`} style={{ display: "block", width: "100%", aspectRatio: "16 / 9", objectFit: "contain", background: "var(--card-bg)", borderRadius: 4 }} />
           </button>
         ) : (
           <div key={i} className="choice-card" data-testid={`banner-scene-${i}`} style={{ fontSize: 11, minHeight: 60, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center",
