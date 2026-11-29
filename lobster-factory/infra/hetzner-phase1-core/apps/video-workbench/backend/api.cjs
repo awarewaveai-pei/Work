@@ -136,6 +136,9 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     const r = await main.ingest({ url, file, origin, sources, costUsd, jobId, ratio, coverOf, coverKind });
     return r.skipped ? { ledger: r.skipped } : { assetId: r.assetId, checksumSha256: r.checksumSha256 };
   }
+  // Cards W5 / W7: frames of this org's own videos -- one ownership check, one frame cutter (backend/video-frames.cjs).
+  const videoFrames = require("./video-frames.cjs").createVideoFrames({ dataDir, outputs, localFile, generatedVideo: GENERATED_VIDEO, run: mediaTools.run,
+    inspect: require("./media-inspect.cjs").inspectMedia, register: main ? register : null, registered: (u) => !!main?.entryOf(u)?.assetId, publicError: (m) => publicError(m) });
   // Upload-style responses: registered before the answer; a failed registration fails the request.
   const registered = async (asset) => (main ? { ...asset, ...(await register(asset.url, asset.origin)) } : asset);
   // Every uploadable type. Images are kept as /generated files (bytes); the rest go to the media store, so only those can
@@ -1726,13 +1729,11 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       // charge). Only this org's own generated or stored video: localFile resolves inside this org's dataDir, so another
       // org's file does not exist here. The picture is a render of that video (rights follow it: sources = [url]).
       if (req.method === "POST" && route === "/tools/last-frame") {
-        const input = await body(req), url = String(input.url || "");
-        const file = (GENERATED_VIDEO.test(url) || /^\/media\/[a-f0-9]{64}\/original\.(mp4|webm|mov)$/.test(url)) && localFile(url);
-        if (!file || !fs.existsSync(file)) throw Object.assign(Error("找不到這支影片（只能取本組織自己的影片）"), { status: 400 });
+        const input = await body(req), url = String(input.url || ""), video = videoFrames.ownVideo(url);
+        if (!video) throw Object.assign(Error("找不到這支影片（只能取本組織自己的影片）"), { status: 400 });
         const tmp = path.join(outputs, crypto.randomUUID() + ".tmp.png");
         try {
-          // -sseof decodes only the last second; -update keeps overwriting one picture, so the file left is the last frame.
-          await mediaTools.run(["-y", "-hide_banner", "-sseof", "-1", "-i", file, "-map", "0:v:0", "-update", "1", "-f", "image2", tmp], AbortSignal.timeout(60000));
+          await videoFrames.takeFrame(video.file, { at: "last", out: tmp });
           const buffer = fs.readFileSync(tmp);
           if (buffer.length < 33 || buffer.readUInt32BE(0) !== 0x89504e47) throw Error("取不到最後一格");
           const asset = {
@@ -2053,6 +2054,8 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (req.method === "POST" && route === "/bible/apply") { json(res, 200, await storyBible.apply(await body(req))); return true; }
       if (req.method === "POST" && route === "/bible/draft") { json(res, 200, await storyBible.draft(await body(req))); return true; }
       if (req.method === "POST" && route === "/bible/public-urls") { json(res, 200, await storyBible.publicUrls(await body(req))); return true; }
+      // Card W7: the middle and last frame of each shot video, registered, for the 一致性比對 (backend/video-frames.cjs).
+      if (req.method === "POST" && route === "/bible/video-frames") { json(res, 200, await videoFrames.frames(await body(req))); return true; }
       // Card R3: a banner-tool card (我的設計) as the 片頭's picture. Only this server's organization's designs: the main
       // system answers by organization (next-admin lib/content/video/opener-designs.ts), a design of another one is a 404.
       // Picked = downloaded from our own storage and made a JPEG within the project's render size, whole and in its own

@@ -60,6 +60,8 @@ const tests = [
   "w2-motion",
   "w4-image-price",
   "w5-prev-frame",
+  "u9-bible",
+  "w7-video-frames",
 ];
 const checks = [
   "server.cjs",
