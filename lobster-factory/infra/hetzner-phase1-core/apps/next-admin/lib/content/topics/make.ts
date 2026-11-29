@@ -9,6 +9,7 @@
 // scheduled a moment ahead as an editor would -- a brand that requires social review gets it submitted instead. Only
 // staff set a site to auto publish (sites/[id] route), so acting as editor here is that staff decision, not the
 // starting person's role. YouTube's privacy is the site's youtubePrivacy, carried on the YouTube target's format.
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { grantFor, runForOrg } from "@/lib/entitlements/grant";
 import { EntitlementRequired, type Grant } from "@/lib/entitlements/can";
@@ -48,6 +49,7 @@ import { TOPIC_ARTICLE_IMAGES, TOPIC_COVER_IMAGES } from "./cost";
 import { ARTICLE_IMAGE_RATIO, articleImagesOff, articleStylePrompt, scheduleImageModel, imagePlaceholders, placeholderScene } from "@/lib/content/image/article-image";
 import { DEFAULT_TOPIC_CAP_TWD, reserveStep, settleStep, spentSince, stepUpperTwd, topicBudget, type TopicBudget } from "./budget";
 import { usdToNtd } from "@/lib/ai/cost-calculator";
+import { ARTICLE_ROUTE, SUB_VENDOR } from "@/lib/ai/codex-usage";
 import { MakeError, NOW_FORMATS, brandDay, isExternal, personAsked, waitsForVideo, type Made, type Published, type PublishRun, type TickDeps, type VideoArtifact, type VideoPoll } from "./tick";
 import { publishSteps, type LinkInCommentPost, type PublishLog, type YoutubeLook } from "./publish-steps";
 import { topicTargets, youtubeDraftMissing } from "./lanes";
@@ -398,6 +400,30 @@ async function finishSubmitted(t: Topic, site: SiteBrand, s: ExternalSubmission)
   return { ...a, checks: [...a.checks, ...notes] };
 }
 
+/** G5: the ledger row of an article handed in from outside -- written by a subscription outside AW, so 訂閱, NT$0, on the
+ *  article route with the topic id as job_id (the per-site 訂閱/API table and the topic's spend read it there). One row per
+ *  topic: its id is derived from the topic id and an existing row wins, so a retry writes nothing. Never throws (a ledger
+ *  failure must not fail the article); the next attempt of the topic writes it again. */
+export const EXTERNAL_ARTICLE_MODEL = "chatgpt-subscription";
+export const externalLedgerId = (topicId: string): string => {
+  const h = createHash("sha256").update(`external-article:${topicId}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+};
+export async function logExternalArticle(sb: SupabaseClient, t: Pick<Topic, "id" | "organization_id" | "source_ref">, s: Pick<ExternalSubmission, "request_id">): Promise<void> {
+  try {
+    const via = (t.source_ref as Record<string, unknown> | null)?.submitted_via;
+    const { error } = await sb.from("ai_call_logs").upsert({
+      id: externalLedgerId(t.id), organization_id: t.organization_id, route: ARTICLE_ROUTE, model: EXTERNAL_ARTICLE_MODEL, vendor: SUB_VENDOR,
+      input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, cost_usd: 0, actor_role: null,
+      job_id: t.id, tool: "content", kind: "text",
+      metadata: { external: true, submitted_via: via === "mcp" || via === "web" ? via : "unknown", request_id: s.request_id },
+    }, { onConflict: "id", ignoreDuplicates: true });
+    if (error) console.warn(`[ai-cost] external article ${t.id} not recorded: ${error.message}`);
+  } catch (e) {
+    console.warn(`[ai-cost] external article ${t.id} not recorded: ${String(e).slice(0, 200)}`);
+  }
+}
+
 /** K25: the article's featured image = the one cover layout (lib/content/cover) on the cover picture, or on the first
  *  body image when the cover picture was not made. Never fails the article: a layout that fails leaves the plain picture,
  *  no picture at all leaves none, and each says so as a passing check (a note on the topic, not a reason to hold it). */
@@ -642,6 +668,7 @@ async function makeDrafts(sb: SupabaseClient, t: Topic, actor: string, capTwd: n
     if (t.formats.includes("article") && !artifacts.article) {
       artifacts.article = ext ? await finishSubmitted(t, site, ext) : await makeArticle(t, site, guard, maker, deadline);
     }
+    if (ext && artifacts.article) await logExternalArticle(sb, t, ext);   // G5: also on a retry, in case the first write failed
     if ((t.formats.includes("social") || t.formats.includes("video")) && !artifacts.social) artifacts.social = await makeSocial(t, site, artifacts.article, actor, guard, ext?.social);
     // a topic made before K30, or a retry after its YouTube channel was connected: the draft its first making left out
     await ensureYoutubeDraft(t, site, artifacts, actor, async () => {});

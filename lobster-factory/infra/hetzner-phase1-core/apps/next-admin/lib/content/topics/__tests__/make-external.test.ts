@@ -63,7 +63,16 @@ const MARKDOWN = [
   "第一段", "![一](IMAGE_PLACEHOLDER_1 \"Scene 1\")", "第二段", "![二](IMAGE_PLACEHOLDER_2 \"Scene 2\")",
 ].join("\n\n");
 const SOCIAL = { facebook: "今天練習正念呼吸，五分鐘就能讓心安靜下來。", threads: "你今天有好好呼吸嗎？試試這個五分鐘練習。" };
-const sb = { from: () => ({ select: () => { const q = { eq: () => q, gte: () => q, order: () => q, range: async () => ({ data: [], error: null }) }; return q; } }) };
+// ai_call_logs as a table keyed by id: upsert with ignoreDuplicates keeps the existing row (G5)
+const ledger = new Map<string, Record<string, unknown>>();
+const sb = { from: () => ({
+  select: () => { const q = { eq: () => q, gte: () => q, order: () => q, range: async () => ({ data: [], error: null }) }; return q; },
+  upsert: async (row: Record<string, unknown>, o: { onConflict: string; ignoreDuplicates: boolean }) => {
+    if (o.onConflict === "id" && o.ignoreDuplicates && ledger.has(String(row.id))) return { error: null };
+    ledger.set(String(row.id), row);
+    return { error: null };
+  },
+}) };
 const topic = (ref: Record<string, unknown> = {}): Topic => ({
   id: "11111111-1111-4111-8111-111111111111", organization_id: "org1", site_id: "s1", title: "正念", keyword: "正念", angle: null,
   source: "manual", month: "2026-11-01", scheduled_for: null, formats: ["article", "social"], status: "generating",
@@ -75,6 +84,7 @@ type Check = { name: string; pass: boolean; detail: string };
 
 beforeEach(async () => {
   Object.assign(m, { paid: 0, articleStage: 0, writer: 0, published: [], rendered: [], saved: [], stored: 0, puts: [] });
+  ledger.clear();
   m.pictures = new Map([[key(1), await png(300, 200)], [key(2), await png(300, 200)], [key(3), await png(320, 180)]]);
   vi.stubEnv("SERPER_API_KEY", "");
 });
@@ -119,5 +129,19 @@ describe("G2: an external topic", () => {
       expect(m.published).toEqual([]);
     }
     expect(m.paid).toBe(0);
+  });
+});
+
+describe("G5: the ledger row of an external topic", () => {
+  it("made: one row, 訂閱, cost 0, the topic id, the door it came through; made again: still that one row", async () => {
+    const t = topic({ submitted_via: "mcp" });
+    await make(t);
+    const rows = [...ledger.values()];
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ job_id: t.id, organization_id: "org1", route: "content/article-generate", model: "chatgpt-subscription",
+      vendor: "訂閱", cost_usd: 0, metadata: { external: true, submitted_via: "mcp", request_id: "r1" } });
+    await make(t);
+    await make({ ...t, artifacts: {} });
+    expect([...ledger.values()]).toHaveLength(1);
   });
 });
