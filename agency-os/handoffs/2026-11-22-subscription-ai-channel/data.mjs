@@ -112,7 +112,7 @@ export const STEPS = [
   { n: 38, code: 'G4', group: 'B3d', title: 'GPT 交稿入口：ChatGPT 用 MCP 交稿', plain: 'ChatGPT 用一個新工具 submit_article 交文章、內文圖、封面底圖、社群文字。圖片存到自家儲存空間，再交給收件處。原本的 create_test_post 先保留。next-admin 那半已併入（732e0ef56）；MCP 工具那半在等交稿工具 0.3.0 先提交進主線（目前只在筆電上、未提交）。',
     gate: '全套測試通過；同一個交稿編號不會重送；沒有密鑰的呼叫被擋。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'eb0296923', depends: ['G3'], card: 'briefs/G4-mcp-submit-article.md' },
   { n: 39, code: 'G5', group: 'B3d', title: 'GPT 交稿記帳：訂閱、NT$0', plain: 'GPT 用訂閱交的稿不花 API 的錢，帳本原本完全沒有紀錄。這張卡在帳本記一列「訂閱、NT$0」並帶上題目，題目頁和花費統計就看得出哪些文章是訂閱寫的。',
-    gate: '全套測試通過；每個外部題目在帳本只有一列，顯示為訂閱 NT$0。', risk: 'Low', model: 'Opus 5.5', status: 'in_progress', depends: ['G4'], card: 'briefs/G5-external-ledger.md' },
+    gate: '全套測試通過；每個外部題目在帳本只有一列，顯示為訂閱 NT$0。', risk: 'Low', model: 'Opus 5.5', status: 'done', commit: '15dbe810b', depends: ['G4'], card: 'briefs/G5-external-ledger.md' },
   { n: 40, code: 'W1', group: 'B3d', title: '網頁交稿入口：content.aware-wave.com 與 app 的題目頁', plain: '在題目頁加一個「交付外部稿件」區塊：貼文章、上傳圖片、填各頻道的社群文字，送出就建題目。各公司的人只看得到自己的網站；你用員工身分可以操作全部。產品門和員工頁共用同一個畫面。',
     gate: '全套測試通過；別的公司的網站看不到也交不了；兩邊都能實際交一篇。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'dd88dc7a7', depends: ['G3'], card: 'briefs/W1-W2-web-submit.md' },
 ];
@@ -332,5 +332,10 @@ export const RISKS = [
     { card: 'G4', risk: 'SDK 工人在等測試時就結束了，沒有提交，也沒有回報風險。', act: '監工自己讀完改動、跑完 probe 22 個測試與 next-admin 全套 6223 個測試後才提交。花費 US$2.19（約 NT$70）。' },
     { card: 'G4', risk: '圖片上傳成功但收件處沒回應時，重試只會重送同一份網址，不會重複上傳。', act: '不處理：這是刻意的設計。收件處用同一個交稿編號回傳同一個題目。' },
     { card: 'G4', risk: '主機要補收件密鑰和網站對照，交稿工具要接上內部網路。', act: 'G6 部署時處理，要你同意後才做。' },
+  ] },
+  { batch: 'G5（訂閱記帳）驗收', rows: [
+    { card: 'G5', risk: '萬一同一篇同時用了付費模型，訂閱和 API 會各算一次。', act: '不處理：外部稿的流程完全不呼叫付費模型，不會發生。' },
+    { card: 'G5', risk: '成本頁的「訂閱用量」卡只有 Codex、Claude 兩欄，ChatGPT 交稿只出現在每站表。', act: '不處理：每站表已算進訂閱篇數；之後要加 ChatGPT 欄再處理。' },
+    { card: 'G5', risk: '還沒在正式帳本看過這一列。', act: 'G6 實測時監工去看。' },
   ] },
 ];
