@@ -336,7 +336,11 @@ export const DEFAULT_SCENE_COUNT = 3;
 /** The provider refused before answering (production 2026-11-30: Anthropic 「credit balance is too low」 shown as
  *  「AI 回傳格式錯誤…已計費」): its reason in plain words. Nothing was generated, so nothing was billed -- except a
  *  timeout, whose own message says what was kept. */
-export function aiRefusal(msg: string): string {
+export function aiRefusal(full: string): string {
+  // "<subscription skipped> || <API error>" (BannerStudioStaff): the subscription's reason first
+  const cut = full.indexOf(" || ");
+  if (cut >= 0) return `訂閱沒走成（${full.slice(0, cut)}），改走 API 也不行：${aiRefusal(full.slice(cut + 4))}`;
+  const msg = full;
   if (/credit balance/i.test(msg)) return "Claude API 帳戶餘額不足（要到 Anthropic 儲值），這次未計費。可改用上面的訂閱走法。";
   if (/insufficient_quota|billing_hard_limit/i.test(msg)) return "OpenAI API 帳戶額度用完（要到 OpenAI 加額度），這次未計費。可改用上面的訂閱走法。";
   if (/超過 \d+ 秒/.test(msg)) return msg;

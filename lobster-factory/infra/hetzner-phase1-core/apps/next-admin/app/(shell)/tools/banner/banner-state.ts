@@ -1,6 +1,6 @@
 // The banner design: its State, the blank design, sizes (C5 multi-size, C11 multi-select), templates, the AI design
 // sanitizer and the colour helpers. Moved from BannerStudio.tsx (R2-B1); no React here.
-import type { ChainChoice, ChainControl } from "@/lib/ai/text-model-options";
+import type { ComponentType as _CT, ReactNode } from "react";
 import type { ComponentType } from "react";
 import {
   DEFAULT_CTA_SHADOW, DEFAULT_TEXT_SHADOW, loadImage,
@@ -12,6 +12,8 @@ import { COMPOSITION, TEXT_POS_PRESETS, textPosOf, type LayoutSize, type TextPos
 import type { BannerAiModel, PicArea } from "./banner-design";
 import { bgStatsFromColors, bgStatsFromPixels, mergeBgInfo, type BgInfo } from "./design-colors";
 import { modelTakesRatio, type StudioModel, type AspectRatio, type ModelAspectRatio } from "@/lib/studio/model-options";
+/** A banner image model: the studio's, plus 「GPT 訂閱生圖」 (the owner's ChatGPT chat, banner only: scene-flow GPT_MODEL). */
+export type BannerModel = StudioModel | "chatgpt-image";
 import { resolveStylePrompt } from "../tarot/cards";
 
 // ---------------------------------------------------------------------------
@@ -44,13 +46,13 @@ export const PRESETS = {
 } as const satisfies Record<string, LayoutSize & { aspect: AspectRatio; wideAspect?: ModelAspectRatio; shape: "tall" | "square" | "wide"; use: string; where: string; star?: boolean; file?: string }>;
 export type PresetKey = keyof typeof PRESETS;
 /** The ratio a picture of size `k` is drawn at by `model`: its wider ratio when the model takes it, else its `aspect`. */
-export function pictureAspect(k: PresetKey, model: StudioModel): ModelAspectRatio {
+export function pictureAspect(k: PresetKey, model: BannerModel): ModelAspectRatio {
   const wide = wideAspectOf(k);
-  return wide && modelTakesRatio(model, wide) ? wide : PRESETS[k].aspect;
+  return wide && model !== "chatgpt-image" && modelTakesRatio(model, wide) ? wide : PRESETS[k].aspect;
 }
 const wideAspectOf = (k: PresetKey): ModelAspectRatio | undefined => { const p = PRESETS[k]; return "wideAspect" in p ? p.wideAspect : undefined; };
 /** Sizes of `keys` that would be drawn wider by a model that takes their wider ratio, but not by `model`. */
-export const narrowedSizes = (keys: readonly PresetKey[], model: StudioModel): PresetKey[] =>
+export const narrowedSizes = (keys: readonly PresetKey[], model: BannerModel): PresetKey[] =>
   keys.filter((k) => { const wide = wideAspectOf(k); return !!wide && pictureAspect(k, model) !== wide; });
 export const presetLabel = (k: PresetKey) => `${PRESETS[k].ratio} ${PRESETS[k].use}`;
 
@@ -137,7 +139,7 @@ export interface State {
   aiBgVibe:          string;
   aiBgLighting:      string;   // 打光/構圖方向（與 subject/vibe 正交）
   aiBgStyle:         string;
-  aiBgModel:         StudioModel;
+  aiBgModel:         BannerModel;
   aiBgRefImage:      string | null;
   aiBgRefMode:       "none" | "ref";
   aiBgPromptOvr:     string;
@@ -930,11 +932,15 @@ export function sceneTextOf(s: State): string {
 export interface BannerStaffApi {
   /** The text model's streamed answer to `prompt` (the script-forge response). */
   /** One task of the server's banner module (lib/script-forge/modules.ts): the prompt is built there, not here. */
-  scriptForge(task: "design" | "copy", fields: Record<string, unknown>, model: BannerAiModel, chain?: ChainChoice): Promise<Response>;
+  scriptForge(task: "design" | "copy", fields: Record<string, unknown>, model: BannerAiModel, route?: BannerTextRoute): Promise<Response>;
   /** Card R3: which client's 我的設計 存到圖庫 saves into (staff work for a customer); null = 自用 (the default org). */
   SaveOrgPicker: ComponentType<{ selected: string | null; onPick(orgId: string | null, name?: string): void }>;
   /** R4-L 「GPT 訂閱生圖」: true only for the operator, decided by the server page (lib/tarot/subscription-owner.ts). */
   subscriptionOwner: boolean;
   /** The 文字 AI 走法 buttons (staff page only: a design door may not reach the subscription APIs). */
-  chainControl: ChainControl;
+  routeControl(route: BannerTextRoute, onChange: (r: BannerTextRoute) => void, disabled: boolean): ReactNode;
+  /** The floating 「到 ChatGPT 說代碼」 box while a GPT 訂閱 step waits. */
+  GptPanel: _CT;
 }
+/** Where banner copy / design are written (operator 2026-11-30: 【API】【Claude 訂閱】【Codex 訂閱】【GPT 訂閱】). */
+export type BannerTextRoute = "api" | "claude" | "codex" | "gpt";

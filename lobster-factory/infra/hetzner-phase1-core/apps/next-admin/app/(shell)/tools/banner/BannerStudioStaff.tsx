@@ -8,7 +8,12 @@ import BannerStudio from "./BannerStudio";
 import type { BannerStaffApi } from "./banner-state";
 import { roleHeader } from "@/lib/ops-role";
 import { fetchAwaitingCodex } from "@/lib/studio/codex-wait";
-import TextChainButtons from "@/components/tools/TextChainButtons";
+import { GptPanel, askGptText, gptPicture } from "./gpt-lane";
+import { TextRouteButtons } from "./TextRouteButtons";
+import { setGptDraw } from "./scene-flow";
+import { DEFAULT_SUB_CLAUDE_MODEL, DEFAULT_SUB_CODEX_MODEL } from "@/lib/ai/text-model-options";
+
+setGptDraw(gptPicture);
 import type { PickOrg } from "../../ops/clients/nav-orgs";
 import { OrgPicker } from "../../ops/clients/OrgPicker";
 
@@ -35,26 +40,34 @@ function SaveOrgPicker({ selected, onPick }: { selected: string | null; onPick(o
   );
 }
 
-const staffCalls: Omit<BannerStaffApi, "subscriptionOwner" | "chainControl"> = {
-  scriptForge: async (task, fields, model, chain) => {
-    const sub = !!chain && chain.chain !== "api";
+const CHAIN = { claude: "claude+api", codex: "codex+api" } as const;
+const staffCalls: Omit<BannerStaffApi, "subscriptionOwner" | "routeControl"> = {
+  scriptForge: async (task, fields, model, route = "api") => {
+    // GPT 訂閱: the owner's ChatGPT writes it (gpt-lane); its answer is handed back as the same text body
+    if (route === "gpt") return new Response(await askGptText(task, fields).catch((e: Error) => `\n[ERROR] ${e.message}`));
+    const sub = route === "claude" || route === "codex";
     const init: RequestInit = {
       method: "POST",
       headers: { "Content-Type": "application/json", ...roleHeader("operator") },
-      body: JSON.stringify({ module: "banner", task, fields, model, ...(sub ? { chain: chain.chain, claudeModel: chain.claudeModel, codexModel: chain.codexModel } : {}) }),
+      body: JSON.stringify({ module: "banner", task, fields, model,
+        ...(sub ? { chain: CHAIN[route], claudeModel: DEFAULT_SUB_CLAUDE_MODEL, codexModel: DEFAULT_SUB_CODEX_MODEL } : {}) }),
     };
     if (!sub) return fetch("/api/tools/script-forge", init);
     // a subscription chain is a laptop job (202 + poll) whose result is {ok, text}: handed back as the text body the API
     // stream would have been, so reading / retrying / errors stay one path
     const res = await fetchAwaitingCodex("/api/tools/script-forge", init, { waitingText: "筆電寫作中…" });
-    const j = await res.json().catch(() => null) as { ok?: boolean; text?: string; error?: string } | null;
-    return new Response(j?.ok && typeof j.text === "string" ? j.text : `\n[ERROR] ${j?.error ?? `subscription_failed_${res.status}`}`);
+    const j = await res.json().catch(() => null) as { ok?: boolean; text?: string; error?: string; skipped?: string[] } | null;
+    if (!j?.ok || typeof j.text !== "string") return new Response(`\n[ERROR] ${j?.error ?? `subscription_failed_${res.status}`}`);
+    // the subscription was skipped (筆電離線…) and the API answered with an error: say both (aiRefusal reads " || ")
+    const skipped = (j.skipped ?? []).filter(Boolean);
+    return new Response(skipped.length ? j.text.replace(/\n?\[ERROR\]\s*/, `\n[ERROR] ${skipped.join("；")} || `) : j.text);
   },
   SaveOrgPicker,
+  GptPanel,
 };
 
 export default function BannerStudioStaff({ owner }: { owner: boolean }) {
   const staff = useMemo<BannerStaffApi>(() => ({ ...staffCalls, subscriptionOwner: owner,
-    chainControl: (value, onChange, disabled) => <TextChainButtons {...value} onChange={onChange} lane="owner" owner={owner} disabled={disabled} /> }), [owner]);
+    routeControl: (route, onChange, disabled) => <TextRouteButtons route={route} onChange={onChange} disabled={disabled} /> }), [owner]);
   return <BannerStudio staff={staff} />;
 }

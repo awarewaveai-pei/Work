@@ -6,7 +6,9 @@
 // holds is offered its own priced drawing (R4-D extend).
 import { roleHeader } from "@/lib/ops-role";
 import { fetchAwaitingCodex } from "@/lib/studio/codex-wait";
-import { STUDIO_MODEL_OPTIONS, modelCompositesProduct, type ModelAspectRatio, type StudioModel } from "@/lib/studio/model-options";
+import { STUDIO_MODEL_OPTIONS, modelCompositesProduct, type ModelAspectRatio, type StudioModel as LibModel, type StudioModelOption } from "@/lib/studio/model-options";
+import type { BannerModel as StudioModel } from "./banner-state";
+type BannerOption = Omit<StudioModelOption, "value"> & { value: StudioModel };
 import { boxOnPicture, compositePrompt, extendPrompt, ntdLabel, refinePrompt, scenePrompt, type PicArea } from "./banner-design";
 import { bannerLayout, loadImage, renderBannerLayers } from "./banner-layers";
 import { reservedAreas } from "./banner-layout";
@@ -20,30 +22,55 @@ import { locateNtd } from "@/lib/studio/locate-product";
 import { friendlyImageError } from "@/lib/studio/image-errors";
 import { MASTER_KEY, MASTER_TARGET, masterPlacements, type PxRect } from "./master-crop";
 
-/** R4-L: the operator's own ChatGPT plan, drawn by her laptop worker (lib/tarot/codex-bridge.ts): 0 NT$, only she may use it
- *  (the server refuses anyone else; the banner also hides it from the model list). */
+/** R4-L: Codex 訂閱 -- the owner's laptop worker (lib/tarot/codex-bridge.ts) draws: 0 NT$, owner only, one at a time. */
 export const SUBSCRIPTION_MODEL: StudioModel = "codex-image";
-export const SUBSCRIPTION_LABEL = "GPT 訂閱生圖";
-export const isSubscription = (m: StudioModel): boolean => m === SUBSCRIPTION_MODEL;
-/** The models the banner lists: the subscription one only for the operator. */
-export const bannerModels = (owner: boolean) => STUDIO_MODEL_OPTIONS.filter((m) => owner || !isSubscription(m.value));
-export const modelLabel = (m: StudioModel): string => (isSubscription(m) ? SUBSCRIPTION_LABEL : STUDIO_MODEL_OPTIONS.find((o) => o.value === m)?.label ?? m);
+export const SUBSCRIPTION_LABEL = "Codex 訂閱生圖";
+export const SUBSCRIPTION_GROUP = "Codex 訂閱";
+/** GPT 訂閱 -- the owner's ChatGPT chat draws (operator 2026-11-30: 「Codex 訂閱是另外的」): the page opens a job, she
+ *  says its code in ChatGPT, the MCP hands the pictures back (lib/banner/gpt-jobs.ts). 0 NT$, owner only. */
+export const GPT_MODEL: StudioModel = "chatgpt-image";
+export const GPT_LABEL = "GPT 訂閱生圖";
+export const GPT_GROUP = "GPT 訂閱";
+export const isCodex = (m: StudioModel): boolean => m === SUBSCRIPTION_MODEL;
+export const isGpt = (m: StudioModel): boolean => m === GPT_MODEL;
+/** Either subscription: 0 NT$, owner only, its picture centre-cropped to the asked ratio. */
+export const isSubscription = (m: StudioModel): boolean => isCodex(m) || isGpt(m);
+const CODEX_OPTION = STUDIO_MODEL_OPTIONS.find((m) => m.value === SUBSCRIPTION_MODEL)!;
+const BANNER_OPTIONS: BannerOption[] = [...STUDIO_MODEL_OPTIONS,
+  { ...CODEX_OPTION, value: GPT_MODEL, label: GPT_LABEL, group: GPT_GROUP, vendor: "ChatGPT（訂閱）", note: "優：免費；缺：限擁有者、要在 ChatGPT 說代碼", costNt: 0, maxRefs: 4 }];
+/** The banner's image models: the subscriptions only for the owner, each its own group, listed first (GPT, then Codex). */
+export const bannerModels = (owner: boolean) => BANNER_OPTIONS.filter((m) => owner || !isSubscription(m.value))
+  .map((m) => (isCodex(m.value) ? { ...m, group: SUBSCRIPTION_GROUP } : m))
+  .sort((a, b) => rank(a.value) - rank(b.value));
+const rank = (m: StudioModel) => (isGpt(m) ? 0 : isCodex(m) ? 1 : 2);
+export const modelLabel = (m: StudioModel): string => (isGpt(m) ? GPT_LABEL : isCodex(m) ? SUBSCRIPTION_LABEL : STUDIO_MODEL_OPTIONS.find((o) => o.value === m)?.label ?? m);
+/** The model's reference-picture limit (the banner's list: GPT included). */
+export const bannerMaxRefs = (model: StudioModel): number => BANNER_OPTIONS.find((m) => m.value === model)?.maxRefs ?? 0;
+
+/** GPT pictures come through the staff page's lane (BannerStudioStaff registers it): the design door never reaches it. */
+type GptDraw = (o: { prompt: string; aspect: ModelAspectRatio; refs?: string[] }) => Promise<string>;
+let gptDraw: GptDraw | null = null;
+export const setGptDraw = (f: GptDraw | null) => { gptDraw = f; };
 /** Only inside the banner is the subscription model a product compositor (PRODUCT_COMPOSITE_MODELS stays as it is for the
  *  other tools). */
-export const bannerComposites = (m: StudioModel): boolean => modelCompositesProduct(m) || isSubscription(m);
+export const bannerComposites = (m: StudioModel): boolean => isSubscription(m) || modelCompositesProduct(m as LibModel);
 
 /** NT$ of one picture from `model` (the 圖片模型 button's price). */
-export const imageNtd = (model: StudioModel): number => STUDIO_MODEL_OPTIONS.find((m) => m.value === model)?.costNt ?? 0;
+export const imageNtd = (model: StudioModel): number => BANNER_OPTIONS.find((m) => m.value === model)?.costNt ?? 0;
 /** What a failed picture of `model` cost, in the words of a card / tooltip. */
 const atMostBilled = (model: StudioModel): string => (isSubscription(model) ? "訂閱，未計費" : `最多已計費${ntdLabel(imageNtd(model))}`);
 const pictureBilled = (model: StudioModel): string => (isSubscription(model) ? "圖片 0 元（訂閱）" : `圖片${ntdLabel(imageNtd(model))}`);
-const maxRefs = (model: StudioModel): number => STUDIO_MODEL_OPTIONS.find((m) => m.value === model)?.maxRefs ?? 0;
+const maxRefs = bannerMaxRefs;
 
 /** One picture from the studio route at `o.aspect`. The subscription draws its own sizes (1536x1024...): its picture is
  *  centre-cropped to the asked ratio HERE, the one door every banner picture goes through (candidates, sizes drawn on their
  *  own, the single background) -- crop only, never a fill or an outpaint (R4-H). Throws the route's message on failure. */
 export async function generateBgPicture(o: { model: StudioModel; prompt: string; aspect: ModelAspectRatio; refs?: string[] }): Promise<string> {
-  const image = await generateRaw(o);
+  let image: string;
+  if (isGpt(o.model)) {
+    if (!gptDraw) throw new Error("GPT 訂閱只限擁有者本人使用");
+    image = await gptDraw(o);
+  } else image = await generateRaw(o);
   if (!isSubscription(o.model)) return image;
   const { w, h } = await pictureSize(image), r = cropToRatio(w, h, ratioOf(o.aspect));
   return r ? cropPicture(image, r) : image;
@@ -66,7 +93,7 @@ const billedOf = (err: unknown, model: StudioModel): string => ((err as { unbill
 /** The subscription's laptop worker draws one picture at a time and drops a job queued over 4 min (codex-bridge
  *  QUEUE_WAIT_MS): its pictures are sent one after another; paid models in parallel. */
 async function eachPicture<T, R>(model: StudioModel, xs: readonly T[], f: (x: T, i: number) => Promise<R>): Promise<R[]> {
-  if (!isSubscription(model)) return Promise.all(xs.map(f));
+  if (!isCodex(model)) return Promise.all(xs.map(f)); // GPT: all at once, so they go to ChatGPT as one step
   const out: R[] = [];
   for (let i = 0; i < xs.length; i++) out.push(await f(xs[i], i));
   return out;

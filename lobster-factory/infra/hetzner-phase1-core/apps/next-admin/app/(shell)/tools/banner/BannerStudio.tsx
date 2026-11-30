@@ -258,6 +258,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
 
   return (
     <div className="page">
+      {staff && <staff.GptPanel />}
       {s.error && (
         <div className="form-message" style={{ marginBottom: 16, color: "var(--badge-red-text)" }}>
           ⚠ {s.error}

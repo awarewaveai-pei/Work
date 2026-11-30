@@ -2,7 +2,7 @@
 // no layouts, and the server's design prompt is the single-size one.
 import { describe, expect, it } from "vitest";
 import { forgePrompt } from "@/lib/script-forge/modules";
-import { aiFormatError, askJsonWithRetry, designPlan, parseAiJson, sanitizeCopyVariants, type SizeSpec } from "./banner-design";
+import { aiFormatError, aiRefusal, askJsonWithRetry, designPlan, parseAiJson, sanitizeCopyVariants, type SizeSpec } from "./banner-design";
 import type { PresetKey } from "./banner-state";
 import { COMPOSITION } from "./composition";
 
@@ -119,4 +119,9 @@ describe("AI 服務拒絕（正式站 2026-11-30：Claude 餘額不足被說成�
     if (!("raw" in got)) throw new Error("expected a failure");
     expect(aiFormatError(got, 2)).toMatch(/格式錯誤.*已計費/);
   });
+});
+
+it("訂閱被跳過再走 API 失敗：先說訂閱的原因", () => {
+  expect(aiRefusal("GPT 訂閱 GPT-6.2 sol：筆電離線 || 400 Your credit balance is too low"))
+    .toBe("訂閱沒走成（GPT 訂閱 GPT-6.2 sol：筆電離線），改走 API 也不行：Claude API 帳戶餘額不足（要到 Anthropic 儲值），這次未計費。可改用上面的訂閱走法。");
 });

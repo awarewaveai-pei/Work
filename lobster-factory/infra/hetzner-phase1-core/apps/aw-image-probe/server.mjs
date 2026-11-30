@@ -11,6 +11,8 @@ import { fetchImage } from "./download.mjs";
 import { createTestPost, TestPostInput, configuredSites } from "./test-post.mjs";
 import { getSites, getBrief, getArticleHistory, getJobStatus, getDailyReport } from "./site-tools.mjs";
 import { submitArticle, SubmitArticleInput } from "./submit-article.mjs";
+import sharp from "sharp";
+import { getBannerJob, submitBannerResult, GetBannerJobInput, SubmitBannerResultInput } from "./banner-job.mjs";
 const VERSION = "0.4.0";
 
 const PORT = Number(process.env.PORT || 8787);
@@ -115,6 +117,48 @@ function buildServer() {
       return { isError: !result.ok, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
     } catch {
       const result = { ok: false, error: "submit_article_unavailable", request_id: args.request_id };
+      return { isError: true, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+    }
+  });
+
+  // Banner 「GPT 訂閱」 (banner-job.mjs): the operator says a code BN-XXXXX in this chat.
+  server.registerTool("get_banner_job", {
+    title: "Read a banner job step",
+    description: "The operator said 「做 banner 工作 BN-XXXXX」. Call with that code. Returns the next step: kind 'text' (write the JSON the instructions ask for) or kind 'images' (draw `count` pictures with YOUR OWN image generation, one per prompt in order, each at its aspect ratio, NO text on them; the attached reference images: the first is the product photo to place, the rest style references). After each step call submit_banner_result, then call get_banner_job again with the same code; stop when it says done. Waits up to 50 s for the banner page to add the next step. No AI generation API is called.",
+    inputSchema: GetBannerJobInput,
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+  }, async (args) => {
+    try {
+      const result = await getBannerJob(args);
+      const pics = [];
+      for (const url of (result.refs || []).slice(0, 4)) {
+        try {
+          const res = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(20_000) });
+          if (!res.ok) continue;
+          const jpg = await sharp(Buffer.from(await res.arrayBuffer())).resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true }).jpeg({ quality: 85 }).toBuffer();
+          pics.push({ type: "image", data: jpg.toString("base64"), mimeType: "image/jpeg" });
+        } catch { /* a reference that cannot be read is left out; the instructions still name it by URL */ }
+      }
+      await log({ result: "get_banner_job", code: args.code, ok: result.ok, kind: result.kind, done: result.done });
+      return { isError: !result.ok, content: [{ type: "text", text: result.instructions || JSON.stringify(result) }, ...pics], structuredContent: result };
+    } catch {
+      const result = { ok: false, error: "banner_job_unavailable" };
+      return { isError: true, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+    }
+  });
+  server.registerTool("submit_banner_result", {
+    title: "Hand back one banner job step",
+    description: "Hands back ONE step of a banner job (code + step from get_banner_job). Text step: text = your whole JSON answer. Picture step: images = the picture FILES from this conversation, exactly `count` of them, in prompt order (files, never paths or links). Then call get_banner_job again with the same code. No AI generation API is called.",
+    inputSchema: SubmitBannerResultInput,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    _meta: { "openai/fileParams": ["images"] },
+  }, async (args) => {
+    try {
+      const result = await submitBannerResult(args);
+      await log({ result: "submit_banner_result", code: args.code, step: args.step, ok: result.ok, error: result.error });
+      return { isError: !result.ok, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+    } catch {
+      const result = { ok: false, error: "submit_banner_result_unavailable" };
       return { isError: true, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
     }
   });

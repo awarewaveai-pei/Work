@@ -3,7 +3,6 @@ import { useRef, useState } from "react";
 import { roleHeader } from "@/lib/ops-role";
 import { CANVAS_STAFF_HREF, openInCanvas } from "@/components/tools/canvas-handoff";
 import { useDoorHref } from "@/app/DoorContext";
-import { STUDIO_MODEL_OPTIONS, modelSupportsRefs } from "@/lib/studio/model-options";
 import { STYLE_CATALOG } from "../../tarot/tarotStyles";
 import { BANNER_RETURN_TOOL } from "../banner-canvas-return";
 import { ntdLabel, removeBgNtd } from "../banner-design";
@@ -13,7 +12,7 @@ import {
   BG_PLACE_RESET, PRESETS, aiBgPromptOf, editShown, groundingOn, narrowedSizes, selectedSizes, withSharedBackground,
   type BgMode, type ProductPos, type State,
 } from "../banner-state";
-import { bannerComposites, bannerModels, candidatesLabel, generateBgPicture, isSubscription, modelLabel, sceneSourceOf, styleRefsOf } from "../scene-flow";
+import { bannerComposites, bannerMaxRefs, bannerModels, candidatesLabel, generateBgPicture, isSubscription, modelLabel, sceneSourceOf, styleRefsOf } from "../scene-flow";
 import type { StepSlot } from "./order";
 import { SceneCountRow, ScenePicker, type SceneFlowHandle } from "./SceneFlow";
 import { AccordionSection, PresetChips, StepCard, SubHead, type StepCtx } from "./ui";
@@ -153,7 +152,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
       return;
     }
     setS((prev) => ({ ...prev, generating: true, error: null }));
-    const maxRefs = STUDIO_MODEL_OPTIONS.find((m) => m.value === s.aiBgModel)?.maxRefs ?? 0;
+    const maxRefs = bannerMaxRefs(s.aiBgModel);
     try {
       const image = await generateBgPicture({ model: s.aiBgModel, prompt: effectiveBgPrompt, aspect: p.aspect, refs: styleRefsOf(s).slice(0, maxRefs) });
       // the product is drawn over this background (事後疊加): contact shadow, reflection, tone match on
@@ -463,7 +462,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
           {/* 參考圖 */}
           <AccordionSection title="參考圖" summary={s.aiBgRefMode === "ref" ? "風格參考" : "無"} icon="🖼">
             <input ref={aiBgFileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={handleAiBgRefUpload} />
-            {!modelSupportsRefs(s.aiBgModel) ? (
+            {!(bannerMaxRefs(s.aiBgModel) > 0) ? (
               <p className="form-hint">此模型純文字生圖，不支援參考圖</p>
             ) : (
               <>

@@ -3,7 +3,7 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "node --test test/*.test.mjs",
-    "typecheck": "node --check server.mjs && node --check test-post.mjs && node --check download.mjs && node --check site-tools.mjs && node --check submit-article.mjs && node --check post-content.mjs && node --check repair-owned-draft.mjs",
+    "typecheck": "node --check server.mjs && node --check test-post.mjs && node --check download.mjs && node --check site-tools.mjs && node --check submit-article.mjs && node --check banner-job.mjs && node --check post-content.mjs && node --check repair-owned-draft.mjs",
     "build:shared": "node build-shared.mjs"
   },
   "dependencies": { "@modelcontextprotocol/sdk": "^1.32.2", "express": "^4.22.3", "sharp": "^0.34.5", "zod": "^3.25.76" }
