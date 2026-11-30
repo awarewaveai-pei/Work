@@ -1,6 +1,7 @@
 "use client";
 // Staff-only (/tools/banner): BannerStudio plus the calls a design door does not serve -- AI copy/design through
-// script-forge (video) and the staff client list (whose 我的設計 it is saved into). A door page renders BannerStudio without this
+// script-forge (video), the staff client list (whose 我的設計 it is saved into) and the operator's 「GPT 訂閱生圖」 probe
+// (/api/tools/codex-laptop). A door page renders BannerStudio without this
 // file, so its import closure names neither route (step-8 card §2 S1).
 import { useEffect, useState } from "react";
 import BannerStudio from "./BannerStudio";
@@ -39,6 +40,7 @@ const staff: BannerStaffApi = {
     body: JSON.stringify({ module: "banner", task, fields, model }),
   }),
   SaveOrgPicker,
+  subscriptionOwner: () => fetch("/api/tools/codex-laptop", { cache: "no-store" }).then((r) => r.ok),
 };
 
 export default function BannerStudioStaff() {

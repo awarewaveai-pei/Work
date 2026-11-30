@@ -11,7 +11,8 @@ import { EMPTY_VIEW, SIZE_DRAWING, candidatesLabel, guardOnDrawn, otherSizesPric
 const modeFromUrl = (): OtherSizesMode =>
   typeof window !== "undefined" && new URLSearchParams(window.location.search).get("otherSizes") === "regenerate" ? "regenerate" : "extend";
 
-export function useSceneFlow(o: { sRef: MutableRefObject<State>; setS: Dispatch<SetStateAction<State>>; kitColors: readonly string[] | null }) {
+export function useSceneFlow(o: { sRef: MutableRefObject<State>; setS: Dispatch<SetStateAction<State>>; kitColors: readonly string[] | null;
+  subscriptionOwner?: () => Promise<boolean> }) {
   const [view, setView] = useState<FlowView>(EMPTY_VIEW);
   const [count, setCount] = useState<number>(DEFAULT_SCENE_COUNT);
   const kit = useRef(o.kitColors);
@@ -24,13 +25,16 @@ export function useSceneFlow(o: { sRef: MutableRefObject<State>; setS: Dispatch<
   const [flow] = useState(() => sceneFlow({ current: () => o.sRef.current, apply: o.setS, view: setView, check: (st) => guardOnDrawn(st, kit.current),
     blocked: () => gate.current() }));
   const [mode] = useState(modeFromUrl);
-  // 「GPT 訂閱生圖」 is the operator's own: her laptop answers this route, everyone else gets 403 (the server refuses them too)
+  // 「GPT 訂閱生圖」 is the operator's own: only the staff page passes the probe (BannerStudioStaff.tsx), so a design door
+  // never lists it nor calls its route (the server refuses everyone but her too)
   const [owner, setOwner] = useState(false);
+  const probe = useRef(o.subscriptionOwner).current;
   useEffect(() => {
+    if (!probe) return;
     let live = true;
-    fetch("/api/tools/codex-laptop", { cache: "no-store" }).then((r) => { if (live) setOwner(r.ok); }).catch(() => {});
+    probe().then((ok) => { if (live) setOwner(ok); }).catch(() => {});
     return () => { live = false; };
-  }, []);
+  }, [probe]);
   const busy = view.cells.some((c) => c.state === "wait") || Object.values(view.sizeJobs).includes(SIZE_DRAWING);
   // why a product candidate cannot be drawn on this account (null = it can): AI 一鍵設計 checks it before its paid design call
   return { ...flow, view, count, setCount, busy, mode, owner, compositeBlocked: gate.current() };
