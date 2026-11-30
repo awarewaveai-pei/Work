@@ -100,7 +100,27 @@
       const d = new Date(iso || NaN);
       return isNaN(d) ? "" : d.toLocaleString("zh-TW", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone });
     };
-  if (typeof module === "object" && module.exports) return void (module.exports = { jobRatio, readReview, readPublished, readProgress, expandedOutputs, outputSummary, deliveredText, jobStatusLabel, jobTitle, jobTime });
+  // W15: every button of a finished job is shown only when it can do what it says for THIS result, decided by the
+  // result's own data (its operation, its episode link, its subtitle file), never offered and then refused on click.
+  // 重新生成（先還原設定） goes back to whatever made the job: the generator (no operation; a shot picture; a size
+  // conversion), the tool of that name, or nowhere (null = no button): a project render (快速輸出、片頭模板), the editor
+  // engine, an AI cover or a 3D job has no form here to restore. generator-results.js routes by the same answer.
+  const RESTORE_TOOL = { "editor-export": "edit", "follow-track": "follow", "follow-manual": "follow", "subtitle-burn": "subtitle", "voice-overlay": "voice", breakout: "breakout" },
+    RESTORE_SAME = ["region", "voice", "edit", "short", "follow", "subtitle", "upscale", "enhance", "sfx", "music", "watermark", "cta", "privacy", "depth", "separate"],
+    RESTORE_GENERATOR = ["project-shot", "image-output"];
+  const restoreRoute = (job) => {
+    const op = job?.input?.operation;
+    if (!job?.input) return null;
+    if (!op || RESTORE_GENERATOR.includes(op)) return "generator";
+    return RESTORE_TOOL[op] || (RESTORE_SAME.includes(op) ? op : null);
+  };
+  // 片頭 is an episode's setting, offered on an episode's cut only. Read here from the job: a shot or a 片頭 clip is part
+  // of a cut, never one; the panel then needs bookends.js current to find the episode (an older video of no episode
+  // linked by an earlier 編輯片頭 is found there too). A video of no episode gets no 片頭 buttons: 編輯片頭 would make a
+  // project, leave for the projects page and close this panel.
+  const finishedCut = (v) => { const target = v.input?.link?.target; return !target || target === "output"; };
+  if (typeof module === "object" && module.exports) return void (module.exports = { jobRatio, restoreRoute, finishedCut, readReview, readPublished, readProgress, expandedOutputs, outputSummary, deliveredText, jobStatusLabel, jobTitle, jobTime });
+  VideoWorkbench.restoreRoute = restoreRoute;
   VideoWorkbench.expandedOutputs = expandedOutputs;
   VideoWorkbench.outputSummary = outputSummary;
   VideoWorkbench.deliveredText = deliveredText;
@@ -122,12 +142,18 @@
     return hit?.e.intro ? VideoWorkbench.bookends.peek(hit.p, hit.e, "intro", jobRatio(v) || hit.p.ratio) : null;
   };
   // The job panel's buttons share one row (.job-result-actions); what a group says about itself goes to notes above it.
+  // The group shows once its episode is found (data-bookend-state: loading -> set | none); 重新生成片頭 needs the
+  // episode's intro, 加入這支影片 an intro or outro.
   function bookendButtons(v, actions, notes) {
-    const box = document.createElement("div"), about = document.createElement("div"), note = document.createElement("p");
-    box.className = "job-bookend-actions"; note.textContent = "片頭：讀取中…"; about.append(note); notes.append(about);
+    if (!finishedCut(v)) return;
+    const box = document.createElement("div"), about = document.createElement("div"), note = document.createElement("p"), needs = {};
+    box.className = "job-bookend-actions"; box.hidden = about.hidden = true; about.dataset.bookendState = "loading"; about.append(note); notes.append(about);
     const refresh = () => VideoWorkbench.loadScripts(["../awarewave/editor-shared/transitions.js", "design-picker.js", "bookends.js"], sharedBase).then(async () => {
       const hit = await VideoWorkbench.bookends.current(v);
-      note.textContent = "本集片頭：" + VideoWorkbench.bookends.label(hit?.e.intro, VideoWorkbench.capabilities?.remotionTemplates || []);
+      box.hidden = about.hidden = !hit; about.dataset.bookendState = hit ? "set" : "none";
+      if (!hit) return;
+      needs.render.hidden = !hit.e.intro; needs.join.hidden = !hit.e.intro && !hit.e.outro;
+      note.textContent = "本集片頭：" + VideoWorkbench.bookends.label(hit.e.intro, VideoWorkbench.capabilities?.remotionTemplates || []);
       about.querySelectorAll('[data-bookend-preview]').forEach((el) => el.remove());
       if (hit?.e.intro) {
         const latest = await VideoWorkbench.bookendPreview(v);
@@ -137,11 +163,12 @@
         }
       }
     }).catch(VideoWorkbench.reportError);
-    refresh();
     for (const [action, title] of [["edit", "編輯片頭"], ["render", "重新生成片頭 · 免費"], ["join", "加入這支影片 · 免費"]]) {
-      const b = document.createElement("button"); b.type = "button"; b.textContent = title;
+      const b = document.createElement("button"); b.type = "button"; b.textContent = title; b.dataset.jobBookend = action;
+      if (action !== "edit") { b.hidden = true; needs[action] = b; }
       b.onclick = async () => { b.disabled = true; try { await VideoWorkbench.bookendAction(v, action); } catch (error) { VideoWorkbench.reportError(error); } finally { b.disabled = false; refresh(); } }; box.append(b);
     }
+    refresh();
     actions.append(box);
   }
   // Plan U6 審片與發布: a finished video registered in the main system is reviewed and released in next-admin's
@@ -194,16 +221,16 @@
     }
     await VideoWorkbench.navigate("review-release", new URLSearchParams({ ...query, section }).toString());
   }
+  // Shown once reviewQuery says the main system can place this video (its place in the row is kept meanwhile).
   function reviewButton(v, actions) {
     if (!v.result?.assetId) return;   // local mode registers nothing: no button
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = "送審與投遞";
     button.dataset.jobReview = v.id;
-    button.setAttribute("aria-disabled", "true");
-    let refusal = null;
-    button.onclick = () => (refusal ? VideoWorkbench.reportError(refusal) : openReview(v).catch(VideoWorkbench.reportError));
-    reviewQuery(v).then(() => button.setAttribute("aria-disabled", "false"), (error) => { refusal = error; button.title = error.message; });
+    button.hidden = true;
+    button.onclick = () => openReview(v).catch(VideoWorkbench.reportError);
+    reviewQuery(v).then(() => { button.hidden = false; }, () => {});
     actions.append(button);
   }
   // Card VD.4: a finished video's covers. The free ones come with every deliverable render (backend/api.cjs addCovers)
@@ -242,16 +269,21 @@
   // Plan U7: a finished video registered in the main system -- its subtitle files (GET /api/video/subtitles, same origin,
   // the one route for every finished video) and 改字幕 = the 字幕 tool opened on it (source 主系統成片). A subtitle burn made
   // here also hands the tool its own source video, so the new lines are burned on the clean picture, not over the old ones.
+  // Each button shows only when that route answers this video's file (改字幕 reads the SRT: tools-subtitles.js).
   function subtitleButtons(v, actions) {
     if (!v.result?.assetId) return;
+    const file = async (format) => fetch("/api/video/subtitles?" + new URLSearchParams({ organizationId: (await caps())?.mainSystem?.organizationId || "", assetId: v.result.assetId, format }), { credentials: "same-origin" });
+    const shown = [];
     for (const format of ["srt", "vtt"]) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = "下載 " + format.toUpperCase();
+      button.dataset.jobSubtitle = format;
+      button.hidden = true;
+      shown.push(file(format).then((r) => r.ok, () => false).then((ok) => { button.hidden = !ok; return ok; }));
       button.onclick = async () => {
         try {
-          const org = (await caps())?.mainSystem?.organizationId || "";
-          const r = await fetch("/api/video/subtitles?" + new URLSearchParams({ organizationId: org, assetId: v.result.assetId, format }), { credentials: "same-origin" });
+          const r = await file(format);
           if (!r.ok) throw Error(r.status === 404 ? "這支成片沒有字幕檔" : "下載字幕失敗（" + r.status + "）");
           VideoWorkbench.download("subtitles." + format, await r.text(), "text/plain;charset=utf-8");
         } catch (error) {
@@ -263,6 +295,9 @@
     const edit = document.createElement("button");
     edit.type = "button";
     edit.textContent = "改字幕";
+    edit.dataset.jobSubtitle = "edit";
+    edit.hidden = true;
+    shown[0].then((srt) => { edit.hidden = !srt; });
     edit.onclick = () => {
       const src = v.input?.operation === "subtitle-burn" ? v.input.references?.src : null;
       VideoWorkbench.generator.import({ intent: "open-tool", tool: "subtitle", settings: { subtitleSourceKind: "主系統成片", subtitleMainPending: v.result.assetId }, ...(src?.url ? { asset: src } : {}) }).catch(VideoWorkbench.reportError);
@@ -373,6 +408,10 @@
     close.dataset.jobClose = "";
     panel.append(title, status, progress, result, cancel, close);
     document.body.append(panel);
+    // Opened from a long page (歷史紀錄) or a frame sized to its content, the panel must be where the person looks.
+    panel.tabIndex = -1;
+    panel.scrollIntoView?.({ block: "start" });
+    panel.focus?.({ preventScroll: true });
     let timer,
       closed = false;
     const update = (v) => {
@@ -477,9 +516,8 @@
               };
               actions.append(button);
             };
-            if (v.input?.prompt) action("複製提示詞", async () => { await navigator.clipboard.writeText(v.input.prompt); VideoWorkbench.notify("已複製提示詞"); });
-            // A professional-editor render (card FC.3) has no generator settings to restore.
-            if (v.input && v.input.operation !== "engine-render") action("重新生成（先還原設定）", () => VideoWorkbench.generator.import({ intent: "restore-job", job: v }));
+            if (v.input?.prompt) action("複製提示詞", () => VideoWorkbench.copyText(v.input.prompt, "已複製提示詞"));
+            if (restoreRoute(v)) action("重新生成（先還原設定）", () => VideoWorkbench.generator.import({ intent: "restore-job", job: v }));
             if (v.type === "image") {
               const asset = { id: "job-" + v.id, name: v.input?.prompt?.slice(0, 80) || "圖片成果", kind: "image", type: "image/png", url };
               action("用於生成（首幀）", () => VideoWorkbench.generator.import({ intent: "use-result", action: "first", asset }));
@@ -491,7 +529,7 @@
             if (v.type === "video") {
               const next = document.createElement("div"); next.dataset.vwNextSurface = "card"; actions.prepend(next); // the next step leads the row
               VideoWorkbench.renderJobNext(v, next).catch(VideoWorkbench.reportError);
-              action("複製連結", async () => { await navigator.clipboard.writeText(new URL(url, location.origin).href); VideoWorkbench.notify("已複製影片連結；需登入同一工作台才能開啟"); });
+              action("複製連結", () => VideoWorkbench.copyText(new URL(url, location.origin).href, "已複製影片連結；需登入同一工作台才能開啟"));
               bookendButtons(v, actions, notes);
               reviewButton(v, actions);
               coverButtons(v, actions, notes);

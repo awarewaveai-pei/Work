@@ -12,7 +12,8 @@
   --picture-outline: #fff8;
 }
 
-.vw-organization-dialog {
+.vw-organization-dialog,
+.vw-copy-dialog {
   background: var(--card-bg);
   color: var(--text-primary);
   border: 1px solid var(--card-border);
@@ -21,6 +22,12 @@
   max-width: min(640px, 90vw);
   max-height: 85dvh;
   overflow: auto;
+  font: inherit;
+}
+
+.vw-copy-dialog textarea {
+  display: block;
+  width: min(560px, 80vw);
   font: inherit;
 }
 

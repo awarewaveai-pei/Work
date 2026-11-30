@@ -1494,8 +1494,7 @@ async function action(a, button) {
       openQuickRender(a === "oneClick");
       break;
     case "copyOutput":
-      await navigator.clipboard.writeText(new URL(ep().outputs[index].url, location.origin).href);
-      notify("已複製影片連結；連結需登入同一個工作台才能開啟");
+      await VideoWorkbench.copyText(new URL(ep().outputs[index].url, location.origin).href, "已複製影片連結；連結需登入同一個工作台才能開啟");
       break;
     case "bookendEdit":
     case "bookendRender":

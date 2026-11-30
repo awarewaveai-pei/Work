@@ -25,6 +25,36 @@
     document.body.append(box);
     setTimeout(() => box.remove(), 3000);
   };
+  // Copy that works where the Clipboard API is refused (a frame without clipboard-write, plain http): the API, else
+  // execCommand on a selected textarea, else the text shown selected for the person to copy -- never a raw error.
+  VideoWorkbench.copyText = async (text, done = "已複製") => {
+    try {
+      await navigator.clipboard.writeText(text);
+      return VideoWorkbench.notify(done);
+    } catch {}
+    const hidden = Object.assign(document.createElement("textarea"), { value: text, readOnly: true });
+    hidden.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.append(hidden);
+    hidden.select();
+    let copied = false;
+    try { copied = document.execCommand("copy"); } catch {}
+    hidden.remove();
+    if (copied) return VideoWorkbench.notify(done);
+    const dialog = document.createElement("dialog"), note = document.createElement("p"), box = document.createElement("textarea"), close = document.createElement("button");
+    dialog.className = "vw-copy-dialog";
+    dialog.dataset.copyFallback = "";
+    note.textContent = "這個瀏覽器不讓網頁直接複製；文字已選取，請按 Ctrl+C（Mac：⌘+C）複製。";
+    Object.assign(box, { value: text, readOnly: true, rows: 4 });
+    box.setAttribute("aria-label", "要複製的文字");
+    close.type = "button";
+    close.textContent = "關閉";
+    close.onclick = () => dialog.close();
+    dialog.addEventListener("close", () => dialog.remove());
+    dialog.append(note, box, close);
+    document.body.append(dialog);
+    dialog.showModal();
+    box.select();
+  };
   const escape = (s) =>
     String(s ?? "").replace(
       /[&<>"']/g,

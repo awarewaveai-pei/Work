@@ -66,7 +66,18 @@
     if (!parts.length) throw Error("請描述衝出畫面的主角");
     return text(parts.join(""));
   }
-  const api = { eligible, seconds, usd, byPrice, prompt, STILL, PROMPT_MAX, LAYOUTS, OUTPUT_RATIOS, modelRatio, outputHeight, outputSize, graphemes, SUBJECT_MAX };
+  // A finished breakout job's input as the tool's form (重新生成（先還原設定）): the page's own field names, read back from
+  // what toolBreakoutGenerate sent. The photo is settings.sourceImage (references.firstFrame is the drawn post).
+  const formValues = (input) => {
+    const s = input?.settings || {}, post = s.post || {};
+    return {
+      breakoutLayout: LAYOUTS[s.layout] || LAYOUTS.burst, breakoutStyle: s.style, breakoutRatio: s.outputRatio || s.ratio, breakoutTheme: s.theme,
+      breakoutAccount: post.account ?? "", breakoutPlace: post.place ?? "", breakoutCaption: post.caption ?? "",
+      breakoutLikes: post.likes, breakoutComments: post.comments, breakoutShares: post.shares,
+      breakoutSubject: String(input?.prompt || ""), breakoutModel: s.model, breakoutMute: s.audio === "靜音",
+    };
+  };
+  const api = { eligible, seconds, usd, byPrice, prompt, formValues, STILL, PROMPT_MAX, LAYOUTS, OUTPUT_RATIOS, modelRatio, outputHeight, outputSize, graphemes, SUBJECT_MAX };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.VideoWorkbenchBreakout = api;
 })(typeof window !== "undefined" ? window : globalThis);
