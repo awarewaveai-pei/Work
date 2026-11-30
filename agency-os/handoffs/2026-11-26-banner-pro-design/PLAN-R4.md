@@ -74,7 +74,7 @@
 | R4-C | 實打 cc1915a91：合成進場景 12 尺寸全過、事後改只動該尺寸，約 NT$7.4（`t2/r4c/R4C-live.md`）；AI 一鍵設計本機缺金鑰未跑完（非 R4-E） | 監工 | cc1915a91 |
 | R4-F/G | 已推 main 8a25406fc、83e717c80（操作者 11-30 截圖 7 點：候選＝完成的 16:9 底圖、點選即成品；斷行；縮圖列；產品縮圖；尺寸背景互不連動） | SDK W1/W2/W3 → 監工 | 83e717c80 |
 | R4-H..K | 已推 main 729e7898d：H 不擴圖、只畫 16:9、場景帶主題；I 改一張只動那張；J 文字垂直連續；K 拖曳不改大小、逗號後換行、價格／按鈕大小、按鈕間距、拿掉已微調 | SDK W5–W8 → 監工 | 729e7898d |
-| R4-L | 派工中（SDK，監工 2026-11-30；改為 banner 頁內 GPT 訂閱生圖＋對話調整，MCP 版作廢） | banner-r4l | — |
+| R4-L | 已合併 33258f787（b4fbf22f3 工人＋1f555ba60 訂閱圖每條路只裁切＋86926ea16 critic 修正）；tsc 綠、banner／video／studio／entitlements 970 過。ORACLE_WAIVED：Codex 額度到 12-01 05:51，改由獨立 critic（0c/1M/4m，全修）。**下一步**：隨 12-01 03:00 部署上線後，操作者開筆電工人用「GPT 訂閱生圖」出候選＋對話改一句，記解析度與時間到 `t2/r4l/` | SDK banner-r4l → 監工 | 86926ea16 |
 | R4-C2 | **下一步**：12-01 03:00 部署後正式站實打（合成進場景＋AI 一鍵設計，約 NT$20，已核准）；看 16:9 候選、主題、拖曳只動那張、標題換行、按鈕間距；結果寫 `t2/r4c/` | 監工 | — |
 | R4-JK-review | Codex 額度到 12-01 05:51；之後 `codex-oracle -DiffRef 969a13e73..729e7898d` 補審 R4-J/K（現只有書面自審） | 監工 | — |
 | R4-D | 已合併 bf434bd19（ff368f78b＋Codex 7 輪修正：付費同一時間只一筆直到套用、AI 一鍵設計整段在同一筆、復原不動進行中旗標、復原紀錄以整張圖雜湊比對；最後一輪誤報） | banner-r2b1 → 監工 | d26ad5929 |
@@ -89,3 +89,14 @@
 | genfill 需 POD_DESIGNS_ENABLED=true | 已驗：正式站容器 `printenv POD_DESIGNS_ENABLED` → true；locate-product 也加同一開關 | critic m2 |
 | bria 實際大小／畫質未實測 | 已驗：R4-C 正式程式擴圖 2 次 200、12 尺寸畫面正常 | `t2/r4c/` |
 | （R4-C 發現）GPT-6.2 sol 做 12 尺寸設計回傳格式錯誤兩次 | 非 R4-E；設計預設仍是 Opus（11-26 比較定案），sol 只在操作者手動選時用；文案預設 sol／Sonnet 仍待操作者決定 | `t2/r4c/R4C-live.md` |
+
+## 5. R4-L RISKS 與 critic 處理（監工 2026-11-30）
+- 工人：訂閱圖只在候選裁 16:9 → 修 1f555ba60（裁切放 generateBgPicture，所有路徑只裁到要的比例，無擴圖）。
+- 工人：非操作者打開含 codex-image 的舊設計 → 接受：伺服器 deferIfCodex 擋、卡片顯示原因、未計費。
+- 工人：對話重畫的新格不自動選中；有商品時再量一次（約 NT$0.1，按鈕標價）→ 接受。
+- critic M1：對話調整固定送 2 張參考圖，FLUX Kontext／dev／schnell 會被 400 擋又寫「已計費」→ 修：改用 otherSizesModel 規則（吃不下 2 張改 Nano Banana 2，按鈕價跟著換）；路由自己擋下（4xx 無供應商 code）標「未計費」。
+- critic m1：中文直通讓舊卡片露出供應商代碼 → 修：只翻 codex_/sub_ 代碼，其餘「生成失敗」。
+- critic m2：「畫面」入口帶風格參考圖、AI 一鍵設計沒帶 → 修：sceneSourceOf 從 state 讀（styleRefsOf），兩入口完全相同。
+- critic m3：筆電工人一次一張、排隊上限 4 分鐘 → 修：訂閱圖逐張送（eachPicture），付費模型照舊並行。
+- critic m4：失敗也清空輸入框、格子越加越窄 → 修：只有新格出來才清空；格線最多 3 欄換行。
+- critic m5：關掉訂閱一律切回 nano-banana-2 → 接受（按鈕顯示新價格，不會誤扣）。
