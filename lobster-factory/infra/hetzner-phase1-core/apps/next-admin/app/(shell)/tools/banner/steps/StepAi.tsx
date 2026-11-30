@@ -12,12 +12,11 @@ import { bgForPrompt, bgStatsFromColors, usablePalette, type GuardResult } from 
 import { brandKitPatch } from "../kit/apply-kit";
 import type { useBrandKit } from "../kit/useBrandKit";
 import { usePaidFeatures } from "@/lib/entitlements/use-paid-features";
-import { STUDIO_MODEL_OPTIONS } from "@/lib/studio/model-options";
 import {
-  COPY_TONES, PRESETS, applyLayout, groundingOn, leaveSize, mainOf, measureBackground, presetLabel, sanitizeDesign, sceneTextOf, selectedSizes,
+  COPY_TONES, PRESETS, applyLayout, groundingOn, leaveSize, mainOf, measureBackground, presetLabel, sanitizeDesign, selectedSizes,
   type BannerStaffApi, type CopyVariant, type PresetKey, type SizePatch, type State,
 } from "../banner-state";
-import { candidateNtd, compositeModel, guardOnDrawn } from "../scene-flow";
+import { SUBSCRIPTION_LABEL, SUBSCRIPTION_MODEL, candidatesLabel, compositeModel, guardOnDrawn, isSubscription, modelLabel, sceneSourceOf } from "../scene-flow";
 import type { StepSlot } from "./order";
 import { SceneCountRow, ScenePicker, type SceneFlowHandle } from "./SceneFlow";
 import { StepCard, type StepCtx } from "./ui";
@@ -41,7 +40,8 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
   const hasProduct = !!mainOf(s).productImage;
   // its scenes would be refused (no studio.image / studio.fill): stop before the paid design call, not after
   const scenesBlocked = drawsScenes && hasProduct ? flow.compositeBlocked : null;
-  const sceneNtd = candidateNtd(hasProduct ? compositeModel(s.aiBgModel) : s.aiBgModel, hasProduct);
+  const sceneModel = hasProduct ? compositeModel(s.aiBgModel) : s.aiBgModel;
+  const sceneLabel = candidatesLabel(sceneModel, hasProduct);
 
   // ── AI 一鍵設計整張：LLM 回傳一個 State patch（renderer 直接吃 → 幾乎零渲染成本）──
   async function generateFullDesign() {
@@ -109,10 +109,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
           (built, col) => (applied = { ...built, ...col.patch, designing: false, saved: false, ...(kitPart?.logoError ? { error: kitPart.logoError } : {}) }),
           (prev, err) => ({ ...prev, designing: false, error: `對比檢查失敗（${errText(err)}）：這次設計沒有套用，請再按一次。` }));
         if (applied && scenesWanted) {
-          const am = mainOf(applied);
-          await drawHere(applied, scenesWanted, {
-            scene: sceneTextOf(applied), product: am.productImage, model: am.productImage ? compositeModel(am.aiBgModel) : am.aiBgModel, styleRefs: [],
-          });
+          await drawHere(applied, scenesWanted, sceneSourceOf(applied));
         }
       } catch (err) {
         setAiRetrying(null);
@@ -205,13 +202,22 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
           <button title={scenesBlocked ?? why("video.script")} className="btn btn-primary" disabled={(s.designing || s.generating || flow.busy || s.copyGenerating || !s.copyBrief.trim() || brand.status === "loading") || !canUse("video.script") || !!scenesBlocked}
             onClick={generateFullDesign} data-testid="banner-ai-design">
             {aiRetrying === "design" ? "重試中…" : s.designing ? "設計中…" : flow.busy ? "場景生成中…" : brand.status === "loading" ? "正在載入品牌色…"
-              : `✨ AI 一鍵設計整張（${drawsScenes ? `設計 ${ntdLabel(bannerCallNtd(designModel, "design", picked.length))} ＋ 場景候選 ${flow.count} 張，每張 ${ntdLabel(sceneNtd)}` : ntdLabel(bannerCallNtd(designModel, "design", picked.length))}）`}
+              : `✨ AI 一鍵設計整張（${drawsScenes ? `設計 ${ntdLabel(bannerCallNtd(designModel, "design", picked.length))} ＋ 場景候選 ${flow.count} 張，每張 ${sceneLabel}` : ntdLabel(bannerCallNtd(designModel, "design", picked.length))}）`}
           </button>
         </div>
         {drawsScenes ? (
           <>
-            <SceneCountRow flow={flow} eachNtd={sceneNtd} />
-            <span className="form-hint" style={{ margin: 0 }}>圖片模型：{STUDIO_MODEL_OPTIONS.find((mo) => mo.value === (hasProduct ? compositeModel(s.aiBgModel) : s.aiBgModel))?.label}（在「畫面」步驟換{hasProduct ? "；有商品圖時用會合成商品的模型" : ""}）</span>
+            <SceneCountRow flow={flow} label={(n) => candidatesLabel(sceneModel, hasProduct, n)} />
+            <span className="form-hint" style={{ margin: 0 }}>圖片模型：{modelLabel(sceneModel)}（在「畫面」步驟換{hasProduct ? "；有商品圖時用會合成商品的模型" : ""}）</span>
+            {flow.owner && (
+              // the operator's own ChatGPT plan, drawn by her laptop (0 NT$); the same candidates as with a paid model, only the model differs
+              <button type="button" className={isSubscription(s.aiBgModel) ? "btn btn-primary" : "btn btn-ghost"} style={{ alignSelf: "flex-start", fontSize: 11, padding: "2px 7px" }}
+                onClick={() => setS((prev) => (isSubscription(prev.aiBgModel)
+                  ? { ...prev, aiBgModel: "nano-banana-2", aiBgModelGroup: "Google+" } : { ...prev, aiBgModel: SUBSCRIPTION_MODEL, aiBgModelGroup: "OpenAI" }))}
+                disabled={flow.busy || s.generating} data-testid="banner-model-subscription">
+                {SUBSCRIPTION_LABEL}<span style={{ opacity: 0.75, marginLeft: 4 }}>訂閱，0 元</span>
+              </button>
+            )}
           </>
         ) : (
           <p className="form-hint" style={{ margin: 0 }}>背景是你上傳的圖片：一鍵設計保留它，不另生成場景。</p>

@@ -316,6 +316,14 @@ export function extendPrompt(o: { scene: string; productArea: PicArea; textArea:
     PRODUCT_UNCHANGED + keepClear;
 }
 
+/** R4-L 對話調整: the candidate's own prompt (same scene, product and text areas) sent with the picked picture as the FIRST
+ *  reference (the product photo SECOND) and the operator's one sentence as the only change. */
+export function refinePrompt(o: { base: string; line: string; product: boolean }): string {
+  return `${o.base} The FIRST reference image is the approved picture of this scene${o.product ? "; the SECOND is the product photo" : ""}. ` +
+    `Redraw it as the same 16:9 picture with ONE change, as the client asked: "${o.line.trim()}". ` +
+    `Keep everything else the same -- the setting, surfaces, props, the product's position and size, the clear text area; no text, no letters, no logos.`;
+}
+
 /** AI 一鍵設計's scene choice: how many pictures it draws (operator 2026-11-27: pick one of several; default 3). */
 export const SCENE_COUNTS = [1, 2, 3] as const;
 export const DEFAULT_SCENE_COUNT = 3;

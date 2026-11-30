@@ -7,32 +7,69 @@
 import { roleHeader } from "@/lib/ops-role";
 import { fetchAwaitingCodex } from "@/lib/studio/codex-wait";
 import { STUDIO_MODEL_OPTIONS, modelCompositesProduct, type ModelAspectRatio, type StudioModel } from "@/lib/studio/model-options";
-import { boxOnPicture, compositePrompt, extendPrompt, ntdLabel, scenePrompt, type PicArea } from "./banner-design";
+import { boxOnPicture, compositePrompt, extendPrompt, ntdLabel, refinePrompt, scenePrompt, type PicArea } from "./banner-design";
 import { bannerLayout, loadImage, renderBannerLayers } from "./banner-layers";
 import { reservedAreas } from "./banner-layout";
 import { guardDrawn, type GuardResult, type PxBox } from "./design-colors";
 import { guardLane, sameDrawInputs } from "./contrast-run";
 import {
-  PRESETS, groundingOn, leaveSize, mainOf, measureBackground, pictureAspect, sceneBackground, selectedSizes, variantOf, withMasterBackground, withMasterOnSizes, withSharedBackground,
+  PRESETS, groundingOn, leaveSize, mainOf, measureBackground, pictureAspect, sceneBackground, sceneTextOf, selectedSizes, variantOf, withMasterBackground, withMasterOnSizes, withSharedBackground,
   withSizeBackgrounds, type BakedPicture, type PresetKey, type State,
 } from "./banner-state";
 import { locateNtd } from "@/lib/studio/locate-product";
+import { friendlyImageError } from "@/lib/studio/image-errors";
 import { MASTER_KEY, MASTER_TARGET, masterPlacements, type PxRect } from "./master-crop";
+
+/** R4-L: the operator's own ChatGPT plan, drawn by her laptop worker (lib/tarot/codex-bridge.ts): 0 NT$, only she may use it
+ *  (the server refuses anyone else; the banner also hides it from the model list). */
+export const SUBSCRIPTION_MODEL: StudioModel = "codex-image";
+export const SUBSCRIPTION_LABEL = "GPT 訂閱生圖";
+export const isSubscription = (m: StudioModel): boolean => m === SUBSCRIPTION_MODEL;
+/** The models the banner lists: the subscription one only for the operator. */
+export const bannerModels = (owner: boolean) => STUDIO_MODEL_OPTIONS.filter((m) => owner || !isSubscription(m.value));
+export const modelLabel = (m: StudioModel): string => (isSubscription(m) ? SUBSCRIPTION_LABEL : STUDIO_MODEL_OPTIONS.find((o) => o.value === m)?.label ?? m);
+/** Only inside the banner is the subscription model a product compositor (PRODUCT_COMPOSITE_MODELS stays as it is for the
+ *  other tools). */
+export const bannerComposites = (m: StudioModel): boolean => modelCompositesProduct(m) || isSubscription(m);
 
 /** NT$ of one picture from `model` (the 圖片模型 button's price). */
 export const imageNtd = (model: StudioModel): number => STUDIO_MODEL_OPTIONS.find((m) => m.value === model)?.costNt ?? 0;
+/** What a failed picture of `model` cost, in the words of a card / tooltip. */
+const atMostBilled = (model: StudioModel): string => (isSubscription(model) ? "訂閱，未計費" : `最多已計費${ntdLabel(imageNtd(model))}`);
+const pictureBilled = (model: StudioModel): string => (isSubscription(model) ? "圖片 0 元（訂閱）" : `圖片${ntdLabel(imageNtd(model))}`);
 const maxRefs = (model: StudioModel): number => STUDIO_MODEL_OPTIONS.find((m) => m.value === model)?.maxRefs ?? 0;
 
-/** One picture from the studio route. Throws the route's message on failure. */
+/** One picture from the studio route at `o.aspect`. The subscription draws its own sizes (1536x1024...): its picture is
+ *  centre-cropped to the asked ratio HERE, the one door every banner picture goes through (candidates, sizes drawn on their
+ *  own, the single background) -- crop only, never a fill or an outpaint (R4-H). Throws the route's message on failure. */
 export async function generateBgPicture(o: { model: StudioModel; prompt: string; aspect: ModelAspectRatio; refs?: string[] }): Promise<string> {
+  const image = await generateRaw(o);
+  if (!isSubscription(o.model)) return image;
+  const { w, h } = await pictureSize(image), r = cropToRatio(w, h, ratioOf(o.aspect));
+  return r ? cropPicture(image, r) : image;
+}
+async function generateRaw(o: { model: StudioModel; prompt: string; aspect: ModelAspectRatio; refs?: string[] }): Promise<string> {
   const res = await fetchAwaitingCodex("/api/tools/studio/generate", {
     method:  "POST",
     headers: { "Content-Type": "application/json", ...roleHeader("operator") },
     body:    JSON.stringify({ model: o.model, prompt: o.prompt, referenceImages: o.refs ?? [], aspectRatio: o.aspect }),
   });
-  const data = await res.json() as { ok: boolean; image?: string; error?: string };
-  if (!data.ok || !data.image) throw new Error(data.error ?? "generation_failed");
+  const data = await res.json() as { ok: boolean; image?: string; error?: string; code?: string };
+  // a 4xx without a provider code = the route refused the request itself (bad refs, role...): no model ran, nothing billed
+  if (!data.ok || !data.image) throw Object.assign(new Error(data.error ?? "generation_failed"),
+    { code: data.code, unbilled: res.status >= 400 && res.status < 500 && !data.code });
   return data.image;
+}
+/** A failed picture's own code (the route's `code`, else its message) and what it cost. */
+const codeOf = (err: unknown): string => (err as { code?: string }).code ?? errText(err);
+const billedOf = (err: unknown, model: StudioModel): string => ((err as { unbilled?: boolean }).unbilled ? "未計費" : atMostBilled(model));
+/** The subscription's laptop worker draws one picture at a time and drops a job queued over 4 min (codex-bridge
+ *  QUEUE_WAIT_MS): its pictures are sent one after another; paid models in parallel. */
+async function eachPicture<T, R>(model: StudioModel, xs: readonly T[], f: (x: T, i: number) => Promise<R>): Promise<R[]> {
+  if (!isSubscription(model)) return Promise.all(xs.map(f));
+  const out: R[] = [];
+  for (let i = 0; i < xs.length; i++) out.push(await f(xs[i], i));
+  return out;
 }
 export type Generate = typeof generateBgPicture;
 
@@ -49,7 +86,7 @@ export async function drawnAreas(v: State, k: PresetKey, model: StudioModel):
 export type DrawnAreas = typeof drawnAreas;
 
 /** The model a product composite runs on: the picked one when it places a product as an object, else Nano Banana 2. */
-export const compositeModel = (m: StudioModel): StudioModel => (modelCompositesProduct(m) ? m : "nano-banana-2");
+export const compositeModel = (m: StudioModel): StudioModel => (bannerComposites(m) ? m : "nano-banana-2");
 
 /** How the other sizes are drawn. "extend" (default): the picked picture + the product as references, the same scene
  *  redrawn at each ratio. "regenerate": the product composited into the scene WORDS again (pre-R4-D) -- kept only for
@@ -61,11 +98,29 @@ export const otherSizesModel = (model: StudioModel, mode: OtherSizesMode): Studi
   mode === "regenerate" || maxRefs(model) >= 2 ? model : "nano-banana-2";
 /** The price on 「生成其他 N 個尺寸」: one picture per other size. */
 export const otherSizesNtd = (n: number, model: StudioModel, mode: OtherSizesMode): number => n * imageNtd(otherSizesModel(model, mode));
-export const otherSizesLabel = (n: number, model: StudioModel, mode: OtherSizesMode): string =>
-  `生成其他 ${n} 個尺寸（${ntdLabel(otherSizesNtd(n, model, mode))}）`;
+/** A price in the words of a button: the subscription's pictures are 0 NT$ and say so. */
+const priceWords = (model: StudioModel, ntd: number): string => (isSubscription(model) ? "訂閱，0 元" : ntdLabel(ntd));
+export const otherSizesPrice = (n: number, model: StudioModel, mode: OtherSizesMode): string =>
+  priceWords(otherSizesModel(model, mode), otherSizesNtd(n, model, mode));
+export const otherSizesLabel = (n: number, model: StudioModel, mode: OtherSizesMode): string => `生成其他 ${n} 個尺寸（${otherSizesPrice(n, model, mode)}）`;
 
 /** What the candidates are drawn from. `model` is already the one that runs (compositeModel with a product). */
 export interface SceneSource { scene: string; product: string | null; model: StudioModel; styleRefs: string[] }
+/** R4-L invariant 7: THE source of a candidate, for both entries (AI 一鍵設計, 畫面「AI 合成進場景」) and for either model --
+ *  the subscription one differs from a paid one in `model` only. */
+export function sceneSourceOf(st: State): SceneSource {
+  const m = mainOf(st);
+  return { scene: sceneTextOf(m), product: m.productImage, model: m.productImage ? compositeModel(m.aiBgModel) : m.aiBgModel, styleRefs: styleRefsOf(m) };
+}
+/** The style reference the 參考圖 switch holds (product first, so it only rides a model's spare slots: candidateRefs). */
+export const styleRefsOf = (st: State): string[] => (st.aiBgRefMode === "ref" && st.aiBgRefImage ? [st.aiBgRefImage] : []);
+/** 對話調整 redraws `cell` on the model picked NOW, from what that cell was drawn with. It sends [that picture, product]
+ *  as references: a model taking fewer than 2 (FLUX Kontext / dev = img2img that drifts, schnell / ideogram none) hands
+ *  it to Nano Banana 2 -- the otherSizesModel rule -- so the button's price is the model that runs. */
+export function refineSource(src: SceneSource, cell: OkCell, st: State): SceneSource {
+  const m = mainOf(st).aiBgModel;
+  return { ...src, product: cell.product, model: otherSizesModel(cell.product ? compositeModel(m) : m, "extend") };
+}
 /** One candidate cell: drawing, drawn (the 16:9 picture; with a product `area` = the MEASURED product box as shares of
  *  it, `product` = the product picture it was drawn with; a plain scene: null, null), or failed (`error` = plain 繁中 with
  *  what was billed, `code` = the route's own code, shown only as a tooltip). */
@@ -82,6 +137,11 @@ const TEXT_ELEMS = ["headline", "subtext", "price", "trust"] as const;
 export const LOCATE_NTD = locateNtd();
 /** NT$ of one candidate: the picture, + measuring the product when one is composited. */
 export const candidateNtd = (model: StudioModel, composited: boolean): number => imageNtd(model) + (composited ? LOCATE_NTD : 0);
+/** The price on a candidate button for `n` pictures: a paid model's NT$, the subscription's 「訂閱，0 元」 (+ the product
+ *  measure, which is billed whatever draws the picture). */
+export const candidatesLabel = (model: StudioModel, composited: boolean, n = 1): string =>
+  !isSubscription(model) ? ntdLabel(n * candidateNtd(model, composited))
+    : composited ? `訂閱，0 元＋量商品${ntdLabel(n * LOCATE_NTD)}` : "訂閱，0 元";
 
 /** The one wording of a failed candidate step (no provider codes on the card; the code goes to the tooltip). */
 export function plainError(code: string): string {
@@ -90,6 +150,8 @@ export function plainError(code: string): string {
   if (/no_credits|點數不足/.test(code)) return "點數不足";
   if (/content_policy|moderation|refus|safety|內容安全/i.test(code)) return "內容被模型拒絕，請調整描述後再試";
   if (code === "product_not_found") return "圖上找不到商品";
+  // the subscription's own reasons (筆電沒開、額度用完、只限擁有者…) are the operator's to act on: say them
+  if (/^(codex|sub)_/.test(code)) return friendlyImageError(code);
   return "生成失敗";
 }
 
@@ -113,11 +175,34 @@ export const CANDIDATE_COMPOSITIONS = [
 export const withComposition = (prompt: string, i: number): string =>
   `${prompt} Composition of this version: ${CANDIDATE_COMPOSITIONS[i % CANDIDATE_COMPOSITIONS.length]}; the product position and the clear text area stay exactly as specified.`;
 
+/** R4-L invariant 7: the prompt every candidate of `src` is drawn from (before its composition direction) and its reference
+ *  pictures -- AI 一鍵設計, 畫面「AI 合成進場景」 and 對話調整 all send these; only `src.model` differs between models. */
+export function candidatePrompt(src: SceneSource, a: Awaited<ReturnType<DrawnAreas>>): string {
+  return src.product
+    ? compositePrompt({ scene: src.scene, textArea: a.text, ...askedZone(a.product!, a.visible) })
+    : scenePrompt({ subject: src.scene, vibe: "", textArea: a.text, productArea: null });
+}
+export const candidateRefs = (src: SceneSource): string[] => (src.product ? [src.product, ...src.styleRefs].slice(0, maxRefs(src.model)) : []);
+
 /** The picture work a product candidate needs (browser defaults below; the tests pass their own). */
 export interface PictureOps {
   size(src: string): Promise<{ w: number; h: number }>;
   /** Paid (LOCATE_NTD): the product's box on `image`, shares of it. Throws the route's message. */
   locate(image: string, product: string | null): Promise<PicArea>;
+  /** Free: `image` centre-cropped to 16:9 (crop only -- never a fill or an outpaint); the same picture when it already is. */
+  to169(image: string): Promise<string>;
+}
+/** "16:9" -> 16/9. */
+export const ratioOf = (aspect: string): number => { const [a, b] = aspect.split(":").map(Number); return a > 0 && b > 0 ? a / b : 16 / 9; };
+/** The centred 16:9 crop of a w x h picture, or null when it already is 16:9 (within 1%). */
+export const crop169 = (w: number, h: number): PxRect | null => cropToRatio(w, h, 16 / 9);
+/** The centred crop of a w x h picture to ratio `t`, or null when it already is (within 1%). */
+export function cropToRatio(w: number, h: number, t: number): PxRect | null {
+  const r = w / h;
+  if (Math.abs(r - t) / t < 0.01) return null;
+  if (r > t) { const cw = Math.round(h * t); return { x: Math.round((w - cw) / 2), y: 0, w: cw, h }; }
+  const ch = Math.round(w / t);
+  return { x: 0, y: Math.round((h - ch) / 2), w, h: ch };
 }
 async function postJson(url: string, body: unknown): Promise<Record<string, unknown>> {
   const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...roleHeader("operator") }, body: JSON.stringify(body) });
@@ -141,6 +226,10 @@ export const browserPictures: PictureOps = {
     const { w, h } = await pictureSize(image); // the box comes back in shares: a 1024 px copy measures the same
     const data = await postJson("/api/tools/studio/locate-product", { image: await cropPicture(image, { x: 0, y: 0, w, h }, 1024), product });
     return data.box as PicArea;
+  },
+  async to169(image) {
+    const { w, h } = await pictureSize(image), r = crop169(w, h);
+    return r ? cropPicture(image, r) : image;
   },
 };
 
@@ -179,7 +268,7 @@ export async function drawOtherSizes(st: State, sizes: readonly PresetKey[], o: 
   d: { generate: Generate; areas: DrawnAreas }): Promise<{ pics: Partial<Record<PresetKey, BakedPicture>>; errs: Partial<Record<PresetKey, string>> }> {
   const product = o.src.product!;
   const model = otherSizesModel(o.src.model, o.mode);
-  const got = await Promise.all(sizes.map(async (k) => {
+  const got = await eachPicture(model, sizes, async (k) => {
     try {
       const a = await d.areas(variantOf(st, k), k, model);
       if (!a.product) throw new Error("no_product_area");
@@ -191,11 +280,11 @@ export async function drawOtherSizes(st: State, sizes: readonly PresetKey[], o: 
     } catch (err) {
       return [k, err instanceof Error ? err : new Error(String(err))] as const;
     }
-  }));
+  });
   const pics: Partial<Record<PresetKey, BakedPicture>> = {}, errs: Partial<Record<PresetKey, string>> = {};
   for (const [k, v] of got) {
     if (!(v instanceof Error)) pics[k] = v;
-    else errs[k] = `${v.message}（最多已計費${ntdLabel(imageNtd(model))}）`;
+    else errs[k] = `${v.message}（${billedOf(v, model)}）`;
   }
   return { pics, errs };
 }
@@ -256,21 +345,53 @@ export function sceneFlow(deps: {
       a = await areas(variantOf(mainOf(st), MASTER_KEY), MASTER_KEY, src.model);
       if (src.product && !a.product) throw new Error("no_product_area");
     } catch (err) { all(`版面讀取失敗（${errText(err)}），未生成、未計費`); return; } // nothing was sent
-    const prompt = src.product
-      ? compositePrompt({ scene: src.scene, textArea: a.text, ...askedZone(a.product!, a.visible) })
-      : scenePrompt({ subject: src.scene, vibe: "", textArea: a.text, productArea: null });
-    const refs = src.product ? [src.product, ...src.styleRefs].slice(0, maxRefs(src.model)) : [];
-    await Promise.all(Array.from({ length: n }, async (_, i) => {
-      let image: string;
-      try { image = await generate({ model: src.model, prompt: withComposition(prompt, i), aspect: a.aspect, refs }); }
-      catch (err) { cell(i, { state: "err", error: `${plainError(errText(err))}（最多已計費${ntdLabel(imageNtd(src.model))}）`, code: errText(err) }); return; }
-      if (!src.product) { cell(i, { state: "ok", image, product: null, area: null }); return; }
-      try {
-        const mc = await measureCandidate(image, src.product, pics, `圖片${ntdLabel(imageNtd(src.model))}`);
-        if (id === drawId) sizeOf.set(image, { w: mc.w, h: mc.h });
-        cell(i, { state: "ok", image, product: src.product, area: mc.area });
-      } catch (err) { cell(i, { state: "err", error: errText(err), code: (err as { code?: string }).code }); }
-    }));
+    const prompt = candidatePrompt(src, a), refs = candidateRefs(src);
+    await eachPicture(src.model, Array.from({ length: n }, (_, i) => i), async (i) => {
+      cell(i, await drawCell(src, { prompt: withComposition(prompt, i), aspect: a.aspect, refs }, id));
+    });
+  }
+  /** One candidate's picture (a subscription one centre-cropped to 16:9), then with a product its measure: the finished cell,
+   *  or an err cell naming what was billed. */
+  async function drawCell(src: SceneSource, o: { prompt: string; aspect: ModelAspectRatio; refs: string[] }, id: number): Promise<SceneCell> {
+    let image: string;
+    try {
+      image = await generate({ model: src.model, ...o });
+      if (isSubscription(src.model)) image = await pics.to169(image);
+    } catch (err) { return { state: "err", error: `${plainError(codeOf(err))}（${billedOf(err, src.model)}）`, code: codeOf(err) }; }
+    if (!src.product) return { state: "ok", image, product: null, area: null };
+    try {
+      const mc = await measureCandidate(image, src.product, pics, pictureBilled(src.model));
+      if (id === drawId) sizeOf.set(image, { w: mc.w, h: mc.h });
+      return { state: "ok", image, product: src.product, area: mc.area };
+    } catch (err) { return { state: "err", error: errText(err), code: (err as { code?: string }).code }; }
+  }
+
+  /** R4-L 對話調整: one sentence redraws the picked candidate (`cell`) as a NEW candidate -- the same prompt as its
+   *  siblings plus the sentence, the references [that picture, the product]; the old cells stay. A refused / failed
+   *  redraw adds no cell: its reason goes to the page's error line. true = a new cell came (the box may clear); false =
+   *  refused (a paid run holds the slot, no sentence) or failed -- the sentence stays to send again. */
+  async function refine(cell: OkCell, line: string, src: SceneSource): Promise<boolean> {
+    if (!line.trim()) return false;
+    let added = false;
+    await paid(async () => { added = await refineNow(cell, line, src); });
+    return added;
+  }
+  async function refineNow(cell: OkCell, line: string, src: SceneSource): Promise<boolean> {
+    const said = (error: string) => deps.apply((prev) => ({ ...prev, error }));
+    const blocked = src.product ? deps.blocked?.(src) ?? null : null;
+    if (blocked) { said(`${blocked}（合成商品要量商品），未生成、未計費`); return false; }
+    let a: Awaited<ReturnType<DrawnAreas>>;
+    try {
+      a = await areas(variantOf(mainOf(deps.current()), MASTER_KEY), MASTER_KEY, src.model);
+      if (src.product && !a.product) throw new Error("no_product_area");
+    } catch (err) { said(`版面讀取失敗（${errText(err)}），未生成、未計費`); return false; }
+    const waiting: SceneCell = { state: "wait" };
+    deps.view((v) => ({ ...v, cells: [...v.cells, waiting] }));
+    const prompt = refinePrompt({ base: candidatePrompt(src, a), line, product: !!src.product });
+    const got = await drawCell(src, { prompt, aspect: a.aspect, refs: src.product ? [cell.image, src.product] : [cell.image] }, drawId);
+    deps.view((v) => ({ ...v, cells: got.state === "ok" ? v.cells.map((x) => (x === waiting ? got : x)) : v.cells.filter((x) => x !== waiting) }));
+    if (got.state === "err") said(got.error);
+    return got.state === "ok";
   }
 
   /** Free: candidate `i` becomes the background of every picked size -- its master through each size's own placement
@@ -345,7 +466,7 @@ export function sceneFlow(deps: {
     // what they were paid against changed while they were drawn (master / product replaced, size dropped): those paid
     // pictures are not applied -- say so per size
     const now = deps.current(), live = selectedSizes(now);
-    const billed = `（已計費${ntdLabel(imageNtd(otherSizesModel(src.model, mode)))}）`;
+    const om = otherSizesModel(src.model, mode), billed = isSubscription(om) ? "（訂閱，未計費）" : `（已計費${ntdLabel(imageNtd(om))}）`;
     const unused = new Map((Object.keys(drawn) as PresetKey[]).filter((k) => !live.includes(k) || !stillShows(now, cell, k))
       .map((k) => [k, `${live.includes(k) ? "主背景或商品已換" : "這個尺寸已取消"}，這張沒有套用${billed}`]));
     deps.view((v) => ({ ...v, sizeJobs: { ...errs, ...Object.fromEntries(unused) } }));
@@ -366,6 +487,6 @@ export function sceneFlow(deps: {
     return paid(async () => { drawId++; lane.claim(); forget(); deps.view(() => EMPTY_VIEW); await job(drawNow); });
   }
 
-  return { draw, pick, leftOf, addedOf, placeAdded, drawOthers, hold };
+  return { draw, refine, pick, leftOf, addedOf, placeAdded, drawOthers, hold };
 }
 export type SceneFlow = ReturnType<typeof sceneFlow>;
