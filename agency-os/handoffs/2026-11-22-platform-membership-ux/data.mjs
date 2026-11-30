@@ -66,6 +66,7 @@ export const PROGRESS = {
   M9: 'done',
   M7: 'done',
   M4: 'done',
+  W7: 'doing',
 };
 export const COMMITS = {
   M7: '3f997e030',
@@ -377,6 +378,9 @@ export const RISKS = [
   { card: 'M7', said: 'Soulful 聯絡人 2026-11-29 完成：信箱確認、邀請兌換，customer_identities 一列（WP user 8）。', handling: '已同步會員標籤（SDK US$0.47）：AW·客戶、AW·訂閱＋10 個「產品／訂閱」，聯絡人 transactional，WP 角色只有 customer，稽核 1 列。' },
   { card: 'M7', said: '操作者走流程看到三個店面外掛問題：確認後說「可以購買了」、未確認提示出現兩次、第二個重寄連結網址被跳脫兩次而失效。', handling: '已修店面外掛 1.5.2（SDK 兩輪 US$0.88）：確認後只說「信箱已確認。」；每個未確認頁面剛好一則提示、一個重寄連結（Codex 補抓：app 與 WP 確認狀態不同步時頁面無提示、邀請框重複連結，都已修）；網址只跳脫一次。phpunit 72 綠，守衛突變紅→綠。' },
   { card: 'M10', said: '操作者：wp-member-2 在 WordPress 已刪、app 連結還在，「要自動同步」「應該是要當下處理, 不要一直檢查」。查到當下通知本來就有，漏在：開關關閉／重試用完時事件被丟掉、外掛啟用前刪的人沒有事件。', handling: '店面外掛 1.5.3（SDK 三輪 US$1.41）：會員與付款事件都不丟——開關關閉時保留每小時重排，重試用完改每 6 小時尾端重試並寄一封告警給 admin_email（以 event_id 為鍵、寄成功才記）；刪除與改 email 不看開關一律排事件；新增 `wp aw-store resend-deleted <id>` 補送外掛啟用前的刪除（user 還在就拒絕）。Codex 4 點修 3 點；開關關時付款不排事件＝設計（開關關＝店面整個退場）。phpunit 78 綠。' },
+  { card: 'W7', said: '測試版實跑（SDK US$2.86，TEST 單位 test-wp-webhook-co、WP user 9）：付款事件 2→3、錢包 0→1→0、handoff 200（client、TEST 單位）、studio edit-prompt 扣 1 點並記 use:true；商品 125 已丟垃圾桶、訂單 126 保留。', handling: '鏈路通。剩真人看畫面：操作者用「忘記密碼」替 user 9 設密碼後登入看 /portal/launcher 與錢包。' },
+  { card: 'W7', said: '外掛只對 aware_wave_payments_gateways 名單內的付款方式送進點事件（PaymentEvents.php:256），正式站沒有這個選項；商店幣別是 USD。', handling: '待藍新那張卡：加藍新付款方式代碼進名單、幣別改 TWD。操作者 2026-11-30：金流會選藍新，還沒要裝。' },
+  { card: 'W7', said: '正式站 ENTITLEMENT_MODE 未設＝shadow；只有 client: 身分真的扣點（can.ts:99），影片工作台回報用量走 video: 身分（service-usage.ts:25），會員在影片工作台用掉的點數不會扣。', handling: '待操作者：這違反 can.ts:97-98「客戶自己用一定真扣」的規則，建議修成依「誰在用」判斷而不是看身分前綴；動到扣點屬金流，等操作者 go。' },
   { card: 'M7', said: '邀請是伺服器端代做，紀錄上的身分是「管理員（監工代做）」，沒有員工帳號。', handling: '記下：這次是操作者同意後由監工代做。' },
 ];
 
