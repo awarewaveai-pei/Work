@@ -103,6 +103,19 @@
     const normalized = normalizeAssets();
     return spineAdopt() > 0 || normalized;
   }
+  // Card P0-G1: the server's 一鍵成片 runner (backend/auto-run.cjs) writes state.json too. While a run moves, the projects
+  // page asks for the newest copy; a newer revision is taken (after this page's own queued writes), so the page shows the
+  // run's progress and its next write is not refused as stale. True = taken.
+  async function refreshState() {
+    await queue.catch(() => {});
+    const v = await adapter.request("/state", "GET");
+    if (!v || !Number.isInteger(v.revision) || v.revision <= (db.revision ?? 0)) return false;
+    adapter.cache?.(v);
+    adopt(structuredClone(v));
+    broadcast();
+    document.dispatchEvent(new CustomEvent("vw:changed"));
+    return true;
+  }
   const CONFLICT = "vw.conflict-reload";
   function persist() {
     queue = queue
@@ -199,6 +212,7 @@
     if (action === "job-get") return VideoWorkbench.generations.get(payload.id);
     if (action === "job-cancel") return VideoWorkbench.generations.cancel(payload.id);
     if (action === "jobs-sync") return reconcileJobs(true);
+    if (action === "state-refresh") return refreshState();
     if (action === "service-request")
       return adapter.request(
         payload.path,
@@ -809,6 +823,7 @@
       },
     },
     flush: () => queue,
+    refreshState: () => (child ? rpc("state-refresh") : refreshState()),
     preferences: {
       get: async (key, fallback = null) => {
         await ready;

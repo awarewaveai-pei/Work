@@ -1518,6 +1518,64 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   }
   // Card P6.20: /uploads/sessions/<id>[/complete | /chunks/<n>].
   const SESSION_ROUTE = /^\/uploads\/sessions\/([0-9a-f-]{36})(?:\/(complete|chunks\/(\d{1,6})))?$/;
+  // Card W5 接上一鏡 (route /tools/last-frame) and the 一鍵成片 runner (P0-A1): a video of this org -> its last frame, a
+  // registered PNG asset (local ffmpeg, no vendor, no charge).
+  async function lastFrameAsset(url, parentAssetId) {
+    const video = videoFrames.ownVideo(url);
+    if (!video) throw Object.assign(Error("找不到這支影片（只能取本組織自己的影片）"), { status: 400 });
+    const tmp = path.join(outputs, crypto.randomUUID() + ".tmp.png");
+    try {
+      await videoFrames.takeFrame(video.file, { at: "last", out: tmp });
+      const buffer = fs.readFileSync(tmp);
+      if (buffer.length < 33 || buffer.readUInt32BE(0) !== 0x89504e47) throw Error("取不到最後一格");
+      const asset = {
+        id: crypto.randomUUID(), kind: "image", type: "image/png", url: output(buffer, "png"), size: buffer.length, name: "影片最後一格",
+        origin: { kind: "render", engine: "last-frame", sourceUrl: url, ...(typeof parentAssetId === "string" && parentAssetId ? { parentAssetId: parentAssetId.slice(0, 100) } : {}), costUsd: 0 },
+      };
+      return main ? { ...asset, ...(await register(asset.url, asset.origin, { sources: [url] })) } : asset;
+    } catch (e) {
+      throw Object.assign(Error("取最後一格失敗：" + publicError(e.message)), { status: e.status || 500 });
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+  }
+  // Card P0-G1: 一鍵成片 moved by the server (backend/auto-run.cjs). commit = the one way it changes state.json: fn edits the
+  // newest state in place (true = changed), then the state is saved with the next revision (a page holding an older one
+  // gets 409 and reloads, never overwrites the run).
+  const styleCatalog = require("./visual-styles.cjs").catalog;
+  const styleRowOf = (p) => styleCatalog.find((s) => (typeof (p.styleId ?? p.style) === "number" ? s.legacyIndex === (p.styleId ?? p.style) : s.id === (p.styleId ?? p.style))) || null;
+  const autoRun = require("./auto-run.cjs").createAutoRun({
+    dataDir,
+    getState: () => state,
+    commit(fn) {
+      if (!state || !fn(state)) return false;
+      state = { ...state, revision: (state.revision ?? 0) + 1 };
+      writeJson(stateFile, state);
+      return true;
+    },
+    jobs: () => jobs,
+    // A job submitted with no HTTP request: the same start() a page's POST /generations runs, as the run's owner.
+    async submit(input, identity) {
+      const { idempotencyKey, retryOf, ...sent } = input, out = {};
+      const res = { writeHead(status) { out.status = status; }, end(b) { out.body = b; } };
+      const prior = retryOf ? jobs.find((j) => j.id === retryOf) : null;
+      await remotionReady(sent);
+      await start(sent, res, { ...(idempotencyKey ? { idempotencyKey } : {}), ...(prior ? { retryOf } : {}) }, { vwIdentity: identity });
+      return JSON.parse(out.body || "null");
+    },
+    lastFrame: lastFrameAsset,
+    templates: remotion.catalog,
+    models: (ratio) => generationPolicy.videoModels(env).filter((m) => m.available !== false && (m.ratios || []).includes(ratio)),
+    twdRate: generationPolicy.TWD_RATE,
+    styleRow: styleRowOf,
+    styleText: (p) => String(p.customStyle ?? "").trim() || styleRowOf(p)?.prompt || "",
+    sceneModel(p, shot) {
+      const cap = sceneImage.capability(main);
+      if (!shot?.imageModel || !cap.available || !cap.ratios.includes(p.ratio)) return null;
+      return cap.groups.flatMap((g) => g.models).find((m) => m.id === shot.imageModel) || null;
+    },
+    log: (...a) => console.error(...a),
+  });
   function json(res, status, value) {
     res.writeHead(status, {
       "Content-Type": "application/json; charset=utf-8",
@@ -1691,6 +1749,20 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         });
         return true;
       }
+      // P0-G1 停止: written here, on the newest state (the runner may be between two writes of the same run); a step the runner
+      // is in the middle of sends nothing more (auto-run.cjs live check before every submission).
+      if (route === "/auto-run/stop" && req.method === "POST") {
+        const { projectId, episodeId, runId } = await body(req);
+        json(res, 200, { ok: true, stopped: autoRun.stopRun({ projectId, episodeId, runId }) });
+        return true;
+      }
+      // P0-G1: the projects page says a run is there (load, start, 從這裡繼續): its owner is recorded if missing, and it moves now.
+      if (route === "/auto-run/wake" && req.method === "POST") {
+        autoRun.recordOwners(state, req.vwIdentity || (main ? null : { userId: "local" }));
+        setImmediate(() => autoRun.tick());
+        json(res, 200, { ok: true });
+        return true;
+      }
       if (route === "/state" && req.method === "GET") {
         json(res, 200, state);
         return true;
@@ -1724,6 +1796,9 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         writeJson(stateFile, saved);
         state = saved;
         json(res, 200, { revision: state.revision });
+        // P0-G1: who started a running 一鍵成片 pays for its steps; a new or resumed run moves at once, not on the next tick.
+        autoRun.recordOwners(state, req.vwIdentity || (main ? null : { userId: "local" })); // local mode: no permits
+        setImmediate(() => autoRun.tick());
         return true;
       }
       const render = /^\/compositor\/renders(?:\/([\w-]+)\/(frames|finish|cancel))?$/.exec(route);
@@ -1748,23 +1823,8 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       // charge). Only this org's own generated or stored video: localFile resolves inside this org's dataDir, so another
       // org's file does not exist here. The picture is a render of that video (rights follow it: sources = [url]).
       if (req.method === "POST" && route === "/tools/last-frame") {
-        const input = await body(req), url = String(input.url || ""), video = videoFrames.ownVideo(url);
-        if (!video) throw Object.assign(Error("找不到這支影片（只能取本組織自己的影片）"), { status: 400 });
-        const tmp = path.join(outputs, crypto.randomUUID() + ".tmp.png");
-        try {
-          await videoFrames.takeFrame(video.file, { at: "last", out: tmp });
-          const buffer = fs.readFileSync(tmp);
-          if (buffer.length < 33 || buffer.readUInt32BE(0) !== 0x89504e47) throw Error("取不到最後一格");
-          const asset = {
-            id: crypto.randomUUID(), kind: "image", type: "image/png", url: output(buffer, "png"), size: buffer.length, name: "影片最後一格",
-            origin: { kind: "render", engine: "last-frame", sourceUrl: url, ...(typeof input.parentAssetId === "string" && input.parentAssetId ? { parentAssetId: input.parentAssetId.slice(0, 100) } : {}), costUsd: 0 },
-          };
-          json(res, 201, main ? { ...asset, ...(await register(asset.url, asset.origin, { sources: [url] })) } : asset);
-        } catch (e) {
-          throw Object.assign(Error("取最後一格失敗：" + publicError(e.message)), { status: e.status || 500 });
-        } finally {
-          fs.rmSync(tmp, { force: true });
-        }
+        const input = await body(req);
+        json(res, 201, await lastFrameAsset(String(input.url || ""), input.parentAssetId));
         return true;
       }
       if (req.method === "POST" && route === "/compositor/stills") {

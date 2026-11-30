@@ -1,0 +1,187 @@
+// Card P0-G1/A1/B2: 一鍵成片 on the server (backend/auto-run.cjs) with 動起來 -- a whole run with the page closed: AI
+// pictures (none bought for a 接上一鏡 shot), videos by style, the joined shot started on the last frame of the shot before,
+// then the render and done. Also: no owner = nothing sent; 停止 stops sending inside a step; E005 moves to the next model;
+// the budget stops before a step that would pass it.
+"use strict";
+const assert = require("node:assert/strict");
+const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+const { createAutoRun, runSpent } = require("../backend/auto-run.cjs");
+const Spine = require("../shared/episode-spine.js");
+const C = require("../shared/story-cast.js");
+
+const models = [
+  { id: "gemini-omni-1.2-flash", firstFrame: false, maxImages: 3, available: true, usdPerSec: 0.072, durations: [4, 6, 8], defaultDurationSec: 6, ratios: ["16:9"] },
+  { id: "seedance-2-0-mini", firstFrame: true, maxImages: 9, available: true, usdPerSec: 0.09, durations: [4, 5, 6, 8, 10], defaultDurationSec: 5, ratios: ["16:9"] },
+  { id: "kling-v4-flash", firstFrame: true, maxImages: 10, available: true, usdPerSec: 0.094, durations: [5, 10], defaultDurationSec: 5, ratios: ["16:9"] },
+];
+
+function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "vw-autorun-"));
+  const shots = [
+    { id: "s1", text: "小夜打開窗", line: "夜深了", seconds: 5 },
+    { id: "s2", text: "小夜伸手接住星星", line: "星星落下", seconds: 5, continuity: "接上一鏡" },
+    { id: "s3", text: "塔羅牌在桌上發光", line: "牌亮了", seconds: 5 },
+  ];
+  let state = { version: 1, revision: 3, characters: [], assets: [], jobs: [], projects: [
+    { id: "p1", title: "深夜的塔羅牌", ratio: "16:9", styleId: "art-d716f30d", customStyle: "", assets: { character: [], scene: [], prop: [] }, settings: {},
+      episodes: [{ id: "e1", name: "EP1", shots, steps: [], outputs: [] }] },
+  ] };
+  Spine.setAutoRun(state.projects, { projectId: "p1", episodeId: "e1", autoRun: { runId: "run-1", until: "video", budgetTwd, fill: "ai", ratios: ["16:9"], motion, prices: { perPictureTwd: 2, perRatioTwd: 10, byShotTwd: {} } } });
+  const jobs = [], sent = [];
+  let writes = 0;
+  const api = createAutoRun({
+    dataDir,
+    getState: () => state,
+    commit(fn) { if (!fn(state)) return false; state = { ...state, revision: state.revision + 1 }; writes++; return true; },
+    jobs: () => jobs,
+    async submit(input, identity) {
+      assert.equal(identity.userId, "u1", "every job is sent as the run's owner");
+      const dup = jobs.find((j) => j.idempotencyKey === input.idempotencyKey);
+      if (dup) return dup;
+      const { idempotencyKey, retryOf, ...rest } = input;
+      const job = { id: "j" + (jobs.length + 1), type: rest.type, input: rest, status: "queued", createdAt: new Date(Date.now() + jobs.length).toISOString(), idempotencyKey };
+      jobs.push(job);
+      sent.push(rest);
+      return job;
+    },
+    async lastFrame(url) { return { id: "a-frame-" + url, kind: "image", url: "/generated/frame-of-" + url.split("/").pop() + ".png", origin: { kind: "render", engine: "last-frame", costUsd: 0 } }; },
+    templates: [],
+    models: () => models,
+    twdRate: 32,
+    styleRow: () => ({ id: "art-d716f30d" }), // 剪紙 = drawn
+    styleText: () => "paper cut",
+    sceneModel: () => null,
+  });
+  if (owner) api.recordOwners(state, { userId: "u1", billingOrgId: "00000000-0000-0000-0000-000000000001" });
+  const finish = (pred, kind) => {
+    for (const j of jobs.filter((x) => x.status === "queued" && pred(x))) {
+      j.status = "succeeded";
+      j.result = { url: "/generated/" + j.id + (j.type === "video" ? ".mp4" : ".png"), kind: kind || j.type, origin: { costUsd: j.type === "video" ? 0.45 : 0.04 } };
+    }
+  };
+  return { api, jobs, sent, finish, get state() { return state; }, get writes() { return writes; }, ep: () => state.projects[0].episodes[0] };
+}
+
+(async () => {
+  // A whole run, page closed.
+  {
+    const w = world();
+    await w.api.tick();
+    assert.deepEqual(w.sent.map((j) => j.shotId), ["s1", "s3"], "pictures for s1 and s3 only: s2 joins s1 and takes its last frame");
+    assert.ok(w.sent.every((j) => j.operation === "project-shot" && j.runId === "run-1"));
+    w.finish((j) => j.type === "image");
+    await w.api.tick();
+    const motion1 = w.sent.filter((j) => j.type === "video");
+    assert.deepEqual(motion1.map((j) => j.link.shotId), ["s1", "s3"], "s1 and s3 move at once; s2 waits for s1's video");
+    assert.ok(motion1.every((j) => j.settings.model === "seedance-2-0-mini"), "drawn style -> Seedance 2.0 Mini (B2)");
+    assert.equal(w.ep().shots[1].image, undefined, "no picture was bought for s2");
+    w.finish((j) => j.input.link?.shotId === "s1");
+    await w.api.tick();
+    const s2 = w.ep().shots[1];
+    assert.equal(s2.image, "/generated/frame-of-j3.mp4.png", "s2's picture = s1 video's last frame");
+    assert.equal(w.ep().steps.at(-1).tool, "last-frame");
+    assert.deepEqual(w.ep().steps.at(-1).from, [{ slot: "shot:s1", key: "/generated/j3.mp4" }]);
+    const m2 = w.sent.filter((j) => j.type === "video" && j.link.shotId === "s2");
+    assert.equal(m2.length, 1, "then s2 moves from that frame");
+    assert.deepEqual(m2[0].references.images, [{ url: s2.image }]);
+    assert.equal(m2[0].settings.model, "seedance-2-0-mini", "a joined shot uses a first-frame model");
+    w.finish((j) => j.type === "video" && !j.input.operation);
+    await w.api.tick();
+    const render = w.sent.filter((j) => j.operation === "quick-render");
+    assert.equal(render.length, 1, "every shot has its video: the cut is sent");
+    assert.deepEqual(render[0].settings.scenes.map((s) => s.url), ["/generated/j3.mp4", "/generated/j5.mp4", "/generated/j4.mp4"]);
+    w.finish((j) => j.input.operation === "quick-render");
+    await w.api.tick();
+    assert.equal(w.ep().autoRun.status, "done");
+    const spent = runSpent(w.ep().autoRun, w.jobs, 32, models);
+    assert.equal(spent, Math.round((2 * 0.04 * 32 + 3 * 0.45 * 32 + 10) * 100) / 100, "spend = actual costs + the render's price");
+    // A second tick of a finished run sends nothing.
+    const before = w.sent.length;
+    await w.api.tick();
+    assert.equal(w.sent.length, before);
+  }
+  // No owner: the server does not move the run (the page's wake records one).
+  {
+    const w = world({ owner: false });
+    await w.api.tick();
+    assert.equal(w.sent.length, 0);
+    w.api.recordOwners(w.state, { userId: "u1" });
+    await w.api.tick();
+    assert.equal(w.sent.length, 2);
+  }
+  // 停止 from the page: written on the server; later ticks send nothing.
+  {
+    const w = world();
+    await w.api.tick();
+    assert.equal(w.api.stopRun({ projectId: "p1", episodeId: "e1", runId: "run-1" }), true);
+    assert.equal(w.ep().autoRun.status, "stopped");
+    assert.equal(w.ep().autoRun.stop.reason, "已手動停止");
+    w.finish((j) => j.type === "image");
+    await w.api.tick();
+    assert.equal(w.sent.filter((j) => j.type === "video").length, 0, "nothing after a stop");
+    assert.equal(w.api.stopRun({ projectId: "p1", episodeId: "e1", runId: "other" }), false, "another run's stop changes nothing");
+  }
+  // E005: Seedance refused the shot's picture -> the next try of that shot goes to the next model, no stop.
+  {
+    const w = world();
+    await w.api.tick();
+    w.finish((j) => j.type === "image");
+    await w.api.tick();
+    const s3 = w.jobs.find((j) => j.type === "video" && j.input.link.shotId === "s3");
+    s3.status = "failed";
+    s3.error = "Replicate: E005 The input or output was flagged as sensitive";
+    await w.api.tick();
+    const retry = w.sent.filter((j) => j.type === "video" && j.link.shotId === "s3");
+    assert.equal(retry.length, 2);
+    assert.equal(retry[1].settings.model, "kling-v4-flash", "refused model skipped");
+    assert.equal(w.ep().autoRun.status, "running");
+    // Any other failure stops the run at that shot, with the job to look at.
+    const k = w.jobs.find((j) => j.input.settings?.model === "kling-v4-flash");
+    k.status = "failed";
+    k.error = "timeout";
+    await w.api.tick();
+    assert.equal(w.ep().autoRun.status, "stopped");
+    assert.equal(w.ep().autoRun.stop.step, "motion");
+    assert.equal(w.ep().autoRun.stop.jobId, k.id);
+  }
+  // Budget: a motion step that would pass the limit stops before sending.
+  {
+    const w = world({ budgetTwd: 10 });
+    await w.api.tick();
+    w.finish((j) => j.type === "image");
+    await w.api.tick();
+    assert.equal(w.ep().autoRun.status, "stopped");
+    assert.match(w.ep().autoRun.stop.reason, /已到上限 NT\$10/);
+    assert.equal(w.sent.filter((j) => j.type === "video").length, 0);
+  }
+  // Motion off: the old run (pictures, then the cut) with no video sent; s2 gets its own picture.
+  {
+    const w = world({ motion: false });
+    await w.api.tick();
+    assert.deepEqual(w.sent.map((j) => j.shotId), ["s1", "s2", "s3"]);
+  }
+  // B2: a photo style recommends Gemini when the shot has cast pictures, else a first-frame model.
+  {
+    assert.equal(C.styleKind({ id: "video-cinematic" }, ""), "photo");
+    assert.equal(C.styleKind({ id: "art-d716f30d" }, ""), "drawn");
+    assert.equal(C.styleKind({ id: "legacy-8" }, "寫實攝影，自然光"), "photo", "自訂 style read by its words");
+    const p = { ratio: "16:9", assets: { character: [{ id: "c1", name: "小夜", refs: ["/a.png", "/b.png"] }] } },
+      e = { shots: [{ id: "x", image: "/x.png", seconds: 5, characterIds: ["c1"] }, { id: "y", image: "/y.png", seconds: 5 }] };
+    assert.equal(C.autoMotion(p, e, 0, models, "photo").model.id, "gemini-omni-1.2-flash");
+    assert.equal(C.autoMotion(p, e, 0, models, "photo").route, "cast");
+    assert.equal(C.autoMotion(p, e, 1, models, "photo").model.id, "kling-v4-flash", "no cast pictures: start from the picture");
+    assert.equal(C.recommendedMotion("drawn", models, "frame").id, "seedance-2-0-mini");
+    // L4 筆電 (free, needs a last frame) is never the automatic pick: the runner sets no 尾幀.
+    const laptop = { id: "laptop-wan", firstFrame: true, lastFrame: true, maxImages: 1, available: true, usdPerSec: 0, durations: [5], defaultDurationSec: 5 };
+    assert.equal(C.recommendedMotion("drawn", [laptop, ...models], "frame").id, "seedance-2-0-mini");
+    assert.equal(C.autoMotion(p, e, 1, [laptop], "drawn"), null, "only a last-frame model: nothing picked");
+  }
+  // C1: the camera sentence goes into the video prompt, after the style, never into the picture prompt.
+  {
+    const p = { ratio: "16:9", assets: {} }, shot = { id: "z", text: "小夜走向窗", camera: "推", image: "/z.png" };
+    const v = C.motionPrompt(p, {}, shot, "paper cut", "frame");
+    assert.ok(v.indexOf("Art style") < v.indexOf("dolly in") && v.indexOf("dolly in") < v.indexOf("小夜走向窗"));
+    assert.ok(!C.shotPrompt(p, {}, shot, "paper cut").includes("dolly"));
+  }
+  console.log("p0 auto-run ok");
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -65,6 +65,7 @@ const tests = [
   "u9-bible",
   "w7-video-frames",
   "l4-laptop-ui",
+  "p0-auto-run",
 ];
 const checks = [
   "server.cjs",

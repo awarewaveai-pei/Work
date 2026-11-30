@@ -26,7 +26,11 @@ const SHOT_SIZES = StoryCast.SHOT_SIZES;
 function shotControls(p, s, i) {
   const chip = (act, value, label, on) => `<button class="btn small ${on ? "primary" : "outline"}" data-action="${act}" data-index="${i}" data-value="${esc(value)}" aria-pressed="${on}">${esc(label)}</button>`;
   const scenes = p.assets.scene || [], cast = p.assets.character || [];
-  return `${scenes.length ? `<div class="row" role="group" aria-label="鏡頭場景"><span class="tiny">場景</span>${scenes.map((a) => chip("shotScene", a.id, a.name, s.sceneId === a.id)).join("")}</div>` : ""}${cast.length ? `<div class="row" role="group" aria-label="鏡頭角色"><span class="tiny">角色</span>${cast.map((a) => chip("shotCharacter", a.id, a.name, (s.characterIds || []).includes(a.id))).join("")}</div>` : ""}<div class="row" role="group" aria-label="鏡頭景別"><span class="tiny">景別</span>${Object.keys(SHOT_SIZES).map((k) => chip("shotSize", k, k, s.shotSize === k)).join("")}</div>`;
+  return `${scenes.length ? `<div class="row" role="group" aria-label="鏡頭場景"><span class="tiny">場景</span>${scenes.map((a) => chip("shotScene", a.id, a.name, s.sceneId === a.id)).join("")}</div>` : ""}${cast.length ? `<div class="row" role="group" aria-label="鏡頭角色"><span class="tiny">角色</span>${cast.map((a) => chip("shotCharacter", a.id, a.name, (s.characterIds || []).includes(a.id))).join("")}</div>` : ""}<div class="row" role="group" aria-label="鏡頭景別"><span class="tiny">景別</span>${Object.keys(SHOT_SIZES).map((k) => chip("shotSize", k, k, s.shotSize === k)).join("")}</div>` +
+    // Card P0-C1 運鏡: one chip per camera move; its sentence goes into this shot's video prompt (StoryCast.CAMERA). Again = off.
+    `<div class="row" role="group" aria-label="運鏡"><span class="tiny">運鏡</span>${Object.keys(StoryCast.CAMERA).map((k) => chip("shotCamera", k, k, s.camera === k)).join("")}</div>` +
+    // Card P0-A1: how this shot joins the one before. 接上一鏡 = 一鍵成片 starts it on that shot's last frame (動作接得上).
+    (i > 0 ? `<div class="row" role="group" aria-label="和上一鏡"><span class="tiny">和上一鏡</span>${StoryCast.CONTINUITY.map((k) => chip("shotContinuity", k, k, (s.continuity || "新場景") === k)).join("")}</div>` : "");
 }
 // Card U4: the shot's picture -- its moving version when it has one (shared/episode-spine.js land).
 const shotMedia = (s) =>
@@ -43,6 +47,21 @@ const shotMedia = (s) =>
 function motionModels(p) {
   const fits = (m) => VideoWorkbenchVideoModels.runnable(m) && (m.ratios || []).includes(p.ratio);
   return VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities).filter(fits);
+}
+// Card P0-B2: the project's style kind ("photo" | "drawn") and what 一鍵成片's 動起來 reads -- the same ctx the server runner
+// builds (backend/api.cjs autoRun styleRow/styleText/models).
+const styleKindOf = (p) => StoryCast.styleKind(Styles.get(p.styleId ?? p.style) || null, styleText(p));
+const motionCtx = (p) => ({ models: motionModels(p), kind: styleKindOf(p), twdRate: Number(VideoWorkbench.capabilities?.twdRate) || 0 });
+// 動起來's estimate: each shot without a video priced with the model autoMotion would pick (a shot whose picture is still to
+// be made is priced as if it had one).
+function motionEstimate(p, e) {
+  const ctx = motionCtx(p), shots = e?.shots || [], probe = { ...e, shots: shots.map((s) => ({ ...s, image: s.image || "pending" })) };
+  let twd = 0, count = 0;
+  shots.forEach((s, i) => {
+    const r = !s.video && StoryCast.autoMotion(p, probe, i, ctx.models, ctx.kind);
+    if (r) { count++; twd += Number(r.model.usdPerSec || 0) * r.seconds * ctx.twdRate; }
+  });
+  return { count, twd: Math.round(twd * 100) / 100 };
 }
 // Card W2: each shot's running or failed picture / video job, read from the jobs list the top page broadcasts (no polling
 // of its own); refreshed on every vw:changed, the card redraws only when a shot's state changes.
@@ -84,9 +103,13 @@ function shotSources(p, s, i) {
     video = shotJobsNow[s.id]?.video,
     models = motionModels(p),
     go = (route, r) =>
-      button("motionShot", `${esc(r.model.label)} · ${esc(r.seconds)} 秒 · ${esc(VideoWorkbenchVideoModels.priceText(r.model, r.seconds))}`, ` data-route="${route}" data-value="${esc(r.model.id)}" data-seconds="${esc(r.seconds)}" data-paid="video.motion" data-paid-model="${esc(r.model.id)}"${video?.busy ? " disabled" : ""}`),
-    frame = StoryCast.frameMotion(s, models),
-    cast = StoryCast.castMotion(p, s, models);
+      button("motionShot", `${r.model.id === best(route) ? "建議 · " : ""}${esc(r.model.label)} · ${esc(r.seconds)} 秒 · ${esc(VideoWorkbenchVideoModels.priceText(r.model, r.seconds))}`, ` data-route="${route}" data-value="${esc(r.model.id)}" data-seconds="${esc(r.seconds)}" data-paid="video.motion" data-paid-model="${esc(r.model.id)}"${video?.busy ? " disabled" : ""}`),
+    // Card P0-B2: the model the project's style recommends comes first and says so (StoryCast.recommendedMotion).
+    kind = styleKindOf(p),
+    best = (route) => StoryCast.recommendedMotion(kind, models, route)?.id,
+    first = (rows, route) => [...rows].sort((x, y) => (y.model.id === best(route)) - (x.model.id === best(route))),
+    frame = first(StoryCast.frameMotion(s, models), "frame"),
+    cast = (({ rows, reason }) => ({ rows: first(rows, "cast"), reason }))(StoryCast.castMotion(p, s, models));
   const fromFrame = !s.image
     ? ""
     : `<div class="row" role="group" aria-label="從這張畫面開始"><span class="tiny">從這張畫面開始</span>${
@@ -665,13 +688,16 @@ function renderDialog() {
       q = d.quote,
       n = d.ratios.length,
       missing = (ep()?.shots || []).filter((s) => !s.image && !s.video).length,
+      motion = d.oneClick ? motionEstimate(project(), ep()) : { count: 0, twd: 0 },
       money = (usd) => (usd === 0 ? "免費" : window.VideoWorkbenchMoney(usd) || "價格讀取失敗"),
       bad = [...(q?.problems || []), ...bookendProblems(d)],
       ready = q && !bad.length && n && !d.busy && (!d.oneClick || d.budgetTwd >= 0) && (!d.embed || d.siteId);
     html = modal(
       d.oneClick ? "一鍵成片" : "快速輸出",
       (d.oneClick
-        ? `<p class="tiny">先把缺畫面的鏡頭補齊，再用每個鏡頭的畫面和旁白直接出片。頁面關掉再開會接著做；已有畫面的鏡頭不會重做。每個鏡頭都要有旁白，鏡頭長度跟著旁白的配音。</p><label>缺的畫面怎麼補（${missing} 個鏡頭）</label><div class="row" role="group" aria-label="缺的畫面怎麼補">${FILL_MODES.map(([k, label]) => chip("quickFill", k, label, d.fill === k)).join("")}</div>`
+        ? `<p class="tiny">先把缺畫面的鏡頭補齊，再用每個鏡頭的畫面和旁白直接出片。在主機上跑：頁面關掉也會繼續做（圖庫補畫面要開著頁面）；已有畫面的鏡頭不會重做。每個鏡頭都要有旁白，鏡頭長度跟著旁白的配音。</p><label>缺的畫面怎麼補（${missing} 個鏡頭）</label><div class="row" role="group" aria-label="缺的畫面怎麼補">${FILL_MODES.map(([k, label]) => chip("quickFill", k, label, d.fill === k)).join("")}</div>` +
+          // Card P0-G2/A1/B2: 動起來 -- shots without a video move before the cut; model by the project's style; 接上一鏡 shots in order.
+          `<label>讓鏡頭動起來（${motion.count} 個鏡頭）</label><div class="row" role="group" aria-label="讓鏡頭動起來">${chip("quickMotion", "off", "不要（用靜態畫面）", !d.motion)}${chip("quickMotion", "on", "要", !!d.motion, motion.count ? "" : "沒有可用的影片模型或鏡頭")}</div><p class="tiny">${styleKindOf(project()) === "photo" ? "真人／照片風：有角色圖的鏡頭用 Gemini Omni，其他從畫面開始。" : "插畫風：從畫面開始，用 Seedance 2.0 Mini（最照畫風）。"}標「接上一鏡」的鏡頭會等上一鏡做好，用上一鏡最後一格開始，不另外生圖。</p>`
         : `<p class="tiny">用每個鏡頭的畫面和旁白直接出片：主系統配音、燒字幕、接上片頭片尾，成片回到這一集。每個鏡頭都要有畫面和旁白，鏡頭長度跟著旁白的配音（時長欄不使用）；一集最多 30 個鏡頭，每個素材 200 MB 以內。</p>`) +
         `<label>比例（可複選，每個比例一個任務）</label><div class="row" role="group" aria-label="比例">${EpisodeSpine.QUICK_RATIOS.map((r) => chip("quickRatio", r, r, d.ratios.includes(r))).join("")}${chip("quickRatioAll", "all", "全選", n === EpisodeSpine.QUICK_RATIOS.length)}</div><label>聲線</label><div class="row" role="group" aria-label="聲線">${q ? q.voices.map((v, i) => chip("quickVoice", String(i), v.label, d.tts?.provider === v.provider && d.tts?.voice === v.voice, v.available === false ? "主機沒有設定 OpenAI 金鑰" : "")).join("") : '<span class="tiny">讀取中…</span>'}</div>` +
         bookendControls(d) +
@@ -684,6 +710,7 @@ function renderDialog() {
               : (q.fill?.pictures ? `<div class="split"><span>補畫面 ${q.fill.pictures} 張</span><span>${money(q.fill.usd)}</span></div>` : "") +
                 q.lines.map((l) => `<div class="split"><span>${esc(l.label)}（${esc(l.tool)}）</span><span>${money(l.usd)}</span></div>`).join("") +
                 (d.intro.kind !== "none" || d.outro.kind !== "none" ? `<div class="split"><span>片頭／片尾（同樣內容只渲染一次）</span><span>免費</span></div>` : "") +
+                (d.motion && motion.count ? `<div class="split"><span>動起來 ${motion.count} 支（依畫風選模型，約）</span><span>NT$${motion.twd}</span></div>` : "") +
                 (q.draftsUsd ? `<div class="split"><span>社群草稿文案（含一次修正的費用上界）</span><span>${money(q.draftsUsd)}</span></div>` : "") +
                 `<div class="split"><strong>輸出每個比例 ${money(q.perRatioUsd)} × ${n} 個比例</strong><strong>合計 ${money(q.totalUsd)}</strong></div>`
         }</div>` +
@@ -833,32 +860,11 @@ async function generateShot(index, p = project(), episode = ep(), show = true, s
   const shot = episode.shots[index];
   if (!shot?.text?.trim()) throw Error("請先填寫鏡頭畫面描述");
   shot.id ||= crypto.randomUUID();
-  const projectId = p.id,
-    episodeId = episode.id,
-    shotId = shot.id;
-  const scene = (p.assets.scene || []).find((a) => a.id === shot.sceneId),
-    cast = (p.assets.character || []).filter((a) => (shot.characterIds || []).includes(a.id)),
-    // Card U4.4: a main-system scene model draws from the words alone (backend/scene-image.cjs); the card said so.
-    model = sceneModel(p, shot),
-    references = model ? [] : shotReferences(p, shot);
-  const job = await VideoWorkbench.generations.create({
-    type: "image",
-    operation: "project-shot",
-    ...submission,
-    // Card W1: the picture and its video share one prompt (scene, bound cast's looks, size, style: shared/story-cast.js).
-    prompt: StoryCast.shotPrompt(p, episode, shot, styleText(p)),
-    ratio: p.ratio,
-    references: { images: references },
-    ...(model ? { settings: { imageModel: model.id, ratio: p.ratio } } : {}),
-    projectId,
-    episodeId,
-    shotId,
-    // Card PJ.2: the top page's settle puts the picture on the shot, with the job panel open or closed.
-    link: { projectId, episodeId, shotId, tool: "generator", step: "shot", target: "shot:" + shotId },
-    ...(scene ? { sceneId: scene.id } : {}),
-    ...(cast.length ? { characterIds: cast.map((a) => a.id) } : {}),
-    ...(SHOT_SIZES[shot.shotSize] ? { shotSize: shot.shotSize } : {}),
-  });
+  // Card W1 / P0-G1: one job shape for the page and the server's 一鍵成片 runner (shared/story-cast.js shotImageJob): the
+  // picture and its video share one prompt; a main-system scene model (card U4.4) draws from the words alone; the top page's
+  // settle puts the picture on the shot (card PJ.2).
+  // paid: video.image
+  const job = await VideoWorkbench.generations.create(StoryCast.shotImageJob(p, episode, shot, styleText(p), sceneModel(p, shot), submission));
   shot.jobId = job.id;
   save();
   if (show) VideoWorkbench.showJob(job);
@@ -947,18 +953,9 @@ async function motionShot(index, modelId, route, shown) {
     save();
     await VideoWorkbench.flush();
   }
-  const m = row.model, seconds = row.seconds;
-  const job = await VideoWorkbench.generations.create({
-    type: "video",
-    // Cards W8 + W9: the cast route opens with full frame, the style, then what its pictures are for (story-cast.js castPreamble).
-    prompt: StoryCast.motionPrompt(p, e, shot, styleText(p), cast ? "cast" : "frame", row.refs),
-    model: m.id,
-    duration: seconds,
-    ratio: p.ratio,
-    settings: { model: m.id, ratio: p.ratio, duration: seconds },
-    references: { images: cast ? row.refs : [{ url: shot.image }], ...(m.lastFrame && !cast ? { lastFrame: [{ url: shot.endFrame.url }] } : {}) },
-    link: { projectId: p.id, episodeId: e.id, shotId: shot.id, tool: "generator", step: "shot", target: "shot:" + shot.id, ...(cast ? {} : { from: [{ slot: "shot:" + shot.id, key: shot.image }] }) },
-  });
+  // Cards W8 + W9 (prompt order) and P0-C1 (運鏡): the job shape the server runner sends too (story-cast.js motionJob).
+  // paid: video.motion
+  const job = await VideoWorkbench.generations.create(StoryCast.motionJob(p, e, shot, styleText(p), { ...row, route: cast ? "cast" : "frame" }));
   VideoWorkbench.showJob(job);
 }
 // Plan U5.3: the dialog's button groups (no dropdowns). off = a reason the button cannot be pressed.
@@ -1083,7 +1080,7 @@ async function quickQuote() {
     if (dialog !== d || d.asked !== asked) return;
     d.quote = q;
     d.tts ||= { provider: q.voices[0].provider, voice: q.voices[0].voice };
-    if (d.oneClick && !d.budgetEdited) d.budgetTwd = Math.ceil(Number(q.totalTwd) || 0);
+    if (d.oneClick && !d.budgetEdited) d.budgetTwd = Math.ceil((Number(q.totalTwd) || 0) + (d.motion ? motionEstimate(project(), ep()).twd : 0));
   } catch (err) {
     if (dialog !== d || d.asked !== asked) return;
     d.error = err.message;
@@ -1109,9 +1106,6 @@ function runPatch(p, e, patch) {
   const fresh = sharedProjects().find((x) => x.id === p.id)?.episodes?.find((x) => x.id === e.id)?.autoRun || e.autoRun;
   return VideoWorkbench.spine.setAutoRun({ projectId: p.id, episodeId: e.id, autoRun: { ...fresh, ...(typeof patch === "function" ? patch(fresh) : patch) } });
 }
-// Every job the run sends is remembered at once (EpisodeSpine.autoRunNext knows the run's jobs by id).
-const remember = (p, e, job) => job?.id && runPatch(p, e, (r) => ({ jobIds: [...(r.jobIds || []), job.id] }));
-const runSubmission = (r, step) => ({ runId: r.runId, runAttempt: r.attempt, idempotencyKey: r.runId + ":" + step + ":" + r.attempt });
 // 停止／關閉／從這裡繼續 of a run that goes to drafts also reach that run's server half (the schedule that writes the drafts,
 // PATCH /api/video/projects autoRun). The row is ensured first (POST, one per project), so a stop made before the first
 // render still refuses that render. Answers whether the row now runs this run.
@@ -1125,40 +1119,20 @@ async function serverRun(p, run, action, budgetTwd, rerender) {
   const { item } = await call("POST", { organizationId: VideoWorkbench.capabilities?.mainSystem?.organizationId, title: p.title, productionMode: "quick_video", source: "video_workbench", sourceRef: p.id });
   return (await call("PATCH", { id: item.id, autoRun: { runId: run.runId, action, ...(budgetTwd >= 0 ? { budgetTwd } : {}), ...(rerender ? { rerender: true } : {}) } })).armed === true;
 }
-const FAILED = ["failed", "cancelled", "blocked"];
-async function autoRunStep(p, e, next, all) {
+// Card P0-G1: the server moves every run (backend/auto-run.cjs). The page does only what needs the person's own main-system
+// session: 圖庫 fill (fill "stock-*") and reading the drafts row (until "drafts"). The page shows progress: while a run
+// moves it asks for the newest state every 4 s (VideoWorkbench.refreshState) and wakes the server (POST /auto-run/wake:
+// records who started the run when the server has no owner yet, e.g. a run started before this card).
+async function autoRunStep(p, e, next) {
   const run = e.autoRun,
     announce = (text) => VideoWorkbench.notify(text + " · " + p.title + "／" + e.name + " · " + location.origin + "/?open=projects&project=" + encodeURIComponent(p.id) + "&episode=" + encodeURIComponent(e.id)),
     stop = async ({ step, reason, jobId, detail }) => { await runPatch(p, e, { status: "stopped", stop: { step, reason, jobId, detail } }); announce("停在" + (STOP_STEP[step] || "這一步") + "：" + reason); };
-  if (next.do === "stop") return stop(next);
-  if (next.do === "done") { await runPatch(p, e, { status: "done", stop: null }); announce("一鍵成片已完成"); return; }
   try {
     if (next.do === "fill") {
-      await runPatch(p, e, { spentTwd: Math.round((run.spentTwd + next.costTwd) * 100) / 100 });
       for (const id of next.shotIds) {
         const i = e.shots.findIndex((s) => s.id === id);
-        if (run.fill === "ai") await remember(p, e, await generateShot(i, p, e, false, runSubmission(run, "fill:" + id)));
-        else await stockShot(i, run.fill === "stock-video" ? "video" : "image", String(e.shots[i].text || "").trim() || p.title, p, e);
+        await stockShot(i, run.fill === "stock-video" ? "video" : "image", String(e.shots[i].text || "").trim() || p.title, p, e);
       }
-    } else if (next.do === "bookend") {
-      // paid: none (the template renders on our own Remotion service, backend/remotion.cjs)
-      await remember(p, e, await VideoWorkbench.generations.create({ ...next.input, ...runSubmission(run, next.which + ":" + next.ratio) }));
-    } else if (next.do === "render") {
-      // A ratio whose earlier job of this run failed after the main system finished (and billed) its render is resent with
-      // retryOf = that job: the server reuses the render (backend/api.cjs keptQuick), so it costs nothing again.
-      const kept = {};
-      for (const ratio of next.ratios) {
-        // (a failed job whose render was made from shot pictures swapped since is never reused: B26)
-        const prior = all.filter((j) => j.input?.runId === run.runId && j.input.operation === "quick-render" && j.input.settings?.ratio === ratio && FAILED.includes(j.status) && !EpisodeSpine.shotsSwapped(e, j.input.link?.from))
-          .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).at(-1);
-        if (prior && (await VideoWorkbench.generations.get(prior.id)).quickRenderDone) kept[ratio] = prior.id;
-      }
-      const costTwd = next.costTwd - run.prices.perRatioTwd * Object.keys(kept).length;
-      await runPatch(p, e, { spentTwd: Math.round((run.spentTwd + costTwd) * 100) / 100 });
-      for (const input of EpisodeSpine.quickRenderJobs(p, e, { ratios: next.ratios, tts: run.tts, until: run.until, embedSiteId: run.embedSiteId, bookends: next.bookends }))
-        // paid: none (the main system prices and bills 快速輸出 itself; the dialog shows its quote; backend/main-system.cjs paidFeature)
-        await remember(p, e, await VideoWorkbench.generations.create({ ...input, ...runSubmission(run, "render:" + input.settings.ratio), ...(kept[input.settings.ratio] ? { retryOf: kept[input.settings.ratio] } : {}),
-          settings: { ...input.settings, autoBudget: { runId: run.runId, episodeId: e.id, budgetTwd: run.budgetTwd, spentTwd: run.spentTwd + costTwd, renderRatios: run.ratios.map((r) => r.replace(":", "x")) } } }));
     } else if (next.do === "drafts") {
       const org = VideoWorkbench.capabilities?.mainSystem?.organizationId;
       const response = await fetch("/api/video/projects?organizationId=" + encodeURIComponent(org) + "&sourceRef=" + encodeURIComponent(p.id), { credentials: "same-origin", cache: "no-store" });
@@ -1166,67 +1140,46 @@ async function autoRunStep(p, e, next, all) {
       const row = ((await response.json()).items || [])[0];
       if (!row || row.brief_json?.autoBudget?.runId !== run.runId) throw Error("主系統的草稿執行代號不符，請檢查執行紀錄");
       if (row.last_error) return stop(EpisodeSpine.autoRunFailure("drafts", {}, row.last_error));
-      if (row.lifecycle_stage !== "measure") return false;
+      if (row.lifecycle_stage !== "measure") return;
       await runPatch(p, e, { status: "done", stop: null, spentTwd: Number(row.brief_json.autoBudget.spentTwd) });
       announce("社群草稿與選用的網站草稿已完成");
     }
   } catch (err) {
-    const step = next.do === "render" ? "render" : next.do === "bookend" ? next.which : next.do === "drafts" ? "drafts" : "fill";
-    await stop(EpisodeSpine.autoRunFailure(step, { ratio: next.ratio || (next.ratios?.length === 1 ? next.ratios[0] : "") }, err));
+    await stop(EpisodeSpine.autoRunFailure(next.do === "drafts" ? "drafts" : "fill", {}, err));
   }
 }
-async function driveAutoRuns(skipFailed = false) {
+async function driveAutoRuns() {
   if (driving) return;
   driving = true;
   clearTimeout(driveLater);
-  let waiting = false;
+  let any = false;
   try {
     await VideoWorkbench.ready;
-    for (let round = 0; round < 40; round++) {
-      const all = await VideoWorkbench.generations.list(),
-        // 從這裡繼續: the failed jobs of the stopped step are left out once, so that step is sent again.
-        jobs = all.filter((j) => !(skipFailed && round === 0 && FAILED.includes(j.status))),
+    any = sharedProjects().some((p) => (p.episodes || []).some((e) => e.autoRun?.status === "running"));
+    if (any) {
+      await VideoWorkbench.request("/auto-run/wake", {}).catch(() => {});
+      await VideoWorkbench.refreshState().catch(() => {});
+      const jobs = await VideoWorkbench.generations.list(),
         templates = VideoWorkbench.capabilities?.remotionTemplates || [];
-      let acted = false;
-      waiting = false;
       for (const p of sharedProjects())
         for (const e of p.episodes || []) {
-          const run = e.autoRun;
-          if (run?.status === "running") {
-            const rate = Number(VideoWorkbench.capabilities?.twdRate), seen = new Set();
-            let spent = run.baseSpentTwd || 0;
-            for (const j of jobs.filter((j) => j.input?.runId === run.runId && !seen.has(j.id) && seen.add(j.id))) {
-              if (j.input.operation === "project-shot") {
-                const actual = j.result?.origin?.costUsd ?? j.finishing?.origin?.costUsd;
-                spent += Number.isFinite(actual) && rate > 0 ? actual * rate : run.prices.byShotTwd?.[j.input.shotId] ?? run.prices.perPictureTwd;
-              } else if (j.input.operation === "quick-render") spent += j.retryOf ? 0 : run.prices.perRatioTwd; // retryOf = a reused render
-            }
-            spent = Math.round(spent * 100) / 100;
-            if (spent !== run.spentTwd) { await runPatch(p, e, { spentTwd: spent }); e.autoRun.spentTwd = spent; }
-          }
-          const next = EpisodeSpine.autoRunNext(p, e, jobs, templates);
-          if (!next) continue;
-          if (next.do === "wait") waiting = true;
-          else {
-            if (await autoRunStep(p, e, next, all) === false) waiting = true;
-            else acted = true;
-          }
+          if (e.autoRun?.status !== "running") continue;
+          const next = EpisodeSpine.autoRunNext(p, e, jobs, templates, motionCtx(p));
+          if ((next?.do === "fill" && e.autoRun.fill !== "ai") || next?.do === "drafts") await autoRunStep(p, e, next);
         }
-      if (!acted) break;
     }
   } catch (err) {
     VideoWorkbench.reportError(err);
   } finally {
     driving = false;
   }
-  if (waiting) driveLater = setTimeout(() => driveAutoRuns(), 5000);
+  if (any) driveLater = setTimeout(() => driveAutoRuns(), 4000);
 }
-const STOP_STEP = EpisodeSpine.AUTO_RUN_STEP;
 function autoRunBanner(e) {
   const r = e.autoRun;
   if (!r || r.status === "done") return "";
   const used = `已用 NT$${r.spentTwd}／上限 NT$${r.budgetTwd}`;
-  if (r.status === "running") return `<div class="panel" style="padding:10px;margin-bottom:12px" data-autorun="running"><div class="row"><strong>一鍵成片進行中</strong><span class="tiny">${used} · 頁面關掉再開會接著做</span><button class="btn small outline" data-action="autoRunStop">停止</button></div></div>`;
+  if (r.status === "running") return `<div class="panel" style="padding:10px;margin-bottom:12px" data-autorun="running"><div class="row"><strong>一鍵成片進行中</strong><span class="tiny">${used} · 在主機上跑，頁面關掉也會繼續${r.fill !== "ai" ? "（圖庫補畫面要開著頁面）" : ""}</span><button class="btn small outline" data-action="autoRunStop">停止</button></div></div>`;
   const s = EpisodeSpine.readStop(r.stop) || { step: "", reason: "", jobId: null, detail: "" },
     end = s.step === "intro" || s.step === "outro" ? s.step : null,
     // B26: the cut was made from shot pictures that were swapped since; 從這裡繼續 renders again first (EpisodeSpine.autoRunNext).
@@ -1309,10 +1262,20 @@ async function action(a, button) {
       notify("已新增空白鏡頭，可手動編寫");
       break;
     case "shotScene":
-    case "shotSize": {
-      const shot = ep().shots[index], field = a === "shotScene" ? "sceneId" : "shotSize";
+    case "shotSize":
+    case "shotCamera": {
+      const shot = ep().shots[index], field = a === "shotScene" ? "sceneId" : a === "shotCamera" ? "camera" : "shotSize";
       if (!shot) break;
       shot[field] = shot[field] === button.dataset.value ? undefined : button.dataset.value;
+      save();
+      renderWorkbench();
+      break;
+    }
+    case "shotContinuity": {
+      const shot = ep().shots[index];
+      if (!shot) break;
+      if (button.dataset.value === "接上一鏡") shot.continuity = "接上一鏡";
+      else delete shot.continuity;
       save();
       renderWorkbench();
       break;
@@ -1649,6 +1612,11 @@ async function action(a, button) {
       dialog.transitionSeconds = Number(button.dataset.value);
       renderDialog();
       break;
+    case "quickMotion":
+      dialog.motion = button.dataset.value === "on";
+      if (!dialog.budgetEdited && dialog.quote) dialog.budgetTwd = Math.ceil((Number(dialog.quote.totalTwd) || 0) + (dialog.motion ? motionEstimate(p, ep()).twd : 0));
+      renderDialog();
+      break;
     case "quickSend": {
       // The episode's bookends and run are written by the top page (spine-set-bookends, spine-set-auto-run); the runner
       // sends the jobs. 快速輸出 = a run with nothing to fill whose limit is its own quote.
@@ -1663,13 +1631,13 @@ async function action(a, button) {
           projectId: p.id,
           episodeId: e.id,
           autoRun: {
-            until: d.until, budgetTwd: d.oneClick ? d.budgetTwd : Number(q.totalTwd), fill: d.fill, ratios: d.ratios, tts: d.tts,
+            until: d.until, budgetTwd: d.oneClick ? d.budgetTwd : Number(q.totalTwd), fill: d.fill, ratios: d.ratios, tts: d.tts, ...(d.oneClick && d.motion ? { motion: true } : {}),
             embedSiteId: d.until === "drafts" && d.embed ? d.siteId : null,
             prices: { perPictureTwd: q.fill?.perPictureTwd ?? 0, perRatioTwd: q.perRatioTwd, byShotTwd: q.fill?.byShotTwd || {} },
           },
         });
         closeDialog();
-        notify(d.oneClick ? "一鍵成片開始了；頁面關掉再開會接著做。" : `已開始快速輸出，每個比例一個任務。`);
+        notify(d.oneClick ? "一鍵成片開始了；在主機上跑，頁面關掉也會繼續做。" : `已開始快速輸出，每個比例一個任務。`);
         driveAutoRuns();
       } catch (err) {
         d.busy = false;
@@ -1685,7 +1653,11 @@ async function action(a, button) {
           run = e.autoRun;
         // The runner stops here first; then the server half, so the schedule writes no drafts for this run (a failure
         // shows, and 關閉 sends the stop again). 關閉 removes the run only once the server half is stopped.
-        if (a === "autoRunStop") await runPatch(p, e, { status: "stopped", stop: { step: "", reason: "已手動停止" } });
+        // P0-G1: the stop is written by the server (the runner may be writing the same run right now), then shown here.
+        if (a === "autoRunStop") {
+          await VideoWorkbench.request("/auto-run/stop", { projectId: p.id, episodeId: e.id, runId: run?.runId });
+          await VideoWorkbench.refreshState();
+        }
         if (run?.until === "drafts") await serverRun(p, run, "stop");
         if (a === "autoRunClear") await VideoWorkbench.spine.setAutoRun({ projectId: p.id, episodeId: e.id, autoRun: null });
       } catch (err) {
@@ -1708,7 +1680,7 @@ async function action(a, button) {
         if (drafts && !(await serverRun(p, run, "resume", budget, EpisodeSpine.cutOutdated(e))) && run.stop?.step === "drafts") throw Error("主系統的草稿執行代號不符，請檢查執行紀錄");
         await runPatch(p, e, (r) => ({ status: "running", stop: null, attempt: (r.attempt || 0) + 1, ...(budget >= 0 ? { budgetTwd: budget } : {}) }))
           .catch(async (err) => { if (drafts) await serverRun(p, run, "stop"); throw err; });
-        await driveAutoRuns(true);
+        await driveAutoRuns();
       } catch (err) {
         VideoWorkbench.reportError(err);
       }

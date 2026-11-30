@@ -199,4 +199,4 @@ function imageDimensions(settings) {
   const dimensions = imageOutputs[settings.quality]?.[settings.ratio];
   if (settings.imageLayout !== 'center-crop' || !Array.isArray(dimensions)) throw Error('圖片輸出設定無效'); return dimensions;
 }
-module.exports = { provider, models, IMAGE_QUALITY, videoModels, toolVideoModels, videoVendor, checkVideoImages, referenceList, sentReferences, RETIRED_VIDEO_MODELS, replaceRetired, videoModelOf, toolCosts, capabilities, validate, imageOutputs, imageDimensions };
+module.exports = { TWD_RATE, provider, models, IMAGE_QUALITY, videoModels, toolVideoModels, videoVendor, checkVideoImages, referenceList, sentReferences, RETIRED_VIDEO_MODELS, replaceRetired, videoModelOf, toolCosts, capabilities, validate, imageOutputs, imageDimensions };

@@ -11,6 +11,26 @@
     仰角: "仰角（low angle）：鏡頭由下往上拍",
   };
   const MAX_REFS = 8;
+  // Card P0-C1 運鏡: one chip per camera move and the sentence its video prompt gets (English: the video models follow
+  // English camera terms; placed right after the style lines, the W9 "style first" position rule). Not measured per model
+  // yet (ROADMAP C1 paid check pending): plain film-grammar wording every model documents.
+  const CAMERA = {
+    固定: "Camera: locked-off static shot, the camera does not move.",
+    推: "Camera: slow dolly in (push in) toward the subject.",
+    拉: "Camera: slow dolly out (pull back) away from the subject.",
+    左右搖: "Camera: smooth horizontal pan.",
+    上下搖: "Camera: smooth vertical tilt.",
+    跟拍: "Camera: tracking shot following the subject as it moves.",
+    環繞: "Camera: slow orbit around the subject.",
+    升: "Camera: crane up, rising slowly.",
+    降: "Camera: crane down, descending slowly.",
+    手持: "Camera: handheld, slight natural shake.",
+    緩慢推近: "Camera: very slow, subtle push in for the whole shot.",
+  };
+  // Card P0-A1: how a shot joins the one before it. 接上一鏡 = it starts on that shot's last frame (match on action);
+  // 新場景 = its own picture. Absent = 新場景 (old shots, the first shot).
+  const CONTINUITY = ["接上一鏡", "新場景"];
+  const joinsPrev = (episode, index) => index > 0 && episode?.shots?.[index]?.continuity === "接上一鏡";
   const name = (a) => String(a?.name ?? "").trim();
 
   // The ids of `items` whose name appears in `text`. Longest name first, and a matched occurrence is blanked out, so
@@ -102,12 +122,88 @@
   // which the scene's, and given the style) then the shot lines without style; route "frame" (the picture is the first
   // frame) = framePreamble then the shot lines without style. The picture prompt (shotPrompt) is not changed by either.
   function motionPrompt(p, episode, shot, style, route, refs = []) {
-    if (route !== "cast") return [framePreamble([style, episode?.styleOverride]), shotLines(p, episode, shot, style, false)].filter(Boolean).join("\n");
+    const camera = CAMERA[shot?.camera] || "";
+    if (route !== "cast") return [framePreamble([style, episode?.styleOverride]), camera, shotLines(p, episode, shot, style, false)].filter(Boolean).join("\n");
     const urls = new Set((Array.isArray(refs) ? refs : []).map((r) => r?.url)), assets = p?.assets || {},
       ids = Array.isArray(shot?.characterIds) ? shot.characterIds : [],
       has = (list) => list.some((a) => (a.refs || []).some((u) => urls.has(u)));
     const sent = { cast: has((assets.character || []).filter((a) => ids.includes(a.id))), scene: has((assets.scene || []).filter((a) => a.id === shot?.sceneId)) };
-    return [castPreamble(p?.ratio, sent, [style, episode?.styleOverride]), shotLines(p, episode, shot, style, false)].filter(Boolean).join("\n");
+    return [castPreamble(p?.ratio, sent, [style, episode?.styleOverride]), camera, shotLines(p, episode, shot, style, false)].filter(Boolean).join("\n");
+  }
+
+  // Card P0-G1: the job input of a shot's picture -- the one shape the projects page (生成畫面, 一鍵成片 on the page) and
+  // the server's 一鍵成片 runner (backend/auto-run.cjs) send. sceneModel = the main system's scene model row or null.
+  function shotImageJob(p, episode, shot, style, sceneModel = null, submission = {}) {
+    const assets = p?.assets || {},
+      scene = (assets.scene || []).find((a) => a.id === shot.sceneId),
+      cast = (assets.character || []).filter((a) => (shot.characterIds || []).includes(a.id)),
+      ids = { projectId: p.id, episodeId: episode.id, shotId: shot.id };
+    return {
+      type: "image",
+      operation: "project-shot",
+      ...submission,
+      prompt: shotPrompt(p, episode, shot, style),
+      ratio: p.ratio,
+      references: { images: sceneModel ? [] : shotReferences(p, shot) },
+      ...(sceneModel ? { settings: { imageModel: sceneModel.id, ratio: p.ratio } } : {}),
+      ...ids,
+      link: { ...ids, tool: "generator", step: "shot", target: "shot:" + shot.id },
+      ...(scene ? { sceneId: scene.id } : {}),
+      ...(cast.length ? { characterIds: cast.map((a) => a.id) } : {}),
+      ...(SHOT_SIZES[shot.shotSize] ? { shotSize: shot.shotSize } : {}),
+    };
+  }
+
+  // Card P0-B2: photo-like style vs drawn style, from the project's style row (`row` = next-admin VIDEO_STYLE_CATALOG
+  // row of the project's style, or null) and its style text. Measured 2026-11-29/30 (next-admin MeasuredRuns): drawn
+  // styles (paper-cut) = Seedance 2.0 Mini best and Gemini softens them; real people = Gemini Omni best and Seedance
+  // refuses a real face (E005). "photo" | "drawn".
+  const PHOTO_STYLES = new Set(["video-cinematic", "video-documentary", "video-commercial", "art-f4b418f7", "legacy-0", "legacy-2", "legacy-3", "legacy-5", "legacy-6"]);
+  const PHOTO_WORDS = /photo|photoreal|realistic|cinematic|documentary|live[- ]action|寫實|真人|實拍|照片|攝影|電影感|紀錄/i;
+  function styleKind(row, text) {
+    if (row && row.id !== "legacy-8") return PHOTO_STYLES.has(row.id) ? "photo" : "drawn";
+    return PHOTO_WORDS.test(String(text ?? "")) ? "photo" : "drawn";
+  }
+  // The video model order a style recommends (first available wins; providers' own order after these).
+  const MOTION_ORDER = { drawn: ["seedance-2-0-mini", "kling-v4-flash", "gemini-omni-1.2-flash"], photo: ["gemini-omni-1.2-flash", "kling-v4-flash", "seedance-2-0-mini"] };
+  const byOrder = (models, order) => order.map((id) => models.find((m) => m?.id === id)).filter(Boolean);
+  // The one recommended model of a route ("frame" = first-frame models only; "cast" = several pictures) or null.
+  function recommendedMotion(kind, models, route) {
+    // A model that needs a last frame (L4 筆電) is never picked for the person: it waits on 「用下一鏡的分鏡圖當尾幀」.
+    const list = (Array.isArray(models) ? models : []).filter((m) => m && m.available !== false && !m.lastFrame && (route === "frame" ? m.firstFrame : Number(m.maxImages) > 1));
+    return byOrder(list, MOTION_ORDER[kind] || MOTION_ORDER.drawn)[0] || list[0] || null;
+  }
+  // Card P0-A1/B2 一鍵成片 「動起來」: how shot `index` is made to move, with no click. { model, route, refs, seconds } | null.
+  // A shot that joins the one before (接上一鏡) starts on its picture (= that shot's last frame): a first-frame model.
+  // Else a drawn style starts from its own picture too (Seedance keeps the picture's style); a photo style sends the bound
+  // cast's pictures to Gemini when there are any (best for real people), else starts from the picture.
+  // `refused` = model ids the vendor already refused for this shot (E005): never picked again.
+  function autoMotion(p, episode, index, models, kind, refused = []) {
+    const shot = episode?.shots?.[index], usable = (Array.isArray(models) ? models : []).filter((m) => !refused.includes(m?.id) && !m?.lastFrame);
+    if (!shot?.image) return null;
+    const frame = () => {
+      const m = recommendedMotion(kind, usable, "frame");
+      return m ? { model: m, route: "frame", refs: [{ url: shot.image }], seconds: motionSeconds(m, shot.seconds, 1) } : null;
+    };
+    if (joinsPrev(episode, index) || kind !== "photo") return frame();
+    const rows = castMotion(p, shot, usable).rows,
+      asCast = (r) => r && { model: r.model, route: "cast", refs: r.refs, seconds: r.seconds };
+    return asCast(rows.find((r) => r.model.id === MOTION_ORDER.photo[0])) || frame() || asCast(rows[0]) || null;
+  }
+  // The job input of a shot's video (projects page 讓這鏡動起來 and the server runner). `row` = { model, route, refs, seconds }.
+  function motionJob(p, episode, shot, style, row, submission = {}) {
+    const cast = row.route === "cast";
+    return {
+      type: "video",
+      ...submission,
+      prompt: motionPrompt(p, episode, shot, style, cast ? "cast" : "frame", row.refs),
+      model: row.model.id,
+      duration: row.seconds,
+      ratio: p.ratio,
+      settings: { model: row.model.id, ratio: p.ratio, duration: row.seconds },
+      references: { images: cast ? row.refs : [{ url: shot.image }], ...(row.model.lastFrame && !cast && shot.endFrame?.url ? { lastFrame: [{ url: shot.endFrame.url }] } : {}) },
+      link: { projectId: p.id, episodeId: episode.id, shotId: shot.id, tool: "generator", step: "shot", target: "shot:" + shot.id, ...(cast ? {} : { from: [{ slot: "shot:" + shot.id, key: shot.image }] }) },
+    };
   }
 
   // The reference pictures a shot's own picture uses, at most `max` (the workbench image model's limit): the bound
@@ -213,7 +309,7 @@
     return { index: (episode.shots || []).findIndex((s) => s?.id && s.id === slot) };
   }
 
-  const api = { SHOT_SIZES, MAX_REFS, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource };
+  const api = { SHOT_SIZES, MAX_REFS, CAMERA, CONTINUITY, joinsPrev, shotImageJob, styleKind, recommendedMotion, autoMotion, motionJob, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.StoryCast = api;
 })(typeof self === "undefined" ? globalThis : self);

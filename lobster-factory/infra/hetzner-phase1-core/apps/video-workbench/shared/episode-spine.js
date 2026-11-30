@@ -5,6 +5,8 @@
 // whole-list write keeps the top page's copy of them (keepSpine), so a stale copy can never overwrite them.
 (function (root) {
   // Card R2: the one transitions module (next-admin public/editor-shared/transitions.js; the page loads it first).
+  // Card P0-A1/B2: the motion step of 一鍵成片 picks its model and joins shots with shared/story-cast.js (the page loads it first).
+  const SC = () => (typeof module === "object" && module.exports ? require("./story-cast.js") : root.StoryCast); // lazy: load order free
   const Transitions = typeof module === "object" && module.exports ? require(require("node:path").join(require("../backend/appearance.cjs").resolveSource(require("node:path").join(__dirname, ".."), process.env), "public/editor-shared/transitions.js")) : root.Transitions;
   // Plan U5.3: intro / outro / autoRun are spine fields too (written only by the top page: spine-set-bookends,
   // spine-set-auto-run), so a child's stale whole-list write can never undo a choice or a run's progress.
@@ -412,13 +414,13 @@
   // "done", stop: { step, reason, jobId, detail } | null, spentTwd, startedAt, jobIds }. A writer sends the first seven; the rest are the
   // runtime's. jobIds = the jobs this run sent (not a time window: a job's createdAt is the server's clock).
   const UNTIL = ["script", "video", "drafts"], FILL = ["ai", "stock-video", "stock-photo"];
-  const AUTO_RUN_STEP = { fill: "補畫面", intro: "片頭", outro: "片尾", render: "輸出", drafts: "草稿" };
+  const AUTO_RUN_STEP = { fill: "補畫面", motion: "動起來", intro: "片頭", outro: "片尾", render: "輸出", drafts: "草稿" };
   // The one stop sentence for a step that failed: what stopped and what to do. Raw output (job.error such as an ffmpeg
   // tail, the server's last_error, a TypeError, a 5xx) is never the sentence: it stays with the job (檢視任務, jobId)
   // and in detail. An Error written for people (our own throw, a 4xx such as 點數不足) is the sentence's middle part.
   function autoRunFailure(step, { ratio, shot } = {}, error, jobId) {
     const label = AUTO_RUN_STEP[step] || "這一步", end = step === "intro" || step === "outro",
-      what = shot ? "第 " + shot + " 個鏡頭的畫面" : (ratio ? ratio + " 的" : "") + label,
+      what = shot ? "第 " + shot + " 個鏡頭的" + (step === "motion" ? "影片" : "畫面") : (ratio ? ratio + " 的" : "") + label,
       retry = end ? "按「重試" + label + "」再做一次，或「不加" + label + "先出片」" : "按「從這裡繼續」再試一次",
       said = typeof error === "object" && error?.name === "Error" && !(error.status >= 500) && String(error.message || "").trim(); // not instanceof: an Error may come from another frame
     jobId = typeof jobId === "string" && jobId ? jobId : null;
@@ -457,6 +459,8 @@
       runId: typeof v.runId === "string" && /^[A-Za-z0-9-]{1,64}$/.test(v.runId) ? v.runId : newId(),
       attempt: Number.isSafeInteger(v.attempt) && v.attempt >= 0 ? v.attempt : 0,
       until: v.until, budgetTwd, fill: v.fill, ratios, tts,
+      // Card P0-G2/A1: true = shots without a video are made to move (model by style, joined shots in order) before the cut.
+      ...(v.motion === true ? { motion: true } : {}),
       embedSiteId: v.until === "drafts" && typeof v.embedSiteId === "string" && v.embedSiteId ? v.embedSiteId : null,
       prices, status: ["running", "stopped", "done"].includes(v.status) ? v.status : "running",
       stop: readStop(v.stop),
@@ -475,12 +479,42 @@
     episode.autoRun = run;
     return true;
   }
+  // A vendor refusal of the shot's pictures (Replicate E005 "flagged as sensitive": Seedance refuses a real face): the
+  // next try of that shot skips the model (SC().autoMotion refused), never charged (the vendor ran nothing).
+  const REFUSED = /E005|sensitive/i;
+  // The last frame a joined shot's picture must be: its newest step's from key = the video of the shot before.
+  const tookFrame = (episode, shot, video) => (episode.steps || []).findLast((s) => s?.target === "shot:" + shot.id && s.output?.url === shot.image)?.from?.[0]?.key === video;
+  function motionNext(project, episode, mine, run, ctx) {
+    const shots = episode.shots || [], todo = [];
+    let waiting = false;
+    for (let i = 0; i < shots.length; i++) {
+      const s = shots[i];
+      if (s.video) continue;
+      const joined = SC().joinsPrev(episode, i), prev = shots[i - 1];
+      if (joined && !prev?.video) { waiting = true; continue; } // the shot before is still being made to move
+      if (joined && !tookFrame(episode, s, prev.video)) return { do: "frame", shotId: s.id, fromShotId: prev.id, video: prev.video };
+      const tries = mine.filter((j) => j.type === "video" && j.input?.link?.target === "shot:" + s.id && j.input?.operation === undefined),
+        last = tries.at(-1);
+      if (last && !FAILED_JOB.includes(last.status)) { waiting = true; continue; }
+      const refused = tries.filter((j) => FAILED_JOB.includes(j.status) && REFUSED.test(String(j.error?.message || j.error || ""))).map((j) => j.input?.settings?.model);
+      if (last && !REFUSED.test(String(last.error?.message || last.error || ""))) return { do: "stop", ...autoRunFailure("motion", { shot: i + 1 }, last.error || last.status, last.id) };
+      const row = SC().autoMotion(project, episode, i, ctx.models || [], ctx.kind, refused);
+      if (!row) return { do: "stop", step: "motion", reason: "第 " + (i + 1) + " 個鏡頭沒有可用的影片模型" + (refused.length ? "（" + refused.join("、") + " 拒絕了這個鏡頭的圖）" : "") };
+      todo.push({ shotId: s.id, model: row.model.id, route: row.route, refs: row.refs, seconds: row.seconds, costTwd: Math.round(Number(row.model.usdPerSec || 0) * row.seconds * Number(ctx.twdRate || 0) * 100) / 100 });
+    }
+    if (todo.length) return { do: "motion", shots: todo, costTwd: Math.round(todo.reduce((n, t) => n + t.costTwd, 0) * 100) / 100 };
+    return waiting ? { do: "wait" } : null;
+  }
+  const FAILED_JOB = ["failed", "cancelled", "blocked"];
   // The runner's next move for a running episode (pure; the projects page does it, then asks again). One of:
   // null (nothing running) | { do: "wait" } | { do: "stop", step, reason } | { do: "done" } |
-  // { do: "fill", shotIds, costTwd } | { do: "bookend", which, ratio, input } | { do: "render", ratios, costTwd, bookends }.
+  // { do: "fill", shotIds, costTwd } | { do: "frame", shotId, fromShotId, video } | { do: "motion", shots, costTwd } |
+  // { do: "bookend", which, ratio, input } | { do: "render", ratios, costTwd, bookends }.
   // Never a publish: the furthest a run goes is a quick render whose until is "video" or "drafts" (§12: a pressed
   // button ends at drafts; outward publishing is only the topic queue).
-  function autoRunNext(project, episode, jobs, templates) {
+  // ctx (card P0-B2) = { models: the video models this host runs at the project's ratio, kind: StoryCast.styleKind of
+  // the project, twdRate, style: the project's style text } -- only read when the run has motion on.
+  function autoRunNext(project, episode, jobs, templates, ctx = {}) {
     const run = episode?.autoRun;
     if (!run || run.status !== "running") return null;
     if (run.until === "script") return { do: "done" };
@@ -495,7 +529,8 @@
     const unlined = shots.findIndex((s) => !String(s?.line ?? "").trim());
     if (unlined >= 0) return { do: "stop", step: "render", reason: "第 " + (unlined + 1) + " 個鏡頭沒有旁白" };
     // 1. Missing pictures. A shot that has one is never made again; a job already sent for a shot is waited for.
-    const missing = shots.filter((s) => !s?.image && !s?.video), wait = [], todo = [];
+    // With motion on, a shot joined to the one before gets that shot's last frame instead (step 1b): no picture is bought.
+    const missing = shots.filter((s, i) => !s?.image && !s?.video && !(run.motion && SC().joinsPrev(episode, i))), wait = [], todo = [];
     for (const s of missing) {
       const j = mine.filter((x) => x.input?.link?.target === "shot:" + s.id).at(-1);
       if (!j) todo.push(s);
@@ -508,6 +543,12 @@
       return over(cost, "fill") || { do: "fill", shotIds: todo.map((s) => s.id), costTwd: cost };
     }
     if (wait.length) return { do: "wait" };
+    // 1b. Card P0-A1/B2 動起來: every shot without a video, in order. A joined shot (接上一鏡) waits for the shot before to
+    // have its video, then takes that video's last frame as its picture (do "frame", local and free), then moves from it.
+    if (run.motion) {
+      const moving = motionNext(project, episode, mine, run, ctx);
+      if (moving) return moving.do === "motion" ? over(moving.costTwd, "motion") || moving : moving;
+    }
     // 2. Template bookends, one per ratio, each rendered once (reused when one with the same key exists).
     const bookends = {};
     for (const ratio of run.ratios) {

@@ -109,6 +109,7 @@ assert.equal(C.motionSeconds(kling, 30), 20, "longer than allowed -> the longest
   assert.match(only.split("\n")[1], /^The scene reference image shows this shot's location/);
   assert.doesNotMatch(only, /design sheets|with the characters in it/);
   const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../scripts/projects-0.js"), "utf8");
-  assert.match(src, /prompt: StoryCast\.motionPrompt\(p, e, shot, styleText\(p\), cast \? "cast" : "frame", row\.refs\)/);
+  // P0-G1: the page and the server runner send one job shape (StoryCast.motionJob builds the prompt with motionPrompt).
+  assert.match(src, /StoryCast\.motionJob\(p, e, shot, styleText\(p\), \{ \.\.\.row, route: cast \? "cast" : "frame" \}\)/);
 }
 console.log("PASS w2-motion");
