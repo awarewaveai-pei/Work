@@ -50,7 +50,8 @@ export type SubLane = "owner" | "schedule";
 export const SUB_TOOLS: readonly SubTool[] = ["codex", "claude"];
 
 export interface CodexRef { mime: string; b64: string }
-export interface CodexJobInput { prompt: string; aspectRatio: string; refs: CodexRef[] }
+/** refRole "subject": the refs are the subject / style of a NEW picture, never an edit target (the worker's wording). */
+export interface CodexJobInput { prompt: string; aspectRatio: string; refs: CodexRef[]; refRole?: "subject" }
 /** One text job: the CLI runs `system` + `prompt` with no tools and answers plain text. cliModel null = the CLI's own default. */
 export interface SubTextJobInput { tool: SubTool; lane: SubLane; cliModel: string | null; system: string; prompt: string }
 /** timeLeftMs: the lease; the worker stops after it (nobody would receive the answer). A job with no `kind` = image (old worker). */

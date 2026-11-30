@@ -61,7 +61,8 @@ async function generateRaw(o: { model: StudioModel; prompt: string; aspect: Mode
   const res = await fetchAwaitingCodex("/api/tools/studio/generate", {
     method:  "POST",
     headers: { "Content-Type": "application/json", ...roleHeader("operator") },
-    body:    JSON.stringify({ model: o.model, prompt: o.prompt, referenceImages: o.refs ?? [], aspectRatio: o.aspect }),
+    // the banner's references are always what the new picture shows (product, style, the picked scene): never an edit target
+    body:    JSON.stringify({ model: o.model, prompt: o.prompt, referenceImages: o.refs ?? [], aspectRatio: o.aspect, refRole: "subject" }),
   });
   const data = await res.json() as { ok: boolean; image?: string; error?: string; code?: string };
   // a 4xx without a provider code = the route refused the request itself (bad refs, role...): no model ran, nothing billed
@@ -164,12 +165,16 @@ export function plainError(code: string): string {
   return "生成失敗";
 }
 
-/** R4-H: the product area a product candidate ASKS for -- MASTER_TARGET.h / 2.2 tall around MASTER_TARGET's centre, the
- *  layout's column kept (the AI over-draws 2-2.4x: handoffs/2026-11-26-banner-pro-design/t2/run2/run.json), so it lands
- *  near 45%. The shown band is told the same height x 2 (zoning asks half of it). The measured box decides every crop. */
-export const ASKED_PRODUCT_H = MASTER_TARGET.h / 2.2;
-export function askedZone(a: PicArea, visible: PicArea): { productArea: PicArea; visible: PicArea } {
-  const h = ASKED_PRODUCT_H, cy = MASTER_TARGET.cy;
+/** How much taller than asked a model draws the product: Nano Banana / FLUX 2-2.4x (handoffs/2026-11-26-banner-pro-design/
+ *  t2/run2/run.json); the subscription (GPT image) draws the asked size (live 2026-11-30: asked 20%, drawn small, so
+ *  every size was zoomed ~2.25x and 3:1 cut the product). */
+const overDraw = (model: StudioModel): number => (isSubscription(model) ? 1 : 2.2);
+/** R4-H: the product area a product candidate ASKS for -- MASTER_TARGET.h / overDraw tall around MASTER_TARGET's centre,
+ *  the layout's column kept, so it lands near 45%. The shown band is told the same height x 2 (zoning asks half of it).
+ *  The measured box decides every crop. */
+export const askedProductH = (model: StudioModel): number => MASTER_TARGET.h / overDraw(model);
+export function askedZone(a: PicArea, visible: PicArea, model: StudioModel): { productArea: PicArea; visible: PicArea } {
+  const h = askedProductH(model), cy = MASTER_TARGET.cy;
   return { productArea: { ...a, y0: cy - h / 2, y1: cy + h / 2 }, visible: { ...visible, y0: cy - h, y1: cy + h } };
 }
 
@@ -188,7 +193,7 @@ export const withComposition = (prompt: string, i: number): string =>
  *  pictures -- AI 一鍵設計, 畫面「AI 合成進場景」 and 對話調整 all send these; only `src.model` differs between models. */
 export function candidatePrompt(src: SceneSource, a: Awaited<ReturnType<DrawnAreas>>): string {
   return src.product
-    ? compositePrompt({ scene: src.scene, textArea: a.text, ...askedZone(a.product!, a.visible) })
+    ? compositePrompt({ scene: src.scene, textArea: a.text, ...askedZone(a.product!, a.visible, src.model) })
     : scenePrompt({ subject: src.scene, vibe: "", textArea: a.text, productArea: null });
 }
 export const candidateRefs = (src: SceneSource): string[] => (src.product ? [src.product, ...src.styleRefs].slice(0, maxRefs(src.model)) : []);

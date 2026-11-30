@@ -591,7 +591,9 @@ describe("R4-L GPT 訂閱生圖＋對話調整", () => {
     const a = harness(st), b = harness(st);
     await a.flow.draw(a.state(), 2, paidSrc);
     await b.flow.draw(b.state(), 2, subSrc);
-    expect(callsOf(b).map((o) => ({ ...o, model: "" }))).toEqual(callsOf(a).map((o) => ({ ...o, model: "" })));
+    // same refs, ratio and scene words; only the product height asked differs, so both DRAW it at MASTER_TARGET.h (overDraw)
+    const same = (o: { refs: string[]; aspect: string; prompt: string }) => ({ refs: o.refs, aspect: o.aspect, prompt: o.prompt.replace(/\d+(\.\d+)?%/g, "N%") });
+    expect(callsOf(b).map(same)).toEqual(callsOf(a).map(same));
     expect(callsOf(b).every((o) => o.model === "codex-image")).toBe(true);
     const read = (f: string) => readFileSync(join(__dirname, f), "utf8");
     expect(read("steps/StepAi.tsx")).toMatch(/sceneSourceOf\(applied\)/);
@@ -751,5 +753,16 @@ describe("banner GPT 訂閱＝按鍵就做（操作者：按鍵 > GPT 生成 > �
     expect(staff).toContain('gpt: DEFAULT_SUB_CODEX_MODEL }');
     expect(staff).toContain('const sub = route !== "api";');
     expect(ai).not.toContain("TextChainButtons"); // the design door may not reach the subscription APIs
+  });
+});
+
+describe("GPT 訂閱的場景照規範（操作者 2026-11-30：商品尺寸位置跑掉、三張一樣又沒主題）", () => {
+  it("商品高度：Nano Banana 會畫大 2.2 倍所以要小一點；GPT 照字面畫，直接要 45%", async () => {
+    const { askedProductH } = await import("./scene-flow");
+    expect(askedProductH("nano-banana-2")).toBeCloseTo(0.45 / 2.2);
+    expect(askedProductH("codex-image")).toBeCloseTo(0.45);
+  });
+  it("banner 送出的參考圖一律是新畫面的主角，不是要修的照片", () => {
+    expect(readFileSync(join(__dirname, "scene-flow.ts"), "utf8")).toContain('aspectRatio: o.aspect, refRole: "subject" })');
   });
 });
