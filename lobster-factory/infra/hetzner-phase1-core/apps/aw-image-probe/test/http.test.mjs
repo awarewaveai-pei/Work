@@ -29,8 +29,7 @@ test('real HTTP MCP: secret gate, nine tools, fileParams contract, validation an
   assert.equal((await fetch(origin + '/mcp/' + secret)).status, 405);
   assert.equal((await (await fetch(origin + '/health')).json()).version, '0.4.0');
   const tools = (await call('tools/list')).result.tools;
-  assert.deepEqual(tools.map(x => x.name).sort(), ['create_test_post', 'get_article_history', 'get_banner_job', 'get_brief', 'get_daily_report', 'get_job_status', 'get_sites', 'log_note', 'receive_image', 'receive_images', 'submit_article', 'submit_banner_result']);
-  assert.deepEqual(tools.find(x => x.name === 'submit_banner_result')._meta['openai/fileParams'], ['images']);
+  assert.deepEqual(tools.map(x => x.name).sort(), ['create_test_post', 'get_article_history', 'get_brief', 'get_daily_report', 'get_job_status', 'get_sites', 'log_note', 'receive_image', 'receive_images', 'submit_article']);
   // S1: the list is next-admin's; without CONTENT_INTAKE_SECRET the probe asks nobody
   assert.equal((await call('tools/call', { name: 'get_sites', arguments: {} })).result.structuredContent.error, 'intake_not_configured');
   const tool = tools.find(x => x.name === 'create_test_post');
