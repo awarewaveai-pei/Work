@@ -73,6 +73,17 @@ describe("POST /api/internal/video/workbench/quick-render", () => {
     expect(submitDraftRender.mock.calls[0][0]).not.toHaveProperty("introTitle");
   });
 
+  // Operator 2026-11-30: 轉場就是片子之間 -- a transition with no 片頭／片尾 still reaches video-service (joins the shots).
+  it("transition alone: sent as bookends without intro or outro", async () => {
+    expect((await call(mine, { transition: "crossfade", transitionSeconds: 0.5 })).status).toBe(202);
+    expect(submitDraftRender).toHaveBeenCalledWith(expect.objectContaining({ bookends: { intro: undefined, outro: undefined, transition: "fade", transitionSeconds: 0.5 } }));
+  });
+
+  it("no transition and no 片頭／片尾: no bookends", async () => {
+    expect((await call(mine, { transition: "none" })).status).toBe(202);
+    expect(submitDraftRender.mock.calls[0][0]).not.toHaveProperty("bookends");
+  });
+
   // Plan §12/§13 C3: a pressed button goes at most to drafts; full_auto (the topic queue's outward publish) is refused.
   it("full_auto: refused, nothing rendered", async () => {
     expect((await call(mine, { autonomy: "full_auto" })).status).toBe(400);
