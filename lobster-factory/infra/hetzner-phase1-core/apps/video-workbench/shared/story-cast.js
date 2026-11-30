@@ -224,11 +224,18 @@
   // 「從我的角色帶入」: the person's own characters (the demo catalog's ids start with catalog-), named ones only.
   const ownCharacters = (list) => (Array.isArray(list) ? list : []).filter((c) => c && typeof c.id === "string" && !c.id.startsWith("catalog-") && name(c));
 
-  // A character page character into a project character draft: name, its setting as descr, main picture then
-  // references as refs (no repeats, at most 8, only what `safe` accepts), and the source id. The draft's id and role stay.
+  // A character page character into a project character draft: name, its setting as descr, main picture, then its
+  // sheets (card W20: 三視圖 turnaround, 表情表 expressions -- right after the main picture so the 8 cut never drops
+  // them), then references as refs (no repeats, at most 8, only what `safe` accepts), and the source id. The draft's id
+  // and role stay. `sheets` ({ turnaround?, expressions? }, each url also in refs) only when the character has one; a
+  // draft's old sheets never outlive a character without them.
+  const SHEET_KINDS = ["turnaround", "expressions"];
   function fromCharacter(draft, c, safe = (u) => typeof u === "string" && u.trim() !== "") {
-    const refs = [...new Set([c?.image, ...(Array.isArray(c?.references) ? c.references : [])].filter((u) => safe(u)))].slice(0, MAX_REFS);
-    return { ...draft, name: name(c), descr: String(c?.description ?? "").trim(), refs, sourceCharacterId: c?.id };
+    const own = SHEET_KINDS.map((k) => [k, c?.sheets?.[k]]).filter(([, u]) => typeof u === "string" && safe(u));
+    const refs = [...new Set([c?.image, ...own.map(([, u]) => u), ...(Array.isArray(c?.references) ? c.references : [])].filter((u) => safe(u)))].slice(0, MAX_REFS);
+    const sheets = Object.fromEntries(own.filter(([, u]) => refs.includes(u)));
+    const { sheets: _old, ...rest } = draft || {};
+    return { ...rest, name: name(c), descr: String(c?.description ?? "").trim(), refs, ...(Object.keys(sheets).length ? { sheets } : {}), sourceCharacterId: c?.id };
   }
 
   // Card W2: the seconds a video model makes for a shot -- the smallest length the model allows that is at least the

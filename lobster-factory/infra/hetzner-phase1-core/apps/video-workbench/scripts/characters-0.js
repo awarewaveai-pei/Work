@@ -32,7 +32,6 @@ let tab = "library",
     tags: "",
   },
   voiceCount = 2,
-  angles = [],
   my = (() => {
     try {
       return JSON.parse(
@@ -502,7 +501,7 @@ function fullEditor() {
       ? `<label>名稱 <span class="muted">0/120</span></label><input id="charName" class="input" maxlength="120" value="${esc(draft.name)}" placeholder="例如：女主角 小美"><label>角色設定 <span class="muted">0/2000</span></label><textarea id="charDescription" class="input" rows="5" maxlength="2000" placeholder="外觀、個性、服裝等，會用於生成">${esc(draft.description)}</textarea><label>風格</label>${styleButtons(style, "style")}<p class="muted">此風格會引導 AI 生成主參考圖、角色表與延伸角度素材；選「預設（寫實）」則使用寫實風格。<br>已有主圖時，角色表與延伸素材也會參考主圖外觀，若主圖風格不同，生成結果可能偏向主圖。</p><label>標籤</label><input id="charTags" class="input" value="${esc(draft.tags)}" placeholder="以逗號分隔，例如：女主角, 現代, 長髮">`
       : subtab === "wardrobe"
         ? `<p class="muted">獨立保存的服裝與配件，不會改變角色主圖或臉部參考。</p><div class="seg" style="width:max-content"><button data-type="服裝" class="${wardrobeType === "服裝" ? "active" : ""}">服裝</button><button data-type="配件" class="${wardrobeType === "配件" ? "active" : ""}">配件</button></div><div class="thumbs">${(wardrobeType === "服裝" ? garments : accessories).map((src, i) => `<div class="thumb"><img src="${src}"><button data-remove-wardrobe="${i}">×</button></div>`).join("")}<div class="drop" style="width:132px;min-height:175px" data-upload="wardrobe">↑<br>上傳圖片</div></div><div class="box" style="margin-top:20px"><label>描述要生成的物件（白底）</label><textarea id="wardrobePrompt" class="input" rows="3" placeholder="例如：深藍色金邊制服外套，正面平鋪"></textarea><div style="text-align:right"><button class="btn primary" id="wardrobeGenerate" data-paid="video.image">✧ AI 生成白底圖</button></div></div>`
-        : `<div class="extensions"><button class="ext" data-extension="ai"><b>✧　AI 生成設定圖　›</b><small>用文字描述，AI 產生人設與參考圖</small></button><button class="ext" data-extension="angles"><b>▦　角色表(多角度・表情)　›</b><small>以主圖為基準，一次生成多角度／表情參考圖</small></button><button class="ext" data-extension="sheet"><b>▤　角色設定圖　›</b><small>生成一張可下載的角色介紹海報（含資料欄文字）</small></button><button class="ext" data-extension="voice"><b>◉　角色聲音　›</b><small>生成並選定角色的聲音，引用角色時可一起帶入</small></button><button class="ext" data-extension="test"><b>▷　試鏡(測試能否生成影片)　›</b><small>花少量點數實測這個角色能否順利生成影片</small></button></div>`;
+        : `<div class="extensions"><button class="ext" data-extension="ai"><b>✧　AI 生成設定圖　›</b><small>用文字描述，AI 產生人設與參考圖</small></button><button class="ext" data-extension="angles"><b>▦　三視圖＋表情　›</b><small>以主圖為基準生成 2 張：正面／側面／背面全身、三種表情特寫</small></button><button class="ext" data-extension="sheet"><b>▤　角色設定圖　›</b><small>生成一張可下載的角色介紹海報（含資料欄文字）</small></button><button class="ext" data-extension="voice"><b>◉　角色聲音　›</b><small>生成並選定角色的聲音，引用角色時可一起帶入</small></button><button class="ext" data-extension="test"><b>▷　試鏡(測試能否生成影片)　›</b><small>花少量點數實測這個角色能否順利生成影片</small></button></div>`;
   let left = `<div class="leftPane"><div class="muted">參考圖 <span style="float:right">${refs.length}/8</span></div><div class="drop big" data-upload="refs">${refs.length ? `<img class="photostage" src="${refs[0]}">` : "↑<br>上傳"}</div><div class="thumbs">${refs.map((src, i) => `<div class="thumb"><img src="${src}"><button data-remove-ref="${i}">×</button><span class="ref-tag" data-ref-tag="${i}">${refTag(i)}</span></div>`).join("")}<button class="btn" data-upload="refs">↑ 上傳</button><button class="btn" data-library="1">▧ 從素材庫選取</button></div><div class="box" style="margin-top:15px"><span class="muted">生成一致性</span><p class="smalltext">無遮擋直接引用</p></div></div>`;
   openModal(
     editMode ? "編輯角色" : "建立角色",
@@ -552,6 +551,8 @@ function fullEditor() {
         id: editMode ? selected.id : draft.id || crypto.randomUUID(),
         style,
         references: [...refs],
+        // Card W20: a sheet whose picture was removed from the references is no longer a sheet.
+        sheets: CharacterSheets.reconcile(draft.sheets, refs),
         garments: [...garments],
         accessories: [...accessories],
         image: refs[0] || "",
@@ -559,6 +560,7 @@ function fullEditor() {
         country: "",
         age: "",
       };
+      if (!Object.keys(char.sheets).length) delete char.sheets; // a character without sheets stays as it was
       if (editMode) {
         const i = my.findIndex((c) => c.id === char.id);
         if (i >= 0) my[i] = char;
@@ -655,22 +657,33 @@ function extendedAI() {
   };
   $("modalFoot").onclick = returnEditor;
 }
+// Card W20 (ROADMAP B1): 三視圖＋表情. Two pictures from the main picture (refs[0]), white background, the character's
+// style: shared/character-sheets.js owns the prompts and the sheets <-> references rule. Each can be regenerated or deleted.
+function sheetsPrice(count) {
+  const p = VideoWorkbench.capabilities?.prices?.["video.image"];
+  const t = Number.isFinite(p?.usd) && window.VideoWorkbenchMoney(p.usd * count);
+  return t ? `${p.estimate ? "約 " : ""}${t}` : "";
+}
 function anglesPanel() {
-  let choices = ["正面", "¾ 側", "側面", "背面", "微笑", "生氣"];
+  const sheets = CharacterSheets.reconcile(draft.sheets, refs), L = CharacterSheets.LABELS;
+  const card = (k) =>
+    `<div class="box" style="flex:1;min-width:220px"><b>${L[k]}</b><p class="smalltext">${k === "turnaround" ? "正面／側面／背面全身並排，白底" : "平靜／開心／驚訝胸上特寫並排，白底"}</p>${sheets[k] ? `<img src="${esc(sheets[k])}" alt="${L[k]}" style="width:100%;border-radius:8px"><p><button class="btn" data-sheet-regen="${k}" data-paid="video.image">↻ 重生這張</button> <button class="btn" data-sheet-delete="${k}">刪除</button></p>` : '<p class="muted">尚未生成</p>'}</div>`;
+  const price = sheetsPrice(2);
   openModal(
-    "角色表（多角度・表情）",
-    `<p class="smalltext">以主圖為基準，一次生成多個角度或表情（每張單獨計費）。</p><div class="pills">${choices.map((a) => `<button data-angle="${a}" class="${angles.includes(a) ? "active" : ""}">${a}</button>`).join("")}</div><p><button class="btn primary" id="generateAngles" data-paid="video.image">▧ 生成角色表（${angles.length} 張 · API 計費）</button></p>`,
+    "三視圖＋表情",
+    `<p class="smalltext">以主圖為基準生成 2 張參考圖（純白底、無文字、照角色風格）。完成後按「設為三視圖／設為表情表」加入參考圖，生成鏡頭時會一起帶入。</p>${refs.length ? "" : '<p class="muted">請先上傳或生成角色主圖。</p>'}<div style="display:flex;gap:12px;flex-wrap:wrap">${CharacterSheets.KINDS.map(card).join("")}</div><p><button class="btn primary" id="generateSheets" data-paid="video.image"${refs.length ? "" : " disabled"}>▧ 生成三視圖＋表情（2 張${price ? " · " + price : ""}）</button></p>`,
     `<button class="btn" id="backEdit">返回編輯</button>`,
   );
-  $("modalInner").onclick = async (e) => {
-    if (e.target.dataset.angle) {
-      let a = e.target.dataset.angle;
-      angles = angles.includes(a)
-        ? angles.filter((x) => x !== a)
-        : [...angles, a];
+  $("modalInner").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "generateSheets") requestCharacterAction("三視圖＋表情", { kinds: CharacterSheets.KINDS });
+    else if (b.dataset.sheetRegen) requestCharacterAction("三視圖＋表情", { kinds: [b.dataset.sheetRegen] });
+    else if (b.dataset.sheetDelete) {
+      ({ sheets: draft.sheets, refs } = CharacterSheets.remove(draft.sheets, refs, b.dataset.sheetDelete));
       anglesPanel();
-    } else if (e.target.id === "generateAngles")
-      requestCharacterAction("角色表");
+      toast("已刪除，請儲存角色");
+    }
   };
   $("modalFoot").onclick = returnEditor;
 }
@@ -735,7 +748,7 @@ function testPanel() {
   $("modalFoot").onclick = returnEditor;
 }
 render();
-async function requestCharacterAction(label) {
+async function requestCharacterAction(label, { kinds } = {}) {
   if (/素材庫/.test(label))
     return pickSharedAsset(/音訊/.test(label) ? "audio" : "image");
   try {
@@ -751,54 +764,58 @@ async function requestCharacterAction(label) {
     const sheet = [...document.querySelectorAll("#modalInner .formgrid input")]
       .map((x) => x.previousElementSibling?.textContent + ": " + x.value)
       .join("\n");
-    const variants = /角色表/.test(label)
-      ? angles
-      : type === "audio"
+    const variants =
+      type === "audio"
         ? Array.from({ length: voiceCount }, (_, i) => "候選 " + (i + 1))
         : [""];
-    if (!variants.length) throw Error("請先選擇至少一個角度或表情");
     draft.id ||= crypto.randomUUID();
     const character = { ...draft, references: [...refs] },
       originalId = draft.id;
-    for (const variant of variants) {
+    // Card W20: 三視圖／表情表 = shared/character-sheets.js inputs (main picture only, white background); else one run per variant.
+    const runs = kinds
+      ? CharacterSheets.jobs({ draft, refs, style: styleText(style), kinds })
+      : variants.map((variant) => ({
+          input: {
+            type,
+            operation:
+              type === "audio"
+                ? "character-voice"
+                : type === "video"
+                  ? "character-test"
+                  : "character-image",
+            duration: 4,
+            character,
+            references:
+              type === "video"
+                ? {
+                    images: refs
+                      .slice(0, 1)
+                      .map((url) => ({ url, type: "image/png" })),
+                  }
+                : undefined,
+            instructions:
+              ($("voiceDesc")?.value || "自然繁體中文口吻") + " " + variant,
+            prompt:
+              type === "audio"
+                ? prompt
+                : [
+                    prompt,
+                    "風格：" + styleText(style),
+                    /設定圖/.test(label)
+                      ? "完整角色介紹圖板，包含多角度與以下文字資料：\n" + sheet
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join("\n"),
+          },
+        }));
+    for (const run of runs) {
       // paid: video.image video.tts video.motion
-      const job = await VideoWorkbench.generations.create({
-        type,
-        operation:
-          type === "audio"
-            ? "character-voice"
-            : type === "video"
-              ? "character-test"
-              : "character-image",
-        duration: 4,
-        character,
-        references:
-          type === "video"
-            ? {
-                images: refs
-                  .slice(0, 1)
-                  .map((url) => ({ url, type: "image/png" })),
-              }
-            : undefined,
-        instructions:
-          ($("voiceDesc")?.value || "自然繁體中文口吻") + " " + variant,
-        prompt:
-          type === "audio"
-            ? prompt
-            : [
-                prompt,
-                "風格：" + styleText(style),
-                variant && "角度或表情：" + variant,
-                /設定圖/.test(label)
-                  ? "完整角色介紹圖板，包含多角度與以下文字資料：\n" + sheet
-                  : "",
-              ]
-                .filter(Boolean)
-                .join("\n"),
-      });
+      const job = await VideoWorkbench.generations.create(run.input);
       VideoWorkbench.showJob(job, {
-        applyLabel:
-          type === "audio"
+        applyLabel: run.kind
+          ? "設為" + CharacterSheets.LABELS[run.kind]
+          : type === "audio"
             ? "設為角色聲音"
             : type === "image"
               ? "加入角色參考圖"
@@ -810,6 +827,17 @@ async function requestCharacterAction(label) {
                 if (draft.id !== originalId) {
                   toast("請返回原角色後從素材庫套用");
                   return false;
+                }
+                if (run.kind) {
+                  const next = CharacterSheets.apply(draft.sheets, refs, run.kind, v.result.url);
+                  if (next.error) {
+                    toast(next.error);
+                    return false;
+                  }
+                  ({ sheets: draft.sheets, refs } = next);
+                  anglesPanel();
+                  toast("已套用，請儲存角色");
+                  return;
                 }
                 if (type === "audio")
                   draft.voice = {

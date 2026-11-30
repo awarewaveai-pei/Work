@@ -61,6 +61,7 @@ const tests = [
   "w17-step-bookends",
   "w18-transition-seconds",
   "w19-quick-render-sound",
+  "w20-character-sheets",
   "w4-image-price",
   "w5-prev-frame",
   "u9-bible",
