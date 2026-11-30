@@ -305,7 +305,8 @@
   // Card W17: the episode has ONE transition (episode.join = { transition, transitionSeconds }), read by
   // episodeTransition; a bookend's own transition is a copy kept equal to it. `transition` given = that one; else a
   // bookend written here brings its own (the editor's 片頭 pane and 編輯片頭 send one); else it stays.
-  function setBookends(projects, { projectId, episodeId, intro, outro, transition }, templates) {
+  // transitionSeconds (one of TRANSITION_SECONDS) goes with `transition`; absent = 0.5, as before it could be chosen.
+  function setBookends(projects, { projectId, episodeId, intro, outro, transition, transitionSeconds }, templates) {
     const episode = (projects || []).find((p) => p.id === projectId)?.episodes?.find((e) => e.id === episodeId);
     if (!episode) return false;
     const next = {};
@@ -319,17 +320,29 @@
     if (transition !== undefined) {
       const name = Transitions.name(transition);
       if (name == null) return false;
-      join = { transition: name, transitionSeconds: 0.5 };
+      const ts = transitionSeconds === undefined ? 0.5 : Number(transitionSeconds);
+      if (!(ts >= 0.2 && ts <= 2)) return false;
+      join = { transition: name, transitionSeconds: ts };
     } else {
       const b = next.intro || next.outro;
       if (b) join = { transition: b.transition, transitionSeconds: b.transitionSeconds };
     }
+    // W18: video-service refuses a transition as long as a 片頭／片尾 (pipeline.py _join_bookends), so it is never saved.
+    const after = { intro: "intro" in next ? next.intro : episode.intro, outro: "outro" in next ? next.outro : episode.outro },
+      j = join || episode.join || episodeTransition(episode);
+    if (joinProblem(after, j.transition, j.transitionSeconds)) return false;
     for (const [k, b] of Object.entries(next)) b ? (episode[k] = b) : delete episode[k];
     if (join) {
       episode.join = join;
       for (const k of ["intro", "outro"]) if (episode[k]) Object.assign(episode[k], join);
     }
     return true;
+  }
+  // W18: why a transition of `seconds` cannot join these 片頭／片尾 (it must be shorter than each), else null.
+  function joinProblem({ intro, outro } = {}, transition, seconds) {
+    if (Transitions.name(transition) === "無") return null;
+    const short = [["片頭", intro], ["片尾", outro]].find(([, b]) => bookendOn(b) && Number(b.seconds) <= Number(seconds));
+    return short ? `轉場 ${seconds} 秒要比${short[0]}（${short[1].seconds} 秒）短，請選短一點的轉場或加長${short[0]}` : null;
   }
   // Card W17: the episode's transition. Old episodes (no join) keep what they had: their bookend's, else 無 (hard cuts;
   // before W17 a transition chosen with no 片頭／片尾 was never kept, so nothing else was ever sent for them).
@@ -341,6 +354,10 @@
   // What a new 片頭／片尾 starts with: the episode's transition once one is set (a 片頭 made from 編輯片頭 or the editor
   // never overwrites the one chosen in step ⑤ -- Codex W17), else the default.
   const bookendTransition = (episode) => (episode?.join || episode?.intro || episode?.outro ? episodeTransition(episode).transition : Transitions.AUTO.id);
+  // The transition lengths offered (backend/quick-render.cjs takes 0.2-2 s); a new setting starts at 1 s, an episode that
+  // has one keeps its own (old ones: 0.5).
+  const TRANSITION_SECONDS = [0.5, 1, 1.5, 2];
+  const bookendTransitionSeconds = (episode) => (episode?.join || episode?.intro || episode?.outro ? episodeTransition(episode).transitionSeconds : 1);
   // What a template bookend renders for one ratio: the remotion-template job input (scripts/editor-panes/text.js
   // title-generate shape). Fields left empty are filled from the episode: the first text field = the project title,
   // later ones = the shots' lines; image fields = the shots' pictures in order. { input } or { problem }.
@@ -665,7 +682,7 @@
   }
 
   const api = { editId, editTitle, newProject, newShot, castOf, castShots, setShots, adopt, keepSpine, findByEdit, TOOL_STEP, settle, setShot, QUICK_RATIOS, quickScenes, quickRenderJobs,
-    TEMPLATE_RATIOS, normalizeBookend, setBookends, episodeTransition, bookendTransition, bookendJob, bookendKey, bookendState, AUTO_RUN_STEP, autoRunFailure, readStop, normalizeAutoRun, setAutoRun, autoRunNext, current, isStale, shotsSwapped, cutOutdated, staleClip, outputStale, lineage, stepStates, nextAction };
+    TEMPLATE_RATIOS, normalizeBookend, setBookends, episodeTransition, bookendTransition, TRANSITION_SECONDS, bookendTransitionSeconds, joinProblem, bookendJob, bookendKey, bookendState, AUTO_RUN_STEP, autoRunFailure, readStop, normalizeAutoRun, setAutoRun, autoRunNext, current, isStale, shotsSwapped, cutOutdated, staleClip, outputStale, lineage, stepStates, nextAction };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.EpisodeSpine = api;
 })(typeof globalThis === "object" ? globalThis : this);

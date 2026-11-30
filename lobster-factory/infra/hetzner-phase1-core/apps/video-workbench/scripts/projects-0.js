@@ -960,8 +960,10 @@ function bookendControls(d) {
       }`;
     };
   // card R2: the transitions module's picker (video-service joins every one of them)
-  return part("intro") + part("outro") + `<label>轉場（0.5 秒）</label>` + Transitions.buttons({ label: "轉場", value: d.transition, esc,
-    attrs: (id) => `data-action="bookendTransition" data-value="${esc(id)}"`, look: (on) => "btn small " + (on ? "primary" : "outline") });
+  return part("intro") + part("outro") + `<label>轉場</label>` + Transitions.buttons({ label: "轉場", value: d.transition, esc,
+    attrs: (id) => `data-action="bookendTransition" data-value="${esc(id)}"`, look: (on) => "btn small " + (on ? "primary" : "outline") }) +
+    // operator 2026-11-30: 0.5 s dissolves felt abrupt -- the length is chosen here (video-service keeps it under half the shortest shot)
+    (d.transition === "無" ? "" : `<label>轉場長度</label><div class="row" role="group" aria-label="轉場長度">${EpisodeSpine.TRANSITION_SECONDS.map((v) => chip("bookendTransitionSeconds", String(v), v + " 秒", d.transitionSeconds === v)).join("")}</div>`);
 }
 function embedControls(d) {
   const sites = d.quote?.sites || [];
@@ -970,7 +972,7 @@ function embedControls(d) {
   }`;
 }
 // A bookend as the episode stores it ({ kind: "none" } removes it).
-const savedBookend = (d, which) => (d[which].kind === "none" ? { kind: "none" } : { ...d[which], transition: d.transition, transitionSeconds: 0.5 });
+const savedBookend = (d, which) => (d[which].kind === "none" ? { kind: "none" } : { ...d[which], transition: d.transition, transitionSeconds: d.transitionSeconds });
 // What stops sending before any render (§9: a template that cannot make a chosen ratio is listed here, not at render time).
 // 一鍵成片 will fill the missing pictures first, so they count as there.
 function bookendProblems(d) {
@@ -978,6 +980,8 @@ function bookendProblems(d) {
     e = ep(),
     out = [],
     shots = (e?.shots || []).map((s) => (d.oneClick && !s.image && !s.video ? { ...s, image: "/generated/pending.png" } : s));
+  const join = EpisodeSpine.joinProblem({ intro: d.intro, outro: d.outro }, d.transition, d.transitionSeconds);
+  if (join) out.push(join);
   for (const which of ["intro", "outro"]) {
     const b = d[which];
     if (b.kind === "title" && !String(b.fields?.title || "").trim()) out.push(END_LABEL[which] + "標題卡要有文字");
@@ -992,14 +996,14 @@ function bookendProblems(d) {
 // Card W17: the episode's one bookend setting as a dialog draft (快速輸出, 一鍵成片 and step ⑤ all start from it).
 function bookendDraft(e) {
   const draft = (b) => (b ? structuredClone(b) : { kind: "none" });
-  return { intro: draft(e.intro), outro: draft(e.outro), transition: EpisodeSpine.episodeTransition(e).transition };
+  return { intro: draft(e.intro), outro: draft(e.outro), transition: EpisodeSpine.episodeTransition(e).transition, transitionSeconds: EpisodeSpine.bookendTransitionSeconds(e) };
 }
 // The ratio step ⑤ checks and previews in: the one 快速輸出 starts with.
 const bookendRatio = (p) => (EpisodeSpine.QUICK_RATIOS.includes(p.ratio) ? p.ratio : "16:9");
 function bookendSummary(e) {
   const templates = VideoWorkbench.capabilities?.remotionTemplates || [],
     part = (b) => (!b ? "不要" : b.kind === "title" ? "標題卡「" + b.fields.title + "」" : templates.find((t) => t.id === b.templateId)?.label || "模板");
-  return "片頭：" + part(e.intro) + "；片尾：" + part(e.outro) + "；轉場：" + (Transitions.label(EpisodeSpine.episodeTransition(e).transition) ?? "無");
+  return "片頭：" + part(e.intro) + "；片尾：" + part(e.outro) + "；轉場：" + (e.join || e.intro || e.outro ? (Transitions.label(EpisodeSpine.episodeTransition(e).transition) ?? "無") + (EpisodeSpine.episodeTransition(e).transition === "無" ? "" : " " + EpisodeSpine.episodeTransition(e).transitionSeconds + " 秒") : "無");
 }
 // Step ⑤'s pictures: a 片頭／片尾 already rendered for this setting (bookends.js peek); none yet = only the free button.
 function wireStepBookends() {
@@ -1539,7 +1543,7 @@ async function action(a, button) {
       const d = dialog, e = ep();
       d.busy = button.disabled = true;
       try {
-        await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro"), transition: d.transition });
+        await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro"), transition: d.transition, transitionSeconds: d.transitionSeconds });
         closeDialog();
         notify("片頭片尾已儲存；快速輸出和一鍵成片會帶入。");
       } catch (err) {
@@ -1618,6 +1622,10 @@ async function action(a, button) {
       dialog.transition = button.dataset.value;
       renderDialog();
       break;
+    case "bookendTransitionSeconds":
+      dialog.transitionSeconds = Number(button.dataset.value);
+      renderDialog();
+      break;
     case "quickSend": {
       // The episode's bookends and run are written by the top page (spine-set-bookends, spine-set-auto-run); the runner
       // sends the jobs. 快速輸出 = a run with nothing to fill whose limit is its own quote.
@@ -1627,7 +1635,7 @@ async function action(a, button) {
       d.busy = button.disabled = true;
       try {
         if (e.autoRun?.status === "running") throw Error("這一集正在執行，請先停止這趟，再開始新的");
-        await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro"), transition: d.transition });
+        await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro"), transition: d.transition, transitionSeconds: d.transitionSeconds });
         await VideoWorkbench.spine.setAutoRun({
           projectId: p.id,
           episodeId: e.id,

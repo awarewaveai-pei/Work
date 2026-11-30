@@ -215,7 +215,7 @@ function edTitleBookend(p) {
   // cover would be the titled one) -- card R2.
   return EpisodeSpine.normalizeBookend({ kind: "template", templateId: t.id, fields: structuredClone(ed.title.fields),
     references: Object.fromEntries(Object.entries(ed.title.picks).filter(([, a]) => !a.cover).map(([k, a]) => [k, { url: a.url, ...(a.id ? { id: a.id } : {}) }])),
-    seconds: edTitleSeconds(t), transition: ed.title.transition ?? EpisodeSpine.bookendTransition(edSpineHit(p)?.episode), transitionSeconds: old?.transitionSeconds ?? 0.5 });
+    seconds: edTitleSeconds(t), transition: ed.title.transition ?? EpisodeSpine.bookendTransition(edSpineHit(p)?.episode), transitionSeconds: old?.transitionSeconds ?? EpisodeSpine.bookendTransitionSeconds(edSpineHit(p)?.episode) });
 }
 // Card R3: the 橫幅字卡 opener's picture -- a card from 我的設計, drawn and picked through shared/design-picker.js (the
 // 編輯片頭 dialog uses the same). After 存到我的設計 in the banner tool, 重新整理 here lists it (no live return).

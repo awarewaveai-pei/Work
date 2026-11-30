@@ -59,6 +59,7 @@ const tests = [
   "w1-story-cast",
   "w2-motion",
   "w17-step-bookends",
+  "w18-transition-seconds",
   "w4-image-price",
   "w5-prev-frame",
   "u9-bible",

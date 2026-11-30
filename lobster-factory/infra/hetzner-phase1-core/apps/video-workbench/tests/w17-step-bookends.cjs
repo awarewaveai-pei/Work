@@ -36,14 +36,14 @@ assert.match(page, /button\("bookendSetup", "設定片頭片尾"\)/, "step ⑤ h
 assert.match(page, /button\("bookendPreviewMake", "生成預覽 · 免費"\)/, "the preview is marked free");
 assert.match(page, /showDialog\("quickRender", \{[\s\S]{0,200}\.\.\.bookendDraft\(e\)/, "快速輸出／一鍵成片 open with the episode's setting");
 assert.match(page, /showDialog\("bookends", \{ \.\.\.bookendDraft\(ep\(\)\)/);
-assert.equal((page.match(/spine\.setBookends\(\{ projectId: p\.id, episodeId: e\.id, intro: savedBookend\(d, "intro"\), outro: savedBookend\(d, "outro"\), transition: d\.transition \}\)/g) || []).length, 2,
+assert.equal((page.match(/spine\.setBookends\(\{ projectId: p\.id, episodeId: e\.id, intro: savedBookend\(d, "intro"\), outro: savedBookend\(d, "outro"\), transition: d\.transition, transitionSeconds: d\.transitionSeconds \}\)/g) || []).length, 2,
   "⑤ 儲存 and 快速輸出 送出 write the same one setting");
 
 // ── 1. old episode, never set: 無, nothing sent (as before) ──
 {
   const e = newEpisode();
   assert.deepEqual(spine.episodeTransition(e), { transition: "無", transitionSeconds: 0.5 });
-  assert.deepEqual(draftOf(e), { intro: { kind: "none" }, outro: { kind: "none" }, transition: "無" });
+  assert.deepEqual(draftOf(e), { intro: { kind: "none" }, outro: { kind: "none" }, transition: "無", transitionSeconds: 1 });
   const { next, sent } = sentFor(e);
   assert.deepEqual(next.bookends, {}, "no bookends for an old episode");
   assert.equal(sent.transition, undefined);
