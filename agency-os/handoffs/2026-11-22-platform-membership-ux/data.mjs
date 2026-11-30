@@ -380,7 +380,7 @@ export const RISKS = [
   { card: 'M10', said: '操作者：wp-member-2 在 WordPress 已刪、app 連結還在，「要自動同步」「應該是要當下處理, 不要一直檢查」。查到當下通知本來就有，漏在：開關關閉／重試用完時事件被丟掉、外掛啟用前刪的人沒有事件。', handling: '店面外掛 1.5.3（SDK 三輪 US$1.41）：會員與付款事件都不丟——開關關閉時保留每小時重排，重試用完改每 6 小時尾端重試並寄一封告警給 admin_email（以 event_id 為鍵、寄成功才記）；刪除與改 email 不看開關一律排事件；新增 `wp aw-store resend-deleted <id>` 補送外掛啟用前的刪除（user 還在就拒絕）。Codex 4 點修 3 點；開關關時付款不排事件＝設計（開關關＝店面整個退場）。phpunit 78 綠。' },
   { card: 'W7', said: '測試版實跑（SDK US$2.86，TEST 單位 test-wp-webhook-co、WP user 9）：付款事件 2→3、錢包 0→1→0、handoff 200（client、TEST 單位）、studio edit-prompt 扣 1 點並記 use:true；商品 125 已丟垃圾桶、訂單 126 保留。', handling: '鏈路通。剩真人看畫面：操作者用「忘記密碼」替 user 9 設密碼後登入看 /portal/launcher 與錢包。' },
   { card: 'W7', said: '外掛只對 aware_wave_payments_gateways 名單內的付款方式送進點事件（PaymentEvents.php:256），正式站沒有這個選項；商店幣別是 USD。', handling: '待藍新那張卡：加藍新付款方式代碼進名單、幣別改 TWD。操作者 2026-11-30：金流會選藍新，還沒要裝。' },
-  { card: 'W7', said: '正式站 ENTITLEMENT_MODE 未設＝shadow；只有 client: 身分真的扣點（can.ts:99），影片工作台回報用量走 video: 身分（service-usage.ts:25），會員在影片工作台用掉的點數不會扣。', handling: '待操作者：這違反 can.ts:97-98「客戶自己用一定真扣」的規則，建議修成依「誰在用」判斷而不是看身分前綴；動到扣點屬金流，等操作者 go。' },
+  { card: 'W7', said: '正式站 ENTITLEMENT_MODE 未設＝shadow；只有 client: 身分真的扣點（can.ts:99），影片工作台回報用量走 video: 身分（service-usage.ts:25），會員在影片工作台用掉的點數不會扣。', handling: '已修（操作者「用SDK」，SDK US$1.32，Codex 無發現）：service-usage 依 app 查到的登入帳號判斷——同單位 client 改以 client:<org>:<user> 計費（modeFor 真扣），員工照 ENTITLEMENT_MODE，別單位 client 回 403，查詢失敗回 503 不扣。發許可（issuer.ts）只檢查不扣，不會重複扣。上線後要看一筆會員實際用量確認 actor 是 client: 且真扣（查帳號函式只在測試注入過）。' },
   { card: 'M7', said: '邀請是伺服器端代做，紀錄上的身分是「管理員（監工代做）」，沒有員工帳號。', handling: '記下：這次是操作者同意後由監工代做。' },
 ];
 
