@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { INIT, IN_FLIGHT, PRESETS, designSig, enterSize, pushHistory, restoreSnapshot, sceneTextOf, toggleSizePick, variantOf, withSizeBackgrounds, type PresetKey, type State } from "./banner-state";
 import { PRODUCT_COMPOSITE_MODELS } from "@/lib/studio/model-options";
-import { EMPTY_VIEW, bannerModels, candidatesLabel, compositeModel, crop169, cropToRatio, ratioOf, imageNtd, modelLabel, otherSizesPrice, sceneSourceOf, otherSizesLabel, otherSizesNtd, sceneFlow, type FlowView, type OkCell, type PictureOps, type SceneSource } from "./scene-flow";
+import { EMPTY_VIEW, bannerModels, candidatesLabel, compositeModel, crop169, cropToRatio, generateBgPicture, plainError, ratioOf, refineSource, imageNtd, modelLabel, otherSizesPrice, sceneSourceOf, otherSizesLabel, otherSizesNtd, sceneFlow, type FlowView, type OkCell, type PictureOps, type SceneSource } from "./scene-flow";
 import { areaOnCanvas, layoutBanner, REF_PX } from "./banner-layout";
 import { applyBannerCanvasReturn } from "./banner-canvas-return";
 
@@ -335,7 +335,7 @@ describe("R4-H 候選＝一張 16:9 圖，不擴圖", () => {
     expect(sceneTextOf({ ...INIT, aiBgPromptTouched: true, aiBgPromptOvr: "a quiet studio", copyBrief: "芳療" })).toMatch(/a quiet studio.*芳療/);
     const read = (f: string) => readFileSync(join(__dirname, f), "utf8");
     expect(read("steps/StepAi.tsx")).not.toMatch(/sceneOf\b(?!.*TextOf)/);
-    expect(read("steps/StepCanvas.tsx")).toMatch(/sceneSourceOf\(s, /);
+    expect(read("steps/StepCanvas.tsx")).toMatch(/sceneSourceOf\(s\)/);
     expect(read("steps/StepAi.tsx")).toMatch(/drawHere\(applied, scenesWanted, sceneSourceOf\(applied\)\)/);
   });
   it("429: the card says the plain sentence with what was billed; the provider code only in `code` (tooltip)", async () => {
@@ -595,7 +595,10 @@ describe("R4-L GPT 訂閱生圖＋對話調整", () => {
     expect(callsOf(b).every((o) => o.model === "codex-image")).toBe(true);
     const read = (f: string) => readFileSync(join(__dirname, f), "utf8");
     expect(read("steps/StepAi.tsx")).toMatch(/sceneSourceOf\(applied\)/);
-    expect(read("steps/StepCanvas.tsx")).toMatch(/sceneSourceOf\(s, /);
+    expect(read("steps/StepCanvas.tsx")).toMatch(/sceneSourceOf\(s\)/);
+    // the 參考圖 switch rides both entries the same way (critic m2)
+    const withRef: State = { ...st, aiBgRefMode: "ref", aiBgRefImage: "data:image/png;base64,STYLE" };
+    expect(sceneSourceOf(withRef).styleRefs).toEqual(["data:image/png;base64,STYLE"]);
   });
   it("非操作者看不到這個模型；banner 內它能合成商品，全域 PRODUCT_COMPOSITE_MODELS 不動", () => {
     expect(bannerModels(false).some((m) => m.value === "codex-image")).toBe(false);
@@ -659,10 +662,11 @@ describe("R4-L GPT 訂閱生圖＋對話調整", () => {
   it("筆電沒開／額度用完＝顯示原因、不加格子、不卡按鈕、不扣錢", async () => {
     const h = harness(design);
     const c = await drawAndPick(h);
-    h.generate.mockRejectedValueOnce(new Error("Codex 筆電沒有開著（請先啟動筆電）"));
-    expect(await h.flow.refine(c, "光線暖一點", sub)).toBe(true);
+    h.generate.mockRejectedValueOnce(Object.assign(new Error("筆電沒開"), { code: "codex_worker_offline" }));
+    expect(await h.flow.refine(c, "光線暖一點", sub)).toBe(false); // the box keeps the sentence
     expect(h.view().cells).toHaveLength(1);
-    expect(h.state().error).toBe("Codex 筆電沒有開著（請先啟動筆電）（訂閱，未計費）");
+    expect(h.state().error).toBe(`${plainError("codex_worker_offline")}（訂閱，未計費）`);
+    expect(h.state().error).toMatch(/^筆電沒開/);
     expect(h.state().generating).toBe(false);
     expect(await h.flow.refine(c, "   ", sub)).toBe(false);
   });
@@ -681,5 +685,44 @@ describe("R4-L RISK 訂閱圖每條路都只裁成要的比例", () => {
     const door = src.slice(src.indexOf("export async function generateBgPicture"), src.indexOf("async function generateRaw"));
     expect(door).toContain("cropToRatio(w, h, ratioOf(o.aspect))");
     expect(src).not.toMatch(/genfill|bria-expand/);
+  });
+});
+
+describe("R4-L critic 修正", () => {
+  const ok = (product: string | null): OkCell => ({ state: "ok", image: "data:image/png;base64,PICK", product, area: null });
+  const at = (m: string): State => ({ ...INIT, aiBgModel: m } as State);
+  const base: SceneSource = { scene: "s", product: null, model: "nano-banana-2", styleRefs: [] };
+  it("M1 對話調整的模型吃得下兩張參考圖：FLUX Kontext／dev／schnell 改走 Nano Banana 2，訂閱與 Pro 照用", () => {
+    expect(refineSource(base, ok("data:p"), at("flux-kontext-pro")).model).toBe("nano-banana-2");
+    expect(refineSource(base, ok(null), at("flux-dev")).model).toBe("nano-banana-2");
+    expect(refineSource(base, ok(null), at("flux-schnell")).model).toBe("nano-banana-2");
+    expect(refineSource(base, ok("data:p"), at("codex-image")).model).toBe("codex-image");
+    expect(refineSource(base, ok("data:p"), at("nano-banana-pro")).model).toBe("nano-banana-pro");
+  });
+  it("M1 路由自己擋下（4xx、沒有供應商 code）＝未計費；供應商失敗帶 code、照舊標最多已計費", async () => {
+    const spy = vi.spyOn(globalThis, "fetch");
+    spy.mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, error: "此模型最多 1 張參考圖" }), { status: 400 }));
+    await expect(generateBgPicture({ model: "flux-dev", prompt: "x", aspect: "16:9", refs: ["a", "b"] })).rejects.toMatchObject({ unbilled: true });
+    spy.mockResolvedValueOnce(new Response(JSON.stringify({ ok: false, error: "生成失敗：E9", code: "E9" }), { status: 200 }));
+    await expect(generateBgPicture({ model: "flux-dev", prompt: "x", aspect: "16:9" })).rejects.toMatchObject({ unbilled: false, code: "E9" });
+    spy.mockRestore();
+  });
+  it("m1 卡片不露供應商代碼：未知 code＝「生成失敗」；訂閱的 code 說出原因", () => {
+    expect(plainError("E9")).toBe("生成失敗");
+    expect(plainError("生成失敗：E9")).toBe("生成失敗");
+    expect(plainError("codex_quota_exhausted")).toMatch(/額度用完/);
+  });
+  it("m3 訂閱圖一張一張送（筆電工人一次畫一張），付費模型照舊同時送", async () => {
+    const h = harness(design);
+    let release!: (v: string) => void;
+    h.generate.mockImplementation(() => new Promise<string>((r) => { release = r; }) as never);
+    const run = h.flow.draw(h.state(), 3, { ...src, model: "codex-image" });
+    await tick();
+    expect(h.generate).toHaveBeenCalledTimes(1);
+    release(SCENE); await tick(); await tick();
+    expect(h.generate).toHaveBeenCalledTimes(2);
+    release(SCENE); await tick(); await tick();
+    release(SCENE); await run;
+    expect(h.generate).toHaveBeenCalledTimes(3);
   });
 });

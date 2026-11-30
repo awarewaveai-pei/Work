@@ -82,7 +82,7 @@ export function ScenePicker({ flow, s }: { flow: SceneFlowHandle; s: State }) {
       <p className="form-hint" style={{ margin: 0 }}>{src.product
         ? "點一張套用到所有尺寸（免費；商品位置已量好，每個尺寸從這張 16:9 圖裁出自己的範圍；文字仍可編輯，背景可在預覽上拖動、縮放）。"
         : "點一張當背景（免費；每個尺寸都用它裁切）。"}</p>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))`, gap: 6 }}>
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(cells.length, 3)}, minmax(0, 1fr))`, gap: 6 }}>
         {cells.map((c, i) => c.state === "ok" ? (
           <button key={i} type="button" className="choice-card" aria-pressed={picked === i} data-testid={`banner-scene-${i}`} disabled={flow.busy || s.generating}
             onClick={() => void flow.pick(i, c)} style={{ padding: 2 }}>

@@ -13,7 +13,7 @@ import {
   BG_PLACE_RESET, PRESETS, aiBgPromptOf, editShown, groundingOn, narrowedSizes, selectedSizes, withSharedBackground,
   type BgMode, type ProductPos, type State,
 } from "../banner-state";
-import { bannerComposites, bannerModels, candidatesLabel, generateBgPicture, isSubscription, modelLabel, sceneSourceOf } from "../scene-flow";
+import { bannerComposites, bannerModels, candidatesLabel, generateBgPicture, isSubscription, modelLabel, sceneSourceOf, styleRefsOf } from "../scene-flow";
 import type { StepSlot } from "./order";
 import { SceneCountRow, ScenePicker, type SceneFlowHandle } from "./SceneFlow";
 import { AccordionSection, PresetChips, StepCard, SubHead, type StepCtx } from "./ui";
@@ -144,20 +144,18 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
   const picked = selectedSizes(s);
   const compositing = s.aiBgCompositeProduct && !!s.productImage;
 
-  /** Product ref first; a style ref only if the model has spare ref slots. */
-  const styleRefs = (): string[] => (s.aiBgRefMode === "ref" && s.aiBgRefImage ? [s.aiBgRefImage] : []);
 
   async function generateAiBg() {
     if (!effectiveBgPrompt.trim() && !compositing) return;
     if (compositing) {
       setS((prev) => ({ ...prev, error: null }));
-      void flow.draw(s, flow.count, sceneSourceOf(s, styleRefs()));
+      void flow.draw(s, flow.count, sceneSourceOf(s));
       return;
     }
     setS((prev) => ({ ...prev, generating: true, error: null }));
     const maxRefs = STUDIO_MODEL_OPTIONS.find((m) => m.value === s.aiBgModel)?.maxRefs ?? 0;
     try {
-      const image = await generateBgPicture({ model: s.aiBgModel, prompt: effectiveBgPrompt, aspect: p.aspect, refs: styleRefs().slice(0, maxRefs) });
+      const image = await generateBgPicture({ model: s.aiBgModel, prompt: effectiveBgPrompt, aspect: p.aspect, refs: styleRefsOf(s).slice(0, maxRefs) });
       // the product is drawn over this background (事後疊加): contact shadow, reflection, tone match on
       setS((prev) => ({
         ...withSharedBackground(prev, { bgImage: image, bgMode: "ai", bgImageHasProduct: false }), generating: false,

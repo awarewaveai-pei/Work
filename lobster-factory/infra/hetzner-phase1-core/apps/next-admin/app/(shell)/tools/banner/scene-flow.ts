@@ -17,6 +17,7 @@ import {
   withSizeBackgrounds, type BakedPicture, type PresetKey, type State,
 } from "./banner-state";
 import { locateNtd } from "@/lib/studio/locate-product";
+import { friendlyImageError } from "@/lib/studio/image-errors";
 import { MASTER_KEY, MASTER_TARGET, masterPlacements, type PxRect } from "./master-crop";
 
 /** R4-L: the operator's own ChatGPT plan, drawn by her laptop worker (lib/tarot/codex-bridge.ts): 0 NT$, only she may use it
@@ -53,9 +54,22 @@ async function generateRaw(o: { model: StudioModel; prompt: string; aspect: Mode
     headers: { "Content-Type": "application/json", ...roleHeader("operator") },
     body:    JSON.stringify({ model: o.model, prompt: o.prompt, referenceImages: o.refs ?? [], aspectRatio: o.aspect }),
   });
-  const data = await res.json() as { ok: boolean; image?: string; error?: string };
-  if (!data.ok || !data.image) throw new Error(data.error ?? "generation_failed");
+  const data = await res.json() as { ok: boolean; image?: string; error?: string; code?: string };
+  // a 4xx without a provider code = the route refused the request itself (bad refs, role...): no model ran, nothing billed
+  if (!data.ok || !data.image) throw Object.assign(new Error(data.error ?? "generation_failed"),
+    { code: data.code, unbilled: res.status >= 400 && res.status < 500 && !data.code });
   return data.image;
+}
+/** A failed picture's own code (the route's `code`, else its message) and what it cost. */
+const codeOf = (err: unknown): string => (err as { code?: string }).code ?? errText(err);
+const billedOf = (err: unknown, model: StudioModel): string => ((err as { unbilled?: boolean }).unbilled ? "未計費" : atMostBilled(model));
+/** The subscription's laptop worker draws one picture at a time and drops a job queued over 4 min (codex-bridge
+ *  QUEUE_WAIT_MS): its pictures are sent one after another; paid models in parallel. */
+async function eachPicture<T, R>(model: StudioModel, xs: readonly T[], f: (x: T, i: number) => Promise<R>): Promise<R[]> {
+  if (!isSubscription(model)) return Promise.all(xs.map(f));
+  const out: R[] = [];
+  for (let i = 0; i < xs.length; i++) out.push(await f(xs[i], i));
+  return out;
 }
 export type Generate = typeof generateBgPicture;
 
@@ -94,14 +108,18 @@ export const otherSizesLabel = (n: number, model: StudioModel, mode: OtherSizesM
 export interface SceneSource { scene: string; product: string | null; model: StudioModel; styleRefs: string[] }
 /** R4-L invariant 7: THE source of a candidate, for both entries (AI 一鍵設計, 畫面「AI 合成進場景」) and for either model --
  *  the subscription one differs from a paid one in `model` only. */
-export function sceneSourceOf(st: State, styleRefs: string[] = []): SceneSource {
+export function sceneSourceOf(st: State): SceneSource {
   const m = mainOf(st);
-  return { scene: sceneTextOf(m), product: m.productImage, model: m.productImage ? compositeModel(m.aiBgModel) : m.aiBgModel, styleRefs };
+  return { scene: sceneTextOf(m), product: m.productImage, model: m.productImage ? compositeModel(m.aiBgModel) : m.aiBgModel, styleRefs: styleRefsOf(m) };
 }
-/** 對話調整 redraws `cell` on the model picked NOW, from what that cell was drawn with. */
+/** The style reference the 參考圖 switch holds (product first, so it only rides a model's spare slots: candidateRefs). */
+export const styleRefsOf = (st: State): string[] => (st.aiBgRefMode === "ref" && st.aiBgRefImage ? [st.aiBgRefImage] : []);
+/** 對話調整 redraws `cell` on the model picked NOW, from what that cell was drawn with. It sends [that picture, product]
+ *  as references: a model taking fewer than 2 (FLUX Kontext / dev = img2img that drifts, schnell / ideogram none) hands
+ *  it to Nano Banana 2 -- the otherSizesModel rule -- so the button's price is the model that runs. */
 export function refineSource(src: SceneSource, cell: OkCell, st: State): SceneSource {
   const m = mainOf(st).aiBgModel;
-  return { ...src, product: cell.product, model: cell.product ? compositeModel(m) : m };
+  return { ...src, product: cell.product, model: otherSizesModel(cell.product ? compositeModel(m) : m, "extend") };
 }
 /** One candidate cell: drawing, drawn (the 16:9 picture; with a product `area` = the MEASURED product box as shares of
  *  it, `product` = the product picture it was drawn with; a plain scene: null, null), or failed (`error` = plain 繁中 with
@@ -132,8 +150,8 @@ export function plainError(code: string): string {
   if (/no_credits|點數不足/.test(code)) return "點數不足";
   if (/content_policy|moderation|refus|safety|內容安全/i.test(code)) return "內容被模型拒絕，請調整描述後再試";
   if (code === "product_not_found") return "圖上找不到商品";
-  // the route already answers in plain 繁中 (筆電沒開、額度用完、只限擁有者…): say it, do not hide it behind 「生成失敗」
-  if (/[一-鿿]/.test(code)) return code;
+  // the subscription's own reasons (筆電沒開、額度用完、只限擁有者…) are the operator's to act on: say them
+  if (/^(codex|sub)_/.test(code)) return friendlyImageError(code);
   return "生成失敗";
 }
 
@@ -250,7 +268,7 @@ export async function drawOtherSizes(st: State, sizes: readonly PresetKey[], o: 
   d: { generate: Generate; areas: DrawnAreas }): Promise<{ pics: Partial<Record<PresetKey, BakedPicture>>; errs: Partial<Record<PresetKey, string>> }> {
   const product = o.src.product!;
   const model = otherSizesModel(o.src.model, o.mode);
-  const got = await Promise.all(sizes.map(async (k) => {
+  const got = await eachPicture(model, sizes, async (k) => {
     try {
       const a = await d.areas(variantOf(st, k), k, model);
       if (!a.product) throw new Error("no_product_area");
@@ -262,11 +280,11 @@ export async function drawOtherSizes(st: State, sizes: readonly PresetKey[], o: 
     } catch (err) {
       return [k, err instanceof Error ? err : new Error(String(err))] as const;
     }
-  }));
+  });
   const pics: Partial<Record<PresetKey, BakedPicture>> = {}, errs: Partial<Record<PresetKey, string>> = {};
   for (const [k, v] of got) {
     if (!(v instanceof Error)) pics[k] = v;
-    else errs[k] = `${v.message}（${atMostBilled(model)}）`;
+    else errs[k] = `${v.message}（${billedOf(v, model)}）`;
   }
   return { pics, errs };
 }
@@ -328,9 +346,9 @@ export function sceneFlow(deps: {
       if (src.product && !a.product) throw new Error("no_product_area");
     } catch (err) { all(`版面讀取失敗（${errText(err)}），未生成、未計費`); return; } // nothing was sent
     const prompt = candidatePrompt(src, a), refs = candidateRefs(src);
-    await Promise.all(Array.from({ length: n }, async (_, i) => {
+    await eachPicture(src.model, Array.from({ length: n }, (_, i) => i), async (i) => {
       cell(i, await drawCell(src, { prompt: withComposition(prompt, i), aspect: a.aspect, refs }, id));
-    }));
+    });
   }
   /** One candidate's picture (a subscription one centre-cropped to 16:9), then with a product its measure: the finished cell,
    *  or an err cell naming what was billed. */
@@ -339,7 +357,7 @@ export function sceneFlow(deps: {
     try {
       image = await generate({ model: src.model, ...o });
       if (isSubscription(src.model)) image = await pics.to169(image);
-    } catch (err) { return { state: "err", error: `${plainError(errText(err))}（${atMostBilled(src.model)}）`, code: errText(err) }; }
+    } catch (err) { return { state: "err", error: `${plainError(codeOf(err))}（${billedOf(err, src.model)}）`, code: codeOf(err) }; }
     if (!src.product) return { state: "ok", image, product: null, area: null };
     try {
       const mc = await measureCandidate(image, src.product, pics, pictureBilled(src.model));
@@ -350,26 +368,30 @@ export function sceneFlow(deps: {
 
   /** R4-L 對話調整: one sentence redraws the picked candidate (`cell`) as a NEW candidate -- the same prompt as its
    *  siblings plus the sentence, the references [that picture, the product]; the old cells stay. A refused / failed
-   *  redraw adds no cell: its reason goes to the page's error line. false = refused (a paid run holds the slot, or no
-   *  sentence), nothing sent. */
-  function refine(cell: OkCell, line: string, src: SceneSource): Promise<boolean> {
-    return line.trim() ? paid(() => refineNow(cell, line, src)) : Promise.resolve(false);
+   *  redraw adds no cell: its reason goes to the page's error line. true = a new cell came (the box may clear); false =
+   *  refused (a paid run holds the slot, no sentence) or failed -- the sentence stays to send again. */
+  async function refine(cell: OkCell, line: string, src: SceneSource): Promise<boolean> {
+    if (!line.trim()) return false;
+    let added = false;
+    await paid(async () => { added = await refineNow(cell, line, src); });
+    return added;
   }
-  async function refineNow(cell: OkCell, line: string, src: SceneSource): Promise<void> {
+  async function refineNow(cell: OkCell, line: string, src: SceneSource): Promise<boolean> {
     const said = (error: string) => deps.apply((prev) => ({ ...prev, error }));
     const blocked = src.product ? deps.blocked?.(src) ?? null : null;
-    if (blocked) { said(`${blocked}（合成商品要量商品），未生成、未計費`); return; }
+    if (blocked) { said(`${blocked}（合成商品要量商品），未生成、未計費`); return false; }
     let a: Awaited<ReturnType<DrawnAreas>>;
     try {
       a = await areas(variantOf(mainOf(deps.current()), MASTER_KEY), MASTER_KEY, src.model);
       if (src.product && !a.product) throw new Error("no_product_area");
-    } catch (err) { said(`版面讀取失敗（${errText(err)}），未生成、未計費`); return; }
+    } catch (err) { said(`版面讀取失敗（${errText(err)}），未生成、未計費`); return false; }
     const waiting: SceneCell = { state: "wait" };
     deps.view((v) => ({ ...v, cells: [...v.cells, waiting] }));
     const prompt = refinePrompt({ base: candidatePrompt(src, a), line, product: !!src.product });
     const got = await drawCell(src, { prompt, aspect: a.aspect, refs: src.product ? [cell.image, src.product] : [cell.image] }, drawId);
     deps.view((v) => ({ ...v, cells: got.state === "ok" ? v.cells.map((x) => (x === waiting ? got : x)) : v.cells.filter((x) => x !== waiting) }));
     if (got.state === "err") said(got.error);
+    return got.state === "ok";
   }
 
   /** Free: candidate `i` becomes the background of every picked size -- its master through each size's own placement
