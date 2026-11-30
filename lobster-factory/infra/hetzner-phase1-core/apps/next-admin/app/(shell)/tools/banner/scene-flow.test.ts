@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { INIT, IN_FLIGHT, PRESETS, designSig, enterSize, pushHistory, restoreSnapshot, sceneTextOf, toggleSizePick, variantOf, withSizeBackgrounds, type PresetKey, type State } from "./banner-state";
 import { PRODUCT_COMPOSITE_MODELS } from "@/lib/studio/model-options";
-import { EMPTY_VIEW, bannerModels, candidatesLabel, compositeModel, crop169, imageNtd, modelLabel, otherSizesPrice, sceneSourceOf, otherSizesLabel, otherSizesNtd, sceneFlow, type FlowView, type OkCell, type PictureOps, type SceneSource } from "./scene-flow";
+import { EMPTY_VIEW, bannerModels, candidatesLabel, compositeModel, crop169, cropToRatio, ratioOf, imageNtd, modelLabel, otherSizesPrice, sceneSourceOf, otherSizesLabel, otherSizesNtd, sceneFlow, type FlowView, type OkCell, type PictureOps, type SceneSource } from "./scene-flow";
 import { areaOnCanvas, layoutBanner, REF_PX } from "./banner-layout";
 import { applyBannerCanvasReturn } from "./banner-canvas-return";
 
@@ -665,5 +665,21 @@ describe("R4-L GPT 訂閱生圖＋對話調整", () => {
     expect(h.state().error).toBe("Codex 筆電沒有開著（請先啟動筆電）（訂閱，未計費）");
     expect(h.state().generating).toBe(false);
     expect(await h.flow.refine(c, "   ", sub)).toBe(false);
+  });
+});
+
+describe("R4-L RISK 訂閱圖每條路都只裁成要的比例", () => {
+  it("cropToRatio: a 3:2 subscription picture is cut (never filled) to 16:9, 9:16 and 3:1; an exact ratio is left alone", () => {
+    expect(cropToRatio(1536, 1024, 16 / 9)).toEqual({ x: 0, y: 80, w: 1536, h: 864 });
+    expect(cropToRatio(1536, 1024, 9 / 16)).toEqual({ x: 480, y: 0, w: 576, h: 1024 });
+    expect(cropToRatio(1536, 1024, 3)).toEqual({ x: 0, y: 256, w: 1536, h: 512 });
+    expect(cropToRatio(1920, 1080, 16 / 9)).toBeNull();
+    expect(ratioOf("21:9")).toBeCloseTo(21 / 9);
+  });
+  it("the crop sits in generateBgPicture, the one door of every banner picture (candidates, own sizes, single background)", () => {
+    const src = readFileSync(join(__dirname, "scene-flow.ts"), "utf8");
+    const door = src.slice(src.indexOf("export async function generateBgPicture"), src.indexOf("async function generateRaw"));
+    expect(door).toContain("cropToRatio(w, h, ratioOf(o.aspect))");
+    expect(src).not.toMatch(/genfill|bria-expand/);
   });
 });

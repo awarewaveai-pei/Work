@@ -38,8 +38,16 @@ const atMostBilled = (model: StudioModel): string => (isSubscription(model) ? "�
 const pictureBilled = (model: StudioModel): string => (isSubscription(model) ? "圖片 0 元（訂閱）" : `圖片${ntdLabel(imageNtd(model))}`);
 const maxRefs = (model: StudioModel): number => STUDIO_MODEL_OPTIONS.find((m) => m.value === model)?.maxRefs ?? 0;
 
-/** One picture from the studio route. Throws the route's message on failure. */
+/** One picture from the studio route at `o.aspect`. The subscription draws its own sizes (1536x1024...): its picture is
+ *  centre-cropped to the asked ratio HERE, the one door every banner picture goes through (candidates, sizes drawn on their
+ *  own, the single background) -- crop only, never a fill or an outpaint (R4-H). Throws the route's message on failure. */
 export async function generateBgPicture(o: { model: StudioModel; prompt: string; aspect: ModelAspectRatio; refs?: string[] }): Promise<string> {
+  const image = await generateRaw(o);
+  if (!isSubscription(o.model)) return image;
+  const { w, h } = await pictureSize(image), r = cropToRatio(w, h, ratioOf(o.aspect));
+  return r ? cropPicture(image, r) : image;
+}
+async function generateRaw(o: { model: StudioModel; prompt: string; aspect: ModelAspectRatio; refs?: string[] }): Promise<string> {
   const res = await fetchAwaitingCodex("/api/tools/studio/generate", {
     method:  "POST",
     headers: { "Content-Type": "application/json", ...roleHeader("operator") },
@@ -166,9 +174,13 @@ export interface PictureOps {
   /** Free: `image` centre-cropped to 16:9 (crop only -- never a fill or an outpaint); the same picture when it already is. */
   to169(image: string): Promise<string>;
 }
+/** "16:9" -> 16/9. */
+export const ratioOf = (aspect: string): number => { const [a, b] = aspect.split(":").map(Number); return a > 0 && b > 0 ? a / b : 16 / 9; };
 /** The centred 16:9 crop of a w x h picture, or null when it already is 16:9 (within 1%). */
-export function crop169(w: number, h: number): PxRect | null {
-  const r = w / h, t = 16 / 9;
+export const crop169 = (w: number, h: number): PxRect | null => cropToRatio(w, h, 16 / 9);
+/** The centred crop of a w x h picture to ratio `t`, or null when it already is (within 1%). */
+export function cropToRatio(w: number, h: number, t: number): PxRect | null {
+  const r = w / h;
   if (Math.abs(r - t) / t < 0.01) return null;
   if (r > t) { const cw = Math.round(h * t); return { x: Math.round((w - cw) / 2), y: 0, w: cw, h }; }
   const ch = Math.round(w / t);
