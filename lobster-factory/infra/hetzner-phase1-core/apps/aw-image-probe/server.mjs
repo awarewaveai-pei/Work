@@ -124,7 +124,7 @@ function buildServer() {
   // Banner 「GPT 訂閱」 (banner-job.mjs): the operator says a code BN-XXXXX in this chat.
   server.registerTool("get_banner_job", {
     title: "Read a banner job step",
-    description: "The operator said 「做 banner 工作 BN-XXXXX」. Call with that code. Returns the next step: kind 'text' (write the JSON the instructions ask for) or kind 'images' (draw `count` pictures with YOUR OWN image generation, one per prompt in order, each at its aspect ratio, NO text on them; the attached reference images: the first is the product photo to place, the rest style references). After each step call submit_banner_result, then call get_banner_job again with the same code; stop when it says done. Waits up to 50 s for the banner page to add the next step. No AI generation API is called.",
+    description: "The operator said 「做 banner」 (or 「做 banner 工作 BN-XXXXX」). Call without a code to take the newest banner job, or with the code. Returns the next step: kind 'text' (write the JSON the instructions ask for) or kind 'images' (draw `count` pictures with YOUR OWN image generation, one per prompt in order, each at its aspect ratio, NO text on them; the attached reference images: the first is the product photo to place, the rest style references). After each step call submit_banner_result, then call get_banner_job again with the same code; stop when it says done. Waits up to 50 s for the banner page to add the next step. No AI generation API is called.",
     inputSchema: GetBannerJobInput,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   }, async (args) => {

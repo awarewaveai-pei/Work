@@ -97,13 +97,14 @@ export function GptPanel() {
     return () => { listeners.delete(l); clearInterval(t); };
   }, []);
   if (!waiting) return null;
-  const say = `做 banner 工作 ${waiting.code}`;
+  const say = "做 banner";
   const secs = Math.round((Date.now() - waiting.since) / 1000);
   return (
     <div className="card" data-testid="banner-gpt-panel" style={{ position: "fixed", right: 16, bottom: 16, zIndex: 50, maxWidth: 340, padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
       <strong style={{ fontSize: 13 }}>等 ChatGPT {waiting.what}（{secs} 秒）</strong>
       <span className="form-hint" style={{ margin: 0 }}>到 ChatGPT（已接 Aware Wave 連線）說：</span>
       <code style={{ fontSize: 14 }} data-testid="banner-gpt-code">{say}</code>
+      <span className="form-hint" style={{ margin: 0, fontSize: 11 }}>工作代碼 {waiting.code}（ChatGPT 會自動抓最新一筆，不用說代碼）</span>
       <div style={{ display: "flex", gap: 6 }}>
         <button type="button" className="btn btn-primary" style={{ fontSize: 12 }} onClick={() => void navigator.clipboard?.writeText(say)}>複製這句</button>
         <button type="button" className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => void stop()} data-testid="banner-gpt-stop">停止</button>
