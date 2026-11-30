@@ -3,7 +3,7 @@
 // ?spec=&intake= (from 客戶問卷 /ops/onboarding, card SF-P) prefills the form from that spec (lib/site-flow/intake-prefill.ts).
 import { getSupabaseWriteClient } from "@/lib/supabase-server";
 import { orgList } from "@/lib/org-list";
-import { NAV_FIRST, toPickOrg, type PickOrg } from "../../clients/nav-orgs";
+import { NAV_FIRST, toPickOrg, type PickOrg, type PickOrgRow } from "../../clients/nav-orgs";
 import { NewSiteForm } from "./NewSiteForm";
 import { intakePrefill } from "@/lib/site-flow/intake-prefill";
 
@@ -16,7 +16,7 @@ const ORG_COLS = "id,slug,name,color:metadata->>color";
 async function loadClients(): Promise<{ clients: PickOrg[]; total: number }> {
   const sb = getSupabaseWriteClient();
   if (!sb) return { clients: [], total: 0 };
-  const { data, error, count } = await orgList(sb, ORG_COLS, { count: true }).limit(NAV_FIRST);
+  const { data, error, count } = await orgList<PickOrgRow>(sb, ORG_COLS, { count: true }).limit(NAV_FIRST);
   if (error || !data) return { clients: [], total: 0 };
   const clients = data.map(toPickOrg);
   return { clients, total: count ?? clients.length };

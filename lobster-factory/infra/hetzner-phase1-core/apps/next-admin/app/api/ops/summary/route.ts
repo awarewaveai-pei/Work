@@ -66,7 +66,7 @@ export async function GET() {
     });
   }
 
-  const { data, error } = await orgList(supabase, "id,slug,name,status").limit(20);
+  const { data, error } = await orgList<{ id: string; slug: string; name: string; status: string }>(supabase, "id,slug,name,status").limit(20);
 
   if (error || !data) {
     return NextResponse.json({

@@ -128,7 +128,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false, error: "supabase_not_configured" }, { status: 503 });
   }
 
-  const { data, error, count } = await orgList(supabase, "id,slug,name,type,status,metadata,created_at", { count: true }).limit(NAV_FIRST);
+  const { data, error, count } = await orgList<{ id: string; slug: string; name: string; type: string; status: string; metadata: unknown; created_at: string }>(supabase, "id,slug,name,type,status,metadata,created_at", { count: true }).limit(NAV_FIRST);
 
   if (error) {
     return NextResponse.json(

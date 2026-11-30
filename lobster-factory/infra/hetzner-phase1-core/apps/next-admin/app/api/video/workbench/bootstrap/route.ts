@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { canCreateAiImageJob, resolveOpsRole } from "@/lib/ops-role";
 import { effectiveOrgId, OrgAccessError, toOrgAccessResponse } from "@/lib/tenant-guard";
 import { getSupabaseWriteClient } from "@/lib/supabase-server";
-import { NAV_FIRST, NAV_SEARCH_LIMIT, toPickOrg } from "@/app/(shell)/ops/clients/nav-orgs";
+import { NAV_FIRST, NAV_SEARCH_LIMIT, toPickOrg, type PickOrgRow } from "@/app/(shell)/ops/clients/nav-orgs";
 import { orgNameFilter, orgSearchTerm } from "@/lib/org-search";
 import { orgList } from "@/lib/org-list";
 
@@ -29,26 +29,26 @@ export async function GET(req: Request): Promise<Response> {
     // the block's search (?q=), the same match as GET /api/ops/org-search; a customer searches only its own organization
     const q = orgSearchTerm(params.get("q"));
     if (!q) return NextResponse.json({ ok: true, orgs: [] });
-    let hits = orgList(db, cols).or(orgNameFilter(q)).limit(NAV_SEARCH_LIMIT);
+    let hits = orgList<PickOrgRow>(db, cols).or(orgNameFilter(q)).limit(NAV_SEARCH_LIMIT);
     if (own) hits = hits.eq("id", own);
     const { data, error } = await hits;
     if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
     return NextResponse.json({ ok: true, orgs: (data ?? []).map(toPickOrg) });
   }
   if (params.get("first") === "1") {
-    let page = orgList(db, cols, { count: true }).limit(NAV_FIRST);
+    let page = orgList<PickOrgRow>(db, cols, { count: true }).limit(NAV_FIRST);
     if (own) page = page.eq("id", own);
     const { data, error, count } = await page;
     if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
     const orgs = (data ?? []).map(toPickOrg);
     const include = params.get("include");
     if (!own && include && UUID.test(include) && !orgs.some((o) => o.id === include)) {
-      const one = await orgList(db, cols).eq("id", include).maybeSingle();
+      const one = await orgList<PickOrgRow>(db, cols).eq("id", include).maybeSingle();
       if (one.data) orgs.unshift(toPickOrg(one.data));
     }
     return NextResponse.json({ ok: true, orgs, total: count ?? orgs.length, scoped: Boolean(own) });
   }
-  let query = orgList(db, "id, name, slug").limit(200);
+  let query = orgList<{ id: string; name: string | null; slug: string }>(db, "id, name, slug").limit(200);
   if (own) query = query.eq("id", own);
   const { data, error } = await query;
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });

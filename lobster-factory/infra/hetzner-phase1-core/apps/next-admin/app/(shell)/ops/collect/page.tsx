@@ -11,7 +11,7 @@
 import { getSupabaseWriteClient } from "@/lib/supabase-server";
 import { orgList } from "@/lib/org-list";
 import { isResearchBridgesEnabled } from "@/lib/research-bridges";
-import { NAV_FIRST, toPickOrg, type PickOrg } from "../clients/nav-orgs";
+import { NAV_FIRST, toPickOrg, type PickOrg, type PickOrgRow } from "../clients/nav-orgs";
 import { OrgUrlPicker } from "../clients/OrgPicker";
 import { CollectionSourcesPanel } from "./CollectionSourcesPanel";
 
@@ -28,7 +28,7 @@ async function loadClients(slug: string | undefined): Promise<{ clients: PickOrg
   const sb = getSupabaseWriteClient();
   if (!sb) return { clients: [], total: 0 };
   const [firstPage, asked] = await Promise.all([
-    orgList(sb, ORG_COLS, { count: true }).limit(NAV_FIRST),
+    orgList<PickOrgRow>(sb, ORG_COLS, { count: true }).limit(NAV_FIRST),
     slug ? sb.from("organizations").select(ORG_COLS).eq("slug", slug).maybeSingle() : Promise.resolve({ data: null, error: null }),
   ]);
   if (firstPage.error || !firstPage.data) return { clients: [], total: 0 };

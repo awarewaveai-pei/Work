@@ -7,7 +7,7 @@ import { effectiveOrgId, OrgAccessError } from "@/lib/tenant-guard";
 import type { AssetRow, IntegrationRow } from "@/app/api/ops/integrations/route";
 import { readLastHealthCheck } from "@/lib/repair-os/integration-blockers";
 import { BLOCKER_SCAN_LIMIT, loadIntegrationBlockers } from "@/lib/repair-os/integration-blockers-load";
-import { NAV_FIRST, toPickOrg, type PickOrg } from "../clients/nav-orgs";
+import { NAV_FIRST, toPickOrg, type PickOrg, type PickOrgRow } from "../clients/nav-orgs";
 import { OrgUrlPicker } from "../clients/OrgPicker";
 import { IntegrationCreatePanel, IntegrationRowActions } from "./IntegrationControls";
 
@@ -79,8 +79,8 @@ export default async function IntegrationsPage({ searchParams }: { searchParams:
   };
   const [firstPage, blockerRes, activeRes, pendingRes, failedRes] = await Promise.all([
     orgFilter
-      ? Promise.resolve({ data: [] as Array<{ id: string; slug: string; name: string; color: string | null }>, count: 0, error: null })
-      : orgList(supabase, "id,slug,name,color:metadata->>color", { count: true }).limit(NAV_FIRST),
+      ? Promise.resolve({ data: [] as PickOrgRow[], count: 0, error: null })
+      : orgList<PickOrgRow>(supabase, "id,slug,name,color:metadata->>color", { count: true }).limit(NAV_FIRST),
     loadIntegrationBlockers(supabase, orgFilter),
     countOf("active"),
     countOf("pending"),

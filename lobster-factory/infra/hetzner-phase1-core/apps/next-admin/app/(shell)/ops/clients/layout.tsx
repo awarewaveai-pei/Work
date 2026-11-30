@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { getSupabaseServerClient } from "@/lib/supabase-server";
 import { orgList } from "@/lib/org-list";
 import { ClientPanelNav } from "./ClientPanelNav";
-import { NAV_FIRST, toPickOrg, type PickOrg } from "./nav-orgs";
+import { NAV_FIRST, toPickOrg, type PickOrg, type PickOrgRow } from "./nav-orgs";
 
 // The first NAV_FIRST clients only; the rest are found with the nav's search (GET /api/ops/org-search?q=).
 export default async function ClientsLayout({ children }: { children: ReactNode }) {
@@ -11,7 +11,7 @@ export default async function ClientsLayout({ children }: { children: ReactNode 
   let orgs: PickOrg[] = [];
   let total = 0;
   if (supabase) {
-    const { data, count } = await orgList(supabase, "id, slug, name, color:metadata->>color", { count: true }).limit(NAV_FIRST);
+    const { data, count } = await orgList<PickOrgRow>(supabase, "id, slug, name, color:metadata->>color", { count: true }).limit(NAV_FIRST);
     orgs = (data ?? []).map(toPickOrg);
     total = count ?? orgs.length;
   }

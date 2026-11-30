@@ -12,10 +12,13 @@ export interface OrgListOptions {
 }
 
 /** organizations rows to list, oldest first: status = active, or every status with includeInactive (status is then
- *  selected so orgListName can mark the inactive ones). Callers chain their own search / limit / scope filters. */
-export function orgList<Q extends string>(sb: SupabaseClient, columns: Q, opts: OrgListOptions = {}) {
-  const cols = (opts.includeInactive && !/\bstatus\b/.test(columns) ? `${columns}, status` : columns) as Q;
-  const query = sb.from("organizations").select(cols, opts.count ? { count: "exact" } : undefined);
+ *  selected so orgListName can mark the inactive ones). Callers chain their own search / limit / scope filters.
+ *  Row = the caller's row type for `columns`. Not a literal `Q extends string` handed to select(): the return type then
+ *  is supabase's select-string parser over an unresolved Q, which declaration emit cannot name and expands until the
+ *  heap runs out -- incremental tsc emits it to sign every changed file (F2, 2026-11-30). */
+export function orgList<Row>(sb: SupabaseClient, columns: string, opts: OrgListOptions = {}) {
+  const cols = opts.includeInactive && !/\bstatus\b/.test(columns) ? `${columns}, status` : columns;
+  const query = sb.from("organizations").select<string, Row>(cols, opts.count ? { count: "exact" } : undefined);
   return (opts.includeInactive ? query : query.eq("status", "active")).order("created_at", { ascending: true });
 }
 

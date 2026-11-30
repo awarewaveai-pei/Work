@@ -23,7 +23,7 @@ const ORG_COLS = "id, slug, name, status, site_url:metadata->client_config->site
 export async function loadSchedulesView(sb: SupabaseClient, opts: { slug?: string; now?: Date } = {}): Promise<SchedulesView | null> {
   const now = opts.now ?? new Date();
   // one client's tab reads it by slug (whatever its status); the all-clients grid is the shared active list
-  const { data, error } = opts.slug ? await sb.from("organizations").select(ORG_COLS).eq("slug", opts.slug) : await orgList(sb, ORG_COLS);
+  const { data, error } = opts.slug ? await sb.from("organizations").select(ORG_COLS).eq("slug", opts.slug) : await orgList<OrgRow>(sb, ORG_COLS);
   if (error) throw new Error(`schedules_db:orgs:${error.message}`);
   const orgs = (data ?? []) as OrgRow[];
   if (opts.slug && !orgs.length) return null;

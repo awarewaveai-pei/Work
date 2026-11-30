@@ -31,7 +31,7 @@ export const clientStatusHandler: CommandHandler = async (request, { supabase })
   const slugFilter = (request.args?.slug ?? request.args?._ ?? "").toString().trim().toLowerCase();
 
   const term = orgSearchTerm(slugFilter);
-  let query = orgList(supabase, "id,slug,name,type,status,metadata", { count: !term });
+  let query = orgList<{ id: string; slug: string; name: string | null; type: string | null; status: string | null; metadata: unknown }>(supabase, "id,slug,name,type,status,metadata", { count: !term });
   query = term
     ? query.or(orgNameFilter(term)).limit(STATUS_MATCH_LIMIT)
     : query.not("metadata->client_config->>site_url", "is", null).limit(STATUS_PROBE_LIMIT);

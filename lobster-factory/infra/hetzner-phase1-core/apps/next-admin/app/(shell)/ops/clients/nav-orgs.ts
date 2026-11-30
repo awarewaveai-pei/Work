@@ -22,14 +22,16 @@ export interface PickOrg {
 const HEX = /^#[0-9a-fA-F]{6}$/;
 
 /** An organizations row selected as id, slug, name, color:metadata->>color[, brandColors:metadata->client_config->brandColors]. */
-export function toPickOrg(row: {
+export interface PickOrgRow {
   id: string;
   slug: string;
   name?: string | null;
   status?: string | null;   // selected only by an orgList(..., { includeInactive }) page: marks 已停用
   color?: unknown;
   brandColors?: unknown;   // jsonb: { primary?, secondary?, accent? } when set
-}): PickOrg {
+}
+
+export function toPickOrg(row: PickOrgRow): PickOrg {
   const bc = row.brandColors && typeof row.brandColors === "object" ? (row.brandColors as Record<string, unknown>) : null;
   return {
     id: row.id,
