@@ -16,6 +16,8 @@ vi.mock("@/lib/entitlements/tables", () => ({
 }));
 vi.mock("../CreditsLine", () => ({ CreditsLine: () => <p data-credits>點數</p> }));
 vi.mock("@/app/LogoutButton", () => ({ LogoutButton: () => <button>登出</button> }));
+// U20 (131df4e25): the cards carry a client-side star that needs the app router; not what this test is about
+vi.mock("@/components/portal/FavoriteStar", () => ({ FavoriteStar: () => null }));
 vi.mock("@/lib/entitlements/door-holds", () => ({ holdsProduct: async ({ productKey }: { productKey: string }) => state.held.has(productKey) }));
 vi.mock("../ResumeSection", async (orig) => ({ ...(await orig<typeof import("../ResumeSection")>()), loadResume: async () => [] }));
 
