@@ -1,5 +1,8 @@
 import { headers } from "next/headers";
 import { requireClientOrg, PortalAccessError } from "@/lib/tenant-guard";
+import { listFavorites, type FavoriteItem } from "@/lib/portal/favorites";
+import { getSupabaseWriteClient } from "@/lib/supabase-server";
+import { FavoriteStar } from "@/components/portal/FavoriteStar";
 import { PRODUCTS } from "@/lib/portal/products";
 import { servedNextAdminProducts } from "@/lib/portal/doors";
 import { shopUrl } from "@/lib/portal/hosts";
@@ -97,6 +100,19 @@ export default async function PortalLauncherPage({ searchParams }: { searchParam
   const resume = failed ? [] : await loadResume(orgId, held);
   // the person's own use only: the user id is middleware's header (stripped from requests, middleware.ts), never a request value
   const recent = failed ? { recent: [], frequent: [] } : await loadRecent(orgId, h.get("x-ops-user-id")?.trim() ?? "", held);
+  let favorites: FavoriteItem[] = [];
+  let favoritesFailed = false;
+  try {
+    const userId = h.get("x-ops-user-id")?.trim();
+    const db = getSupabaseWriteClient();
+    if (!userId || !db) throw new Error("missing favorite owner or service client");
+    favorites = await listFavorites(db, { orgId, userId });
+  } catch (error) {
+    favoritesFailed = true;
+    console.error("[portal/launcher] favorites read failed", String(error).slice(0, 200));
+  }
+  const starred = new Set(favorites.map((f) => f.itemKey));
+  const favorite = (itemKey: string) => favoritesFailed ? undefined : { itemKey, on: starred.has(itemKey) };
   const label = ({ key, name }: (typeof PRODUCTS)[number]): RightLabel => {
     const known = rights.get(key);
     if (known) return quiet(known);
@@ -115,6 +131,24 @@ export default async function PortalLauncherPage({ searchParams }: { searchParam
         </p>
       )}
       <CreditsLine />
+      {favoritesFailed && <p role="status" style={{ color: "var(--text-muted)" }}>暫時讀不到收藏，請重新整理。</p>}
+      {favorites.length > 0 && (
+        <section aria-label="收藏">
+          <h2 style={H2}>收藏</h2>
+          <ul style={GRID}>
+            {favorites.map((item) => (
+              <li key={item.itemKey} className="card" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ flex: 1 }}>
+                  <strong>{item.name}</strong>
+                  {item.kind === "feature" && <span style={{ display: "block", color: "var(--text-muted)", fontSize: 12 }}>{item.productName}</span>}
+                </span>
+                <FavoriteStar itemKey={item.itemKey} on name={item.name} />
+                {!failed && held.has(item.productKey) && <DoorForm productKey={item.productKey} label="開啟" />}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {/* the unit's newest works and drafts; orgId is requireClientOrg's, never a request value (card U17) */}
       {!failed && <ResumeSection items={resume} />}
       {/* 最近使用／常用: this person's own entitlement.usage rows, never a colleague's (card U24) */}
@@ -141,7 +175,7 @@ export default async function PortalLauncherPage({ searchParams }: { searchParam
               const worksPath = works && works !== "/" ? works : null;
               return (
                 <li key={product.key} data-product={product.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  <ToolCard name={product.name} catalog={product.catalog} right={label(product)} href={null} now={now} />
+                  <ToolCard name={product.name} catalog={product.catalog} right={label(product)} href={null} now={now} favorite={favorite(product.key)} />
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <DoorForm productKey={product.key} label="開啟" />
                     {worksPath && <DoorForm productKey={product.key} next={worksPath} label="我的作品" />}
@@ -158,7 +192,7 @@ export default async function PortalLauncherPage({ searchParams }: { searchParam
           <ul style={GRID}>
             {rest.map((product) => (
               <li key={product.key} data-product={product.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                <ToolCard name={product.name} catalog={product.catalog} right={label(product)} href={null} now={now} />
+                <ToolCard name={product.name} catalog={product.catalog} right={label(product)} href={null} now={now} favorite={favorite(product.key)} />
                 {served.has(product.key) && !failed && <div><a href={shopUrl()} className="btn-primary">去了解</a></div>}
               </li>
             ))}
