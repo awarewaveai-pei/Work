@@ -155,7 +155,7 @@ function edTitlePane(p) {
   };
   return `<h3>片頭</h3>${intro ? `<p class="note" data-ed-current-intro>本集：${esc(intro.kind === "title" ? "標題卡「" + intro.fields.title + "」" : list.find((x) => x.id === intro.templateId)?.label || "模板")} · ${intro.seconds} 秒 · ${esc(Transitions.label(intro.transition) ?? "")}轉場</p>` : '<p class="note">本集尚未設定片頭。</p>'}<p class="note">比例與影格率跟隨專案（${esc(p.ratio)} · ${esc(Timebase.label(p.timebase))}）。</p><div class="ed-intro-grid" role="group" aria-label="片頭樣式">${styles.map(card).join("")}</div>${
     t
-      ? `<label>長度（秒，${t.seconds.min}–${t.seconds.max}）<input class="text-input" type="number" aria-label="片頭長度（秒）" data-ed-title-seconds min="${t.seconds.min}" max="${t.seconds.max}" step="1" value="${edTitleSeconds(t)}"></label>${t.fields.map(control).join("")}<p class="note">片頭轉場（接到第一個片段）</p>${Transitions.buttons({ label: "片頭轉場", value: ed.title.transition ?? intro?.transition ?? Transitions.AUTO.id, esc, attrs: (id) => `data-ed-action="${esc("title-transition:" + id)}"` })}`
+      ? `<label>長度（秒，${t.seconds.min}–${t.seconds.max}）<input class="text-input" type="number" aria-label="片頭長度（秒）" data-ed-title-seconds min="${t.seconds.min}" max="${t.seconds.max}" step="1" value="${edTitleSeconds(t)}"></label>${t.fields.map(control).join("")}<p class="note">片頭轉場（接到第一個片段）</p>${Transitions.buttons({ label: "片頭轉場", value: ed.title.transition ?? EpisodeSpine.bookendTransition(hit?.episode), esc, attrs: (id) => `data-ed-action="${esc("title-transition:" + id)}"` })}`
       : ""
   }<button type="button" class="btn primary small" data-ed-action="title-generate" ${blocked ? "disabled" : ""}>產生片頭（免費）</button>${blocked ? `<p class="note" data-ed-title-blocked>${esc(blocked)}</p>` : ""}${ed.title.done ? edButton("放到時間軸開頭", "title-insert") : ""}`;
 }
@@ -215,7 +215,7 @@ function edTitleBookend(p) {
   // cover would be the titled one) -- card R2.
   return EpisodeSpine.normalizeBookend({ kind: "template", templateId: t.id, fields: structuredClone(ed.title.fields),
     references: Object.fromEntries(Object.entries(ed.title.picks).filter(([, a]) => !a.cover).map(([k, a]) => [k, { url: a.url, ...(a.id ? { id: a.id } : {}) }])),
-    seconds: edTitleSeconds(t), transition: ed.title.transition ?? old?.transition ?? Transitions.AUTO.id, transitionSeconds: old?.transitionSeconds ?? 0.5 });
+    seconds: edTitleSeconds(t), transition: ed.title.transition ?? EpisodeSpine.bookendTransition(edSpineHit(p)?.episode), transitionSeconds: old?.transitionSeconds ?? 0.5 });
 }
 // Card R3: the 橫幅字卡 opener's picture -- a card from 我的設計, drawn and picked through shared/design-picker.js (the
 // 編輯片頭 dialog uses the same). After 存到我的設計 in the banner tool, 重新整理 here lists it (no live return).

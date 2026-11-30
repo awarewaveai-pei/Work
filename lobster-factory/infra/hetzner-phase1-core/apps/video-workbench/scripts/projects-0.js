@@ -267,6 +267,7 @@ function renderWorkbench() {
     `<div class="work-nav"><button class="btn small outline" data-action="backHome">←　專案列表</button><span class="eyebrow" style="color:var(--text-muted)">AWAREWAVE · 專案</span><span class="quiet">本機專案 · AI 依 API 用量計費</span></div><div class="work-grid"><aside class="bible"><div class="eyebrow">— 製作聖經 · BIBLE</div><h2>${esc(p.title)}</h2><div class="quiet">${esc(p.type === "series" ? "短影集" : "單支影片")} · ${p.episodes.length} 集 · ${esc(p.ratio)}</div><div class="fixed">♙　卡司、場景與風格定義一次，在所有鏡頭間保持一致。</div>${["character", "scene", "prop"].map((k) => entityList(k, p)).join("")}<div class="entity-group"><div class="entity-header">◉　風格錨點</div><div class="style-record"><h3>${esc(Styles.name(p.styleId ?? p.style))}</h3><div class="muted">${esc(styleText(p))}</div></div></div><button class="btn" style="width:100%;margin-top:20px" data-action="settings">☷　生成設定　⌃</button><p class="tiny">風格與負面提示詞的專案／本集兩層設定，會合成後用於實際內容。</p></aside><main class="work-content"><div class="work-top"><div><div class="quiet">專案　›　${esc(p.title)}</div><h1>第 ${state.episode + 1} 集 · ${esc(state.episode === 0 ? p.title : e.name)}</h1><div class="tiny">${total} 個鏡頭 · 約 ${e.shots.reduce((v, s) => v + Number(s.seconds || 5), 0)} 秒 · ${esc(p.ratio)} · ${e.shots.filter((s) => s.image).length}/${total} 已生成</div></div><div class="work-actions"><button class="btn primary" data-action="storyboard">✧　AI 分鏡</button><button class="btn" data-paid="video.image" data-action="batch">▤　批次生成</button><button class="btn" data-action="oneClick">✦　一鍵成片</button><button class="btn" data-action="fullVideo">✧　帶入影片生成</button><div style="position:relative"><button class="btn" data-action="toggleMore">⋯　更多</button><div class="panel" id="more-menu" hidden style="position:absolute;right:0;top:43px;z-index:4;width:205px;padding:7px">${menu}</div></div></div></div>${autoRunBanner(e)}${episodeSteps(e)}<div class="outline-box"><label>□ 本集大綱</label><textarea data-bind="episode.outline" placeholder="用幾句話寫下這一集的故事：誰、在哪裡、發生什麼、怎麼收尾">${esc(e.outline)}</textarea><div class="tiny">AI 分鏡會從這裡開始。改了大綱之後可以重新分鏡。</div></div><div class="episode-tabs">${p.episodes.map((x, i) => `<button class="${i === state.episode ? "on" : ""}" data-action="episode" data-index="${i}">EP${i + 1}　${esc(x.name)} ${x.shots.length}</button>`).join("")}<button data-action="addEpisode" aria-label="新增一集">＋</button></div>${total ? `<div class="split" style="margin-bottom:16px"><strong>本集鏡頭 <span class="quiet">${total} 個</span></strong><button class="btn small primary" data-action="addShot">＋　新增鏡頭</button></div><div class="shot-grid">${e.shots.map((s, i) => `<div class="shot"><div class="split"><h3>鏡頭 ${String(i + 1).padStart(2, "0")}</h3><button class="btn small danger" data-action="deleteShot" data-index="${i}" title="刪除鏡頭">×</button></div>${shotMedia(s)}${frameNote(e, s)}<label>畫面描述</label><textarea data-bind="shot.${i}.text" placeholder="描述鏡頭內的動作與構圖">${esc(s.text)}</textarea><label>旁白</label><textarea data-bind="shot.${i}.line" placeholder="這一鏡要念的一句話（配音和字幕照它做）">${esc(s.line || "")}</textarea>${shotControls(p, s, i)}${imageModelRow(p, s, i)}<div class="row"><label style="margin:0">時長 <input aria-label="鏡頭時長" style="width:70px;padding:6px" type="number" min="1" max="120" data-bind="shot.${i}.seconds" value="${esc(s.seconds)}"></label><span class="tiny">秒</span><button class="btn small" data-paid="video.image"${sceneModel(p, s) ? ` data-paid-model="scene:${esc(sceneModel(p, s).id)}"` : ""} data-action="shotGenerate" data-index="${i}"${shotJobsNow[s.id]?.image?.busy ? " disabled" : ""}>${shotJobsNow[s.id]?.image?.busy ? "生成中…" : "生成畫面"}</button>${s.image ? `<button class="btn small outline" data-action="fixShot" data-index="${i}">修這張</button>` : ""}</div>${jobNote(shotJobsNow[s.id]?.image, "畫面")}${shotSources(p, s, i)}</div>`).join("")}</div>` : `<div class="work-empty panel"><h3>這一集還沒有鏡頭，從這裡開始</h3><div class="step"><span class="circle">1</span><div><strong>先建立角色與場景</strong><p>每個角色、場景、道具都可以上傳參考圖。鏡頭鎖定它們之後，長相與環境才會每一鏡都一致。</p><button class="btn small outline" data-action="asset" data-kind="character">♧　建立角色</button></div></div><div class="step"><span class="circle">2</span><div><strong>寫下大綱，讓 AI 分鏡</strong><p>AI 導演會先問幾個問題，再把故事拆成一顆一顆鏡頭，你可以逐鏡修改後再建立。</p><button class="btn small outline" data-action="storyboard">✧　AI 分鏡</button></div></div><div class="step"><span class="circle">3</span><div><strong>或者自己加一顆鏡頭</strong><p>想手動控制每一鏡的細節與鏡頭，就直接開始寫。</p><button class="btn small outline" data-action="addShot">＋　新增鏡頭</button></div></div></div>`}</main></div>`,
   );
   wireReviewLinks();
+  wireStepBookends();
   ProjectBible.mount(p, e); // card U9: the approved-version block and step 3's check results (scripts/projects-bible.js)
   const next = document.createElement("div"); next.dataset.vwNextSurface = "header"; next.className = "row";
   $("workbench").querySelector(".work-top")?.after(next);
@@ -310,7 +311,10 @@ function episodeSteps(e) {
     button("storyboard", "AI 分鏡") + (VideoWorkbench.capabilities?.mainSystem ? button("writeScript", "寫腳本") : ""),
     button("batch", "批次生成", ' data-paid="video.image"') + note("每個鏡頭也可以在下方單獨生成。") + (VideoWorkbench.capabilities?.mainSystem ? button("bibleCheck", "一致性比對") + note("鏡頭畫面對核准版的角色參考圖，按下會先顯示費用。") : ""),
     note("選用。在鏡頭卡上按『修這張』。"),
-    button("openTool", "開啟動畫合成", ' data-tool="compose"') + note("選用。做好後在動畫合成按『放到剪輯』，選這一集。"),
+    // Card W17: the episode's 片頭／片尾／轉場 are set here first; 快速輸出 and 一鍵成片 open with them (one setting).
+    button("bookendSetup", "設定片頭片尾") + note(esc(bookendSummary(e))) +
+      (e.intro || e.outro ? `<div class="row" data-step-bookends></div>` + button("bookendPreviewMake", "生成預覽 · 免費") : "") +
+      button("openTool", "開啟動畫合成", ' data-tool="compose"') + note("選用。做好後在動畫合成按『放到剪輯』，選這一集。"),
     editFile + editButton + note("先排成時間軸，再微調。"),
     // Card PJ.3: 配音 opens the edit file at its priced button (never pressed for you); 配樂 has no time to sync to,
     // so it is the one sound placed by hand.
@@ -666,6 +670,16 @@ function renderDialog() {
         (bad.length ? `<div class="settings-section" data-quick-problems><h3>還不能送出</h3>${bad.map((t) => `<p class="tiny">${esc(t)}</p>`).join("")}</div>` : ""),
       btnCancel + `<button class="btn primary" data-action="quickSend"${ready ? "" : " disabled"}>${d.oneClick ? "開始一鍵成片" : "送出 " + n + " 個任務"}</button>`,
     );
+  } else if (dialog.type === "bookends") {
+    // Card W17: step ⑤ edits the same draft and controls as 快速輸出 (bookendControls), saved to the episode at once.
+    const bad = bookendProblems(dialog);
+    html = modal(
+      "片頭與片尾",
+      `<p class="tiny">這一集的片頭、片尾和轉場。快速輸出和一鍵成片會帶入這裡的設定；在那邊改了，也會改到這裡。轉場用在鏡頭之間，也用在接片頭片尾。</p>` +
+        bookendControls(dialog) +
+        (bad.length ? `<div class="settings-section" data-quick-problems><h3>還不能儲存</h3>${bad.map((t) => `<p class="tiny">${esc(t)}</p>`).join("")}</div>` : ""),
+      btnCancel + `<button class="btn primary" data-action="bookendSave"${bad.length || dialog.busy ? " disabled" : ""}>儲存</button>`,
+    );
   } else if (dialog.type === "editEpisode") {
     html = modal(
       "編輯本集",
@@ -975,20 +989,44 @@ function bookendProblems(d) {
   }
   return out;
 }
+// Card W17: the episode's one bookend setting as a dialog draft (快速輸出, 一鍵成片 and step ⑤ all start from it).
+function bookendDraft(e) {
+  const draft = (b) => (b ? structuredClone(b) : { kind: "none" });
+  return { intro: draft(e.intro), outro: draft(e.outro), transition: EpisodeSpine.episodeTransition(e).transition };
+}
+// The ratio step ⑤ checks and previews in: the one 快速輸出 starts with.
+const bookendRatio = (p) => (EpisodeSpine.QUICK_RATIOS.includes(p.ratio) ? p.ratio : "16:9");
+function bookendSummary(e) {
+  const templates = VideoWorkbench.capabilities?.remotionTemplates || [],
+    part = (b) => (!b ? "不要" : b.kind === "title" ? "標題卡「" + b.fields.title + "」" : templates.find((t) => t.id === b.templateId)?.label || "模板");
+  return "片頭：" + part(e.intro) + "；片尾：" + part(e.outro) + "；轉場：" + (Transitions.label(EpisodeSpine.episodeTransition(e).transition) ?? "無");
+}
+// Step ⑤'s pictures: a 片頭／片尾 already rendered for this setting (bookends.js peek); none yet = only the free button.
+function wireStepBookends() {
+  const box = $("workbench").querySelector("[data-step-bookends]"), p = project(), e = ep();
+  if (!box || !p || !e) return;
+  VideoWorkbench.loadBookends().then(async (api) => {
+    for (const which of ["intro", "outro"]) {
+      if (!e[which]) continue;
+      const job = await api.peek(p, e, which, bookendRatio(p)).catch(() => null);
+      if (!job?.result?.url || !box.isConnected) continue;
+      const preview = document.createElement(job.result.thumbUrl ? "img" : "video");
+      preview.src = VideoWorkbench.safeUrl(job.result.thumbUrl || job.result.url); preview.width = 128; preview.preload = "metadata"; preview.controls = !job.result.thumbUrl;
+      preview.setAttribute("aria-label", END_LABEL[which] + "預覽"); preview.dataset.stepBookend = which; box.append(preview);
+    }
+  }).catch(VideoWorkbench.reportError);
+}
 function openQuickRender(oneClick) {
   if (ep()?.autoRun?.status === "running") { notify("這一集正在執行，請先停止這趟，再開始新的"); return; }
   const p = project(),
-    e = ep(),
-    draft = (b) => (b ? structuredClone(b) : { kind: "none" });
+    e = ep();
   showDialog("quickRender", {
     oneClick,
     ratios: [EpisodeSpine.QUICK_RATIOS.includes(p.ratio) ? p.ratio : "16:9"],
     tts: e.autoRun?.tts || null,
     fill: "ai",
     until: "video",
-    intro: draft(e.intro),
-    outro: draft(e.outro),
-    transition: Transitions.name((e.intro || e.outro)?.transition ?? Transitions.AUTO.id),
+    ...bookendDraft(e),
     embed: false,
     siteId: null,
     budgetTwd: null,
@@ -1493,6 +1531,39 @@ async function action(a, button) {
     case "oneClick":
       openQuickRender(a === "oneClick");
       break;
+    case "bookendSetup":
+      if (ep()?.autoRun?.status === "running") { notify("這一集正在執行，請先停止這趟，再改片頭片尾"); break; }
+      showDialog("bookends", { ...bookendDraft(ep()), ratios: [bookendRatio(p)] });
+      break;
+    case "bookendSave": {
+      const d = dialog, e = ep();
+      d.busy = button.disabled = true;
+      try {
+        await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro"), transition: d.transition });
+        closeDialog();
+        notify("片頭片尾已儲存；快速輸出和一鍵成片會帶入。");
+      } catch (err) {
+        d.busy = false;
+        renderDialog();
+        VideoWorkbench.reportError(err);
+      }
+      break;
+    }
+    case "bookendPreviewMake": {
+      // paid: none (title cards export locally, templates render on our own Remotion service; bookends.js render)
+      const e = ep();
+      button.disabled = true;
+      try {
+        const api = await VideoWorkbench.loadBookends();
+        for (const which of ["intro", "outro"]) if (e[which]) await api.render(p, e, which, bookendRatio(p));
+        render();
+      } catch (err) {
+        VideoWorkbench.reportError(err);
+      } finally {
+        button.disabled = false;
+      }
+      break;
+    }
     case "copyOutput":
       await VideoWorkbench.copyText(new URL(ep().outputs[index].url, location.origin).href, "已複製影片連結；連結需登入同一個工作台才能開啟");
       break;
@@ -1556,7 +1627,7 @@ async function action(a, button) {
       d.busy = button.disabled = true;
       try {
         if (e.autoRun?.status === "running") throw Error("這一集正在執行，請先停止這趟，再開始新的");
-        await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro") });
+        await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro"), transition: d.transition });
         await VideoWorkbench.spine.setAutoRun({
           projectId: p.id,
           episodeId: e.id,
@@ -1840,9 +1911,9 @@ document.addEventListener("input", (e) => {
   }
   if (target.id === "create-name") modalDraft.name = target.value;
   if (target.id === "stock-keyword" && dialog?.type === "stock") dialog.keyword = target.value;
-  if (dialog?.type === "quickRender" && (target.id === "bookend-intro" || target.id === "bookend-outro")) {
+  if ((dialog?.type === "quickRender" || dialog?.type === "bookends") && (target.id === "bookend-intro" || target.id === "bookend-outro")) {
     dialog[target.id.slice(8)].fields = { title: target.value };
-    const send = document.querySelector('[data-action="quickSend"]');
+    const send = document.querySelector('[data-action="quickSend"], [data-action="bookendSave"]');
     if (send && !target.value.trim()) send.disabled = true;
   }
   if (target.id === "quick-budget" && dialog?.type === "quickRender") {
@@ -1872,7 +1943,7 @@ document.addEventListener("change", (e) => {
     dialog.siteId = t.checked ? dialog.siteId || dialog.quote?.sites?.[0]?.id || null : null;
     renderDialog();
   }
-  if (dialog?.type === "quickRender" && (t.id === "bookend-intro" || t.id === "bookend-outro" || t.id === "quick-budget")) renderDialog(); // problems and the send button follow
+  if ((dialog?.type === "quickRender" || dialog?.type === "bookends") && (t.id === "bookend-intro" || t.id === "bookend-outro" || t.id === "quick-budget")) renderDialog(); // problems and the send button follow
 });
 render();
 loadLegacyProjects();

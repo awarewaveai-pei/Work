@@ -58,6 +58,7 @@ const tests = [
   "style-literals",
   "w1-story-cast",
   "w2-motion",
+  "w17-step-bookends",
   "w4-image-price",
   "w5-prev-frame",
   "u9-bible",

@@ -127,9 +127,13 @@
   VideoWorkbench.jobStatusLabel = jobStatusLabel;
   VideoWorkbench.jobTitle = jobTitle;
   VideoWorkbench.jobTime = jobTime;
-  VideoWorkbench.bookendAction = async (v, action) => {
+  // Card W17: the projects page's step ⑤ previews and renders the episode's 片頭／片尾 through the same bookends.js.
+  VideoWorkbench.loadBookends = async () => {
     if (!VideoWorkbench.bookends) await VideoWorkbench.loadScripts(["../awarewave/editor-shared/transitions.js", "design-picker.js", "bookends.js"], sharedBase);
-    const api = VideoWorkbench.bookends;
+    return VideoWorkbench.bookends;
+  };
+  VideoWorkbench.bookendAction = async (v, action) => {
+    const api = await VideoWorkbench.loadBookends();
     if (action === "edit") return api.edit(v);
     if (action === "join") return api.join(v);
     const hit = await api.current(v);
@@ -137,7 +141,7 @@
     return api.render(hit.p, hit.e, "intro", jobRatio(v) || hit.p.ratio, true);
   };
   VideoWorkbench.bookendPreview = async (v) => {
-    if (!VideoWorkbench.bookends) await VideoWorkbench.loadScripts(["../awarewave/editor-shared/transitions.js", "design-picker.js", "bookends.js"], sharedBase);
+    await VideoWorkbench.loadBookends();
     const hit = await VideoWorkbench.bookends.current(v);
     return hit?.e.intro ? VideoWorkbench.bookends.peek(hit.p, hit.e, "intro", jobRatio(v) || hit.p.ratio) : null;
   };

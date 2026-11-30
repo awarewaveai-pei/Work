@@ -112,7 +112,7 @@
   async function edit(v) {
     const hit = await current(v, true), caps = V.capabilities || await V.loadCapabilities(), templates = caps.remotionTemplates || [],
       assets = await V.assets.list(), d = document.createElement("dialog");
-    let draft = clone(hit.e.intro || { kind: "title", fields: { title: hit.p.title }, seconds: 3, transition: Transitions.AUTO.id, transitionSeconds: 0.5 });
+    let draft = clone(hit.e.intro || { kind: "title", fields: { title: hit.p.title }, seconds: 3, transition: S.bookendTransition(hit.e), transitionSeconds: 0.5 });
     // card R3: a 橫幅字卡's picture is picked from 我的設計 through shared/design-picker.js, as in the editor's 片頭 pane
     const ratio = v.result?.ratio || v.input?.settings?.ratio || v.input?.settings?.project?.ratio || hit.p.ratio;
     let designs = null;
