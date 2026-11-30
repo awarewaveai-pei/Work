@@ -230,6 +230,8 @@ export const VIDEO_MODEL_SOURCES = {
   storyLive: "/tools/ai-models?tab=measured&test=story-live",
   geminiPricing: "https://ai.google.dev/gemini-api/docs/pricing",
   seedanceReplicate: "https://replicate.com/bytedance/seedance-2.0-mini",
+  seedanceFastReplicate: "https://replicate.com/bytedance/seedance-2.0-fast",
+  breakoutVideo: "/tools/ai-models?tab=measured&test=breakout-video",
   klingReplicate: "https://replicate.com/kwaivgi/kling-v4-flash",
 } as const;
 
@@ -265,6 +267,22 @@ export const VIDEO_MODEL_COMPARISONS: readonly VideoModelComparison[] = [
     strengths: "2026-11-30 實測：剪紙風最準、人物一致、有聲；唯一能關掉聲音",
     tradeoffs: "不收看起來像真人的角色圖（E005，不扣錢）；背景會照抄角色圖",
     sourceKeys: ["storyPapercut", "storyLive", "seedanceReplicate"],
+  },
+  {
+    vendor: "ByteDance",
+    model: "Seedance 2.0 Fast",
+    surface: "Replicate",
+    bestFor: "只用在破框貼文動畫",
+    style: "照片當第一格，主角衝出貼文框",
+    costPerSecUsd: VIDEO_MOTION_RATES["seedance-2-0-fast"].usdPerSec,
+    costNote: `$${VIDEO_MOTION_RATES["seedance-2-0-fast"].usdPerSec}/秒（Replicate 帳單）；${fiveSecNtd(VIDEO_MOTION_RATES["seedance-2-0-fast"].usdPerSec)}；有聲，可關`,
+    maxDurationSec: 15,
+    outputRes: "720p",
+    speed: "中等",
+    speedRank: 3,
+    strengths: "2026-11-15 實測：鯊魚乾淨衝出貼文照片框（破框唯一一次乾淨衝出）",
+    tradeoffs: "只用在破框貼文動畫；故事片會把角色圖當成牆上的畫（2026-11-30）；不收看起來像真人的照片（E005）",
+    sourceKeys: ["breakoutVideo", "storyPapercut", "seedanceFastReplicate"],
   },
   {
     vendor: "Kuaishou",

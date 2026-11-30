@@ -11,7 +11,13 @@
  *   - Kling 4.0 Flash: first frame "start_image"; "reference_images", up to 10 counting start_image; 3-20 s; always has
  *     sound (no field); aspect_ratio ignored with start_image; prompt names them @image_1 (start_image first).
  *   - Kling: pictures .jpg/.jpeg/.png only (imageTypes); Seedance names no type limit.
+ *   - Seedance 2.0 Fast: the same fields as Mini (image / reference_images up to 9 / duration up to 15 / 480p|720p /
+ *     generate_audio); a 5 s 720p run with sound billed $0.75 (2026-11-30). Only for 破框 (onlyFor): the one model that
+ *     broke cleanly out of the post on 2026-11-15 (tools/ai-models MeasuredRuns breakout-video).
  *   (Kling 3.0 Omni was tested too and left out by the operator, 2026-11-30.)
+ * breakout = the model may run 破框貼文動畫 (measured breaking out of the post, MeasuredRuns breakout-video; operator
+ * 2026-11-30: Gemini Omni, Seedance 2.0 Fast, Seedance 2.0 Mini — Kling 4.0 Flash never left the photo). onlyFor = the one
+ * tool the model is for; no other list offers it (isVideoMotionModel here, video-workbench generation-policy.cjs).
  * Operator 2026-11-30: only these two plus Gemini Omni (video-workbench gemini-video.cjs). Runway Gen-4 Turbo, Luma Ray 3.2,
  * Veo 3.1 and Veo 3.1 Fast were removed (none broke out of the frame: tools/ai-models MeasuredRuns breakout-video); old
  * jobs and settings naming them: video-workbench generation-policy.cjs RETIRED_VIDEO_MODELS, here isVideoMotionModel = false.
@@ -20,6 +26,7 @@
 
 export type VideoMotionModel =
   | "seedance-2-0-mini"
+  | "seedance-2-0-fast"
   | "kling-v4-flash";
 
 export interface MotionInputOptions {
@@ -52,6 +59,10 @@ export interface MotionConfig {
   audio: boolean;
   /** The sound track can be switched off (Seedance generate_audio:false); Kling 4.0 Flash has no such field. */
   canMute: boolean;
+  /** May run 破框貼文動畫 (see the header). */
+  breakout: boolean;
+  /** The one tool this model is for (absent = every list). */
+  onlyFor?: "breakout";
   buildInput: (opts: MotionInputOptions) => Record<string, unknown>;
 }
 
@@ -59,6 +70,13 @@ const range = (from: number, to: number): number[] => Array.from({ length: to - 
 /** "<names> are the character reference images." before the prompt; nothing without references. */
 const namePictures = (prompt: string, refs: readonly string[] | undefined, name: (n: number) => string): string =>
   refs?.length ? `${refs.map((_, i) => name(i + 1)).join(" ")} ${refs.length > 1 ? "are the character reference images" : "is the character reference image"}.\n${prompt}` : prompt;
+
+/** Seedance 2.0 Mini and Fast take the same input. */
+const seedanceInput = ({ imageUrl, referenceImageUrls, prompt, aspectRatio, durationSec, audio }: MotionInputOptions): Record<string, unknown> => ({
+  ...(referenceImageUrls?.length ? { reference_images: [...referenceImageUrls] } : imageUrl ? { image: imageUrl } : {}),
+  prompt: namePictures(prompt, referenceImageUrls, (n) => `[Image${n}]`), aspect_ratio: aspectRatio, duration: durationSec,
+  resolution: "720p", generate_audio: audio !== false,
+});
 
 export const MOTION_MODELS: Record<VideoMotionModel, MotionConfig> = {
   // Per-second price at 720p, so every length the schema allows is priced; 4 s is the shortest sent (the schema gives no minimum).
@@ -71,11 +89,21 @@ export const MOTION_MODELS: Record<VideoMotionModel, MotionConfig> = {
     maxReferenceImages: 9,
     audio: true,
     canMute: true,
-    buildInput: ({ imageUrl, referenceImageUrls, prompt, aspectRatio, durationSec, audio }) => ({
-      ...(referenceImageUrls?.length ? { reference_images: [...referenceImageUrls] } : imageUrl ? { image: imageUrl } : {}),
-      prompt: namePictures(prompt, referenceImageUrls, (n) => `[Image${n}]`), aspect_ratio: aspectRatio, duration: durationSec,
-      resolution: "720p", generate_audio: audio !== false,
-    }),
+    breakout: true,
+    buildInput: (opts) => seedanceInput(opts),
+  },
+  "seedance-2-0-fast": {
+    slug: "bytedance/seedance-2.0-fast",
+    defaultDurationSec: 5,
+    durations: range(4, 15),
+    ratios: ["16:9", "9:16"],
+    requiresImage: false,
+    maxReferenceImages: 9,
+    audio: true,
+    canMute: true,
+    breakout: true,
+    onlyFor: "breakout",
+    buildInput: (opts) => seedanceInput(opts),
   },
   "kling-v4-flash": {
     slug: "kwaivgi/kling-v4-flash",
@@ -87,6 +115,7 @@ export const MOTION_MODELS: Record<VideoMotionModel, MotionConfig> = {
     imageTypes: ["png", "jpeg"],
     audio: true,
     canMute: false,
+    breakout: false,
     buildInput: ({ imageUrl, referenceImageUrls, prompt, aspectRatio, durationSec }) => ({
       ...(referenceImageUrls?.length ? { reference_images: [...referenceImageUrls] } : imageUrl ? { start_image: imageUrl } : {}),
       prompt: namePictures(prompt, referenceImageUrls, (n) => `@image_${n}`), aspect_ratio: aspectRatio, duration: durationSec,
@@ -94,6 +123,7 @@ export const MOTION_MODELS: Record<VideoMotionModel, MotionConfig> = {
   },
 };
 
+/** A model next-admin's own pipelines may run: listed and not reserved for one tool (onlyFor: video-workbench 破框). */
 export function isVideoMotionModel(v: unknown): v is VideoMotionModel {
-  return typeof v === "string" && Object.prototype.hasOwnProperty.call(MOTION_MODELS, v);
+  return typeof v === "string" && Object.prototype.hasOwnProperty.call(MOTION_MODELS, v) && !MOTION_MODELS[v as VideoMotionModel].onlyFor;
 }

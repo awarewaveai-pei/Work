@@ -69,8 +69,9 @@ const video = (model, extra = {}) => ({ type: "video", mode: "reference", prompt
     assert.equal(caps.maxVideoImages, 9);
     console.log("PASS capabilities（無 Gemini 金鑰）：只有三個模型、預設 Seedance 2.0 Mini，Omni 列出但不可用，價格出自 cost-model.ts；只有 Seedance 能靜音");
   }
-  // 2. Each Replicate model: request body = next-admin buildInput; result saved; origin and cost = rate x seconds.
-  for (const [id, m] of Object.entries(MOTION_MODELS)) {
+  // 2. Each Replicate model: request body = next-admin buildInput; result saved; origin and cost = rate x seconds. A model
+  // reserved for one tool (onlyFor: Seedance 2.0 Fast, 破框) runs only there (tests/breakout.cjs).
+  for (const [id, m] of Object.entries(MOTION_MODELS).filter(([, m]) => !m.onlyFor)) {
     const fake = fakeProviders();
     const { base, dataDir } = await isolatedServer("vw-rv-" + id + "-", { fetchImpl: fake.fetchImpl, env });
     const call = api(base);
@@ -338,7 +339,8 @@ const video = (model, extra = {}) => ({ type: "video", mode: "reference", prompt
     // The page prices a rerun (retry button) with the model the server will run: capabilities.retiredReplacements via
     // shared/models.js rerunModel = generation-policy replaceRetired, for each kind of job.
     const caps = (await call("/capabilities")).body;
-    assert.deepEqual(caps.retiredReplacements, { default: OMNI, mute: SEED, breakout: SEED, breakoutMute: SEED });
+    // breakout = the cheapest model that may run 破框 (W14: Gemini Omni 6 s is below Seedance 2.0 Mini 5 s); a silent one = Seedance
+    assert.deepEqual(caps.retiredReplacements, { default: OMNI, mute: SEED, breakout: OMNI, breakoutMute: SEED });
     const page = { window: {} };
     require("node:vm").runInNewContext(fs.readFileSync(path.join(__dirname, "../shared/models.js"), "utf8"), page);
     const policy = require("../backend/generation-policy.cjs"), genv = { ...env, GEMINI_API_KEY: "test-only-gemini" };

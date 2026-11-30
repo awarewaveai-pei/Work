@@ -720,7 +720,7 @@ function sheetModal() {
 function testPanel() {
   openModal(
     "試鏡(測試能否生成影片)",
-    `<p class="smalltext">花少量點數實測這個角色能否順利生成影片</p><input id="testPrompt" class="input" placeholder="給一句指令，例如：轉頭微笑並看向鏡頭"><p><button class="btn">免費預檢</button> <button class="btn primary" id="testGenerate" data-paid="video.motion">生成 4 秒試鏡（API 計費）</button></p>`,
+    `<p class="smalltext">花少量點數實測這個角色能否順利生成影片</p><input id="testPrompt" class="input" placeholder="給一句指令，例如：轉頭微笑並看向鏡頭"><p><button class="btn">免費預檢</button> <button class="btn primary" id="testGenerate" data-paid="video.motion">生成 4 秒試鏡 · ${esc(VideoWorkbenchVideoModels.priceText(VideoWorkbenchVideoModels.get(VideoWorkbench.capabilities), 4))}</button></p>`,
     `<button class="btn" id="backEdit">返回編輯</button>`,
   );
   $("modalInner").onclick = async (e) => {

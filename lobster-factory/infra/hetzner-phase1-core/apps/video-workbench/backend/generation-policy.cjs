@@ -33,7 +33,7 @@ const VIDEO_NOTES = Object.freeze({
 });
 // Models whose image input is the video's first frame (input schemas in next-admin lib/ai/video-motion-models.ts header:
 // Kling "start_image", Seedance "image"). Gemini Omni takes the image as a reference among its inputs, not as frame 1, so
-// it is false. Tools that need frame 1 exact (破框貼文動畫, shared/breakout-rules.js) read this.
+// it is false. Which models may run 破框 is each model's own breakout flag (shared/breakout-rules.js eligible), not this.
 const FIRST_FRAME_MODELS = Object.freeze(new Set(["seedance-2-0-mini", "kling-v4-flash"]));
 // Video vendor modules by job.video.provider (each: token, create, status, download, cancel); null = none (an old Sora job).
 const VIDEO_VENDORS = Object.freeze({ Google: geminiVideo, Replicate: replicateVideo });
@@ -44,22 +44,30 @@ const videoVendor = (provider) => (Object.hasOwn(VIDEO_VENDORS, provider) ? VIDE
 // default comes first in the list. canMute = 靜音 switches its sound off (Seedance generate_audio:false).
 // usdPerSec = the button price (provider-cost.cjs videoUsd, the same function the charge uses). estimate = billed by the
 // finished run's token usage (GEMINI_VIDEO_RATES), so the button price is only an estimate: pages put 約 before it.
+// A row with onlyFor (Seedance 2.0 Fast: 破框) is in no list but its tool's: videoModels = every other tool's list,
+// toolVideoModels(env, tool) = that list plus the tool's own rows.
 function videoModels(env) {
+  return allVideoModels(env).filter((m) => !m.onlyFor);
+}
+function toolVideoModels(env, tool) {
+  return allVideoModels(env).filter((m) => !m.onlyFor || m.onlyFor === tool);
+}
+function allVideoModels(env) {
   // maxImages = the most pictures one run of this model takes (the vendor's own limit, next-admin video-motion-models.ts
   // and gemini-video.cjs MODELS); multiImageDurations = the lengths allowed with more than one (null = any of durations).
-  const row = (id, m, extra) => ({ id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: m.multiImageDurations ? [...m.multiImageDurations] : null, firstFrame: FIRST_FRAME_MODELS.has(id), audio: m.audio, canMute: !!m.canMute, note: VIDEO_NOTES[id] || "", usdPerSec: videoUsd(id, 1), estimate: Object.hasOwn(GEMINI_VIDEO_RATES, id), free: false, ...extra });
+  const row = (id, m, extra) => ({ id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: m.multiImageDurations ? [...m.multiImageDurations] : null, firstFrame: FIRST_FRAME_MODELS.has(id), audio: m.audio, canMute: !!m.canMute, breakout: !!m.breakout, onlyFor: m.onlyFor || null, note: VIDEO_NOTES[id] || "", usdPerSec: videoUsd(id, 1), estimate: Object.hasOwn(GEMINI_VIDEO_RATES, id), free: false, ...extra });
   const rows = [
     ...Object.entries(geminiVideo.MODELS).map(([id, m]) => row(id, m, { label: GEMINI_VIDEO_RATES[id].label, vendor: "Google", provider: "Google", model: id, keyName: "GEMINI_API_KEY", available: !!env.GEMINI_API_KEY })),
     ...Object.entries(replicateVideo.MOTION_MODELS).map(([id, m]) =>
       row(id, m, { label: VIDEO_MOTION_RATES[id].label, vendor: VIDEO_MOTION_RATES[id].vendor, provider: "Replicate", model: m.slug, keyName: "REPLICATE_API_TOKEN", available: !!env.REPLICATE_API_TOKEN })),
   ];
-  const first = providers.choose(rows, vwEnv(env, "VIDEO_MODEL"));
+  const first = providers.choose(rows.filter((r) => !r.onlyFor), vwEnv(env, "VIDEO_MODEL"));
   return [first, ...rows.filter((r) => r !== first)].map(({ free, ...m }) => m);
 }
 // The model a video job runs: a known id, else the default (an old project's "VideoWorkbench V3", no value). A retired id
 // is swapped before this by start() (replaceRetired).
 function videoModelOf(input, env) {
-  const list = videoModels(env), id = input?.settings?.model ?? input?.model;
+  const list = input?.operation === "breakout" ? toolVideoModels(env, "breakout") : videoModels(env), id = input?.settings?.model ?? input?.model;
   return list.find((m) => m.id === id) || list[0];
 }
 // 靜音 on a model that always makes sound: the sentence names the models that can switch it off (from the list, not by name).
@@ -68,29 +76,31 @@ function muteError(vm, list) {
   return Error(vm.label + " 一定有聲音（關不掉）；要無聲影片，請" + (can.length ? "把模型換成 " + can.join("、") + "（可以關掉聲音）" : "把聲音改成「有聲」") + "。");
 }
 // The one rule for what replaces a retired model (the server here, pages through capabilities.retiredReplacements):
-// 破框 = the cheapest available model that keeps the post as frame 1 (the breakout page's own default,
-// shared/breakout-rules.js), and of those one that can be silent for a 靜音 job (every removed model made no sound, so an
-// old breakout draft or job is 無聲); 靜音 = the first available model that can switch sound off; else the default.
-function retiredReplacements(list) {
-  const rules = require("../shared/breakout-rules.js"), frame = rules.byPrice(rules.eligible(list)), runs = (m) => m.available !== false;
+// 破框 = the cheapest available model that may run it (the breakout page's own default, shared/breakout-rules.js), and
+// of those one that can be silent for a 靜音 job (every removed model made no sound, so an old breakout draft or job is
+// 無聲); 靜音 = the first available model that can switch sound off; else the default.
+function retiredReplacements(env) {
+  const list = videoModels(env), rules = require("../shared/breakout-rules.js"), frame = rules.byPrice(rules.eligible(toolVideoModels(env, "breakout"))), runs = (m) => m.available !== false;
   const silent = (m) => runs(m) && (!m.audio || m.canMute);
   return { default: list[0], mute: list.find(silent) || list[0], breakout: frame.find(runs) || frame[0] || null, breakoutMute: frame.find(silent) || frame.find(runs) || frame[0] || null };
 }
 const replacementKind = (input) => (input?.operation === "breakout" ? (input?.settings?.audio === "靜音" ? "breakoutMute" : "breakout") : input?.settings?.audio === "靜音" ? "mute" : "default");
-// An input naming a retired model (an old job retried, an old saved setting): the same input on the model that replaces
-// it, with the length fitted to that model, and the one sentence the job shows (notice). null = not a retired id.
+// An input naming a retired model (an old job retried, an old saved setting), or a 破框 input naming a model that may no
+// longer run it (Kling 4.0 Flash, 2026-11-30): the same input on the model that replaces it, with the length fitted to
+// that model, and the one sentence the job shows (notice). null = nothing to replace.
 function replaceRetired(input, env) {
   const id = input?.settings?.model ?? input?.model;
-  if (typeof id !== "string" || !Object.hasOwn(RETIRED_VIDEO_MODELS, id)) return null;
-  const breakout = input.operation === "breakout", rules = require("../shared/breakout-rules.js");
-  const vm = retiredReplacements(videoModels(env))[replacementKind(input)];
+  const breakout = input?.operation === "breakout", rules = require("../shared/breakout-rules.js");
+  const leftBreakout = breakout && typeof id === "string" && !rules.eligible(toolVideoModels(env, "breakout")).some((m) => m.id === id) && allVideoModels(env).find((m) => m.id === id);
+  if (typeof id !== "string" || !(Object.hasOwn(RETIRED_VIDEO_MODELS, id) || leftBreakout)) return null;
+  const vm = retiredReplacements(env)[replacementKind(input)];
   if (!vm) return null; // no model keeps frame 1: validation refuses the job as before
   const asked = Number(input.duration || input.settings?.duration || vm.defaultDurationSec);
   const seconds = breakout ? rules.seconds(vm) : vm.durations.includes(asked) ? asked : vm.defaultDurationSec;
   const next = { ...input, settings: { ...input.settings, model: vm.id, duration: seconds } };
   if (input.model !== undefined) next.model = vm.id;
   if (input.duration !== undefined) next.duration = seconds;
-  return { input: next, notice: RETIRED_VIDEO_MODELS[id] + " 已停止服務，已改用 " + vm.label + (seconds !== asked ? "（" + seconds + " 秒）" : "") };
+  return { input: next, notice: (leftBreakout ? leftBreakout.label + " 不再用於破框，已改用 " : RETIRED_VIDEO_MODELS[id] + " 已停止服務，已改用 ") + vm.label + (seconds !== asked ? "（" + seconds + " 秒）" : "") };
 }
 // The one check of how many pictures a video run may carry; validate (before the job exists) and the run itself call it.
 // A first-frame run sends one picture as the frame; a second would turn every picture into a subject reference.
@@ -110,8 +120,10 @@ function capabilities(env, localTools) {
     provider,
     models: models(env),
     videoModels: videoModels(env), retiredVideoModels: RETIRED_VIDEO_MODELS,
+    // Per tool: its list including the rows only it may run (toolVideoModels); pages read it through shared/models.js list.
+    toolVideoModels: { breakout: toolVideoModels(env, "breakout") },
     // The model id each kind of rerun of a retired model runs (replaceRetired): shared/models.js prices and names it.
-    retiredReplacements: Object.fromEntries(Object.entries(retiredReplacements(videoModels(env))).map(([k, m]) => [k, m?.id ?? null])),
+    retiredReplacements: Object.fromEntries(Object.entries(retiredReplacements(env)).map(([k, m]) => [k, m?.id ?? null])),
     // Top-level video limits = the default model; per-model limits are in videoModels.
     videoDurations: videoModels(env)[0].durations, videoRatios: videoModels(env)[0].ratios, videoQualities: ["720p"],
     // Top-level = the default model, like videoDurations; pages read each model's own maxImages.
@@ -160,4 +172,4 @@ function imageDimensions(settings) {
   const dimensions = imageOutputs[settings.quality]?.[settings.ratio];
   if (settings.imageLayout !== 'center-crop' || !Array.isArray(dimensions)) throw Error('圖片輸出設定無效'); return dimensions;
 }
-module.exports = { provider, models, IMAGE_QUALITY, videoModels, videoVendor, checkVideoImages, referenceList, RETIRED_VIDEO_MODELS, replaceRetired, videoModelOf, toolCosts, capabilities, validate, imageOutputs, imageDimensions };
+module.exports = { provider, models, IMAGE_QUALITY, videoModels, toolVideoModels, videoVendor, checkVideoImages, referenceList, RETIRED_VIDEO_MODELS, replaceRetired, videoModelOf, toolCosts, capabilities, validate, imageOutputs, imageDimensions };

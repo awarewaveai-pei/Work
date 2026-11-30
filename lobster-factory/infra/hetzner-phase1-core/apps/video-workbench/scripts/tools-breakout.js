@@ -21,7 +21,7 @@ const BREAKOUT_ACCENT = "rgb(232,72,92)",
 
 // Cheapest first (shared/breakout-rules.js byPrice: the server's published rate x this tool's length).
 function toolBreakoutModels() {
-  return VideoWorkbenchBreakout.byPrice(VideoWorkbenchBreakout.eligible(VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities)));
+  return VideoWorkbenchBreakout.byPrice(VideoWorkbenchBreakout.eligible(VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities, "breakout")));
 }
 // The saved model while it can run, else the cheapest that can (price on every button, so cheapest is a safe default).
 function toolBreakoutModel() {
@@ -87,16 +87,23 @@ function toolBreakoutScreen(t) {
     notes = BREAKOUT_LAYOUT_NOTES[layout];
   // A draft saved with a retired model (capabilities.retiredVideoModels): every removed model made no sound, so the draft
   // stays 無聲 on the server's replacement for a silent breakout (retiredReplacements.breakoutMute), said once.
-  const caps = VideoWorkbench.capabilities, retired = caps?.retiredVideoModels?.[values.breakoutModel];
+  // A draft saved with a model that may no longer run 破框 (Kling 4.0 Flash, 2026-11-30; it had sound) keeps its 聲音 and
+  // moves to the server's breakout replacement, said once (generation-policy.cjs replaceRetired does the same for a job).
+  const caps = VideoWorkbench.capabilities, retired = caps?.retiredVideoModels?.[values.breakoutModel],
+    left = !retired && caps && VideoWorkbenchVideoModels.leftTool(caps, values.breakoutModel, "breakout");
   if (retired) {
     values.breakoutMute = true;
     values.breakoutModel = caps.retiredReplacements?.breakoutMute ?? values.breakoutModel;
+    saveDraft();
+  } else if (left) {
+    values.breakoutModel = caps.retiredReplacements?.breakout ?? values.breakoutModel;
     saveDraft();
   }
   const rows = toolBreakoutModels(),
     vm = toolBreakoutModel(),
     seconds = vm ? VideoWorkbenchBreakout.seconds(vm) : 5;
   if (retired && vm) VideoWorkbench.notify(retired + " 已停止服務，已改用 " + vm.label + (toolBreakoutMuted(vm) ? "（無聲）" : ""));
+  if (left && vm) VideoWorkbench.notify(left.label + " 不再用於破框，已改用 " + vm.label);
   const models = rows.length
     ? `<div class="flow-choices" role="group">${rows
         .map((m) => {

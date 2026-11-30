@@ -20,9 +20,16 @@ describe("video-motion-models", () => {
     expect(src).not.toMatch(/^\s*import\s/m);
   });
 
-  it("only Seedance 2.0 Mini and Kling 4.0 Flash (operator 2026-11-30); the removed four are not motion models", () => {
-    expect(Object.keys(MOTION_MODELS)).toEqual(["seedance-2-0-mini", "kling-v4-flash"]);
-    expect(Object.fromEntries(Object.entries(MOTION_MODELS).map(([id, m]) => [id, m.maxReferenceImages]))).toEqual({ "seedance-2-0-mini": 9, "kling-v4-flash": 10 });
+  it("Seedance 2.0 Mini, Kling 4.0 Flash, and Seedance 2.0 Fast for 破框 only (operator 2026-11-30); the removed four are not motion models", () => {
+    expect(Object.keys(MOTION_MODELS)).toEqual(["seedance-2-0-mini", "seedance-2-0-fast", "kling-v4-flash"]);
+    expect(Object.fromEntries(Object.entries(MOTION_MODELS).map(([id, m]) => [id, m.maxReferenceImages]))).toEqual({ "seedance-2-0-mini": 9, "seedance-2-0-fast": 9, "kling-v4-flash": 10 });
+    // 破框 = the models that declare it (Kling 4.0 Flash never left the photo); Fast is reserved for it, so next-admin's own
+    // pipelines (isVideoMotionModel) never run it
+    expect(Object.entries(MOTION_MODELS).filter(([, m]) => m.breakout).map(([id]) => id)).toEqual(["seedance-2-0-mini", "seedance-2-0-fast"]);
+    expect(MOTION_MODELS["seedance-2-0-fast"].onlyFor).toBe("breakout");
+    expect(isVideoMotionModel("seedance-2-0-fast")).toBe(false);
+    expect(isVideoMotionModel("seedance-2-0-mini")).toBe(true);
+    expect(MOTION_MODELS["seedance-2-0-fast"].buildInput({ prompt: "p", aspectRatio: "9:16", durationSec: 5, imageUrl: "u", audio: true })).toEqual({ image: "u", prompt: "p", aspect_ratio: "9:16", duration: 5, resolution: "720p", generate_audio: true });
     // An old saved id: false, so the draft route drops it, the pipeline keeps the scenes static and the estimate is $0
     // (app/api/video/draft/route.ts, lib/content/blocks/video-pipeline.ts, lib/content/video/video-cost.ts).
     for (const id of ["runway-gen4-turbo", "veo-3-1-fast", "veo-3-1", "luma-ray-3-2", "sora-2", "toString"]) expect(isVideoMotionModel(id)).toBe(false);

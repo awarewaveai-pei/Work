@@ -173,6 +173,8 @@ export const MEDIA_MODELS: Record<string, MediaModel> = {
   "google/veo-3.1-fast":               { vendor: "Replicate", kind: "video", status: "retired" },
   "google/veo-3.1":                    { vendor: "Replicate", kind: "video", status: "retired" },
   "bytedance/seedance-2.0-mini":       { vendor: "Replicate", kind: "video", status: "active", verifiedAt: "2026-11-30" },
+  // video-workbench 破框 only (video-motion-models.ts onlyFor).
+  "bytedance/seedance-2.0-fast":       { vendor: "Replicate", kind: "video", status: "active", verifiedAt: "2026-11-30" },
   "kwaivgi/kling-v4-flash":            { vendor: "Replicate", kind: "video", status: "active", verifiedAt: "2026-11-30" },
   // Luma Ray 2 / Flash 2 left Replicate (404 on 2026-10-28; only luma/ray-3.2 is listed), so they left the motion picker.
   "luma/ray-flash-2-720p":             { vendor: "Replicate", kind: "video", status: "retired" },
@@ -190,7 +192,7 @@ export const MEDIA_MODELS: Record<string, MediaModel> = {
 
 /**
  * AI 影片動態（image-to-video）每秒 USD 價格。keys = lib/ai/video-motion-models.ts MOTION_MODELS。
- * 價格來源：2026-11-30 兩筆（Seedance 2.0 Mini、Kling 4.0 Flash，皆 720p 有聲）＝Replicate 帳單實扣／頁面標價
+ * 價格來源：2026-11-30 三筆（Seedance 2.0 Mini、Seedance 2.0 Fast、Kling 4.0 Flash，皆 720p 有聲）＝Replicate 帳單實扣／頁面標價
  * （廠商官方直連 API 定價與 Replicate 轉售價不同，此表只適用走 Replicate）。
  */
 // Record 鍵型別釘死 VideoMotionModel（非 string）：新增動態模型時，忘記在這裡補對應費率會直接
@@ -199,6 +201,8 @@ export const MEDIA_MODELS: Record<string, MediaModel> = {
 export const VIDEO_MOTION_RATES: Record<import("./video-motion-models").VideoMotionModel, { usdPerSec: number; label: string; vendor: string; defaultDurationSec: number }> = {
   // 5 s 720p with sound billed $0.45 (Replicate bill 2026-11-30).
   "seedance-2-0-mini":  { usdPerSec: 0.09,  label: "Seedance 2.0 Mini",  vendor: "ByteDance/Replicate", defaultDurationSec: 5 },
+  // 5 s 720p with sound billed $0.75 (Replicate bill 2026-11-30). 破框 only.
+  "seedance-2-0-fast":  { usdPerSec: 0.15,  label: "Seedance 2.0 Fast",  vendor: "ByteDance/Replicate", defaultDurationSec: 5 },
   // Page price $0.094/s; a 5.04 s run billed $0.47 (2026-11-30).
   "kling-v4-flash":     { usdPerSec: 0.094, label: "Kling 4.0 Flash",    vendor: "Kuaishou/Replicate",  defaultDurationSec: 5 },
 };

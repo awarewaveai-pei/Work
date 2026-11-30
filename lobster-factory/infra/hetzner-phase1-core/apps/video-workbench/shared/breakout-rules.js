@@ -2,8 +2,10 @@
 // share, so the model list, the length and the prompt cannot drift between what the button shows and what runs.
 // Models come from /capabilities videoModels (backend/generation-policy.cjs), never a second list here.
 (function (root) {
-  // The post must stay the first frame: only rows whose image input IS the first frame (generation-policy firstFrame).
-  const eligible = (models) => (Array.isArray(models) ? models : []).filter((m) => m && m.firstFrame === true);
+  // Only models that declare breakout (next-admin video-motion-models.ts / gemini-video.cjs MODELS: measured breaking out
+  // of the post). A model without a first frame (Gemini Omni) gets the post as its one picture; whether its video starts
+  // on the post is checked per job when finishing (backend/breakout.cjs firstFrameError: if not, nothing is locked).
+  const eligible = (models) => (Array.isArray(models) ? models : []).filter((m) => m && m.breakout === true);
   // 5 s like the reference; a model without 5 s runs its shortest length above 5 (the button says which).
   const seconds = (m) => {
     const d = (m?.durations || []).map(Number).filter(Number.isFinite).sort((a, b) => a - b);
@@ -44,8 +46,8 @@
   // says (tests/breakout.cjs). Written from the reference product's working prompt (2026-11-14): a locked screen
   // recording, a live 3D scene only in the photo, the interface as a flat printed layer hidden only where the subject
   // passes in front of it, a still first second then a sudden breakout. Generic words only: no platform is named.
-  // PROMPT_MAX: the strictest prompt limit of the first-frame models (schemas read 2026-11-30): Seedance 2.0 Mini 4000
-  // characters; Kling 4.0 Flash 26,000 English / 11,000 non-English. Counted in UTF-16 units (the strictest count an API
+  // PROMPT_MAX: the strictest prompt limit of the breakout models (schemas read 2026-11-30): Seedance 2.0 Mini and Fast
+  // 4000 characters; Gemini Omni names none lower. Counted in UTF-16 units (the strictest count an API
   // may use; one emoji can be several), the subject is cut by whole graphemes until the whole prompt fits.
   const PROMPT_MAX = 4000;
   const SHOT = "Locked-off screen recording of one social media post, framed as the first frame throughout; no camera move, zoom, scroll or cut.";

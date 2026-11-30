@@ -101,10 +101,13 @@ window.VideoWorkbenchProviders = {
   };
 })();
 // Card RV: the video models a job can pick, from /capabilities videoModels (backend/generation-policy.cjs). A host or
-// older server without that list = one model with the top-level limits, as before.
+// older server without that list = one model with the top-level limits, as before. list(caps, tool) = that tool's list
+// (capabilities.toolVideoModels: also the rows only it may run, Seedance 2.0 Fast for 破框).
 (function () {
-  const list = (caps) =>
-    Array.isArray(caps?.videoModels) && caps.videoModels.length
+  const list = (caps, tool) =>
+    tool && Array.isArray(caps?.toolVideoModels?.[tool])
+      ? caps.toolVideoModels[tool]
+      : Array.isArray(caps?.videoModels) && caps.videoModels.length
       ? caps.videoModels
       : [{ id: caps?.models?.video || "", label: caps?.models?.video || "影片模型", provider: "", durations: caps?.videoDurations || [4, 6, 8], ratios: caps?.videoRatios || ["16:9", "9:16"], requiresImage: false, usdPerSec: null, defaultDurationSec: 8, available: caps?.video !== false }];
   // Unknown or old values (a shut-down sora-2, no value) = the default, like the server (generation-policy videoModelOf).
@@ -123,7 +126,7 @@ window.VideoWorkbenchProviders = {
   // that kind of job (capabilities.retiredReplacements; backend/generation-policy.cjs replaceRetired), else the id itself.
   const rerunModel = (caps, input) => {
     const id = input?.settings?.model ?? input?.model;
-    if (!caps?.retiredVideoModels?.[id]) return id;
+    if (!caps?.retiredVideoModels?.[id] && !(input?.operation === "breakout" && leftTool(caps, id, "breakout"))) return id;
     const mute = input?.settings?.audio === "靜音", kind = input?.operation === "breakout" ? (mute ? "breakoutMute" : "breakout") : mute ? "mute" : "default";
     return caps.retiredReplacements?.[kind] ?? id;
   };
@@ -141,5 +144,11 @@ window.VideoWorkbenchProviders = {
     const t = v === null ? "" : window.VideoWorkbenchMoney(v, caps);
     return v === null ? "依實際用量" : t && m.estimate ? "約 " + t : t;
   };
-  window.VideoWorkbenchVideoModels = { list, get, pick, usd, priceText, replaceRetired, rerunModel };
+  // A live model that may not run this tool (a 破框 draft or job on Kling 4.0 Flash): its row, else null (the server's
+  // rule: generation-policy.cjs replaceRetired; breakout = its own flag, shared/breakout-rules.js eligible).
+  const leftTool = (caps, id, tool) => {
+    const rows = list(caps, tool);
+    return tool === "breakout" && !rows.some((m) => m.id === id && m.breakout === true) ? rows.find((m) => m.id === id) || null : null;
+  };
+  window.VideoWorkbenchVideoModels = { list, get, pick, usd, priceText, replaceRetired, rerunModel, leftTool };
 })();
