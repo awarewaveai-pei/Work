@@ -79,9 +79,6 @@ async function api(route, body, timeoutMs) {
 const ORIENTATION = { "1:1": "square", "2:3": "portrait", "3:4": "portrait", "4:5": "portrait", "9:16": "portrait",
   "3:2": "landscape", "4:3": "landscape", "16:9": "landscape" };
 
-/** Ratios the image tool draws as they are; any other is centre-cropped to it afterwards (banner generateBgPicture). */
-const NATIVE = new Set(["1:1", "3:2", "2:3"]);
-
 export function buildPrompt(job) {
   // refRole "subject" (the caller says so): the references are what a NEW picture shows, never a picture to edit --
   // without it Codex may repaint the product photo itself (banner 2026-11-30: three near-copies of the photo, theme lost)
@@ -89,11 +86,9 @@ export function buildPrompt(job) {
     : job.refRole === "subject"
       ? `The ${job.refs.length} attached image(s) are NOT an edit target: draw a completely NEW picture as the description says. Image 1 is the subject/product to place in it, unchanged (same shape, label and colours); any others are style references only.\n`
       : `The ${job.refs.length} attached image(s) are references: follow them as the description says (edit target, style, or subject).\n`;
-  const crop = NATIVE.has(job.aspectRatio) ? ""
-    : ` The picture is centre-cropped to exactly ${job.aspectRatio} afterwards: compose for ${job.aspectRatio} and keep everything the description places inside that ${job.aspectRatio} area.`;
   return [
     "Use the built-in image_gen tool to generate exactly ONE image.",
-    `Aspect ratio ${job.aspectRatio} (${ORIENTATION[job.aspectRatio] ?? "portrait"}), highest available resolution.${crop}`,
+    `Aspect ratio ${job.aspectRatio} (${ORIENTATION[job.aspectRatio] ?? "portrait"}), highest available resolution.`,
     refs + "Do not run shell commands and do not call any MCP tools.",
     "When it is generated, reply with only the saved file path.",
     "",
