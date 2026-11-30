@@ -86,11 +86,23 @@
       .filter(Boolean)
       .join("\n");
   }
+  // The opening of a 「從這張畫面開始」 prompt: the style first and once, held for the whole video. 2026-11-30 formal run
+  // (paper-cut project, Seedance 2.0 Mini): with the style last, shots 1 and 2 drifted from the paper-cut first frame
+  // into 3D animation by the second second; shots 3 and 4 held. Same reason as W9 on the cast route.
+  function framePreamble(styles = []) {
+    const style = (Array.isArray(styles) ? styles : [styles]).map((t) => String(t ?? "").trim().replace(/[\s.。;；,，]+$/u, "")).filter(Boolean).join("; ");
+    return [
+      style && `Art style: ${style}.`,
+      "The video starts from the given picture as its first frame; every frame, from the first to the last, keeps that picture's art style, colours and texture: no change into 3D, realism or another style.",
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
   // The prompt a shot's video sends. Route "cast" = castPreamble (told which of the sent `refs` are the bound cast's and
   // which the scene's, and given the style) then the shot lines without style; route "frame" (the picture is the first
-  // frame) = the shot prompt unchanged.
+  // frame) = framePreamble then the shot lines without style. The picture prompt (shotPrompt) is not changed by either.
   function motionPrompt(p, episode, shot, style, route, refs = []) {
-    if (route !== "cast") return shotPrompt(p, episode, shot, style);
+    if (route !== "cast") return [framePreamble([style, episode?.styleOverride]), shotLines(p, episode, shot, style, false)].filter(Boolean).join("\n");
     const urls = new Set((Array.isArray(refs) ? refs : []).map((r) => r?.url)), assets = p?.assets || {},
       ids = Array.isArray(shot?.characterIds) ? shot.characterIds : [],
       has = (list) => list.some((a) => (a.refs || []).some((u) => urls.has(u)));

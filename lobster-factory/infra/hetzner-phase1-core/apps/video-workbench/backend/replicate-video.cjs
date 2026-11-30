@@ -52,6 +52,9 @@ async function create({ model, prompt, imageUrl, referenceImageUrls, ratio, seco
 const PLAIN_ERRORS = Object.freeze([
   ["seedance-2-0-mini", /flagged as sensitive|\bE005\b/i, "Seedance 拒絕了這次的圖片或內容。最常見的原因：Seedance 不接受看起來像真人的角色圖，請改用 Gemini Omni 或 Kling。"],
   ["seedance-2-0-fast", /flagged as sensitive|\bE005\b/i, "Seedance 拒絕了這次的圖片或內容。最常見的原因：Seedance 不接受看起來像真人的照片，請換一張沒有真人的照片，或改用 Gemini Omni。"],
+  // 2026-11-30 formal run, shot 3: "The request failed because the output audio may be related to copyright
+  // restrictions" -- the sound Seedance made, not the person's input; not billed, the same button again succeeded.
+  ...["seedance-2-0-mini", "seedance-2-0-fast"].map((m) => [m, /copyright/i, "Seedance 生成的聲音可能有版權疑慮，這次被拒絕了，沒有扣錢。再按一次通常就會成功；不需要聲音的話，把聲音改成「靜音」再送出。"]),
 ]);
 const plainError = (model, text) => PLAIN_ERRORS.find(([m, re]) => m === model && re.test(text))?.[2] || null;
 

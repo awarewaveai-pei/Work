@@ -100,6 +100,10 @@ const video = (model, extra = {}) => ({ type: "video", mode: "reference", prompt
     // Another model's E005 is not about Seedance: the vendor text stays.
     assert.match((await failed(KLING, E005)).error, /^影片供應商狀態：failed（.*E005/);
     assert.match((await failed("seedance-2-0-mini", "CUDA out of memory")).error, /^影片供應商狀態：failed（CUDA out of memory）$/);
+    // 2026-11-30 formal run: Seedance refused its own sound as possible copyright; plain words, not billed, try again.
+    const COPYRIGHT = "Prediction failed: Async prediction failed: Exception: The request failed because the output audio may be related to copyright restrictions. Request id: 0217";
+    for (const m of ["seedance-2-0-mini", "seedance-2-0-fast"]) assert.match((await failed(m, COPYRIGHT)).error, /^Seedance 生成的聲音可能有版權疑慮.*沒有扣錢.*再按一次/);
+    assert.match((await failed(KLING, COPYRIGHT)).error, /^影片供應商狀態：failed（/);
   }
   console.log("PASS Seedance E005（真人角色圖被拒）顯示白話；其他失敗照舊顯示供應商原文");
   // 2c. Kling takes png / jpeg only: a WebP picture is refused before anything is sent; Seedance still takes it.

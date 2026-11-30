@@ -75,9 +75,15 @@ assert.equal(C.motionSeconds(kling, 30), 20, "longer than allowed -> the longest
   const e = { styleOverride: "紅燈籠", videoPrompt: "慢動作" };
   const shot = { id: "s", text: "阿明推門", characterIds: ["a"], shotSize: "近景" }, body = C.shotPrompt(p, e, shot, "Paper-cut art.");
   const refsOf = (s) => C.castMotion(p, s, models).rows.find((r) => r.model.id === "gemini-omni-1.2-flash").refs;
-  // frame route and the picture prompt: unchanged, word for word
+  // the picture prompt: unchanged, word for word
   assert.equal(body, ["阿明推門", "角色：阿明，短髮", "鏡頭：" + C.SHOT_SIZES.近景, "Paper-cut art.", "紅燈籠", "不要文字", "慢動作"].join("\n"));
-  assert.equal(C.motionPrompt(p, e, shot, "Paper-cut art.", "frame", refsOf(shot)), body);
+  // frame route (2026-11-30 formal run: style last let shots drift out of paper-cut): style first and once, then the shot lines
+  const frame = C.motionPrompt(p, e, shot, "Paper-cut art.", "frame", refsOf(shot)).split("\n");
+  assert.equal(frame[0], "Art style: Paper-cut art; 紅燈籠.");
+  assert.match(frame[1], /keeps that picture's art style/);
+  assert.deepEqual(frame.slice(2), ["阿明推門", "角色：阿明，短髮", "鏡頭：" + C.SHOT_SIZES.近景, "不要文字", "慢動作"]);
+  assert.equal(frame.filter((l) => /Paper-cut art/.test(l)).length, 1, "style said twice on the frame route");
+  assert.doesNotMatch(C.motionPrompt({ ...p, settings: {} }, {}, shot, "  ", "frame", []), /Art style/);
   // cast route: order full-bleed -> style -> pictures' use -> shot words -> character -> shot size -> video settings
   const lines = C.motionPrompt(p, e, shot, "Paper-cut art.", "cast", refsOf(shot)).split("\n");
   assert.match(lines[0], /^Every frame, from the first to the last, is a full-bleed 9:16 shot/);
