@@ -40,7 +40,7 @@ function SaveOrgPicker({ selected, onPick }: { selected: string | null; onPick(o
 // GPT 訂閱 and Codex 訂閱 both run on the laptop worker's Codex (her ChatGPT plan), on different models; a page cannot
 // call ChatGPT itself. The route ends every chain on the API (it says why a subscription was skipped).
 const CHAIN = { claude: "claude+api", codex: "codex+api", gpt: "codex+api" } as const;
-const CODEX_MODEL = { claude: DEFAULT_SUB_CODEX_MODEL, codex: DEFAULT_SUB_CODEX_MODEL, gpt: "sub-codex-astra" } as const;
+const CODEX_MODEL = { claude: DEFAULT_SUB_CODEX_MODEL, codex: DEFAULT_SUB_CODEX_MODEL, gpt: DEFAULT_SUB_CODEX_MODEL } as const; // operator 2026-11-30: GPT 訂閱 writes on sol
 const staffCalls: Omit<BannerStaffApi, "subscriptionOwner" | "routeControl"> = {
   scriptForge: async (task, fields, model, route = "api") => {
     const sub = route !== "api";

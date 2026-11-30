@@ -746,7 +746,7 @@ describe("banner GPT 訂閱＝按鍵就做（操作者：按鍵 > GPT 生成 > �
   it("文字走法四顆；每個訂閱都是按下就由筆電做（GPT＝astra、Codex＝sol）", () => {
     const btns = read("TextRouteButtons.tsx");
     for (const l of ['label: "API"', 'label: "Claude 訂閱"', 'label: "Codex 訂閱"', 'label: "GPT 訂閱"']) expect(btns).toContain(l);
-    expect(staff).toContain('gpt: "sub-codex-astra"');
+    expect(staff).toContain('gpt: DEFAULT_SUB_CODEX_MODEL }');
     expect(staff).toContain('const sub = route !== "api";');
     expect(ai).not.toContain("TextChainButtons"); // the design door may not reach the subscription APIs
   });
