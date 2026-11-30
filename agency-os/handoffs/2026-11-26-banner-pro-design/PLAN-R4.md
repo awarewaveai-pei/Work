@@ -48,6 +48,22 @@
 點名測試：placementOf 畫出來的範圍＝裁切框（±1px）；每個尺寸的商品框完整在畫面內；9:16 商品與文字都在 14～65%；量不到商品／擴圖失敗＝不扣第二次、說明已計費；舊設計載入不變；付費中拒絕第二筆（沿用 R4-D 測試形狀）。
 實打驗收（併入 R4-C）：同 t2 素材從「AI 一鍵設計」與「AI 合成進場景」各走一次，12 尺寸截圖＋每尺寸事後拖一次背景確認可改；記花費。
 
+### R4-L 「交給 ChatGPT 畫」— 訂閱生圖 0 元的 16:9 候選（操作者 2026-11-30「要」）— SDK 工人 banner-r4l
+操作者原話：「目前我們新加一個用chatgp聊天模式(訂閱) 自設mcp 生文生圖, banner 是否也可以加一個這個? 如果可以用 SDK API」→ 設計確認後「要」。
+沿用：MCP `apps/aw-image-probe`（`mcp.aware-wave.com`；原生圖檔參數 `_meta.openai/fileParams`，`server.mjs:105-121` submit_article 的寫法）；next-admin 內部路由與 `intakeAuthorized`（`NA/lib/content/topics/intake-sites.ts:18`，Bearer `CONTENT_INTAKE_SECRET`，走 `http://next-admin:3000`）；R2 `DESIGN_KEY_RE`（`NA/lib/storage/r2.ts:325`）。
+不變量：
+1. 只畫 16:9 底圖，不擴圖、不補邊（記憶 feedback-banner-no-outpaint；R4-H）。交來的圖不是 16:9 → 置中裁成 16:9（只裁切）；圖上不要字。
+2. 只有操作者本人看得到、用得到（她個人的 ChatGPT 訂閱；比照 `codex-image` 的 operatorOnly：`NA/public/editor-shared/image-models.js` 與 `deferIfCodex` 的擁有者判斷）。其他人與客戶看不到按鈕、內部路由也不讓他們的工作進佇列。
+3. 0 元：訂閱圖不經 `paid()`、不記成本（或記 0 元「訂閱」），按鈕寫「交給 ChatGPT 畫（訂閱，0 元）」。
+4. 交回的圖＝一般候選格（與 Nano Banana 候選同一個 ScenePicker、同一套裁切、事後可改）；不新開第二套流程。
+5. 不加 DB migration：banner 工作與交回的圖存 R2（JSON＋圖，前綴在 DESIGN_KEY_RE 內），以 `job_id`／`request_id` 冪等。
+檔案：
+- next-admin：`app/api/tools/banner/gpt-jobs/route.ts`（新：頁面建立工作〔主題、場景文字、商品圖 → R2〕、查詢工作狀態與交回的圖；只限操作者）；`app/api/internal/banner/jobs/route.ts`（新：MCP 讀待畫工作）、`app/api/internal/banner/picture/route.ts`（新：MCP 交圖 → 裁 16:9 → 壓 WebP → R2 → 工作完成）；`lib/entitlements/route-features.ts` 登記；`B/scene-flow.ts` 加「外部候選格」（免費、不進 paid()）、`B/steps/SceneFlow.tsx` 按鈕＋輪詢顯示。
+- aw-image-probe：`server.mjs` 加 `get_banner_jobs`（回主題、場景、商品圖網址、要求：16:9、無字、商品偏右 x≈75%）與 `submit_banner_picture`（`image` 原生檔＋`job_id`＋`request_id`），轉呼叫上面兩條內部路由；照 submit_article 的錯誤／log 寫法；版本號 +1；README 工具表。
+點名測試：非操作者看不到按鈕、內部路由拒絕其工作；內部路由沒 Bearer → 401；同一 request_id 交兩次只成一張；非 16:9 的圖只被裁切（沒有呼叫 genfill／bria）；交回的圖成為候選格且沒有扣錢；舊流程（Nano Banana 候選、點選、裁切）測試照舊綠；probe 兩個新工具的 http 測試。
+實測（監工＋操作者）：部署後操作者在 ChatGPT 說「畫 banner」一次：商品圖能否經 MCP 給 ChatGPT 當參考（不行＝操作者手動附上）、ChatGPT 能否出 16:9、解析度；結果寫 `t2/r4l/`。
+邊界：不部署、不改 DEPLOY_HOLD、不合進 main（監工合併）；不動 Nano Banana 付費流程的行為。
+
 ## 3. 狀態
 
 | 卡 | 狀態 | worker | commit |
@@ -58,6 +74,7 @@
 | R4-C | 實打 cc1915a91：合成進場景 12 尺寸全過、事後改只動該尺寸，約 NT$7.4（`t2/r4c/R4C-live.md`）；AI 一鍵設計本機缺金鑰未跑完（非 R4-E） | 監工 | cc1915a91 |
 | R4-F/G | 已推 main 8a25406fc、83e717c80（操作者 11-30 截圖 7 點：候選＝完成的 16:9 底圖、點選即成品；斷行；縮圖列；產品縮圖；尺寸背景互不連動） | SDK W1/W2/W3 → 監工 | 83e717c80 |
 | R4-H..K | 已推 main 729e7898d：H 不擴圖、只畫 16:9、場景帶主題；I 改一張只動那張；J 文字垂直連續；K 拖曳不改大小、逗號後換行、價格／按鈕大小、按鈕間距、拿掉已微調 | SDK W5–W8 → 監工 | 729e7898d |
+| R4-L | 派工中（SDK，監工 2026-11-30） | banner-r4l | — |
 | R4-C2 | **下一步**：12-01 03:00 部署後正式站實打（合成進場景＋AI 一鍵設計，約 NT$20，已核准）；看 16:9 候選、主題、拖曳只動那張、標題換行、按鈕間距；結果寫 `t2/r4c/` | 監工 | — |
 | R4-JK-review | Codex 額度到 12-01 05:51；之後 `codex-oracle -DiffRef 969a13e73..729e7898d` 補審 R4-J/K（現只有書面自審） | 監工 | — |
 | R4-D | 已合併 bf434bd19（ff368f78b＋Codex 7 輪修正：付費同一時間只一筆直到套用、AI 一鍵設計整段在同一筆、復原不動進行中旗標、復原紀錄以整張圖雜湊比對；最後一輪誤報） | banner-r2b1 → 監工 | d26ad5929 |
