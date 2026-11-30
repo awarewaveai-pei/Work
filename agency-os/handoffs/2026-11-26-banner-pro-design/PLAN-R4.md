@@ -48,21 +48,20 @@
 點名測試：placementOf 畫出來的範圍＝裁切框（±1px）；每個尺寸的商品框完整在畫面內；9:16 商品與文字都在 14～65%；量不到商品／擴圖失敗＝不扣第二次、說明已計費；舊設計載入不變；付費中拒絕第二筆（沿用 R4-D 測試形狀）。
 實打驗收（併入 R4-C）：同 t2 素材從「AI 一鍵設計」與「AI 合成進場景」各走一次，12 尺寸截圖＋每尺寸事後拖一次背景確認可改；記花費。
 
-### R4-L 「交給 ChatGPT 畫」— 訂閱生圖 0 元的 16:9 候選（操作者 2026-11-30「要」）— SDK 工人 banner-r4l
-操作者原話：「目前我們新加一個用chatgp聊天模式(訂閱) 自設mcp 生文生圖, banner 是否也可以加一個這個? 如果可以用 SDK API」→ 設計確認後「要」。
-沿用：MCP `apps/aw-image-probe`（`mcp.aware-wave.com`；原生圖檔參數 `_meta.openai/fileParams`，`server.mjs:105-121` submit_article 的寫法）；next-admin 內部路由與 `intakeAuthorized`（`NA/lib/content/topics/intake-sites.ts:18`，Bearer `CONTENT_INTAKE_SECRET`，走 `http://next-admin:3000`）；R2 `DESIGN_KEY_RE`（`NA/lib/storage/r2.ts:325`）。
+### R4-L banner 頁內「GPT 訂閱生圖」＋對話調整（操作者 2026-11-30）— SDK 工人 banner-r4l
+操作者原話：「目前我們新加一個用chatgp聊天模式(訂閱) 自設mcp 生文生圖, banner 是否也可以加一個這個? 如果可以用 SDK API」→「要」→ 改正：「應該要在 banner 工具頁 加一個用 gpt聊天生成 如果沒問題 用SDK」。（先前寫的 MCP 版已作廢：不在 ChatGPT App 裡做。）
+沿用：訂閱生圖通道 `codex-image`（`NA/public/editor-shared/image-models.js:63-66`：操作者專用、0 元、筆電工人、47–115 s、maxRefs 4）；`NA/lib/tarot/codex-bridge.ts`（202＋輪詢，`deferIfCodex` 擁有者判斷，離線／額度錯誤訊息）；banner 已用 `fetchAwaitingCodex`（`B/scene-flow.ts` generateBgPicture）。
 不變量：
-1. 只畫 16:9 底圖，不擴圖、不補邊（記憶 feedback-banner-no-outpaint；R4-H）。交來的圖不是 16:9 → 置中裁成 16:9（只裁切）；圖上不要字。
-2. 只有操作者本人看得到、用得到（她個人的 ChatGPT 訂閱；比照 `codex-image` 的 operatorOnly：`NA/public/editor-shared/image-models.js` 與 `deferIfCodex` 的擁有者判斷）。其他人與客戶看不到按鈕、內部路由也不讓他們的工作進佇列。
-3. 0 元：訂閱圖不經 `paid()`、不記成本（或記 0 元「訂閱」），按鈕寫「交給 ChatGPT 畫（訂閱，0 元）」。
-4. 交回的圖＝一般候選格（與 Nano Banana 候選同一個 ScenePicker、同一套裁切、事後可改）；不新開第二套流程。
-5. 不加 DB migration：banner 工作與交回的圖存 R2（JSON＋圖，前綴在 DESIGN_KEY_RE 內），以 `job_id`／`request_id` 冪等。
-檔案：
-- next-admin：`app/api/tools/banner/gpt-jobs/route.ts`（新：頁面建立工作〔主題、場景文字、商品圖 → R2〕、查詢工作狀態與交回的圖；只限操作者）；`app/api/internal/banner/jobs/route.ts`（新：MCP 讀待畫工作）、`app/api/internal/banner/picture/route.ts`（新：MCP 交圖 → 裁 16:9 → 壓 WebP → R2 → 工作完成）；`lib/entitlements/route-features.ts` 登記；`B/scene-flow.ts` 加「外部候選格」（免費、不進 paid()）、`B/steps/SceneFlow.tsx` 按鈕＋輪詢顯示。
-- aw-image-probe：`server.mjs` 加 `get_banner_jobs`（回主題、場景、商品圖網址、要求：16:9、無字、商品偏右 x≈75%）與 `submit_banner_picture`（`image` 原生檔＋`job_id`＋`request_id`），轉呼叫上面兩條內部路由；照 submit_article 的錯誤／log 寫法；版本號 +1；README 工具表。
-點名測試：非操作者看不到按鈕、內部路由拒絕其工作；內部路由沒 Bearer → 401；同一 request_id 交兩次只成一張；非 16:9 的圖只被裁切（沒有呼叫 genfill／bria）；交回的圖成為候選格且沒有扣錢；舊流程（Nano Banana 候選、點選、裁切）測試照舊綠；probe 兩個新工具的 http 測試。
-實測（監工＋操作者）：部署後操作者在 ChatGPT 說「畫 banner」一次：商品圖能否經 MCP 給 ChatGPT 當參考（不行＝操作者手動附上）、ChatGPT 能否出 16:9、解析度；結果寫 `t2/r4l/`。
-邊界：不部署、不改 DEPLOY_HOLD、不合進 main（監工合併）；不動 Nano Banana 付費流程的行為。
+1. 只畫 16:9 底圖，不擴圖、不補邊（記憶 feedback-banner-no-outpaint；R4-H）。GPT 出的圖不是 16:9 → 置中裁成 16:9（只裁切）。
+2. 「GPT 訂閱生圖」只有操作者本人看得到、用得到（operatorOnly；伺服器端 `deferIfCodex` 已擋他人）。其他人照舊只有付費模型。
+3. 0 元：訂閱圖價錢顯示「訂閱，0 元」，不記成本；付費模型照舊標價。仍走 `scene-flow.ts` 的一次一筆（`paid()` 同一條，避免同時兩張蓋來蓋去）。
+4. 對話調整：選中的候選圖下方一個輸入框＋「送出」。一句話＝以「選中的圖＋商品照」為參考、照這句話重畫一張 16:9，成為新的候選格（舊的保留、可點回）；免費預覽、裁切、事後可改都和現在一樣，不開第二套流程。用付費模型時按鈕標價。
+5. 商品合成：banner 只在本工具把 `codex-image` 當成可合成商品的模型（不改全域 `PRODUCT_COMPOSITE_MODELS`，以免影響其他工具）。
+6. 筆電工人沒開／額度用完：立刻顯示原因（沿用 codex-bridge 的 friendly error），不扣錢、不卡住按鈕。
+檔案：`B/scene-flow.ts`（模型選擇、對話重畫、置中裁 16:9）、`B/steps/SceneFlow.tsx`（對話框）、`B/steps/StepCanvas.tsx`／`B/steps/StepAi.tsx`（圖片模型列出現「GPT 訂閱生圖」給操作者）、`B/banner-design.ts`（對話重畫的 prompt：沿用場景、只改使用者說的、16:9、無字、商品位置不變）、對應測試。
+點名測試：非操作者看不到這個模型；訂閱圖不扣錢、價錢寫 0 元；非 16:9 只被裁切（沒有 genfill／bria 呼叫）；對話一句＝一次生成、參考圖＝[選中的圖, 商品照]、結果成為新候選格且舊格保留；生成中再送出被拒（一次一筆）；工人離線＝訊息、不扣錢；舊流程（Nano Banana 候選、點選、裁切）測試照舊綠。
+實測（監工＋操作者）：部署後筆電工人開著，操作者用「GPT 訂閱生圖」出候選、用對話改一次；記解析度與時間，寫 `t2/r4l/`。
+邊界：不部署、不改 DEPLOY_HOLD、不合進 main（監工合併）；不改 codex-bridge 與其他工具的行為。
 
 ## 3. 狀態
 
@@ -74,7 +73,7 @@
 | R4-C | 實打 cc1915a91：合成進場景 12 尺寸全過、事後改只動該尺寸，約 NT$7.4（`t2/r4c/R4C-live.md`）；AI 一鍵設計本機缺金鑰未跑完（非 R4-E） | 監工 | cc1915a91 |
 | R4-F/G | 已推 main 8a25406fc、83e717c80（操作者 11-30 截圖 7 點：候選＝完成的 16:9 底圖、點選即成品；斷行；縮圖列；產品縮圖；尺寸背景互不連動） | SDK W1/W2/W3 → 監工 | 83e717c80 |
 | R4-H..K | 已推 main 729e7898d：H 不擴圖、只畫 16:9、場景帶主題；I 改一張只動那張；J 文字垂直連續；K 拖曳不改大小、逗號後換行、價格／按鈕大小、按鈕間距、拿掉已微調 | SDK W5–W8 → 監工 | 729e7898d |
-| R4-L | 派工中（SDK，監工 2026-11-30） | banner-r4l | — |
+| R4-L | 派工中（SDK，監工 2026-11-30；改為 banner 頁內 GPT 訂閱生圖＋對話調整，MCP 版作廢） | banner-r4l | — |
 | R4-C2 | **下一步**：12-01 03:00 部署後正式站實打（合成進場景＋AI 一鍵設計，約 NT$20，已核准）；看 16:9 候選、主題、拖曳只動那張、標題換行、按鈕間距；結果寫 `t2/r4c/` | 監工 | — |
 | R4-JK-review | Codex 額度到 12-01 05:51；之後 `codex-oracle -DiffRef 969a13e73..729e7898d` 補審 R4-J/K（現只有書面自審） | 監工 | — |
 | R4-D | 已合併 bf434bd19（ff368f78b＋Codex 7 輪修正：付費同一時間只一筆直到套用、AI 一鍵設計整段在同一筆、復原不動進行中旗標、復原紀錄以整張圖雜湊比對；最後一輪誤報） | banner-r2b1 → 監工 | d26ad5929 |
