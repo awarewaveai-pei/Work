@@ -67,6 +67,7 @@ export const PROGRESS = {
   M7: 'done',
   M4: 'done',
   W7: 'doing',
+  U20: 'review',
 };
 export const COMMITS = {
   M7: '3f997e030',
@@ -381,6 +382,8 @@ export const RISKS = [
   { card: 'W7', said: '測試版實跑（SDK US$2.86，TEST 單位 test-wp-webhook-co、WP user 9）：付款事件 2→3、錢包 0→1→0、handoff 200（client、TEST 單位）、studio edit-prompt 扣 1 點並記 use:true；商品 125 已丟垃圾桶、訂單 126 保留。', handling: '鏈路通。剩真人看畫面：操作者用「忘記密碼」替 user 9 設密碼後登入看 /portal/launcher 與錢包。' },
   { card: 'W7', said: '外掛只對 aware_wave_payments_gateways 名單內的付款方式送進點事件（PaymentEvents.php:256），正式站沒有這個選項；商店幣別是 USD。', handling: '待藍新那張卡：加藍新付款方式代碼進名單、幣別改 TWD。操作者 2026-11-30：金流會選藍新，還沒要裝。' },
   { card: 'W7', said: '正式站 ENTITLEMENT_MODE 未設＝shadow；只有 client: 身分真的扣點（can.ts:99），影片工作台回報用量走 video: 身分（service-usage.ts:25），會員在影片工作台用掉的點數不會扣。', handling: '已修（操作者「用SDK」，SDK US$1.32，Codex 無發現）：service-usage 依 app 查到的登入帳號判斷——同單位 client 改以 client:<org>:<user> 計費（modeFor 真扣），員工照 ENTITLEMENT_MODE，別單位 client 回 403，查詢失敗回 503 不扣。發許可（issuer.ts）只檢查不扣，不會重複扣。上線後要看一筆會員實際用量確認 actor 是 client: 且真扣（查帳號函式只在測試注入過）。' },
+  { card: 'U20', said: 'Codex 做（fb298449b，不吃 Claude 額度）：member_favorites（RLS 開、無 policy、只 service_role）、portal API、ToolCard ★、工作台收藏區；擁有權守衛突變紅→綠。上線前若沒套表，工作台會顯示「讀不到收藏」。', handling: '操作者 2026-11-30「可以」：0186 已套正式庫，同時併 main（03:00 上線）。' },
+  { card: 'U34', said: 'U31（>30 卡才需要，現 11 產品）、U32（≥300 卡＋無結果率門檻）條件未達；U34 方案分級：操作者 2026-11-30「都用買點數的比較單純」。', handling: '不做：U31、U32 等條件成立；U34 取消，改做「通用點數＋註冊送 50 點」。' },
   { card: 'M7', said: '邀請是伺服器端代做，紀錄上的身分是「管理員（監工代做）」，沒有員工帳號。', handling: '記下：這次是操作者同意後由監工代做。' },
 ];
 
