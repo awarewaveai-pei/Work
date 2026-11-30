@@ -8,12 +8,9 @@ import BannerStudio from "./BannerStudio";
 import type { BannerStaffApi } from "./banner-state";
 import { roleHeader } from "@/lib/ops-role";
 import { fetchAwaitingCodex } from "@/lib/studio/codex-wait";
-import { GptPanel, askGptText, gptPicture } from "./gpt-lane";
 import { TextRouteButtons } from "./TextRouteButtons";
-import { setGptDraw } from "./scene-flow";
 import { DEFAULT_SUB_CLAUDE_MODEL, DEFAULT_SUB_CODEX_MODEL } from "@/lib/ai/text-model-options";
 
-setGptDraw(gptPicture);
 import type { PickOrg } from "../../ops/clients/nav-orgs";
 import { OrgPicker } from "../../ops/clients/OrgPicker";
 
@@ -40,17 +37,18 @@ function SaveOrgPicker({ selected, onPick }: { selected: string | null; onPick(o
   );
 }
 
-const CHAIN = { claude: "claude+api", codex: "codex+api" } as const;
+// GPT 訂閱 and Codex 訂閱 both run on the laptop worker's Codex (her ChatGPT plan), on different models; a page cannot
+// call ChatGPT itself. The route ends every chain on the API (it says why a subscription was skipped).
+const CHAIN = { claude: "claude+api", codex: "codex+api", gpt: "codex+api" } as const;
+const CODEX_MODEL = { claude: DEFAULT_SUB_CODEX_MODEL, codex: DEFAULT_SUB_CODEX_MODEL, gpt: "sub-codex-astra" } as const;
 const staffCalls: Omit<BannerStaffApi, "subscriptionOwner" | "routeControl"> = {
   scriptForge: async (task, fields, model, route = "api") => {
-    // GPT 訂閱: the owner's ChatGPT writes it (gpt-lane); its answer is handed back as the same text body
-    if (route === "gpt") return new Response(await askGptText(task, fields).catch((e: Error) => `\n[ERROR] ${e.message}`));
-    const sub = route === "claude" || route === "codex";
+    const sub = route !== "api";
     const init: RequestInit = {
       method: "POST",
       headers: { "Content-Type": "application/json", ...roleHeader("operator") },
       body: JSON.stringify({ module: "banner", task, fields, model,
-        ...(sub ? { chain: CHAIN[route], claudeModel: DEFAULT_SUB_CLAUDE_MODEL, codexModel: DEFAULT_SUB_CODEX_MODEL } : {}) }),
+        ...(sub ? { chain: CHAIN[route], claudeModel: DEFAULT_SUB_CLAUDE_MODEL, codexModel: CODEX_MODEL[route] } : {}) }),
     };
     if (!sub) return fetch("/api/tools/script-forge", init);
     // a subscription chain is a laptop job (202 + poll) whose result is {ok, text}: handed back as the text body the API
@@ -63,7 +61,6 @@ const staffCalls: Omit<BannerStaffApi, "subscriptionOwner" | "routeControl"> = {
     return new Response(skipped.length ? j.text.replace(/\n?\[ERROR\]\s*/, `\n[ERROR] ${skipped.join("；")} || `) : j.text);
   },
   SaveOrgPicker,
-  GptPanel,
 };
 
 export default function BannerStudioStaff({ owner }: { owner: boolean }) {
