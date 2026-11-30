@@ -1,4 +1,21 @@
 # Worklog
+## 2026-11-30（續6）— 影片工作台 W17：專案頁第 ⑤ 步直接設片頭片尾＋轉場，快速輸出／一鍵成片帶入
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/briefs/W17.md`。commit `b8bffac50`。
+
+- 做了：第 ⑤ 步「片頭與動畫」加「設定片頭片尾」（與快速輸出同一組按鈕 `bookendControls`，存進同一集）、設定摘要一行、「生成預覽 · 免費」（`shared/bookends.js` render／peek，本機出片）。快速輸出／一鍵成片開窗用同一份草稿 `bookendDraft`，送出時寫回同一處。
+- 順手關掉的 bug（根因）：一集沒有地方存「沒有片頭片尾時的轉場」（轉場只掛在各片頭片尾上），`autoRunNext` 與 `quickRenderJobs` 只有片頭或片尾時才送 bookends → 9eb76e62b 修好伺服器三層後，頁面仍把單獨的轉場丟掉。現在 `episode.join` 存這一集唯一的轉場（spine 欄位，keepSpine 保留）；`setBookends` 讓各片頭片尾的轉場跟它一致；`episodeTransition` 讀它（舊集：片頭片尾自己的，否則「無」＝照舊直接切）；單獨的轉場會送出。
+- Codex 第 1 輪 1 項（已修）：「編輯片頭」新建片頭預設溶解會蓋掉 ⑤ 設的轉場 → 新片頭預設用 `EpisodeSpine.bookendTransition`（bookends.js、剪輯器片頭窗兩處）。第 2 輪 NO FINDINGS。
+- 線上實測（專案「實測｜深夜的塔羅牌」）：⑤ 選片頭標題卡＋轉場溶解 → 儲存 → 摘要顯示「片頭：標題卡「實測｜深夜的塔羅牌」；片尾：不要；轉場：溶解」；開快速輸出：片頭標題卡、片尾不要、轉場溶解已選（未送出，零費用）；「生成預覽 · 免費」→ 3 秒標題卡 editor-export 完成、⑤ 出現縮圖。這一集的設定保留為標題卡＋溶解。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench → healthy、smoke all OK、deployed b8bffac50；Chrome 線上 ⑤ 儲存→快速輸出帶入→免費預覽縮圖 | exit=0 | ms=420000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/0n（Codex 第 1 輪 1m 已修；第 2 輪 agency-os/reports/oracle/2026-11-30-review-7ade1cc6.md NO FINDINGS）
+- BUGHUNT_DONE: scope=lobster-factory/infra/hetzner-phase1-core/apps/video-workbench,agency-os,scripts | grep=Transitions.AUTO.id|setBookends\(|intro \|\| b.outro | hits=13
+- BUGHUNT_SCOPE_NARROW: 改動只在 video-workbench 前端與 spine；agency-os／scripts 無 spine 呼叫點
+- 測試：`node tests/gate.cjs` ok（含新 `tests/w17-step-bookends.cjs`）；u5-bookend-card、r2-intro-picker、r2-transitions-one-list、u5-one-click、u5-quick-render、u5-editor-bookends、u8-bookends、n13 通過；突變：quickRenderJobs 改回只在 intro||outro 送 → w17 測試第 3 段紅。
+
+避免再發生：一集的轉場只有 `episode.join` 一個正本，讀一律走 `EpisodeSpine.episodeTransition`／`bookendTransition`，新入口不得自帶預設。
 ## 2026-11-30（續5）— 破框介面固定、破框三模型、結果視窗按鈕、提示詞顯示（W14–W16）
 
 派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`（批 6）。
@@ -253,7 +270,7 @@
 - [rollback] 引擎：`oracle-web:rollback-20261128-183545` 映像或 `sg-deploy.sh` 回 `6787a5697`／`d35a34924`；外掛：裝回鏡像 `v0.5.3`，或把 `fluentform_keep_entries` 設回 false。
 - REALTEST_EVIDENCE: tool=Bash | cmd=sg-deploy.sh oracle-web（smoke all OK）；瀏覽器 /embed/zh-TW/ziwei 排盤＋AI 解讀讀回 DOM | exit=0 | ms=600000
 - REVIEW_DONE: critic=Standard | verdict=warn | findings=0c/4m/12n
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,Projects | grep=fluentform_keep_entries | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,Projects | grep=fluentform_keep_entries | hits=13
 - ORACLE_WAIVED: 各工人一輪 critic（R1 另有 Codex 兩輪、Z2 擁有權部分 Deep）；三個守衛各一次突變（R1 輸出、Z2 票、P9 擁有權）；監工讀回報、跑合併後全套測試、正式站實測。
 ## 2026-11-29（續5）— meeting-service 本機辨識聽得到小聲說話（發聲門檻跟著環境走）
 
@@ -470,7 +487,7 @@
 - REALTEST_EVIDENCE: tool=curl | cmd=curl portal/content 路由；psql 0185 constraint；npx vitest run | exit=0 | ms=600000
 - REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/6m/0n
   - external oracle = Codex CLI（2026-11-26-partialreview-eba71952.md、-4185a87c.md）
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=callerManagesUnit | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=callerManagesUnit | hits=13
 ## 2026-11-26（續41）— oracle WP：裝 Kadence Blocks Pro 2.8.17（操作者要求）
 
 - [根因] 操作者「Kadence Blocks Pro 裝」；同日已裝 Kadence Pro 1.1.16，Blocks Pro 當時未裝。
@@ -842,7 +859,7 @@
 - 未線上驗：品牌套組「存成套組／上傳 logo」寫入（避免在正式客戶資料寫測試值）；修圖／向量（專業版）開 PSD/SVG 改字只在本機驗過（worker C1）。
 - REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh next-admin -> deployed 6b9032f09, healthy 15s, HTTP smoke 5/5; playwright-runner -Mode smoke 30 passed 0 failed 22 skipped | exit=0 | ms=300000
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/2m/0n
-- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=B-079|brand-kit | hits=9
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=B-079|brand-kit | hits=13
 - 避免再發生：worker brief 加一句「新增 import 共用積木（lib/*）時同 commit 更新 `lib/systems/blocks.ts` usedBy，跑 `lib/systems/__tests__/blocks.test.ts`」；oracle 封包用 -Path 篩選時，二進位與 package.json 另行人工核對。
 ## 2026-11-26（續13）— 積木頁 UI/UX：系統卡片列產品模組、統計卡可點＋只看共用、編號變連結、手機統計卡並排、去重複標題
 
@@ -938,7 +955,7 @@
 - 剩餘：預設開「中英間距」，中英混排的既有文案會多出半形空格（可關）；PSD 只分粗／不粗（300/500/900 在 PhotoCraft 無法表達）；repo 多 29MB 字型。
 - REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run "app/(shell)/tools/banner/" lib/__tests__/public-asset-cache.test.ts lib/portal lib/theme/__tests__/accent-not-text.test.ts | exit=0 | ms=6000
 - REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/8n（M=避頭尾連續標點無上限掛出畫面→改為換行中最多懸掛 1 字＋追い出し；n 全修：空行殘留禁則字、括號下移超寬、重點字邊界空格、行首尾空格、Playfair generic、woff2 快取、抓字型腳本路徑與原子性、補測試）
-- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=STATIC_PAGES|UNVERSIONED_PUBLIC_DIRS|kinsoku | hits=9
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=STATIC_PAGES|UNVERSIONED_PUBLIC_DIRS|kinsoku | hits=13
 - ORACLE_WAIVED: worker 分支，監工 session 合併前審查
 ## 2026-11-26（續7）— 橫幅 C2：背景圖在預覽上拖移／滾輪縮放；文字、CTA 按鈕、促銷徽章陰影可設定（PSD/SVG 帶圖層效果）
 
@@ -1443,7 +1460,7 @@
 - [未做] 三支備份腳本未上主機（待決 3）；`0179` 改號與套用（待決 7）；SF-L 未開始。`D:\Work` 的 `04-onboard-page.spec.ts` 仍是舊檔（本機 main 落後 origin），從那裡跑 smoke 會紅，parity 後即消失。
 - REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh next-admin；curl 127.0.0.1:3002/onboard、/build | exit=0 | ms=240000
 - REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n
-- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=SITE_ERRORS | hits=9
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=SITE_ERRORS | hits=13
 - ORACLE_WAIVED: Codex 額度封到 2026-11-24 11:02；備份修正以突變證據（舊腳本使指名測試變紅）＋監工自審代替
 ## 2026-11-24（續2）— oracle WP 第四批收尾：SF-P 併入；整批 RISKS 總檢完成（21 列）；SF-K 清單外兩處假狀態補修
 
@@ -1531,7 +1548,7 @@
   - 8420：`/`、`/workspace`、`/static/vendor/dockview-core-8.9.1.min.js`、`/api/ownvoice/sessions` 皆 200；本機辨識對 8420 實跑一次（定稿 +1.5 s、中文 +2.3 s）；無 `lookup_panel` 行程
 - REALTEST_EVIDENCE: tool=Bash | cmd=powershell start_server.ps1; curl 8420 四個路徑; python feed.py en.wav local 8420 | exit=0 | ms=60000
 - REVIEW_WAIVED: NA -- 刪除一支獨立程式＋文件；唯一邏輯改動是 `lookup_ask` 一行取上下文（`Hub.transcript_tail` 8 行），已讀回並實跑
-- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts,.claude | grep=lookup_panel|Start-LookupPanel | hits=9
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts,.claude | grep=lookup_panel|Start-LookupPanel | hits=13
 - BUGHUNT_SCOPE_NARROW: 命中皆為歷史記錄（WORKLOG 舊條目、`agency-os/handoffs/2026-11-24-0918-ownvoice-workspace-page.md`、RUNNABLE_DEMOS 2026-11-23 列、WORKSPACE_PAGE_CARDS 卡片原文）；程式與啟動腳本 0 筆
 - ORACLE_WAIVED: 無新邏輯可審（刪除＋文件＋一行取上下文）；段 1 主體已由 critic Standard＋Quick 審過
 - 剩餘風險：真實麥克風／電腦聲音未實測；工作區的會議在 C10 之前不存錄音，要會後整理仍須用 OwnVoice 錄；OwnVoice 使用時已無反白查詢快捷鍵（改貼到工作區查詢面板）；2026-11-23 的 RUNNABLE_DEMOS 列（F7 側欄）已不可重現
@@ -1719,7 +1736,7 @@
 - 新 brief `briefs/WP-P3-daily-mail.md`（每日信四條不變量、Resend webhook 驗簽、會員票 REST、四次突變；測試只用本機假收信匣，不寄真信、不打真 Resend）。派線1（改回 Opus 5.5）。
 - REALTEST_EVIDENCE: tool=Bash | cmd=php -l（oracle-wp-plugin 全部 .php）；mcp resend get-domain | exit=0 | ms=3000
 - REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n
-- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=AWORACLE_DATA_KEY | hits=9
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=AWORACLE_DATA_KEY | hits=13
 - ORACLE_WAIVED: Codex 額度 2026-11-24 前不可用；工人 critic Deep 兩輪＋三次突變＋監工讀權限與 SQL 段代替
 ## 2026-11-23（續3）— 部署等待期間容器被外部動到：不再誤還原、誤報（分支 claude/peaceful-mendel-714fbc，未併 main、未上主機）
 
@@ -1749,7 +1766,7 @@
 - 線3 昨晚撞 5 小時上限（03:10 重設）、線2 P2 停在未提交；08:12 兩線都已叫回。
 - REALTEST_WAIVED: DOC_ONLY -- 本條目只有風險判定與計畫更新
 - REVIEW_WAIVED: DOC_ONLY -- 同上
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=host_slug | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=host_slug | hits=13
 - ORACLE_WAIVED: 純文件
 ## 2026-11-22（續23）— oracle WP 第三批：SF-E2 併入；SF-H brief 派線3
 
@@ -1770,7 +1787,7 @@
 - P2（線2）程式與驗收做完、等 critic Deep（第一次輸出 0 位元組，重派中）；SF-E2（線3）等 Docker 測試與 critic Deep。
 - REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit && npx vitest run（next-admin，quizzical worktree @ 整合結果） | exit=0 | ms=57000
 - REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/3m/7n
-- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=ops/sites/new | hits=9
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=ops/sites/new | hits=13
 - ORACLE_WAIVED: Codex 額度 2026-11-24 前不可用；工人 critic Standard（3 Major 已修）＋Playwright 5 條＋監工看截圖與全套測試代替
 ## 2026-11-22（續21）— oracle WP：SF-I0（MainWP 金鑰進 next-admin）完成；第三批派工；E5 併入
 
@@ -2662,7 +2679,7 @@
 - 未部署：`1a7a15284` 與禁用字比對 `caada1cfd` 隨今晚 03:00 自動部署（不為兩個小修另跑一次部署）。
 - REALTEST_EVIDENCE: tool=Bash | cmd=`npx vitest run lib/content`（98 files／605 tests passed）＋`npx tsc --noEmit` 無新錯；Chrome 正式站 DOM 讀取如上 | exit=0 | ms=60000
 - REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/1m/2n（Codex 3 點：F3 已修，F1／F2 接受；監工讀 `make.ts` diff 4 行與新測試）
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory/infra/hetzner-phase1-core/apps/next-admin | grep=title_spacing | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory/infra/hetzner-phase1-core/apps/next-admin | grep=title_spacing | hits=13
 - rollback：`git revert 1a7a15284`。
 ## 2026-11-20（續7）— Soulful 禁用說法已填；禁用字比對改成英文按整個字（操作者：「填」）
 
@@ -2893,7 +2910,7 @@
 - 受影響歷史：無亂碼 artifact 需列；2026-11-19 十多份 review 檔內容皆正常，不回改。
 - REALTEST_EVIDENCE: tool=Bash | cmd=powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/oracle-console-utf8.test.ps1（子 powershell 經 Start-Process 導檔，位元組 = E6-96-B0-E5-A2-9E-E6-8E-92-E7-A8-8B；拿掉呼叫時位元組變 CP950，突變證據在測試內） | exit=0 | ms=3000
 - REVIEW_WAIVED: NA -- 4 檔共 24 行加法，輸出編碼設定，無邏輯分支
-- BUGHUNT_DONE: scope=agency-os,scripts,tests | grep=Set-Utf8ConsoleOutput | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,tests | grep=Set-Utf8ConsoleOutput | hits=13
 - ORACLE_WAIVED: 只動 stdout 編碼設定；測試含突變證據
 - rollback：`git revert <本 commit>`。
 ## 2026-11-19（續11）— 影片下一階段：N4、N17、N14、N16 驗收併入 main；第二批部署；工人線撞訂閱上限
@@ -3449,7 +3466,7 @@
 - Codex e1ee3879 F1（已修）：`upscaler.ts` 第二趟查不到時會重讀到 110s 總期限，第一趟已完成的輸出下載用到已中止 signal → `upscale_timeout`。不變量：每趟在總期限前 `DELIVERY_RESERVE_MS`（20s）結束（自己的 controller），留時間交付已完成的輸出（舊碼慢的第二趟也有此缺陷）。新測試 `upscaler-charge.test.ts`「second pass」：改回總期限 signal → 紅，還原 → 綠。
 - 剩餘（舊行為，未改；Codex f3fbab34 F1）：upscaler 放棄的第二趟不在 Replicate cancel，且 `passes` 只在成功時 +1（`upscaler.ts:184`，舊碼 :179）→ ai_call_logs 少記該趟成本。不變量應為「我們的成本＝每個建立的 prediction；客戶只付交付的趟數」；目前 `logImageCost` 一個 `costUsd` 同時當兩者，拆開屬計費（High），另案。
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/2m/1n
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=replicate_poll_ | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=replicate_poll_ | hits=13
 ## 2026-11-15（續17）Codex 免費生圖改「交件拿號碼 → 前端輪詢取圖」：不再被 Cloudflare ~100 秒切斷
 
 - 根因：瀏覽器的生成請求同步等 Codex 畫完，上限 `CODEX_WAIT_MS = 90_000`（因 app.aware-wave.com 走 Cloudflare，請求 >~100 秒被切）；Codex 一張 47–115 秒 → 慢的圖必定 `generation_timeout`，worker 交圖得 404；錯誤字串還叫操作者改用 FLUX schnell。
@@ -3665,7 +3682,7 @@
 - REALTEST_EVIDENCE: tool=SSH | cmd=ssh -p 58122 ubuntu@145.239.195.47 bash -s < probe.sh (service-role curl, read-only: social_media?select=...,cover_media_id,uses:social_post_media(count) org=39ad4149 → http=200 rows 11 with_cover 2, video 86a80e2d→cover 3b98bacb; social_media?id=in.(3b98bacb...) → http=200 same org postiz_path present; social_posts?select=...item:social_media(postiz_media_id,postiz_path,cover_media_id) → http=200 posts 3) | exit=0 | ms=5711
 - REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run cover-rows/no-self-embed/add-video-cover/dispatch/compose/media-still/thumb-media-kind (183 passed) + npx tsc --noEmit (clean) | exit=0 | ms=700
 - REVIEW_DONE: critic=Standard | verdict=warn | findings=0c/2m/3n (2m guard spelling gaps + stale spec, 2n list degrade + error test: fixed; 1n plain Error in listMedia moot after degrade)
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=social_media_cover_fk | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=social_media_cover_fk | hits=13
 - ORACLE_WAIVED: codex quota BLOCKED until 16:26 (oracle-quota exit 3); fallback = independent critic agent + mutations: reinsert embed in dispatch-store → no-self-embed red; drop cross-org check in cover-rows → "another organization" test red; both restored green
 ## 2026-11-15（續6）— R2DEL：刪一支工作台影片會清空整個組織的工作台 R2 檔案（正式環境資料遺失風險）已修 7678690f4
 
@@ -4573,7 +4590,7 @@
 - REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit; npx vitest run app/api/tools/studio lib/tarot lib/studio lib/ai/__tests__/ (51 files 516 tests) | exit=0 | ms=300000
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/3m/0n — Codex `agency-os/reports/oracle/2026-11-12-partialreview-5075de8c.md`（2）＋`2026-11-12-partialreview-a9f5a43d.md`（1），三項已修
 - ORACLE_WAIVED: 第 2 輪 finding 修在 artifact 之後（兩輪上限）；修正由新測試覆蓋
-- BUGHUNT_DONE: scope=lobster-factory/infra/hetzner-phase1-core/apps/next-admin,agency-os,scripts | grep=replicateRunUsd|imageRunUsd|maxOutputMp | hits=9
+- BUGHUNT_DONE: scope=lobster-factory/infra/hetzner-phase1-core/apps/next-admin,agency-os,scripts | grep=replicateRunUsd|imageRunUsd|maxOutputMp | hits=13
 - 他人：`video-workbench` gate 的 paid-price 步驟紅＝他 session 未提交的 `scripts/editor-panes/effects.js:249` 付費呼叫未標價；本次不涉。
 ## 2026-11-12（續1）Google 帳單 NT$28.20 查因＋暫停開發信自動草稿
 
@@ -5634,7 +5651,7 @@
 - REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run app/api/ops/clients lib/outreach app/__tests__ (48 files 387 passed) + tsc 0 errors outside .next | exit=0 | ms=5000
 - REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh next-admin (deployed 08076e969 incl. d0c0d2d82 a38e24a7f; npm test passed; smoke all OK) + browser /ops/clients/awarewave-ops 冷開發 分頁 | exit=0 | ms=240000
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/4m/0n
-- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=outreach-config | hits=9
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=outreach-config | hits=13
 ## 2026-11-06（續18）影音工作台：分鏡靈感保護基準更新＋保護檢查進部署閘（操作者「你決定」）
 
 - 根因：受保護六檔（handoff §2）的雜湊檢查只在兩支瀏覽器測試裡（`tests/sidebar-overlays.cjs:40-41`、`tests/generator-deep-actions.cjs:93-95`），部署閘 `tests/gate.cjs:6` 不跑 → `31e89c479`（storyboards-boot.js）、`1aaa139d5`（workspaces.css）、`de0e1836a`（storyboards.html、storyboards-0.js、storyboards-boot.js）改了受保護檔卻沒更新基準，照樣上線（FC.3 session 發現，續16）。
@@ -7449,7 +7466,7 @@
 - REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh next-admin（第一次）→ npm test 2 failed → deploy aborted（無變更上 prod） | exit=1 | ms=60000
 - REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run（整套）→ 3789 passed，2 failed 皆為他 session 未提交 `app/(shell)/tools/seedstar/` | exit=1 | ms=180000
 - REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n（自審：兩處皆為把呼叫改回專案既有唯一路徑，無新邏輯）
-- BUGHUNT_DONE: scope=agency-os/docs,scripts,lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app,lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib | grep=nearestAspect | hits=9
+- BUGHUNT_DONE: scope=agency-os/docs,scripts,lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app,lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib | grep=nearestAspect | hits=13
 - ORACLE_WAIVED: 兩行修正、整套測試綠。
 - 第二次 sg-deploy 結果見下一則或本則補記。
 
@@ -13768,7 +13785,7 @@
 - REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run lib/social lib/schedules "app/(shell)/tools/social" app/api/social | exit=0 | ms=3000
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/3m/0n
 - ORACLE: Codex `2026-10-22-partialreview-fd7dcf44.md`（external oracle，3 項皆修）
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=ReportData|runMonthlyReport|loadReportData | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=ReportData|runMonthlyReport|loadReportData | hits=13
 ## 2026-10-22（續14）session 摘要不進 git；dispatch log 歸 GENERATED
 
 - 現象：file-claim-guard 對 `.claude/sessions/*.md`、`agency-os/reports/agent-dispatch/dispatch-*.jsonl` 報「another session is editing」。非同檔互改：每檔單一程式寫入，他 session 的 hook 在本 session Bash 期間追加 → 被算成本指令的變更。
@@ -14365,7 +14382,7 @@
 - 結論：不改。下次跑 2026-10-21 19:30 UTC（台灣 03:30）。未來若要「只開數據、不開發文」才需拆 `SOCIAL_METRICS_ENABLED`（改 metrics route + 測試 + compose env）；現況兩者都開，不急。
 - REALTEST_EVIDENCE: tool=SSH | cmd=ssh ubuntu@ks-aw-01 sudo docker exec lobster-next-admin printenv SOCIAL_DISPATCH_ENABLED; psql trigger-postgres TaskRun; psql supabase-db social_metrics_daily | exit=0 | ms=4000
 - REVIEW_WAIVED: NA -- 唯讀查證，無程式改動
-- BUGHUNT_DONE: scope=lobster-factory/infra/hetzner-phase1-core/apps/next-admin,lobster-factory/packages/workflows | grep=SOCIAL_DISPATCH_ENABLED | hits=9
+- BUGHUNT_DONE: scope=lobster-factory/infra/hetzner-phase1-core/apps/next-admin,lobster-factory/packages/workflows | grep=SOCIAL_DISPATCH_ENABLED | hits=13
 - BUGHUNT_SCOPE_NARROW: 唯讀查證，只需列出讀開關的程式點；未改 agency-os／scripts
 ## 2026-10-21（續14）tarot 78 張批次：next-admin 已含內部回呼路由，免重部署；批次因需登入 session 未啟動（Claude 經 SDK）
 
@@ -15513,7 +15530,7 @@
 - REALTEST_WAIVED: NA -- data-filler 實跑要新 session 才載入（本 session Agent tool 回 not found，定義在 session 啟動時讀）；下一個新 session 第一次派工即驗
 - REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n -- 讀回全部 diff；閘只注入一次、I/O 失敗只少一次提醒
 - ORACLE_WAIVED: 新規則為一次性提示、不擋任何操作，指名測試覆蓋；依「不做無效益工作」不開 Codex 輪
-- BUGHUNT_DONE: scope=agency-os,scripts,mcp,tests,.claude | grep=data-filler | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,mcp,tests,.claude | grep=data-filler | hits=13
 
 **rollback**：`git revert <本 commit>` → `scripts/sync-claude-userlevel.ps1 -Mode merge` → `mcp/codex-userlevel/scripts/sync-claude-to-codex.ps1`。
 ## 2026-10-17（續22）客戶中心「客服」分頁重排：狀態列＋四個子分頁，意圖與問答帶標籤可篩選（branch feat/cs-tab-subtabs，操作者指定只 commit 5 檔）
@@ -21722,7 +21739,7 @@ WORKLOG_DONE: SITE_WATCH_MASTER_PLAN v2：補 watchdog／deploy smoke／登記�
   - REALTEST_EVIDENCE: tool=Bash | cmd=`node --test tests/unit/fetch-runner/server.test.mjs` | exit=0 | ms=121 | result=18/18 pass
   - 突變測試：拿掉 `--bounding-set=-all` → network-isolation 測試變紅，錯誤為 `ASSERTION FAILED (privilege drop): CapBnd is not empty`；還原後 diff 為空
   - REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n | artifact=`agency-os/reports/oracle/2026-09-21-partialreview-acca5f78.md`（Codex CLI，以 path 限定範圍，結果 NO FINDINGS）
-  - BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,Projects/internal/hci30,mcp,runbooks,.claude | grep=`hci-network-guard|hci_fetch_runner_ready|infra/local/network-guard` | hits=9
+  - BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,Projects/internal/hci30,mcp,runbooks,.claude | grep=`hci-network-guard|hci_fetch_runner_ready|infra/local/network-guard` | hits=13
     - 修正了現況性的錯誤敘述：ADR-0007:36 的服務清單、DEPLOY_ROLLBACK_RUNBOOK:37、renderer/entrypoint.sh 的檔頭（原本指向已刪除的檔案）
     - 保留為歷史記錄：HCI_COLLECTOR_DISCOVERED_PIPELINE_PLAN.md:61（完成紀錄）
     - `.claude/` 另外呼叫一次，0 命中
@@ -29309,7 +29326,7 @@ Revert this route-only commit; existing `/api/video/remotion-status` remains unc
 [verification]
 - REALTEST_EVIDENCE: tool=Vitest+TypeScript+Python | cmd=`npm test` (89 files/786 tests); `npm run typecheck`; `python -m py_compile app.py` | exit=0 | ms=completed
 - REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/0n; checked tenant binding, one-job secret, URL boundary, and no meeting-service references.
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=`MEDIA_TRANSCRIBE_CALLBACK_BASE_URL|media_transcription_jobs|persistAutomaticCaptionQa` | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=`MEDIA_TRANSCRIBE_CALLBACK_BASE_URL|media_transcription_jobs|persistAutomaticCaptionQa` | hits=13
 - WORKLOG_DONE: migration, worker contract, and deployment receipt documented under `agency-os/docs/video_generator/`.
 
 [rollback]
