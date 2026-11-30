@@ -1,4 +1,18 @@
 # Worklog
+## 2026-11-30（續7）— 影片工作台 W18：轉場長度可選（0.5／1／1.5／2 秒）＋國際對標路線圖
+
+- 根因：轉場長度寫死 0.5 秒（`projects-0.js` 標籤「轉場（0.5 秒）」、`savedBookend` `transitionSeconds: 0.5`；`EpisodeSpine.setBookends` join 也寫死 0.5）→ 操作者覺得溶解太急。
+- 修法（main `a28a581b9`）：⑤ 與快速輸出／一鍵成片共用一排「轉場長度」按鈕；長度存在 `episode.join`（`setBookends` 收 `transitionSeconds`，0.2–2 秒）；新設定預設 1 秒，舊集數照舊 0.5（`bookendTransitionSeconds`）；編輯片頭／剪輯器新建片頭沿用該集長度。
+- Codex 第 1 輪 1 項成立：轉場不短於片頭／片尾會被 video-service `_join_bookends` 拒絕 → 一條規則 `EpisodeSpine.joinProblem`，`setBookends` 對所有寫入者拒絕、兩個視窗與編輯片頭先說明。
+- 路線圖：`agency-os/handoffs/2026-11-29-video-story-consistency/ROADMAP.md`；操作者版 https://claude.ai/artifact/LX2zpbvUVWB7wDX5QFEkEe 。研究只讀不付費；付費實測項（30 秒 Kling 4.0 約 NT$150、Seedance 2.5 約 NT$222、Omni 延長 NT$55、運鏡驗證 NT$450、對嘴 NT$45）等操作者決定。
+- 避免再發生：長度與種類的合法組合由 spine 單一規則判斷（同一處給頁面與寫入用），不在各頁面各寫一份。
+
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench（deployed a28a581b9，gate 含 backend.cjs PASS，smoke 全 OK）；線上專案「實測｜深夜的塔羅牌」快速輸出 片頭片尾不要＋溶解 1 秒（免費）→ 第 7 版 16.375 秒；容器內 ffmpeg freezedetect=n=-60dB:d=0.5 → 0 次、blackdetect 0、scene>0.3 硬切 0；fps=2 抽格 3 個接縫皆約 1 秒溶解、無重播 | exit=0 | ms=600000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/0n
+  - external oracle = Codex CLI round 1 `agency-os/reports/oracle/2026-11-30-review-baf9a9d6.md`（1 項已修）
+- ORACLE_WAIVED: Codex 第 2 輪額度用完（至 2026-11-30 18:21）→ 書面自審 `agency-os/reports/oracle/2026-11-30-selfreview-w18.md`＋突變（拔 joinProblem 守衛 → w18 紅，還原綠）
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=transitionSeconds | hits=104
+- BUGHUNT_SCOPE_NARROW: 改動只在 video-workbench；`transitionSeconds` 其餘命中為讀取端（quick-render.cjs、editor-export-dialog.js、bookends.js join）與測試，均接受任意 0.2–2 秒
 ## 2026-11-30（續6）— 影片工作台 W17：專案頁第 ⑤ 步直接設片頭片尾＋轉場，快速輸出／一鍵成片帶入
 
 派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/briefs/W17.md`。commit `b8bffac50`。
