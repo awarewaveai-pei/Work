@@ -7,6 +7,8 @@ import { useEffect, useMemo, useState } from "react";
 import BannerStudio from "./BannerStudio";
 import type { BannerStaffApi } from "./banner-state";
 import { roleHeader } from "@/lib/ops-role";
+import { fetchAwaitingCodex } from "@/lib/studio/codex-wait";
+import TextChainButtons from "@/components/tools/TextChainButtons";
 import type { PickOrg } from "../../ops/clients/nav-orgs";
 import { OrgPicker } from "../../ops/clients/OrgPicker";
 
@@ -33,16 +35,26 @@ function SaveOrgPicker({ selected, onPick }: { selected: string | null; onPick(o
   );
 }
 
-const staffCalls: Omit<BannerStaffApi, "subscriptionOwner"> = {
-  scriptForge: (task, fields, model) => fetch("/api/tools/script-forge", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...roleHeader("operator") },
-    body: JSON.stringify({ module: "banner", task, fields, model }),
-  }),
+const staffCalls: Omit<BannerStaffApi, "subscriptionOwner" | "chainControl"> = {
+  scriptForge: async (task, fields, model, chain) => {
+    const sub = !!chain && chain.chain !== "api";
+    const init: RequestInit = {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...roleHeader("operator") },
+      body: JSON.stringify({ module: "banner", task, fields, model, ...(sub ? { chain: chain.chain, claudeModel: chain.claudeModel, codexModel: chain.codexModel } : {}) }),
+    };
+    if (!sub) return fetch("/api/tools/script-forge", init);
+    // a subscription chain is a laptop job (202 + poll) whose result is {ok, text}: handed back as the text body the API
+    // stream would have been, so reading / retrying / errors stay one path
+    const res = await fetchAwaitingCodex("/api/tools/script-forge", init, { waitingText: "筆電寫作中…" });
+    const j = await res.json().catch(() => null) as { ok?: boolean; text?: string; error?: string } | null;
+    return new Response(j?.ok && typeof j.text === "string" ? j.text : `\n[ERROR] ${j?.error ?? `subscription_failed_${res.status}`}`);
+  },
   SaveOrgPicker,
 };
 
 export default function BannerStudioStaff({ owner }: { owner: boolean }) {
-  const staff = useMemo<BannerStaffApi>(() => ({ ...staffCalls, subscriptionOwner: owner }), [owner]);
+  const staff = useMemo<BannerStaffApi>(() => ({ ...staffCalls, subscriptionOwner: owner,
+    chainControl: (value, onChange, disabled) => <TextChainButtons {...value} onChange={onChange} lane="owner" owner={owner} disabled={disabled} /> }), [owner]);
   return <BannerStudio staff={staff} />;
 }

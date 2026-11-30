@@ -18,6 +18,7 @@ import {
 } from "../banner-state";
 import { SUBSCRIPTION_LABEL, SUBSCRIPTION_MODEL, candidatesLabel, compositeModel, guardOnDrawn, isSubscription, modelLabel, sceneSourceOf } from "../scene-flow";
 import type { StudioModel } from "@/lib/studio/model-options";
+import { DEFAULT_SUB_CLAUDE_MODEL, DEFAULT_SUB_CODEX_MODEL, type ChainChoice } from "@/lib/ai/text-model-options";
 import type { StepSlot } from "./order";
 import { SceneCountRow, ScenePicker, type SceneFlowHandle } from "./SceneFlow";
 import { StepCard, type StepCtx } from "./ui";
@@ -86,7 +87,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
         };
         // C10: an answer that does not parse is asked once more; still broken = an error naming what was billed
         const got = await askJsonWithRetry(async () => {
-          const res = await staff.scriptForge("design", fields, designModel);
+          const res = await staff.scriptForge("design", fields, designModel, textChain);
           if (!res.ok || !res.body) throw new Error(`設計生成失敗（${res.status}）`);
           return readAiStream(res);
         }, () => setAiRetrying("design"));
@@ -138,6 +139,12 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
 
   // card C9: the model each AI button runs on (visible buttons, NT$ per call shown); defaults from the 2026-11-26 bake-off
   const [copyModel, setCopyModel] = useState<BannerAiModel>(DEFAULT_COPY_MODEL);
+  // operator 2026-11-30 (「文案和設計模型也要一起走 GPT 訂閱」): her copy / design run on her GPT (Codex) subscription like the
+  // scene pictures; the API only when it cannot
+  const [textChain, setTextChain] = useState<ChainChoice>(() => ({ chain: staff.subscriptionOwner ? "codex+api" : "api",
+    claudeModel: DEFAULT_SUB_CLAUDE_MODEL, codexModel: DEFAULT_SUB_CODEX_MODEL }));
+  const viaSub = textChain.chain !== "api";
+  const textPrice = (ntd: number) => (viaSub ? `訂閱 0 元，不行才走 API ${ntdLabel(ntd)}` : ntdLabel(ntd));
   const [designModel, setDesignModel] = useState<BannerAiModel>(DEFAULT_DESIGN_MODEL);
   // C10: the AI button whose answer did not parse and is being asked once more
   const [aiRetrying, setAiRetrying] = useState<"copy" | "design" | null>(null);
@@ -160,7 +167,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
       const platform = `${p.use}（${p.where}）`;
       const fields = { platform, label: presetLabel(s.preset), w: p.w, h: p.h, tone: s.copyTone, brief: s.copyBrief };
       const got = await askJsonWithRetry(async () => {
-        const res = await staff.scriptForge("copy", fields, copyModel);
+        const res = await staff.scriptForge("copy", fields, copyModel, textChain);
         if (!res.ok || !res.body) throw new Error(`文案生成失敗（${res.status}）`);
         return readAiStream(res, (full) => setS((prev) => ({ ...prev, copyStream: full })));
       }, () => setAiRetrying("copy"));
@@ -201,17 +208,21 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
             ))}
           </div>
         </div>
+        {staff.subscriptionOwner && (
+          staff.chainControl(textChain, setTextChain, s.designing || s.copyGenerating)
+        )}
+        {viaSub && <span className="form-hint" style={{ margin: 0 }} data-testid="banner-ai-api-fallback">下面兩列＝訂閱都不能用時才改走的 API 模型。</span>}
         {modelRow("文案模型", copyModel, setCopyModel, "copy")}
         {modelRow("設計模型", designModel, setDesignModel, "design")}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button title={needBrief ?? why("video.script")} className="btn btn-primary" disabled={(s.copyGenerating || s.designing || !s.copyBrief.trim()) || !canUse("video.script")}
             onClick={generateCopy} data-testid="banner-ai-copy">
-            {aiRetrying === "copy" ? "重試中…" : s.copyGenerating ? "生成中…" : `生成文案（${ntdLabel(bannerCallNtd(copyModel, "copy"))}）`}
+            {aiRetrying === "copy" ? "重試中…" : s.copyGenerating ? "生成中…" : `生成文案（${textPrice(bannerCallNtd(copyModel, "copy"))}）`}
           </button>
           {(() => {
             const off = (s.designing || s.generating || flow.busy || s.copyGenerating || !s.copyBrief.trim() || brand.status === "loading") || !canUse("video.script") || !!scenesBlocked;
             const busyText = aiRetrying === "design" ? "重試中…" : s.designing ? "設計中…" : flow.busy ? "場景生成中…" : brand.status === "loading" ? "正在載入品牌色…" : null;
-            const design = ntdLabel(bannerCallNtd(designModel, "design", picked.length));
+            const design = textPrice(bannerCallNtd(designModel, "design", picked.length));
             const label = (scenes: string) => busyText ?? `✨ AI 一鍵設計整張（${drawsScenes ? `設計 ${design} ＋ 場景候選 ${flow.count} 張，${scenes}` : design}）`;
             return (<>
               <button title={needBrief ?? scenesBlocked ?? why("video.script")} className="btn btn-primary" disabled={off}
@@ -228,6 +239,8 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
           })()}
         </div>
         {needBrief && <p className="form-hint" style={{ margin: 0, color: "var(--badge-red-text)" }} data-testid="banner-ai-need-brief">{needBrief}。</p>}
+        {/* the page's error line is at the top, out of sight from here (operator 2026-11-30: 「按下去 沒有顯示」) */}
+        {s.error && <p className="form-hint" style={{ margin: 0, color: "var(--badge-red-text)" }} data-testid="banner-ai-error">⚠ {s.error}</p>}
         {drawsScenes ? (
           <>
             <SceneCountRow flow={flow} label={(n) => candidatesLabel(sceneModel, hasProduct, n)} />

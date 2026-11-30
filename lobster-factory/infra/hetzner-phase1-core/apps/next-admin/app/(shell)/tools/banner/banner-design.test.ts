@@ -2,7 +2,7 @@
 // no layouts, and the server's design prompt is the single-size one.
 import { describe, expect, it } from "vitest";
 import { forgePrompt } from "@/lib/script-forge/modules";
-import { askJsonWithRetry, designPlan, parseAiJson, sanitizeCopyVariants, type SizeSpec } from "./banner-design";
+import { aiFormatError, askJsonWithRetry, designPlan, parseAiJson, sanitizeCopyVariants, type SizeSpec } from "./banner-design";
 import type { PresetKey } from "./banner-state";
 import { COMPOSITION } from "./composition";
 
@@ -96,5 +96,27 @@ ${body}
     expect(got).toEqual({ ok: true, value: want, calls: 2 });
     expect(calls).toBe(2);
     expect(retried).toBe(1);
+  });
+});
+
+describe("AI 服務拒絕（正式站 2026-11-30：Claude 餘額不足被說成格式錯誤、已計費）", () => {
+  const refusal = "\n[ERROR] 400 Your credit balance is too low to access the Anthropic API.";
+  it("只有 [ERROR]、沒有回答：不重問，說出原因、未計費", async () => {
+    let calls = 0, retried = 0;
+    const got = await askJsonWithRetry(async () => { calls++; return refusal; }, () => { retried++; });
+    expect(calls).toBe(1);
+    expect(retried).toBe(0);
+    if (!("raw" in got)) throw new Error("expected a failure");
+    expect(got.refused).toBe(true);
+    const msg = aiFormatError(got, 2);
+    expect(msg).toMatch(/^Claude API 帳戶餘額不足/);
+    expect(msg).not.toMatch(/已計費|格式錯誤/);
+  });
+  it("有回答但壞掉：照舊重問一次、標已計費", async () => {
+    let calls = 0;
+    const got = await askJsonWithRetry(async () => { calls++; return '{"headline": "壞掉'; });
+    expect(calls).toBe(2);
+    if (!("raw" in got)) throw new Error("expected a failure");
+    expect(aiFormatError(got, 2)).toMatch(/格式錯誤.*已計費/);
   });
 });

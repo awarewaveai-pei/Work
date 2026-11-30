@@ -739,3 +739,17 @@ describe("R4-L 一鍵就畫（操作者：先按 GPT 訂閱生圖，再按一鍵
     expect(ai).toContain("await drawHere(applied, scenesWanted, sceneSourceOf(applied))");
   });
 });
+
+describe("banner 文案／設計走訂閱（操作者：我就不是用 api）", () => {
+  const read = (f: string) => readFileSync(join(__dirname, f), "utf8");
+  it("擁有者預設先走訂閱、兩個呼叫都送走法；非擁有者只走 API；訂閱結果當成同一份文字讀", () => {
+    const ai = read("steps/StepAi.tsx"), staff = read("BannerStudioStaff.tsx");
+    expect(ai).toContain('chain: staff.subscriptionOwner ? "codex+api" : "api"');
+    expect(ai).toContain('staff.scriptForge("design", fields, designModel, textChain)');
+    expect(ai).toContain('staff.scriptForge("copy", fields, copyModel, textChain)');
+    expect(ai).toMatch(/\{staff\.subscriptionOwner && \(\s*staff\.chainControl\(/);
+    expect(ai).not.toContain("TextChainButtons"); // the design door may not reach the subscription APIs
+    expect(staff).toContain("fetchAwaitingCodex(\"/api/tools/script-forge\", init");
+    expect(staff).toContain("if (!sub) return fetch(");
+  });
+});

@@ -1,5 +1,6 @@
 // The banner design: its State, the blank design, sizes (C5 multi-size, C11 multi-select), templates, the AI design
 // sanitizer and the colour helpers. Moved from BannerStudio.tsx (R2-B1); no React here.
+import type { ChainChoice, ChainControl } from "@/lib/ai/text-model-options";
 import type { ComponentType } from "react";
 import {
   DEFAULT_CTA_SHADOW, DEFAULT_TEXT_SHADOW, loadImage,
@@ -929,9 +930,11 @@ export function sceneTextOf(s: State): string {
 export interface BannerStaffApi {
   /** The text model's streamed answer to `prompt` (the script-forge response). */
   /** One task of the server's banner module (lib/script-forge/modules.ts): the prompt is built there, not here. */
-  scriptForge(task: "design" | "copy", fields: Record<string, unknown>, model: BannerAiModel): Promise<Response>;
+  scriptForge(task: "design" | "copy", fields: Record<string, unknown>, model: BannerAiModel, chain?: ChainChoice): Promise<Response>;
   /** Card R3: which client's 我的設計 存到圖庫 saves into (staff work for a customer); null = 自用 (the default org). */
   SaveOrgPicker: ComponentType<{ selected: string | null; onPick(orgId: string | null, name?: string): void }>;
   /** R4-L 「GPT 訂閱生圖」: true only for the operator, decided by the server page (lib/tarot/subscription-owner.ts). */
   subscriptionOwner: boolean;
+  /** The 文字 AI 走法 buttons (staff page only: a design door may not reach the subscription APIs). */
+  chainControl: ChainControl;
 }

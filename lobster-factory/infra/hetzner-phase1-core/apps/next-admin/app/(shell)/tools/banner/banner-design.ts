@@ -161,7 +161,9 @@ function repairJson(s: string): string {
   }
   return out;
 }
-export type AiJson = { ok: true; value: unknown } | { ok: false; error: string };
+/** `refused` = the route's [ERROR] line came with no answer: the provider said no (balance, key, quota) -- asking again
+ *  only repeats it. */
+export type AiJson = { ok: true; value: unknown } | { ok: false; error: string; refused?: boolean };
 /** Parse the AI's answer: markers and code fences cut, the first complete object taken, common slips repaired. */
 export function parseAiJson(text: string): AiJson {
   let body = text;
@@ -172,7 +174,7 @@ export function parseAiJson(text: string): AiJson {
   }
   body = body.replace(/```(?:json)?/gi, "");
   const found = firstBalanced(body);
-  if (!found) return { ok: false, error: streamError || "no complete JSON object" };
+  if (!found) return streamError && !body.trim() ? { ok: false, error: streamError, refused: true } : { ok: false, error: streamError || "no complete JSON object" };
   for (const candidate of [found, repairJson(found)]) {
     try { return { ok: true, value: JSON.parse(candidate) }; } catch { /* try the repaired one */ }
   }
@@ -181,14 +183,16 @@ export function parseAiJson(text: string): AiJson {
 
 /** Ask, parse; an answer that does not parse is asked once more (same model, same fields). `raw` = the last answer text. */
 export async function askJsonWithRetry(call: () => Promise<string>, onRetry?: () => void):
-  Promise<{ ok: true; value: unknown; calls: number } | { ok: false; error: string; calls: number; raw: string }> {
+  Promise<{ ok: true; value: unknown; calls: number } | { ok: false; error: string; calls: number; raw: string; refused?: boolean }> {
   let raw = "";
   for (let calls = 1; calls <= 2; calls++) {
     if (calls === 2) onRetry?.();
     raw = await call();
     const parsed = parseAiJson(raw);
     if ("value" in parsed) return { ok: true, value: parsed.value, calls };
-    if (calls === 2) return { ok: false, error: "error" in parsed ? parsed.error : "JSON.parse failed", calls, raw };
+    const refused = "refused" in parsed && !!parsed.refused;
+    // a refusal (no answer, only the route's [ERROR]) is not asked again: the same call gets the same no
+    if (calls === 2 || refused) return { ok: false, error: "error" in parsed ? parsed.error : "JSON.parse failed", calls, raw, ...(refused ? { refused } : {}) };
   }
   return { ok: false, error: "unreachable", calls: 2, raw };
 }
@@ -208,7 +212,8 @@ export async function readAiStream(res: Response, onChunk?: (full: string) => vo
   return full + dec.decode();
 }
 /** The message after a retried answer still did not parse; the raw answer (first 2,000 characters) goes to the console. */
-export function aiFormatError(got: { error: string; calls: number; raw: string }, ntdPerCall: number): string {
+export function aiFormatError(got: { error: string; calls: number; raw: string; refused?: boolean }, ntdPerCall: number): string {
+  if (got.refused) return aiRefusal(got.error);
   console.error("[banner] AI answer did not parse:", got.error, got.raw.slice(0, 2000));
   return `AI 回傳格式錯誤（已重試一次），本次已計費${ntdLabel(ntdPerCall * got.calls)}`;
 }
@@ -327,3 +332,13 @@ export function refinePrompt(o: { base: string; line: string; product: boolean }
 /** AI 一鍵設計's scene choice: how many pictures it draws (operator 2026-11-27: pick one of several; default 3). */
 export const SCENE_COUNTS = [1, 2, 3] as const;
 export const DEFAULT_SCENE_COUNT = 3;
+
+/** The provider refused before answering (production 2026-11-30: Anthropic 「credit balance is too low」 shown as
+ *  「AI 回傳格式錯誤…已計費」): its reason in plain words. Nothing was generated, so nothing was billed -- except a
+ *  timeout, whose own message says what was kept. */
+export function aiRefusal(msg: string): string {
+  if (/credit balance/i.test(msg)) return "Claude API 帳戶餘額不足（要到 Anthropic 儲值），這次未計費。可改用上面的訂閱走法。";
+  if (/insufficient_quota|billing_hard_limit/i.test(msg)) return "OpenAI API 帳戶額度用完（要到 OpenAI 加額度），這次未計費。可改用上面的訂閱走法。";
+  if (/超過 \d+ 秒/.test(msg)) return msg;
+  return `AI 服務拒絕了這次請求（${msg.slice(0, 160)}），這次未計費。`;
+}
