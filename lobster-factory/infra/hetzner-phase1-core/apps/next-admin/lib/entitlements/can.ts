@@ -94,8 +94,8 @@ export function entitlementMode(env: Record<string, string | undefined> = proces
   return env.ENTITLEMENT_MODE === "enforce" ? "enforce" : "shadow";
 }
 
-/** Shadow mode covers AwareWave staff during rollout. A customer acting for itself (requestActor `client:<org>...`)
- *  always gets the real verdict, the debit and fail-closed errors: shadow would otherwise hand it unbought paid features. */
+/** Shadow mode covers AwareWave staff during rollout. A customer acting for itself (requestActor `client:<org>...`, or a
+ *  product service's usage by a client member, service-usage.ts billingActor) always gets the real verdict, the debit and fail-closed errors: shadow would otherwise hand it unbought paid features. */
 export function modeFor(d: Pick<GateDependencies, "mode">, actor: string): EntitlementMode {
   return actor.startsWith("client:") ? "enforce" : d.mode();
 }
