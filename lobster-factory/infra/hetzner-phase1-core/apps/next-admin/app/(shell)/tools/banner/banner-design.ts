@@ -344,5 +344,6 @@ export function aiRefusal(full: string): string {
   if (/credit balance/i.test(msg)) return "Claude API 帳戶餘額不足（要到 Anthropic 儲值），這次未計費。可改用上面的訂閱走法。";
   if (/insufficient_quota|billing_hard_limit/i.test(msg)) return "OpenAI API 帳戶額度用完（要到 OpenAI 加額度），這次未計費。可改用上面的訂閱走法。";
   if (/超過 \d+ 秒/.test(msg)) return msg;
+  if (msg.startsWith("訂閱沒能完成")) return `${msg}，這次未計費。`;
   return `AI 服務拒絕了這次請求（${msg.slice(0, 160)}），這次未計費。`;
 }

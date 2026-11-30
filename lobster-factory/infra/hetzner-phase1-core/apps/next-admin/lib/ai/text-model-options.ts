@@ -125,7 +125,8 @@ export function subTextSpec(model: unknown): SubTextSpec | undefined {
 }
 
 /** Channel chain, tried in order; a failed segment hands over to the next. The last segment is always an API model. */
-export const TEXT_CHAINS = ["claude+codex+api", "claude+api", "codex+api", "api"] as const;
+/** "codex" = the Codex subscription only, no API segment (banner 「GPT 訂閱」, operator 2026-11-30: never the paid API). */
+export const TEXT_CHAINS = ["claude+codex+api", "claude+api", "codex+api", "codex", "api"] as const;
 export type TextChain = (typeof TEXT_CHAINS)[number];
 /** A page's chain buttons, handed in by a staff page only: a product door's page closure may not reach the subscription
  *  APIs (lib/portal/__tests__/registry-code.test.ts). Absent = no buttons, the page sends API only. */
@@ -144,6 +145,6 @@ export function resolveTextChain(a: { chain: TextChain; apiModel?: unknown; clau
   const out: ChannelModel[] = [];
   if (a.chain.startsWith("claude")) out.push(pick(a.claudeModel, "claude", DEFAULT_SUB_CLAUDE_MODEL));
   if (a.chain.includes("codex")) out.push(pick(a.codexModel, "codex", DEFAULT_SUB_CODEX_MODEL));
-  out.push(normalizeAiTextModel(a.apiModel));
+  if (a.chain.endsWith("api")) out.push(normalizeAiTextModel(a.apiModel));
   return out;
 }

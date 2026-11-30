@@ -49,7 +49,7 @@ describe("runTextChain", () => {
     } };
   };
 
-  it.each(TEXT_CHAINS)("%s: every subscription segment down -> the API answers, each skip recorded in order", async (chain) => {
+  it.each(TEXT_CHAINS.filter((c) => c.endsWith("api")))("%s: every subscription segment down -> the API answers, each skip recorded in order", async (chain) => {
     const models = resolveTextChain({ chain, apiModel });
     const { tried, handlers } = run(models);
     const out = await runTextChain(models, handlers);
@@ -88,5 +88,18 @@ describe("runTextChain", () => {
   it("a skip as the page shows it", () => {
     expect(skipNote({ model: "sub-claude-haiku", error: "sub_worker_offline" })).toEqual({ model: "sub-claude-haiku", error: "sub_worker_offline", reason: "Claude 訂閱 Haiku：筆電離線" });
     expect(skipNote({ model: "sub-codex-sol", error: "sub_worker_offline" }, "schedule").reason).toBe("Codex 訂閱 GPT-6.1 sol：主機沒有登入這一家或離線");
+  });
+});
+
+describe("subscription-only chain (banner GPT 訂閱: never the paid API)", () => {
+  it("\"codex\" resolves to the codex segment alone; when it cannot run, the reason is said and no API is called", async () => {
+    const { resolveTextChain } = await import("../text-model-options");
+    const { runTextChain } = await import("../sub-text");
+    const models = resolveTextChain({ chain: "codex", apiModel: "claude-sonnet-5-5" });
+    expect(models).toEqual(["sub-codex-sol"]);
+    let api = 0;
+    await expect(runTextChain(models, { runSub: async () => ({ ok: false, error: "sub_worker_offline" }), runApi: async () => { api++; return 1; } }))
+      .rejects.toThrow(/^訂閱沒能完成：Codex 訂閱 GPT-6.1 sol：筆電離線$/);
+    expect(api).toBe(0);
   });
 });

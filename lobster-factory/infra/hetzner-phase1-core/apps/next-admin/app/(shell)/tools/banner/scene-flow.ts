@@ -28,10 +28,7 @@ import { MASTER_KEY, MASTER_TARGET, masterPlacements, type PxRect } from "./mast
 export const SUBSCRIPTION_MODEL: StudioModel = "codex-image";
 export const SUBSCRIPTION_LABEL = "GPT 訂閱生圖";
 export const SUBSCRIPTION_GROUP = "GPT 訂閱";
-export const GPT_MODEL = SUBSCRIPTION_MODEL, GPT_LABEL = SUBSCRIPTION_LABEL, GPT_GROUP = SUBSCRIPTION_GROUP;
-export const isCodex = (m: StudioModel): boolean => m === SUBSCRIPTION_MODEL;
-export const isGpt = isCodex;
-export const isSubscription = isCodex;
+export const isSubscription = (m: StudioModel): boolean => m === SUBSCRIPTION_MODEL;
 const BANNER_OPTIONS: BannerOption[] = [...STUDIO_MODEL_OPTIONS];
 /** The banner's image models: GPT 訂閱 only for the owner, as its own group listed first. */
 export const bannerModels = (owner: boolean) => BANNER_OPTIONS.filter((m) => owner || !isSubscription(m.value))
@@ -78,7 +75,7 @@ const billedOf = (err: unknown, model: StudioModel): string => ((err as { unbill
 /** The subscription's laptop worker draws one picture at a time and drops a job queued over 4 min (codex-bridge
  *  QUEUE_WAIT_MS): its pictures are sent one after another; paid models in parallel. */
 async function eachPicture<T, R>(model: StudioModel, xs: readonly T[], f: (x: T, i: number) => Promise<R>): Promise<R[]> {
-  if (!isCodex(model)) return Promise.all(xs.map(f));
+  if (!isSubscription(model)) return Promise.all(xs.map(f));
   const out: R[] = [];
   for (let i = 0; i < xs.length; i++) out.push(await f(xs[i], i));
   return out;

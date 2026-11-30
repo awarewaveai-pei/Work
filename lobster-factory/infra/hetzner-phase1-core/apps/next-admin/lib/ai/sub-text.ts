@@ -90,5 +90,6 @@ export async function runTextChain<A>(
     if (!("error" in out)) return { via: "sub", model, text: out.text, ...(out.answeredModel ? { answeredModel: out.answeredModel } : {}), ...(out.usage ? { usage: out.usage } : {}), skipped };
     skipped.push({ model, error: (out as { error: string }).error });
   }
-  throw new Error("runTextChain: the chain has no API segment"); // resolveTextChain always ends with one
+  // a subscription-only chain (TEXT_CHAINS "codex") ran out: say why in the operator's words; nothing was billed
+  throw new Error(`訂閱沒能完成：${skipped.map((s) => skipNote(s).reason).join("；")}`);
 }

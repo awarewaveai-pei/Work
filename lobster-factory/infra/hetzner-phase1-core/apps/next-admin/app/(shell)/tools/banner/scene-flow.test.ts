@@ -736,9 +736,11 @@ describe("banner GPT 訂閱＝按鍵就做（操作者：按鍵 > GPT 生成 > �
   const read = (f: string) => readFileSync(join(__dirname, f), "utf8");
   const ai = read("steps/StepAi.tsx"), staff = read("BannerStudioStaff.tsx");
   it("下面那顆：條件同上面的一鍵設計，文字走法與場景都換成 GPT 訂閱；結果直接成候選；沒有「到 ChatGPT 說代碼」", () => {
-    expect(ai).toContain('const textRoute: BannerTextRoute = isGpt(model) ? "gpt" : route;');
+    expect(ai).toContain('const textRoute: BannerTextRoute = by === "gpt" ? "gpt" : route;');
+    expect(ai).toContain("{busyText(\"gpt\") ?? \"✨ AI 一鍵設計（全用 GPT 訂閱）\"}"); // only the pressed button says 設計中
+    expect(staff).toContain('gpt: "codex" }'); // GPT 訂閱 never hands over to the paid API
     expect(ai).toContain('staff.scriptForge("design", fields, designModel, textRoute)');
-    expect(ai).toContain("onClick={() => void generateFullDesign(GPT_MODEL)} data-testid=\"banner-ai-design-subscription\"");
+    expect(ai).toContain("onClick={() => void generateFullDesign(SUBSCRIPTION_MODEL, \"gpt\")} data-testid=\"banner-ai-design-subscription\"");
     expect(ai).toContain('"✨ AI 一鍵設計（全用 GPT 訂閱）"');
     expect(ai).toContain("await drawHere(applied, scenesWanted, sceneSourceOf(applied))");
     for (const f of [ai, staff, read("scene-flow.ts"), read("BannerStudio.tsx")]) expect(f).not.toMatch(/gpt-lane|gpt-job|GptPanel|說代碼/);
