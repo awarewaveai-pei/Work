@@ -40,6 +40,8 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
   const hasProduct = !!mainOf(s).productImage;
   // its scenes would be refused (no studio.image / studio.fill): stop before the paid design call, not after
   const scenesBlocked = drawsScenes && hasProduct ? flow.compositeBlocked : null;
+  // a greyed button says why: without a 主題 neither copy nor 一鍵設計 can run (operator 2026-11-30: 「按了沒反應」)
+  const needBrief = s.copyBrief.trim() ? null : "先在上面填主題（例：精油芳療促銷），才能生成";
   const sceneModel = hasProduct ? compositeModel(s.aiBgModel) : s.aiBgModel;
   const sceneLabel = candidatesLabel(sceneModel, hasProduct);
 
@@ -195,16 +197,17 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
         {modelRow("文案模型", copyModel, setCopyModel, "copy")}
         {modelRow("設計模型", designModel, setDesignModel, "design")}
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <button title={why("video.script")} className="btn btn-primary" disabled={(s.copyGenerating || s.designing || !s.copyBrief.trim()) || !canUse("video.script")}
+          <button title={needBrief ?? why("video.script")} className="btn btn-primary" disabled={(s.copyGenerating || s.designing || !s.copyBrief.trim()) || !canUse("video.script")}
             onClick={generateCopy} data-testid="banner-ai-copy">
             {aiRetrying === "copy" ? "重試中…" : s.copyGenerating ? "生成中…" : `生成文案（${ntdLabel(bannerCallNtd(copyModel, "copy"))}）`}
           </button>
-          <button title={scenesBlocked ?? why("video.script")} className="btn btn-primary" disabled={(s.designing || s.generating || flow.busy || s.copyGenerating || !s.copyBrief.trim() || brand.status === "loading") || !canUse("video.script") || !!scenesBlocked}
+          <button title={needBrief ?? scenesBlocked ?? why("video.script")} className="btn btn-primary" disabled={(s.designing || s.generating || flow.busy || s.copyGenerating || !s.copyBrief.trim() || brand.status === "loading") || !canUse("video.script") || !!scenesBlocked}
             onClick={generateFullDesign} data-testid="banner-ai-design">
             {aiRetrying === "design" ? "重試中…" : s.designing ? "設計中…" : flow.busy ? "場景生成中…" : brand.status === "loading" ? "正在載入品牌色…"
               : `✨ AI 一鍵設計整張（${drawsScenes ? `設計 ${ntdLabel(bannerCallNtd(designModel, "design", picked.length))} ＋ 場景候選 ${flow.count} 張，每張 ${sceneLabel}` : ntdLabel(bannerCallNtd(designModel, "design", picked.length))}）`}
           </button>
         </div>
+        {needBrief && <p className="form-hint" style={{ margin: 0, color: "var(--badge-red-text)" }} data-testid="banner-ai-need-brief">{needBrief}。</p>}
         {drawsScenes ? (
           <>
             <SceneCountRow flow={flow} label={(n) => candidatesLabel(sceneModel, hasProduct, n)} />
@@ -215,8 +218,13 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
                 onClick={() => setS((prev) => (isSubscription(prev.aiBgModel)
                   ? { ...prev, aiBgModel: "nano-banana-2", aiBgModelGroup: "Google+" } : { ...prev, aiBgModel: SUBSCRIPTION_MODEL, aiBgModelGroup: "OpenAI" }))}
                 disabled={flow.busy || s.generating} data-testid="banner-model-subscription">
-                {SUBSCRIPTION_LABEL}<span style={{ opacity: 0.75, marginLeft: 4 }}>訂閱，0 元</span>
+                {isSubscription(s.aiBgModel) ? `✓ 已改用${SUBSCRIPTION_LABEL}（再按一下改回 Nano Banana 2）` : `改用${SUBSCRIPTION_LABEL}`}
+                <span style={{ opacity: 0.75, marginLeft: 4 }}>訂閱，0 元</span>
               </button>
+            )}
+            {flow.owner && isSubscription(s.aiBgModel) && (
+              // this button only picks the model; the pictures come from 一鍵設計 (operator 2026-11-30: 「按了沒反應」)
+              <p className="form-hint" style={{ margin: 0 }} data-testid="banner-subscription-next">只是換圖片模型：接著按上面「✨ AI 一鍵設計整張」才會開始畫。筆電要開著，每張約 1–2 分鐘，一張畫完再畫下一張。</p>
             )}
           </>
         ) : (
