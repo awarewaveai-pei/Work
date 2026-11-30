@@ -17,11 +17,15 @@ import {
   type BannerStaffApi, type CopyVariant, type PresetKey, type SizePatch, type State,
 } from "../banner-state";
 import { SUBSCRIPTION_LABEL, SUBSCRIPTION_MODEL, candidatesLabel, compositeModel, guardOnDrawn, isSubscription, modelLabel, sceneSourceOf } from "../scene-flow";
+import type { StudioModel } from "@/lib/studio/model-options";
 import type { StepSlot } from "./order";
 import { SceneCountRow, ScenePicker, type SceneFlowHandle } from "./SceneFlow";
 import { StepCard, type StepCtx } from "./ui";
 
 const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+/** The scene model the clicked 一鍵設計 button draws with, kept on the design so 畫面, 對話調整 and other sizes follow it. */
+const modelPatch = (st: State, model: StudioModel): Partial<State> =>
+  st.aiBgModel === model ? {} : { aiBgModel: model, aiBgModelGroup: isSubscription(model) ? "OpenAI" : "Google+" };
 
 export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, saveOrg, saveOrgRef }: StepCtx & {
   slot: StepSlot; flow: SceneFlowHandle; sRef: MutableRefObject<State>; staff: BannerStaffApi; brand: ReturnType<typeof useBrandKit>;
@@ -42,11 +46,14 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
   const scenesBlocked = drawsScenes && hasProduct ? flow.compositeBlocked : null;
   // a greyed button says why: without a 主題 neither copy nor 一鍵設計 can run (operator 2026-11-30: 「按了沒反應」)
   const needBrief = s.copyBrief.trim() ? null : "先在上面填主題（例：精油芳療促銷），才能生成";
-  const sceneModel = hasProduct ? compositeModel(s.aiBgModel) : s.aiBgModel;
+  // operator 2026-11-30 (「先按 GPT 訂閱生圖，再按一鍵設計??」): one click draws -- the paid button on the 畫面 step's paid
+  // model (Nano Banana 2 when that is the subscription), the owner's own button on her ChatGPT plan; same inputs, model only
+  const paidModel: StudioModel = isSubscription(s.aiBgModel) ? "nano-banana-2" : s.aiBgModel;
+  const sceneModel = hasProduct ? compositeModel(paidModel) : paidModel;
   const sceneLabel = candidatesLabel(sceneModel, hasProduct);
 
   // ── AI 一鍵設計整張：LLM 回傳一個 State patch（renderer 直接吃 → 幾乎零渲染成本）──
-  async function generateFullDesign() {
+  async function generateFullDesign(model: StudioModel) {
     // the brand colours must be the picked client's: never design while its kit is still loading
     if (!s.copyBrief.trim() || !staff || brand.status === "loading") return;
     // the design call and its scenes are ONE paid run (scene-flow.ts hold): no other paid scene work can take the slot
@@ -108,7 +115,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
         // is measured again); the roles index the palette the prompt was given
         let applied = null as State | null; // set by the merge below (a closure: the cast keeps TS from narrowing it to null)
         await designLane.run(build, (st) => guardOnDrawn(st, kitColors, { raw, palette }),
-          (built, col) => (applied = { ...built, ...col.patch, designing: false, saved: false, ...(kitPart?.logoError ? { error: kitPart.logoError } : {}) }),
+          (built, col) => (applied = { ...built, ...col.patch, ...modelPatch(built, model), designing: false, saved: false, ...(kitPart?.logoError ? { error: kitPart.logoError } : {}) }),
           (prev, err) => ({ ...prev, designing: false, error: `對比檢查失敗（${errText(err)}）：這次設計沒有套用，請再按一次。` }));
         if (applied && scenesWanted) {
           await drawHere(applied, scenesWanted, sceneSourceOf(applied));
@@ -201,30 +208,32 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
             onClick={generateCopy} data-testid="banner-ai-copy">
             {aiRetrying === "copy" ? "重試中…" : s.copyGenerating ? "生成中…" : `生成文案（${ntdLabel(bannerCallNtd(copyModel, "copy"))}）`}
           </button>
-          <button title={needBrief ?? scenesBlocked ?? why("video.script")} className="btn btn-primary" disabled={(s.designing || s.generating || flow.busy || s.copyGenerating || !s.copyBrief.trim() || brand.status === "loading") || !canUse("video.script") || !!scenesBlocked}
-            onClick={generateFullDesign} data-testid="banner-ai-design">
-            {aiRetrying === "design" ? "重試中…" : s.designing ? "設計中…" : flow.busy ? "場景生成中…" : brand.status === "loading" ? "正在載入品牌色…"
-              : `✨ AI 一鍵設計整張（${drawsScenes ? `設計 ${ntdLabel(bannerCallNtd(designModel, "design", picked.length))} ＋ 場景候選 ${flow.count} 張，每張 ${sceneLabel}` : ntdLabel(bannerCallNtd(designModel, "design", picked.length))}）`}
-          </button>
+          {(() => {
+            const off = (s.designing || s.generating || flow.busy || s.copyGenerating || !s.copyBrief.trim() || brand.status === "loading") || !canUse("video.script") || !!scenesBlocked;
+            const busyText = aiRetrying === "design" ? "重試中…" : s.designing ? "設計中…" : flow.busy ? "場景生成中…" : brand.status === "loading" ? "正在載入品牌色…" : null;
+            const design = ntdLabel(bannerCallNtd(designModel, "design", picked.length));
+            const label = (scenes: string) => busyText ?? `✨ AI 一鍵設計整張（${drawsScenes ? `設計 ${design} ＋ 場景候選 ${flow.count} 張，${scenes}` : design}）`;
+            return (<>
+              <button title={needBrief ?? scenesBlocked ?? why("video.script")} className="btn btn-primary" disabled={off}
+                onClick={() => void generateFullDesign(paidModel)} data-testid="banner-ai-design">
+                {label(`每張 ${sceneLabel}`)}
+              </button>
+              {flow.owner && drawsScenes && (
+                <button title={needBrief ?? scenesBlocked ?? why("video.script")} className="btn btn-primary" disabled={off}
+                  onClick={() => void generateFullDesign(SUBSCRIPTION_MODEL)} data-testid="banner-ai-design-subscription">
+                  {label(`場景用${SUBSCRIPTION_LABEL}：${candidatesLabel(SUBSCRIPTION_MODEL, hasProduct)}`)}
+                </button>
+              )}
+            </>);
+          })()}
         </div>
         {needBrief && <p className="form-hint" style={{ margin: 0, color: "var(--badge-red-text)" }} data-testid="banner-ai-need-brief">{needBrief}。</p>}
         {drawsScenes ? (
           <>
             <SceneCountRow flow={flow} label={(n) => candidatesLabel(sceneModel, hasProduct, n)} />
-            <span className="form-hint" style={{ margin: 0 }}>圖片模型：{modelLabel(sceneModel)}（在「畫面」步驟換{hasProduct ? "；有商品圖時用會合成商品的模型" : ""}）</span>
+            <span className="form-hint" style={{ margin: 0 }}>付費場景模型：{modelLabel(sceneModel)}（在「畫面」步驟換{hasProduct ? "；有商品圖時用會合成商品的模型" : ""}）</span>
             {flow.owner && (
-              // the operator's own ChatGPT plan, drawn by her laptop (0 NT$); the same candidates as with a paid model, only the model differs
-              <button type="button" className={isSubscription(s.aiBgModel) ? "btn btn-primary" : "btn btn-ghost"} style={{ alignSelf: "flex-start", fontSize: 11, padding: "2px 7px" }}
-                onClick={() => setS((prev) => (isSubscription(prev.aiBgModel)
-                  ? { ...prev, aiBgModel: "nano-banana-2", aiBgModelGroup: "Google+" } : { ...prev, aiBgModel: SUBSCRIPTION_MODEL, aiBgModelGroup: "OpenAI" }))}
-                disabled={flow.busy || s.generating} data-testid="banner-model-subscription">
-                {isSubscription(s.aiBgModel) ? `✓ 已改用${SUBSCRIPTION_LABEL}（再按一下改回 Nano Banana 2）` : `改用${SUBSCRIPTION_LABEL}`}
-                <span style={{ opacity: 0.75, marginLeft: 4 }}>訂閱，0 元</span>
-              </button>
-            )}
-            {flow.owner && isSubscription(s.aiBgModel) && (
-              // this button only picks the model; the pictures come from 一鍵設計 (operator 2026-11-30: 「按了沒反應」)
-              <p className="form-hint" style={{ margin: 0 }} data-testid="banner-subscription-next">只是換圖片模型：接著按上面「✨ AI 一鍵設計整張」才會開始畫。筆電要開著，每張約 1–2 分鐘，一張畫完再畫下一張。</p>
+              <span className="form-hint" style={{ margin: 0 }} data-testid="banner-subscription-note">「場景用{SUBSCRIPTION_LABEL}」：筆電要開著，每張約 1–2 分鐘，一張畫完再畫下一張。</span>
             )}
           </>
         ) : (

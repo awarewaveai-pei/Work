@@ -726,3 +726,16 @@ describe("R4-L critic 修正", () => {
     expect(h.generate).toHaveBeenCalledTimes(3);
   });
 });
+
+describe("R4-L 一鍵就畫（操作者：先按 GPT 訂閱生圖，再按一鍵設計??）", () => {
+  const ai = readFileSync(join(__dirname, "steps/StepAi.tsx"), "utf8");
+  it("兩顆一鍵設計：付費鈕用付費模型、擁有者另有訂閱鈕，各自一按就畫；沒有只切換模型的鈕", () => {
+    expect(ai).toContain("onClick={() => void generateFullDesign(paidModel)} data-testid=\"banner-ai-design\"");
+    expect(ai).toContain("onClick={() => void generateFullDesign(SUBSCRIPTION_MODEL)} data-testid=\"banner-ai-design-subscription\"");
+    expect(ai).toMatch(/\{flow\.owner && drawsScenes && \(\s*<button[\s\S]{0,300}generateFullDesign\(SUBSCRIPTION_MODEL\)/);
+    expect(ai).not.toContain("banner-model-subscription");
+    // the clicked model is kept on the design, so the candidates' source and 對話調整 run on it
+    expect(ai).toContain("...modelPatch(built, model)");
+    expect(ai).toContain("await drawHere(applied, scenesWanted, sceneSourceOf(applied))");
+  });
+});
