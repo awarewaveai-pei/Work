@@ -384,6 +384,24 @@ def _validate_bookends(payload: dict):
     return {"intro": seg(intro, "intro"), "outro": seg(outro, "outro"), "transition": transition, "transition_s": transition_s}
 
 
+def _validate_sound(payload: dict, multiformat: bool):
+    """Card W19: music = None | {"asset_url": https} (one bed under the main video); native_sound = "off" (default: a
+    request without it sounds exactly as before) | "keep" (shot clips keep their own sound under the narration).
+    Only the native multi-format path mixes them: anywhere else they are refused, never dropped silently."""
+    music, native = payload.get("music"), payload.get("native_sound", "off")
+    if native not in (None, "off", "keep"):
+        raise ValueError("native_sound 只能是 off 或 keep")
+    if music is not None:
+        url = music.get("asset_url") if isinstance(music, dict) else None
+        if not isinstance(url, str) or not url.startswith("https://"):
+            raise ValueError("music.asset_url 必須是 https:// URL")
+        music = {"asset_url": url}
+    sound = {"music": music, "native_sound": native == "keep"}
+    if (music or sound["native_sound"]) and not multiformat:
+        raise ValueError("配樂與鏡頭原生音只支援多比例原生輸出（format_assets）")
+    return sound
+
+
 def _materialize_bookends(bookends, first_idx: int):
     """Downloads each asset segment once (shared by every ratio): asset_url -> asset (a local path)."""
     if bookends is None:
@@ -397,7 +415,7 @@ def _materialize_bookends(bookends, first_idx: int):
 
 
 def _do_render(scenes, assets, out_name, tts_provider="edge", tts_voice="",
-               intro_title="", intro_duration=3.0, multiformat=False, bookends=None) -> dict:
+               intro_title="", intro_duration=3.0, multiformat=False, bookends=None, sound=None) -> dict:
     """重活：序列化 materialize+render+R2 上傳。回 {outputs,out_dir,storage}。
     multiformat=True：assets 為 {fmt:[urls]}，每格式各 materialize 後走 render_video_multiformat
     （原生比例、無 pad）；False：assets 為單組，走舊 render_video（base+pad export）。"""
@@ -416,11 +434,14 @@ def _do_render(scenes, assets, out_name, tts_provider="edge", tts_voice="",
                         files.append(_materialize_asset(u, _idx))
                         _idx += 1
                     format_files[fmt] = files
+                sound = sound or {}
+                music = _materialize_asset(sound["music"]["asset_url"], _idx + 2) if sound.get("music") else None
                 outputs, out_dir = pipeline.render_video_multiformat(
                     scenes, format_files, out_name,
                     tts_provider=tts_provider, tts_voice=tts_voice,
                     intro_title=intro_title, intro_duration=intro_duration, caption_sink=caption_sink,
                     clean_sink=clean_sink, bookends=_materialize_bookends(bookends, _idx), main_sink=main_sink,
+                    music=music, native_sound=bool(sound.get("native_sound")),
                 )
             else:
                 visual_files = [_materialize_asset(a, i) for i, a in enumerate(assets)]
@@ -491,12 +512,12 @@ def _prune_jobs():
 
 def _run_job(job_id: str, scenes, assets, out_name,
              tts_provider="edge", tts_voice="", intro_title="", intro_duration=3.0,
-             multiformat=False, bookends=None):
+             multiformat=False, bookends=None, sound=None):
     try:
         result = _do_render(scenes, assets, out_name,
                             tts_provider=tts_provider, tts_voice=tts_voice,
                             intro_title=intro_title, intro_duration=intro_duration,
-                            multiformat=multiformat, bookends=bookends)
+                            multiformat=multiformat, bookends=bookends, sound=sound)
         with _jobs_lock:
             _JOBS[job_id] = {"status": "done", **result, "ts": time.time()}
     except Exception as e:  # noqa: BLE001
@@ -521,13 +542,14 @@ def submit_render(payload: dict) -> str:
         raise ValueError("intro_duration must be a positive finite number")
     intro_duration = min(intro_duration, 15.0)  # cap at 15s to prevent runaway renders
     bookends = _validate_bookends(payload)
+    sound = _validate_sound(payload, multiformat)
     job_id = uuid.uuid4().hex
     with _jobs_lock:
         _prune_jobs()
         _JOBS[job_id] = {"status": "running", "ts": time.time()}
     threading.Thread(
         target=_run_job,
-        args=(job_id, scenes, assets, out_name, tts_provider, tts_voice, intro_title, intro_duration, multiformat, bookends),
+        args=(job_id, scenes, assets, out_name, tts_provider, tts_voice, intro_title, intro_duration, multiformat, bookends, sound),
         daemon=True,
     ).start()
     return job_id
@@ -882,6 +904,9 @@ class _Handler(BaseHTTPRequestHandler):
                     # FFmpeg's own list was read, so a main system never sends a name this service cannot check
                     "bookend_xfade": bool(pipeline.xfade_names()),
                     "tts": True,
+                    # card W19: music (one bed) + native_sound (shot clips' own sound); next-admin refuses to send them
+                    # without this, so an older service never drops them silently
+                    "audio_mix": True,
                 },
                 "formats": list(config.FORMATS.keys()),
             })  # healthcheck 免認證

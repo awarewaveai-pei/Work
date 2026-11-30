@@ -29,6 +29,9 @@ export const dynamic = "force-dynamic";
  * draft on this org's site with the video embedded (project-advance-deps drafts). autonomy never takes full_auto: a
  * button a person presses goes at most to drafts (plan §12, §13 C3). A run a person stopped (brief_json.autoStop = its
  * runId, PATCH /api/video/projects) is refused 409 before any render and never re-arms the row.
+ * Card W19: music? = null | {assetId} (an audio asset of THIS org -- the workbench registers its built-in library track,
+ * checked like the scenes) laid under the shots; nativeSound? "keep" | "off" (missing = "off" = the old sound) keeps a
+ * video shot's own sound under the narration. Both go to video-service as sound (render-client, capability audio_mix).
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF = /^[A-Za-z0-9._:-]{1,200}$/;
@@ -49,6 +52,8 @@ type Parsed = {
   bookends: { intro: Bookend | null; outro: Bookend | null; transition: string; transitionSeconds: number } | null;
   embedSiteId: string | null;
   autoBudget: AutoBudget | null;
+  musicAssetId: string | null;
+  nativeSound: "keep" | "off";
 };
 function bookend(v: unknown): Bookend | string {
   const o = obj(v);
@@ -102,7 +107,12 @@ function parse(b: Body | null): Parsed | string {
   if (b.userId !== undefined && (typeof b.userId !== "string" || !UUID.test(b.userId))) return "invalid userId";
   const autoBudget = b.autoBudget === undefined ? null : parseAutoBudget(b.autoBudget);
   if (b.autoBudget !== undefined && !autoBudget) return "invalid autoBudget";
-  return { organizationId, sourceRef, title, ratio, scenes, tts: { provider, voice }, intro, autonomy, actor: "video:" + (b.userId ?? "workbench"), bookends, embedSiteId, autoBudget };
+  const music = b.music === undefined || b.music === null ? null : obj(b.music);
+  if (music !== null && !(typeof music?.assetId === "string" && UUID.test(music.assetId))) return "music needs an assetId";
+  const nativeSound = b.nativeSound === undefined ? "off" : b.nativeSound;
+  if (nativeSound !== "keep" && nativeSound !== "off") return "nativeSound must be keep or off";
+  return { organizationId, sourceRef, title, ratio, scenes, tts: { provider, voice }, intro, autonomy, actor: "video:" + (b.userId ?? "workbench"), bookends, embedSiteId, autoBudget,
+    musicAssetId: music ? String(music.assetId) : null, nativeSound };
 }
 
 export async function POST(req: Request): Promise<Response> {
@@ -113,19 +123,21 @@ export async function POST(req: Request): Promise<Response> {
 
   // Invariant: a scene's picture and a template bookend are registered assets of this org; url and rights come from the row.
   const ends = [p.bookends?.intro, p.bookends?.outro].flatMap((e) => (e?.kind === "template" ? [e.assetId] : []));
-  const ids = [...new Set([...p.scenes.map((s) => s.assetId), ...ends])];
+  const music = p.musicAssetId ? [p.musicAssetId] : [];
+  const ids = [...new Set([...p.scenes.map((s) => s.assetId), ...ends, ...music])];
   const found = await db.from("media_assets").select("id, object_url, mime_type, metadata").eq("organization_id", p.organizationId).in("id", ids);
   if (found.error) return fail(502, "asset_lookup_failed");
   const byId = new Map((found.data ?? []).map((r) => [String(r.id), r]));
   if (ids.some((id) => !byId.has(id))) return fail(404, "asset not found");
-  if (ids.some((id) => !/^(image|video)\//.test(String(byId.get(id)!.mime_type ?? "")))) return fail(400, "a scene asset must be an image or a video");
+  if (p.scenes.some((s) => !/^(image|video)\//.test(String(byId.get(s.assetId)!.mime_type ?? "")))) return fail(400, "a scene asset must be an image or a video");
   if (ends.some((id) => !String(byId.get(id)!.mime_type ?? "").startsWith("video/"))) return fail(400, "a template bookend must be a video");
+  if (music.some((id) => !String(byId.get(id)!.mime_type ?? "").startsWith("audio/"))) return fail(400, "music must be an audio asset");
   const urls = p.scenes.map((s) => String(byId.get(s.assetId)!.object_url ?? ""));
   const urlOf = (id: string) => String(byId.get(id)!.object_url ?? "");
-  const hostError = await renderAssetHostError([...urls, ...ends.map(urlOf)]);
+  const hostError = await renderAssetHostError([...urls, ...ends.map(urlOf), ...music.map(urlOf)]);
   if (hostError) return fail(400, hostError);
   // The video's rights = its pictures' recorded entries (as the workbench's own renders inherit them, main-system.cjs).
-  const seen = new Set<string>(), rightsSources: RightsSource[] = []; // a template bookend's rights are the video's too
+  const seen = new Set<string>(), rightsSources: RightsSource[] = []; // a template bookend's and the music's rights are the video's too
   for (const id of ids) {
     const row = byId.get(id)!, stored = (obj(row.metadata)?.rightsSources ?? []) as unknown[];
     for (const e of stored.length ? stored : [{ kind: "unknown", url: String(row.object_url) }]) {
@@ -155,6 +167,7 @@ export async function POST(req: Request): Promise<Response> {
     ttsProvider: p.tts.provider, ttsVoice: p.tts.voice || undefined,
     ...(p.intro ? { introTitle: p.intro.title, introDuration: p.intro.seconds } : {}),
     ...(p.bookends ? { bookends: { intro: seg(p.bookends.intro), outro: seg(p.bookends.outro), transition: p.bookends.transition, transitionSeconds: p.bookends.transitionSeconds } } : {}),
+    ...(p.musicAssetId || p.nativeSound === "keep" ? { sound: { ...(p.musicAssetId ? { musicUrl: urlOf(p.musicAssetId) } : {}), nativeSound: p.nativeSound } } : {}),
     r2Keys: [],
     rightsSources,
     projectId,

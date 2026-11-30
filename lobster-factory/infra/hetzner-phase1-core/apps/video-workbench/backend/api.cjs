@@ -702,7 +702,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         job.status = "running";
         persist();
         const result = await quickRender.run(job, {
-          main, fetchImpl, mediaStore, signal, sizeOf: localSize,
+          main, fetchImpl, mediaStore, signal, sizeOf: localSize, fileOf: localFile,
           onRemoteJob: (id) => {
             job.quickRenderJobId = id; // shown in the job record
             persist();

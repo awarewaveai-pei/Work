@@ -16,7 +16,7 @@ const org = "123e4567-e89b-42d3-a456-426614174001", other = "123e4567-e89b-42d3-
 const mine = "123e4567-e89b-42d3-a456-426614174002", theirs = "123e4567-e89b-42d3-a456-426614174003";
 const project = "123e4567-e89b-42d3-a456-426614174004";
 const myIntro = "123e4567-e89b-42d3-a456-426614174006", theirIntro = "123e4567-e89b-42d3-a456-426614174007";
-const site = "123e4567-e89b-42d3-a456-426614174008";
+const site = "123e4567-e89b-42d3-a456-426614174008", myMusic = "123e4567-e89b-42d3-a456-426614174010";
 const rights = [{ kind: "ai_generated", model: "gpt-image-2", provider: "OpenAI", url: "/generated/a.png" }];
 const tables = () => ({
   media_assets: [
@@ -24,6 +24,7 @@ const tables = () => ({
     { id: theirs, organization_id: other, object_url: "https://v.example.com/video/workbench/b.png", mime_type: "image/png", metadata: {} },
     { id: myIntro, organization_id: org, object_url: "https://v.example.com/video/workbench/intro.mp4", mime_type: "video/mp4", metadata: {} },
     { id: theirIntro, organization_id: other, object_url: "https://v.example.com/video/workbench/x.mp4", mime_type: "video/mp4", metadata: {} },
+    { id: myMusic, organization_id: org, object_url: "https://v.example.com/video/workbench/m.mp3", mime_type: "audio/mpeg", metadata: {} },
   ],
   media_production_projects: [{ id: project, organization_id: org, updated_at: "2026-11-18T00:00:00.000Z", autonomy: "guided", brief_json: { autoDrafts: { count: 1 } } as Record<string, unknown> }],
   wp_sites: [{ id: site, organization_id: org }],
@@ -77,6 +78,26 @@ describe("POST /api/internal/video/workbench/quick-render", () => {
   it("transition alone: sent as bookends without intro or outro", async () => {
     expect((await call(mine, { transition: "crossfade", transitionSeconds: 0.5 })).status).toBe(202);
     expect(submitDraftRender).toHaveBeenCalledWith(expect.objectContaining({ bookends: { intro: undefined, outro: undefined, transition: "fade", transitionSeconds: 0.5 } }));
+  });
+
+  // Card W19: the music is an audio asset of this org (url read from the row, host-checked like the scenes); missing
+  // sound fields = the old sound (no sound sent).
+  it("music of this org + keep: sent as sound from the row's url; another org's music refused", async () => {
+    expect((await call(mine, { music: { assetId: myMusic }, nativeSound: "keep" })).status).toBe(202);
+    expect(submitDraftRender).toHaveBeenCalledWith(expect.objectContaining({
+      sound: { musicUrl: "https://v.example.com/video/workbench/m.mp3", nativeSound: "keep" },
+    }));
+    submitDraftRender.mockClear();
+    expect((await call(mine, { music: { assetId: theirIntro } })).status).toBe(404);
+    expect((await call(mine, { music: { assetId: myIntro } })).status).toBe(400); // a video is not music
+    expect((await call(mine, { nativeSound: "loud" })).status).toBe(400);
+    expect(submitDraftRender).not.toHaveBeenCalled();
+  });
+
+  it("no music and no nativeSound (or off): no sound sent", async () => {
+    expect((await call(mine)).status).toBe(202);
+    expect((await call(mine, { music: null, nativeSound: "off" })).status).toBe(202);
+    for (const [arg] of submitDraftRender.mock.calls) expect(arg).not.toHaveProperty("sound");
   });
 
   it("no transition and no 片頭／片尾: no bookends", async () => {
