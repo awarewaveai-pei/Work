@@ -1,4 +1,23 @@
 # Worklog
+## 2026-11-30（續5）— 破框介面固定、破框三模型、結果視窗按鈕、提示詞顯示（W14–W16）
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`（批 6）。
+
+- W14 `7855ab36d`（SDK Opus 5.5，US$9.71）：線上 Seedance 破框片頭像、愛心、導覽列被模型重畫而工具沒蓋回 → 根因：開格規則把重畫的介面當成主角；改成邊界變動要連成至少半格（16 px）才算主角，鎖住的格整格蓋回工具版。破框模型＝Gemini Omni／Seedance 2.0 Fast（只限破框，US$0.15/s）／Seedance 2.0 Mini；Kling 拿掉。實測紀錄補齊。
+- 監工 `1e3895104`：破框每模型特色說明（`BREAKOUT_NOTES`）、貼文愛心實心紅、提示詞要主角手上的東西不消失。
+- W15 `dd395fd16`（SDK Opus 5.5，US$5.27）：結果視窗每顆按鈕依成果資料顯示（字幕、片頭、投遞、重新生成去處）；破框重新生成回破框工具；複製有後備；檢視任務捲到視窗。
+- W16 `001343c4d`（SDK 餘額不足 → 監工以訂閱做）：提示詞全文顯示在成品下方＋複製；素材庫預覽同一支也有。
+- 部署：VW 2026-11-30T01:13Z、02:04Z、02:32Z；next-admin 02:38:22Z（含其他 session 的 F3 `832bfb50e`），皆 healthy、smoke OK。
+- 線上實測：破框頁 Seedance 2.0 Mini＋小夜 job `607bf4fa`（US$0.45＝標價 NT$14.4）：頭像「A」、實心紅愛心、「個讚」每格不變，塔羅牌全程在手上；結果視窗破框只剩可用按鈕，提示詞＋複製在成品下方與素材庫皆有。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench ×3、next-admin ×1 → healthy、smoke all OK、deployed 001343c4d；線上破框 job 607bf4fa succeeded costUsd 0.45；內建瀏覽器實看結果視窗與素材庫 | exit=0 | ms=1500000
+- REALTEST_EVIDENCE: tool=Bash | cmd=VW node tests/gate.cjs ok；breakout（真實 Seedance 片 finishHere：頭像／愛心／導覽列＝工具版）、w15-result-buttons（Edge，含提示詞與素材庫）、replicate-video、replicate-video-ui、p6-main-system exit 0；NA tsc＋vitest lib/ai ai-models 173/173 | exit=0 | ms=900000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/0n
+  - 監工讀 W14／W15 diff 與修前修後抽格
+- ORACLE_WAIVED: Codex 額度封鎖至 2026-12-01 05:51；W14／W15 書面自審＋突變（拔重新生成顯示條件 → w15 測試紅、還原綠）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=複製提示詞 | hits=1
+  - 唯一命中為 promptBlock 的「已複製提示詞」提示文字；按鈕列已無重複
 ## 2026-11-30（續4）— 影片模型只留 Gemini／Seedance 2.0 Mini／Kling 4.0 Flash；破框三模型實測
 
 派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`（批 6）。
