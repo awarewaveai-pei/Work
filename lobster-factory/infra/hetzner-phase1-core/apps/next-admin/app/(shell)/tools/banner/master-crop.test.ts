@@ -11,7 +11,7 @@ const W = 5097, H = 2867;
 const p = { x: 0.75 * W - 131, y: 0.569 * H - 0.451 * H / 2, w: 262, h: 0.451 * H };
 const ALL = Object.keys(PRESETS) as PresetKey[];
 
-describe("R4-E 底圖框到 75% / 57% / 45%", () => {
+describe("R4-E 底圖框到 75% / 57% / MASTER_TARGET.h", () => {
   it("frameMaster puts a product that fits at the target; a too-big one gets the biggest 16:9 frame ON the picture", () => {
     const small = { x: 1950, y: 700, w: 120, h: 400 }, frame = frameMaster(2752, 1536, small)!;
     expect(small.h / frame.h).toBeCloseTo(MASTER_TARGET.h, 5);

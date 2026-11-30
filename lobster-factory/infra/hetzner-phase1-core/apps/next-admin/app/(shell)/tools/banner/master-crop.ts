@@ -14,8 +14,10 @@ export type MasterCrop =
   | { key: PresetKey; ok: true; crop: PxRect; out: { w: number; h: number }; upscale: number }
   | { key: PresetKey; ok: false; reason: "product_too_tall" | "product_too_wide" | "bad_box" };
 
-/** Operator 2026-11-29: on the 16:9 master the product centre sits at x 75% / y 57% and is 45% of the height. */
-export const MASTER_TARGET = { cx: 0.75, cy: 0.57, h: 0.45 } as const;
+/** Operator 2026-11-29: on the 16:9 master the product centre sits at x 75% / y 57%. Height 33% (operator 2026-11-30:
+ *  「商品尺寸太大」): every size is cut from this one picture without outpainting, so a 3:1 crop (59% of the master's
+ *  height) shows the product 1.69x taller -- 45% made it 76% of a 3:1 banner; 33% makes it ~56%. */
+export const MASTER_TARGET = { cx: 0.75, cy: 0.57, h: 0.33 } as const;
 export const MASTER_RATIO = 16 / 9;
 /** Operator 2026-11-29: the product centre's share of the width on the wide sizes cut narrower than the master. */
 export const WIDE_PRODUCT_X: Partial<Record<PresetKey, number>> = { r16x9: 0.75, r16x9hero: 0.75, r3x2: 0.73, r4x3: 0.70 };

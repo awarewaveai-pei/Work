@@ -9,6 +9,7 @@ import { PRODUCT_COMPOSITE_MODELS } from "@/lib/studio/model-options";
 import { EMPTY_VIEW, bannerModels, candidatesLabel, compositeModel, crop169, cropToRatio, generateBgPicture, plainError, ratioOf, refineSource, imageNtd, modelLabel, otherSizesPrice, sceneSourceOf, otherSizesLabel, otherSizesNtd, sceneFlow, type FlowView, type OkCell, type PictureOps, type SceneSource } from "./scene-flow";
 import { areaOnCanvas, layoutBanner, REF_PX } from "./banner-layout";
 import { applyBannerCanvasReturn } from "./banner-canvas-return";
+import { MASTER_TARGET } from "./master-crop";
 
 const PRODUCT = "data:image/png;base64,PPPP", SCENE = "data:image/png;base64,SSSS", DRAWN = "data:image/png;base64,DRAWN";
 const areaOf: Record<string, { x0: number; y0: number; x1: number; y1: number }> = {
@@ -299,7 +300,7 @@ const drawn = (a: { x0: number; y0: number; x1: number; y1: number }, pic: { w: 
 };
 
 describe("R4-H 候選＝一張 16:9 圖，不擴圖", () => {
-  it("a product candidate asks aspect 16:9, calls generate once and locate once, never genfill; the product asked ~20% tall", async () => {
+  it("a product candidate asks aspect 16:9, calls generate once and locate once, never genfill; the product asked MASTER_TARGET.h / 2.2 tall", async () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const h = harness(design);
     expect(await h.flow.draw(h.state(), 1, src)).toBe(true);
@@ -309,7 +310,7 @@ describe("R4-H 候選＝一張 16:9 圖，不擴圖", () => {
     fetchSpy.mockRestore();
     const [o] = (h.generate.mock.calls as unknown as [{ prompt: string; aspect: string }][])[0];
     expect(o.aspect).toBe("16:9");
-    expect(o.prompt).toContain("about 20% of the picture height tall");
+    expect(o.prompt).toContain("about 15% of the picture height tall");
     expect((h.view().cells[0] as OkCell).image).toBe(SCENE); // the generated picture itself, never a reworked copy
   });
   it("a plain-scene candidate: generate only", async () => {
@@ -757,10 +758,10 @@ describe("banner GPT 訂閱＝按鍵就做（操作者：按鍵 > GPT 生成 > �
 });
 
 describe("GPT 訂閱的場景照規範（操作者 2026-11-30：商品尺寸位置跑掉、三張一樣又沒主題）", () => {
-  it("商品高度：Nano Banana 會畫大 2.2 倍所以要小一點；GPT 照字面畫，直接要 45%", async () => {
+  it("商品高度：Nano Banana 會畫大 2.2 倍所以要小一點；GPT 照字面畫，直接要目標高度", async () => {
     const { askedProductH } = await import("./scene-flow");
-    expect(askedProductH("nano-banana-2")).toBeCloseTo(0.45 / 2.2);
-    expect(askedProductH("codex-image")).toBeCloseTo(0.45);
+    expect(askedProductH("nano-banana-2")).toBeCloseTo(MASTER_TARGET.h / 2.2);
+    expect(askedProductH("codex-image")).toBeCloseTo(MASTER_TARGET.h);
   });
   it("banner 送出的參考圖一律是新畫面的主角，不是要修的照片", () => {
     expect(readFileSync(join(__dirname, "scene-flow.ts"), "utf8")).toContain('aspectRatio: o.aspect, refRole: "subject" })');

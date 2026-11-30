@@ -174,8 +174,10 @@ const overDraw = (model: StudioModel): number => (isSubscription(model) ? 1 : 2.
  *  The measured box decides every crop. */
 export const askedProductH = (model: StudioModel): number => MASTER_TARGET.h / overDraw(model);
 export function askedZone(a: PicArea, visible: PicArea, model: StudioModel): { productArea: PicArea; visible: PicArea } {
-  const h = askedProductH(model), cy = MASTER_TARGET.cy;
-  return { productArea: { ...a, y0: cy - h / 2, y1: cy + h / 2 }, visible: { ...visible, y0: cy - h, y1: cy + h } };
+  // centred on MASTER_TARGET, not on the layout's product column (operator 2026-11-30: 「商品位置都靠太右邊」); the
+  // column's width is kept
+  const h = askedProductH(model), cy = MASTER_TARGET.cy, half = (a.x1 - a.x0) / 2, cx = Math.min(Math.max(MASTER_TARGET.cx, half), 1 - half);
+  return { productArea: { x0: cx - half, x1: cx + half, y0: cy - h / 2, y1: cy + h / 2 }, visible: { ...visible, y0: cy - h, y1: cy + h } };
 }
 
 /** R4-F1: the composition direction candidate `i` adds to the shared prompt, so N candidates are N different pictures of
