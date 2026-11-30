@@ -604,8 +604,10 @@ describe("R4-L GPT 訂閱生圖＋對話調整", () => {
     expect(bannerModels(false).some((m) => m.value === "codex-image")).toBe(false);
     expect(bannerModels(true).some((m) => m.value === "codex-image")).toBe(true);
     // 畫面: GPT 訂閱 and Codex 訂閱 are two groups, listed first (operator: 「Codex 訂閱是另外的」)
-    expect(bannerModels(true)[0]).toMatchObject({ value: "codex-image", label: "GPT 訂閱生圖", group: "GPT 訂閱" }); // 畫面: its own group, first
-    expect(modelLabel("codex-image")).toBe("GPT 訂閱生圖");
+    expect(bannerModels(true).slice(0, 2).map((m) => [m.value, m.group])).toEqual([["chatgpt-image", "GPT 訂閱"], ["codex-image", "Codex 訂閱"]]);
+    expect(bannerModels(false).some((m) => m.value === "chatgpt-image")).toBe(false);
+    expect(modelLabel("codex-image")).toBe("Codex 訂閱生圖");
+    expect(modelLabel("chatgpt-image")).toBe("GPT 訂閱生圖");
     expect(compositeModel("codex-image")).toBe("codex-image");
     expect(PRODUCT_COMPOSITE_MODELS).not.toContain("codex-image");
   });
@@ -732,22 +734,29 @@ describe("R4-L critic 修正", () => {
 
 
 
-describe("banner GPT 訂閱＝按鍵就做（操作者：按鍵 > GPT 生成 > 傳到 banner > 編輯或接受）", () => {
+describe("banner GPT 訂閱（ChatGPT 聊天）≠ Codex 訂閱（操作者 2026-11-30）", () => {
   const read = (f: string) => readFileSync(join(__dirname, f), "utf8");
   const ai = read("steps/StepAi.tsx"), staff = read("BannerStudioStaff.tsx");
-  it("下面那顆：條件同上面的一鍵設計，文字走法與場景都換成 GPT 訂閱；結果直接成候選；沒有「到 ChatGPT 說代碼」", () => {
+  it("下面那顆：條件同上面的一鍵設計，只把文字走法換成 GPT、場景模型換成 GPT；名稱短、細節小字", () => {
     expect(ai).toContain('const textRoute: BannerTextRoute = isGpt(model) ? "gpt" : route;');
     expect(ai).toContain('staff.scriptForge("design", fields, designModel, textRoute)');
+    expect(ai).toContain("onClick={() => void generateFullDesign(s.aiBgModel)} data-testid=\"banner-ai-design\"");
     expect(ai).toContain("onClick={() => void generateFullDesign(GPT_MODEL)} data-testid=\"banner-ai-design-subscription\"");
+    expect(ai).toMatch(/\{flow\.owner && drawsScenes && \(\s*<div[\s\S]{0,400}generateFullDesign\(GPT_MODEL\)/);
     expect(ai).toContain('"✨ AI 一鍵設計（全用 GPT 訂閱）"');
     expect(ai).toContain("await drawHere(applied, scenesWanted, sceneSourceOf(applied))");
-    for (const f of [ai, staff, read("scene-flow.ts"), read("BannerStudio.tsx")]) expect(f).not.toMatch(/gpt-lane|gpt-job|GptPanel|說代碼/);
   });
-  it("文字走法四顆；每個訂閱都是按下就由筆電做（GPT＝astra、Codex＝sol）", () => {
+  it("文字走法四顆：API／Claude 訂閱／Codex 訂閱／GPT 訂閱；GPT 走 ChatGPT、不落到 API；設計門不碰訂閱", () => {
     const btns = read("TextRouteButtons.tsx");
     for (const l of ['label: "API"', 'label: "Claude 訂閱"', 'label: "Codex 訂閱"', 'label: "GPT 訂閱"']) expect(btns).toContain(l);
-    expect(staff).toContain('gpt: "sub-codex-astra"');
-    expect(staff).toContain('const sub = route !== "api";');
-    expect(ai).not.toContain("TextChainButtons"); // the design door may not reach the subscription APIs
+    expect(staff).toContain('if (route === "gpt") return new Response(await askGptText(task, fields)');
+    expect(staff).toContain("setGptDraw(gptPicture);");
+    expect(ai).not.toMatch(/TextChainButtons|gpt-lane|gpt-job/);
+    expect(read("scene-flow.ts")).not.toContain("/api/tools/banner/gpt-job");
+  });
+  it("GPT 圖：走登記的 gptDraw、只裁切成要的比例；沒登記（非擁有者頁）＝拒絕", async () => {
+    const { generateBgPicture, setGptDraw } = await import("./scene-flow");
+    setGptDraw(null);
+    await expect(generateBgPicture({ model: "chatgpt-image", prompt: "p", aspect: "16:9" })).rejects.toThrow(/只限擁有者/);
   });
 });

@@ -65,9 +65,10 @@ export const STAFF_PLATFORM: { pages: readonly string[]; apis: readonly string[]
   // data-free public files pages load by fixed URL -- /editor-shared (the editor math /tools/canvas and the vector-pro dock
   // load, so a restricted staff member keeps 調色), the VectorCraft / PhotoCraft builds and our docks for them.
   pages: ["/$", "/no-access$", ...STATIC_PAGES],
-  // /api/tools/codex-laptop, /api/tools/sub-worker: the laptop / subscription worker status shown beside the tools; each
-  // route itself answers the owner only (codexAllowed).
-  apis: [...PLATFORM_APIS, "/api/ops/build-id", "/api/ops/analytics-context", "/api/tools/codex-laptop", "/api/tools/sub-worker"],
+  // /api/tools/codex-laptop, /api/tools/sub-worker: the laptop / subscription worker status shown beside the tools;
+  // /api/tools/banner/gpt-job: the banner's 「GPT 訂閱」 (the owner's ChatGPT); each route itself answers the owner only
+  // (codexAllowed).
+  apis: [...PLATFORM_APIS, "/api/ops/build-id", "/api/ops/analytics-context", "/api/tools/codex-laptop", "/api/tools/sub-worker", "/api/tools/banner/gpt-job"],
 };
 
 /** The STAFF_API_OWNERS patterns that name `key`, as listed (toolsFor applies specificity). */

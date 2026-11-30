@@ -1,13 +1,13 @@
 "use client";
 // 文字 AI 走法 for the banner (operator 2026-11-30: 【API】【Claude 訂閱】【Codex 訂閱】【GPT 訂閱】). Staff page only.
-// Every subscription runs on the laptop worker at a press (and the route falls to the API when it cannot).
+// Claude / Codex 訂閱 run on the laptop worker (and fall to the API when it cannot); GPT 訂閱 = her ChatGPT chat (gpt-lane).
 import type { BannerTextRoute } from "./banner-state";
 
 const ROUTES: Array<{ value: BannerTextRoute; label: string; note: string }> = [
   { value: "api", label: "API", note: "付費 API，按下面兩列的模型計價" },
   { value: "claude", label: "Claude 訂閱", note: "筆電工人跑；不行才走 API" },
-  { value: "codex", label: "Codex 訂閱", note: "筆電 Codex（GPT-6.2 sol）；不行才走 API" },
-  { value: "gpt", label: "GPT 訂閱", note: "按下就寫：筆電用你的 ChatGPT 方案（GPT-6.2 astra），0 元；筆電要開著" },
+  { value: "codex", label: "Codex 訂閱", note: "筆電工人跑；不行才走 API" },
+  { value: "gpt", label: "GPT 訂閱", note: "你的 ChatGPT 寫；按下後到 ChatGPT 說代碼" },
 ];
 
 export function TextRouteButtons({ route, onChange, disabled }: { route: BannerTextRoute; onChange: (r: BannerTextRoute) => void; disabled: boolean }) {
