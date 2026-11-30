@@ -43,6 +43,24 @@ class SceneVideoHoldTests(unittest.TestCase):
             for t in (1.25, 1.8, 2.4):  # past the clip: its last frame (white), never its first (black) nor a fade
                 self.assertGreater(_mean_luma(out, t), 200, f"at {t}s the scene is not the clip's held last frame")
 
+    def test_clip_a_little_short_is_slowed_not_frozen(self):
+        # 2026-11-30 審片: holding a 4.1 s clip's last frame under 4.5 s of voice made a 0.5 s still -> 技術檢查「畫面凍結」.
+        # A clip up to 1.25x shorter than its voice is slowed instead: no still of 0.5 s (the review's freezedetect).
+        with tempfile.TemporaryDirectory() as d:
+            clip, voice, out = f"{d}/clip.mp4", f"{d}/voice.m4a", f"{d}/scene.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=s=320x180:r=24:d=2",
+                            "-c:v", "libx264", "-pix_fmt", "yuv420p", clip], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=2.5", "-c:a", "aac", voice], check=True)
+            old = pipeline.config.TEMP_DIR
+            pipeline.config.TEMP_DIR = pathlib.Path(d)
+            try:
+                pipeline._render_scene_ffmpeg(clip, "測試", voice, 2.5, out, 320, 180, 24, burn_captions=False)
+            finally:
+                pipeline.config.TEMP_DIR = old
+            log = subprocess.run(["ffmpeg", "-v", "info", "-i", out, "-vf", "freezedetect=n=-60dB:d=0.5", "-an", "-f", "null", "-"],
+                                 capture_output=True).stderr.decode("utf-8", "ignore")
+            self.assertNotIn("freeze_start", log, "a 2 s clip under 2.5 s of voice still freezes")
+
     def test_transition_joins_the_shots_without_moving_the_narration(self):
         # operator 2026-11-30: 轉場就是片子之間 -- the chosen transition joins shot to shot, not only 片頭／片尾
         from unittest import mock

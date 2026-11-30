@@ -525,6 +525,9 @@ def _ffmpeg_t(seconds: float) -> str:
     return f"{math.floor(seconds * 1e6) / 1e6:.6f}"
 
 
+_MAX_SLOW = 1.25  # how much a shot's clip may be slowed to fill its voice (_render_scene_ffmpeg)
+
+
 def _render_scene_ffmpeg(asset_path, narration, audio_path, duration, out_path, w, h, fps, scene_id=0, burn_captions=True):
     """單場景 → 統一參數 mp4。字幕改用 drawtext+textfile（timed per segment，取代 PIL PNG overlay）。"""
     # Split narration into timed segments
@@ -559,11 +562,15 @@ def _render_scene_ffmpeg(asset_path, narration, audio_path, duration, out_path, 
 
     is_video = os.path.splitext(asset_path)[1].lower() in _VIDEO_EXTS
     if is_video:
-        # A shot's clip plays once, then holds its last frame until the voice ends; no fade to black. It used to loop
-        # (-stream_loop -1) and fade out/in: on 2026-11-30 a 4.10 s clip under 4.2 s of voice jumped back to its own
-        # first frame for a beat, then dipped to black before the next shot -- read as a flicker at every join.
+        # A shot's clip plays once, never loops, never fades to black (2026-11-30: a loop jumped back to its own first
+        # frame and the fades dipped to black at every join). Voice longer than the clip: the clip is slowed to fill it,
+        # up to 1.25x (unnoticeable), so no still span reaches the review's freeze check (freezedetect d=0.5); only a
+        # longer gap holds the last frame for the rest -- a real still the check is right to flag.
+        clip_s = _media_info(asset_path)[0]
+        slow = min(_MAX_SLOW, duration / clip_s) if 0 < clip_s < duration else 1.0
         inputs = ["-i", asset_path, "-i", audio_path]
-        vchain = f"[0:v]{_fit_bt709(asset_path, w, h, fps)},tpad=stop_mode=clone:stop_duration={duration:.3f}[bg0]"
+        vchain = (f"[0:v]setpts={slow:.6f}*PTS,{_fit_bt709(asset_path, w, h, fps)},"
+                  f"tpad=stop_mode=clone:stop_duration={duration:.3f}[bg0]")
     else:
         inputs = ["-loop", "1", "-i", asset_path, "-i", audio_path]
         vchain = (f"[0:v]scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,crop={w * 2}:{h * 2},"
