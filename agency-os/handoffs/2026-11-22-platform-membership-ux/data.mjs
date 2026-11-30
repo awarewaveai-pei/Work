@@ -387,7 +387,7 @@ export const RISKS = [
   { card: 'W7', said: '正式站 ENTITLEMENT_MODE 未設＝shadow；只有 client: 身分真的扣點（can.ts:99），影片工作台回報用量走 video: 身分（service-usage.ts:25），會員在影片工作台用掉的點數不會扣。', handling: '已修（操作者「用SDK」，SDK US$1.32，Codex 無發現）：service-usage 依 app 查到的登入帳號判斷——同單位 client 改以 client:<org>:<user> 計費（modeFor 真扣），員工照 ENTITLEMENT_MODE，別單位 client 回 403，查詢失敗回 503 不扣。發許可（issuer.ts）只檢查不扣，不會重複扣。上線後要看一筆會員實際用量確認 actor 是 client: 且真扣（查帳號函式只在測試注入過）。' },
   { card: 'U20', said: 'Codex 做（fb298449b，不吃 Claude 額度）：member_favorites（RLS 開、無 policy、只 service_role）、portal API、ToolCard ★、工作台收藏區；擁有權守衛突變紅→綠。上線前若沒套表，工作台會顯示「讀不到收藏」。', handling: '操作者 2026-11-30「可以」：0186 已套正式庫，同時併 main（03:00 上線）。' },
   { card: 'U34', said: 'U31（>30 卡才需要，現 11 產品）、U32（≥300 卡＋無結果率門檻）條件未達；U34 方案分級：操作者 2026-11-30「都用買點數的比較單純」。', handling: '不做：U31、U32 等條件成立；U34 取消，改做「通用點數＋註冊送 50 點」。' },
-  { card: 'U33', said: '操作者 2026-11-30「所有工具加入會員可以給點數試用」「都用買點數的比較單純」。查到不用寫程式：點數包可帶多個方案（ProductFields.php:54-68，billing 收 1–20 個 plan_keys，0175:114-125），註冊禮走同一條付款路且不受付款名單限制（PaymentEvents.php:61-62）。', handling: '已設定正式站：私人商品 127「註冊禮：試用點數 50 點」＝五個點數方案（content／social／studio／tarot／video）＋50 點，aware_wave_welcome_product_id=127。TEST user 9 實測：錢包 0→50、五個產品權利 13／1／7／2／5。只對之後確認信箱的會員生效（Soulful 已確認過，不會補送）。' },
+  { card: 'U33', said: '操作者 2026-11-30「所有工具加入會員可以給點數試用」「都用買點數的比較單純」。查到不用寫程式：點數包可帶多個方案（ProductFields.php:54-68，billing 收 1–20 個 plan_keys，0175:114-125），註冊禮走同一條付款路且不受付款名單限制（PaymentEvents.php:61-62）。', handling: '已設定正式站：私人商品 127「註冊禮：試用點數 50 點」＝五個點數方案（content／social／studio／tarot／video）＋50 點，aware_wave_welcome_product_id=127。TEST user 9 實測：錢包 0→50、五個產品都開通。只對之後確認信箱的會員生效（Soulful 已確認過，不會補送）。' },
   { card: 'M7', said: '邀請是伺服器端代做，紀錄上的身分是「管理員（監工代做）」，沒有員工帳號。', handling: '記下：這次是操作者同意後由監工代做。' },
 ];
 
