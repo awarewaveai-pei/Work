@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Suspense } from "react";
 import { getSupabaseServerClient } from "@/lib/supabase-server";
+import { orgList } from "@/lib/org-list";
 import { NAV_FIRST, toPickOrg, type PickOrg } from "../../ops/clients/nav-orgs";
 import { OrgSwitcher } from "./OrgSwitcher";
 
@@ -14,12 +15,7 @@ export default async function OutreachLayout({ children }: { children: ReactNode
   let orgs: PickOrg[] = [];
   let total = 0;
   if (supabase) {
-    const { data, count } = await supabase
-      .from("organizations")
-      .select("id, slug, name, color:metadata->>color", { count: "exact" })
-      .neq("status", "inactive")
-      .order("created_at", { ascending: true })
-      .limit(NAV_FIRST);
+    const { data, count } = await orgList(supabase, "id, slug, name, color:metadata->>color", { count: true }).limit(NAV_FIRST);
     orgs = (data ?? []).map(toPickOrg);
     total = count ?? orgs.length;
   }

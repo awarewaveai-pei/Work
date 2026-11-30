@@ -12,6 +12,7 @@ import { getSupabaseServerClient } from "../../../../lib/supabase-server";
 import { resolveOpsRole, canModifyIncidentStatus } from "@/lib/ops-role";
 import type { ClusterId } from "@/lib/department-catalog";
 import { NAV_FIRST } from "@/app/(shell)/ops/clients/nav-orgs";
+import { orgList } from "@/lib/org-list";
 
 export const dynamic = "force-dynamic";
 
@@ -127,12 +128,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ ok: false, error: "supabase_not_configured" }, { status: 503 });
   }
 
-  const { data, error, count } = await supabase
-    .from("organizations")
-    .select("id,slug,name,type,status,metadata,created_at", { count: "exact" })
-    .neq("status", "inactive")
-    .order("created_at", { ascending: true })
-    .limit(NAV_FIRST);
+  const { data, error, count } = await orgList(supabase, "id,slug,name,type,status,metadata,created_at", { count: true }).limit(NAV_FIRST);
 
   if (error) {
     return NextResponse.json(

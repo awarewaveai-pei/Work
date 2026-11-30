@@ -1,6 +1,7 @@
 // Shared by the server pages that render a first page of clients, GET /api/ops/org-search, and the browser pickers
 // that search the rest (ClientPanelNav.tsx, OrgPicker.tsx): a plain module, because a server component cannot call a
 // function exported from a "use client" file.
+import { orgListName } from "@/lib/org-list";
 /** Most rows a client list loads up front (the nav, the pickers, GET /api/ops/org-search and /api/ops/clients). */
 export const NAV_FIRST = 50;
 /** Most rows GET /api/ops/org-search?q= returns. */
@@ -25,6 +26,7 @@ export function toPickOrg(row: {
   id: string;
   slug: string;
   name?: string | null;
+  status?: string | null;   // selected only by an orgList(..., { includeInactive }) page: marks 已停用
   color?: unknown;
   brandColors?: unknown;   // jsonb: { primary?, secondary?, accent? } when set
 }): PickOrg {
@@ -32,7 +34,7 @@ export function toPickOrg(row: {
   return {
     id: row.id,
     slug: row.slug,
-    name: row.name || row.slug,
+    name: orgListName(row),
     color: orgColor(row.slug, row.color),
     brandColors: [bc?.primary, bc?.secondary, bc?.accent].filter((x): x is string => typeof x === "string" && HEX.test(x)),
   };

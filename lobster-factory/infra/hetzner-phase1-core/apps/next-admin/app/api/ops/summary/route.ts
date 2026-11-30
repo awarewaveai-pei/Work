@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { MediaBoundaryRule, OpsAction, OpsTenant } from "../../../../lib/ops-contracts";
 import { getSupabaseServerClient } from "../../../../lib/supabase-server";
+import { orgList } from "../../../../lib/org-list";
 
 const mediaRules: MediaBoundaryRule[] = [
   {
@@ -65,11 +66,7 @@ export async function GET() {
     });
   }
 
-  const { data, error } = await supabase
-    .from("organizations")
-    .select("id,slug,name,status")
-    .order("created_at", { ascending: false })
-    .limit(20);
+  const { data, error } = await orgList(supabase, "id,slug,name,status").limit(20);
 
   if (error || !data) {
     return NextResponse.json({

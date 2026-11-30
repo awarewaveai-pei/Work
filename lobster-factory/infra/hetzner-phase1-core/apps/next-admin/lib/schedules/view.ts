@@ -5,6 +5,7 @@ import { siteWatchCells, SITE_WATCH_JOB } from "./adapters/site-watch";
 import { hostStatusRows } from "./adapters/host-status";
 import { CLIENT_JOBS, asRegistered, dailyLimitOf, jobAppliesTo, perTopicCapOf } from "./jobs";
 import { listSchedules } from "./store";
+import { orgList, orgListName } from "../org-list";
 import type { ScheduleCell, SchedulesView } from "./types";
 
 interface OrgRow {
@@ -16,12 +17,13 @@ interface OrgRow {
   chatwoot: unknown;
 }
 
+const ORG_COLS = "id, slug, name, status, site_url:metadata->client_config->site_url, chatwoot:metadata->client_config->chatwoot";
+
 /** null = the slug names no client. */
 export async function loadSchedulesView(sb: SupabaseClient, opts: { slug?: string; now?: Date } = {}): Promise<SchedulesView | null> {
   const now = opts.now ?? new Date();
-  let q = sb.from("organizations").select("id, slug, name, status, site_url:metadata->client_config->site_url, chatwoot:metadata->client_config->chatwoot").order("name");
-  if (opts.slug) q = q.eq("slug", opts.slug);
-  const { data, error } = await q;
+  // one client's tab reads it by slug (whatever its status); the all-clients grid is the shared active list
+  const { data, error } = opts.slug ? await sb.from("organizations").select(ORG_COLS).eq("slug", opts.slug) : await orgList(sb, ORG_COLS);
   if (error) throw new Error(`schedules_db:orgs:${error.message}`);
   const orgs = (data ?? []) as OrgRow[];
   if (opts.slug && !orgs.length) return null;
@@ -65,7 +67,7 @@ export async function loadSchedulesView(sb: SupabaseClient, opts: { slug?: strin
   const today = now.toISOString().slice(0, 10);
   return {
     jobs: [...CLIENT_JOBS.map(({ key, label, description, cost, frequencies, dailyLimit, perTopicCap, group }) => ({ key, label, description, cost, frequencies, ...(dailyLimit ? { dailyLimit } : {}), ...(perTopicCap ? { perTopicCap } : {}), ...(group ? { group } : {}) })), SITE_WATCH_JOB],
-    orgs: orgs.map((o) => ({ id: o.id, slug: o.slug, name: o.name ?? o.slug })),
+    orgs: orgs.map((o) => ({ id: o.id, slug: o.slug, name: orgListName(o) })),
     cells,
     system: opts.slug ? [] : await hostStatusRows(now.getTime()),
     summary: {

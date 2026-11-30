@@ -12,6 +12,7 @@ import { ACCOUNT_COPY } from "@/lib/accounts/invite-copy";
 import { connectUrl, listAllIntegrations, uploadMedia, uploadVideo, type RawIntegration } from "@/lib/content/postiz";
 import { coverKey, loadCoverRows, type CoverRow } from "./cover-rows";
 import { repeatSlots, type RepeatRule } from "./repeat-rule";
+import { orgList } from "../org-list";
 import type { BrandRole, PostSnapshot, PostState, Transition } from "./state";
 
 export class SocialStoreError extends Error {
@@ -149,7 +150,7 @@ export interface Brand { id: string; slug: string; name: string; default_timezon
 /** Only these ids (a client: its own organization and its member brands; one brand by id). */
 export async function listBrands(onlyIds: readonly string[]): Promise<Brand[]> {
   if (onlyIds.length === 0) return [];
-  const { data, error } = await db().from("organizations").select("id, slug, name, default_timezone").in("id", [...onlyIds]).order("name");
+  const { data, error } = await orgList(db(), "id, slug, name, default_timezone").in("id", [...onlyIds]);
   if (error) fail(error, "brands");
   return (data ?? []) as Brand[];
 }
@@ -159,7 +160,7 @@ export async function listBrands(onlyIds: readonly string[]): Promise<Brand[]> {
 export async function searchBrands(q: string | null): Promise<{ brands: Brand[]; total: number }> {
   const term = orgSearchTerm(q);
   if (q !== null && q.trim() && !term) return { brands: [], total: 0 };
-  let query = db().from("organizations").select("id, slug, name, default_timezone", term ? undefined : { count: "exact" }).neq("status", "inactive").order("name");
+  let query = orgList(db(), "id, slug, name, default_timezone", { count: !term });
   query = term ? query.or(orgNameFilter(term)).limit(NAV_SEARCH_LIMIT) : query.limit(NAV_FIRST);
   const { data, error, count } = await query;
   if (error) fail(error, "brands");

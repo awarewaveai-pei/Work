@@ -9,6 +9,7 @@
 import type { CommandHandler } from "../commandRouter";
 import type { ClientConfig, WpUpdateLatest } from "../../../app/api/ops/clients/route";
 import { orgNameFilter, orgSearchTerm } from "../../org-search";
+import { orgList } from "../../org-list";
 
 export const STATUS_PROBE_LIMIT = 30;
 export const STATUS_MATCH_LIMIT = 10;
@@ -30,10 +31,7 @@ export const clientStatusHandler: CommandHandler = async (request, { supabase })
   const slugFilter = (request.args?.slug ?? request.args?._ ?? "").toString().trim().toLowerCase();
 
   const term = orgSearchTerm(slugFilter);
-  let query = supabase
-    .from("organizations")
-    .select("id,slug,name,type,status,metadata", term ? undefined : { count: "exact" })
-    .order("created_at", { ascending: true });
+  let query = orgList(supabase, "id,slug,name,type,status,metadata", { count: !term });
   query = term
     ? query.or(orgNameFilter(term)).limit(STATUS_MATCH_LIMIT)
     : query.not("metadata->client_config->>site_url", "is", null).limit(STATUS_PROBE_LIMIT);

@@ -14,6 +14,7 @@ import { getSupabaseServerClient } from "@/lib/supabase-server";
 import { resolveOpsRole, canModifyIncidentStatus } from "@/lib/ops-role";
 import { NAV_FIRST, NAV_SEARCH_LIMIT, toPickOrg, type PickOrg } from "@/app/(shell)/ops/clients/nav-orgs";
 import { orgNameFilter, orgSearchTerm } from "@/lib/org-search";
+import { orgList } from "@/lib/org-list";
 import { staffOnly } from "@/lib/tenant-guard";
 import { organizationGroupId } from "@/lib/analytics-group";
 // billingLedger reads with the service-role client itself (billing_ledger is granted to service_role only, 0148)
@@ -136,8 +137,7 @@ const isTest = (r: OrgRow, testIds: readonly string[]) =>
 
 /** 全部 or 測試: the first NAV_FIRST by age, and the count of the same query. */
 function kindPage(supabase: SupabaseClient, test: boolean, testIds: readonly string[]) {
-  const query = supabase.from("organizations").select(ORG_SEARCH_COLUMNS, { count: "exact" })
-    .neq("status", "inactive").order("created_at", { ascending: true }).limit(NAV_FIRST);
+  const query = orgList(supabase, ORG_SEARCH_COLUMNS, { count: true }).limit(NAV_FIRST);
   return testScope(query, test ? "only" : "hide", testIds);
 }
 
@@ -145,7 +145,7 @@ function kindPage(supabase: SupabaseClient, test: boolean, testIds: readonly str
 async function ledgerOrgs(supabase: SupabaseClient, ids: string[], testIds: readonly string[]): Promise<OrgRow[]> {
   const byId = new Map<string, OrgRow>();
   for (let i = 0; i < ids.length; i += LEDGER_PAGE) {
-    const chunk = supabase.from("organizations").select(ORG_SEARCH_COLUMNS).neq("status", "inactive").in("id", ids.slice(i, i + LEDGER_PAGE));
+    const chunk = orgList(supabase, ORG_SEARCH_COLUMNS).in("id", ids.slice(i, i + LEDGER_PAGE));
     const { data, error } = await testScope(chunk, "hide", testIds);
     if (error) throw new Error(error.message);
     for (const r of (data ?? []) as unknown as OrgRow[]) byId.set(r.id, r);
@@ -190,7 +190,7 @@ async function categoryPage(supabase: SupabaseClient, category: OrgCategory, inc
   }
 
   if (include && UUID.test(include) && !rows.some((r) => r.id === include)) {
-    const one = await supabase.from("organizations").select(ORG_SEARCH_COLUMNS).neq("status", "inactive").eq("id", include).maybeSingle();
+    const one = await orgList(supabase, ORG_SEARCH_COLUMNS).eq("id", include).maybeSingle();
     if (one.data) rows.unshift(one.data as unknown as OrgRow);
   }
   const byAccount = new Map(ledger.rows.map((r) => [r.organization_id, ledgerTags(r, extras)]));
@@ -250,11 +250,7 @@ export async function GET(request: Request) {
     }
   }
 
-  let query = supabase
-    .from("organizations")
-    .select(ORG_SEARCH_COLUMNS, q ? undefined : { count: "exact" })
-    .neq("status", "inactive")
-    .order("created_at", { ascending: true });
+  let query = orgList(supabase, ORG_SEARCH_COLUMNS, { count: !q });
   query = q ? query.or(orgNameFilter(q)).limit(NAV_SEARCH_LIMIT) : query.limit(NAV_FIRST);
   if (q) query = testScope(query, category === "test" ? "only" : "hide", testIds);
   const { data, error, count } = await query;
@@ -266,7 +262,7 @@ export async function GET(request: Request) {
   // ?include=<uuid>: the client named in the URL shows even when it is not in this page (same columns, first row).
   const include = params.get("include");
   if (include && UUID.test(include) && !orgs.some((o) => o.id === include)) {
-    const one = await supabase.from("organizations").select(ORG_SEARCH_COLUMNS).neq("status", "inactive").eq("id", include).maybeSingle();
+    const one = await orgList(supabase, ORG_SEARCH_COLUMNS).eq("id", include).maybeSingle();
     if (one.data) orgs.unshift(grouped(toPickOrg(one.data as unknown as OrgRow)));
   }
   // total: every matching client (no q only; a search reports what it returned)
