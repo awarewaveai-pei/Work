@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { _resetGptJobs, addStep, answerStep, closeJob, latestCode, nextStep, readStep } from "../gpt-jobs";
+import { _resetGptJobs, addStep, answerStep, closeJob, nextStep, readStep } from "../gpt-jobs";
 
 describe("banner GPT 訂閱 jobs (lib/banner/gpt-jobs.ts)", () => {
   beforeEach(() => _resetGptJobs());
@@ -34,14 +34,5 @@ describe("banner GPT 訂閱 jobs (lib/banner/gpt-jobs.ts)", () => {
     expect(answerStep(a.code, a.step, { text: "x" })).toBe("job_stopped");
     expect(await nextStep(a.code)).toBe("none");
     expect(readStep("owner", a.code, a.step)).toMatchObject({ state: "failed", error: "stopped" });
-  });
-
-  it("只說「做 banner」：抓最新一筆還有待做步驟的工作；全做完的不算；沒有工作＝null", () => {
-    expect(latestCode()).toBeNull();
-    const old = addStep("owner", null, { kind: "text", system: "s", prompt: "p" });
-    answerStep(old.code, old.step, { text: "x" });
-    closeJob("owner", old.code);
-    const now = addStep("owner", null, { kind: "text", system: "s", prompt: "p" });
-    expect(latestCode()).toBe(now.code);
   });
 });

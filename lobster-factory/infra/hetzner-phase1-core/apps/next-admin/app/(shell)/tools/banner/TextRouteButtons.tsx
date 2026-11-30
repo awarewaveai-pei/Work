@@ -7,7 +7,7 @@ const ROUTES: Array<{ value: BannerTextRoute; label: string; note: string }> = [
   { value: "api", label: "API", note: "付費 API，按下面兩列的模型計價" },
   { value: "claude", label: "Claude 訂閱", note: "筆電工人跑；不行才走 API" },
   { value: "codex", label: "Codex 訂閱", note: "筆電工人跑；不行才走 API" },
-  { value: "gpt", label: "GPT 訂閱", note: "你的 ChatGPT 聊天（MCP）寫，0 元：按下後到 ChatGPT 說「做 banner」" },
+  { value: "gpt", label: "GPT 訂閱", note: "你的 ChatGPT 寫；按下後到 ChatGPT 說代碼" },
 ];
 
 export function TextRouteButtons({ route, onChange, disabled }: { route: BannerTextRoute; onChange: (r: BannerTextRoute) => void; disabled: boolean }) {

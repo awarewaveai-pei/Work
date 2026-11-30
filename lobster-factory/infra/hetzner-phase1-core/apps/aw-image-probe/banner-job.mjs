@@ -11,7 +11,7 @@ export const BANNER_JOB_URL = 'http://next-admin:3000/api/internal/banner/gpt-jo
 const CODE = z.string().trim().regex(/^BN-[A-Za-z0-9]{5}$/).describe('The code the operator said, e.g. BN-7K3QD');
 const NativeFile = z.object({ download_url: z.string(), file_id: z.string().min(1), mime_type: z.string().optional(), file_name: z.string().optional() });
 
-export const GetBannerJobInput = { code: CODE.optional().describe('Leave out when the operator just said 「做 banner」: the newest banner job is taken. Pass the code get_banner_job returned for the next steps.') };
+export const GetBannerJobInput = { code: CODE };
 export const SubmitBannerResultInput = {
   code: CODE,
   step: z.string().min(8).max(64).describe('The step id get_banner_job returned'),
@@ -36,8 +36,8 @@ async function call(d, init, query = '') {
 /** The next step of job `code` (waits up to 50 s for the page to add one): instructions + reference pictures. */
 export async function getBannerJob({ code }, overrides = {}) {
   const d = deps(overrides);
-  const r = await call(d, { method: 'GET' }, `?${code ? `code=${encodeURIComponent(code.toUpperCase())}&` : ''}wait=50000`);
-  if (r.status === 404) return { ok: false, error: 'job_not_found', hint: '現在沒有 banner 工作：請操作者先在 banner 頁按 GPT 訂閱的按鈕，再說「做 banner」。' };
+  const r = await call(d, { method: 'GET' }, `?code=${encodeURIComponent(code.toUpperCase())}&wait=50000`);
+  if (r.status === 404) return { ok: false, error: 'job_not_found', hint: '代碼不對或已過期：請操作者在 banner 頁再按一次，用新的代碼。' };
   if (!r.value?.ok) return { ok: false, error: r.value?.error || `banner_job_http_${r.status}` };
   if (r.value.done) return { ok: true, code: r.value.code, done: true, message: '這個代碼目前沒有待做的步驟：已全部完成，告訴操作者回 banner 頁看結果。' };
   const { step, kind, instructions, refs = [], count = 0, aspects = [] } = r.value;

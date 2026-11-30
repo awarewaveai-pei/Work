@@ -243,7 +243,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
                     {busyText ?? "✨ AI 一鍵設計（全用 GPT 訂閱）"}
                   </button>
                   <span className="form-hint" style={small} data-testid="banner-subscription-note">
-                    {`條件同上；文案、設計、場景 ${flow.count} 張都交給你的 ChatGPT，0 元${measure}。按下後到 ChatGPT 說「做 banner」，做好自動回到這裡變成候選。`}
+                    {`條件同上；文案、設計、場景 ${flow.count} 張都交給你的 ChatGPT，0 元${measure}。按下後到 ChatGPT 說畫面右下角的代碼。`}
                   </span>
                 </div>
               )}

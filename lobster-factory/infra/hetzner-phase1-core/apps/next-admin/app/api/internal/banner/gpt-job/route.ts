@@ -6,7 +6,7 @@
 import { NextResponse } from "next/server";
 import { intakeAuthorized } from "@/lib/content/topics/intake-sites";
 import { isMintedDesignUrl } from "@/lib/storage/r2";
-import { answerStep, latestCode, nextStep, stepInstructions } from "@/lib/banner/gpt-jobs";
+import { answerStep, nextStep, stepInstructions } from "@/lib/banner/gpt-jobs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,9 +16,7 @@ const CODE = /^BN-[A-Z0-9]{5}$/;
 export async function GET(req: Request): Promise<Response> {
   if (!intakeAuthorized(req)) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
   const u = new URL(req.url);
-  // no code = the newest banner job (she says only 「做 banner」 in ChatGPT)
-  const code = (u.searchParams.get("code") ?? "").trim().toUpperCase() || latestCode() || "";
-  if (!code) return NextResponse.json({ ok: false, error: "job_not_found" }, { status: 404 });
+  const code = (u.searchParams.get("code") ?? "").trim().toUpperCase();
   if (!CODE.test(code)) return NextResponse.json({ ok: false, error: "bad_code" }, { status: 400 });
   const step = await nextStep(code, Number(u.searchParams.get("wait") ?? 0) || 0);
   if (step === null) return NextResponse.json({ ok: false, error: "job_not_found" }, { status: 404 });

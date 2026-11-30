@@ -127,15 +127,6 @@ export function stepInstructions(code: string, step: GptStep): string {
   ].join("\n");
 }
 
-/** The job ChatGPT means when she says only 「做 banner」: the newest with a step not yet answered, else the newest
- *  touched in the last 20 minutes (its next step may still be coming). null = none. */
-export function latestCode(now = Date.now()): string | null {
-  sweep(now);
-  const jobs = [...store().jobs.values()].filter((j) => !j.closed).sort((a, b) => b.touchedAt - a.touchedAt);
-  const open = jobs.find((j) => j.steps.some((s) => s.state === "open" || s.state === "taken"));
-  return (open ?? jobs.find((j) => now - j.touchedAt < 20 * 60_000))?.code ?? null;
-}
-
 /** Test hook. */
 export function _resetGptJobs() { store().jobs.clear(); store().waiters.clear(); }
 export const _uuid = randomUUID;
