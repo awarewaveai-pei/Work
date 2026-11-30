@@ -127,7 +127,9 @@ export const STEPS = [
     gate: '新網址能連上 MCP；錯的路徑被擋；舊網址照常可用到你換好為止。', risk: 'High', model: 'Opus 5.5', status: 'done', commit: '9c0abb7eb', depends: ['SM'], card: 'briefs/S6-fixed-mcp-url.md' },
   { n: 46, code: 'S7', group: 'B3d', title: '十站擴充：每日報告 get_daily_report', plain: 'GPT 交完稿後可以查今天每站交了幾篇、各篇做到哪、哪篇卡住、哪些等你按發布，回報給你。數字跟題目頁一致。由 SDK API 工人做。',
     gate: '全套測試通過；報告數字跟題目頁一致；網頁交的稿不算進 GPT 篇數。', risk: 'Low', model: 'Opus 5.5', status: 'done', commit: 'a22d18011', depends: ['SM'], card: 'briefs/S7-daily-report.md' },
-  { n: 47, code: 'W1', group: 'B3d', title: '網頁交稿入口：content.aware-wave.com 與 app 的題目頁', plain: '在題目頁加一個「交付外部稿件」區塊：貼文章、上傳圖片、填各頻道的社群文字，送出就建題目。各公司的人只看得到自己的網站；你用員工身分可以操作全部。產品門和員工頁共用同一個畫面。',
+  { n: 47, code: 'C1', group: 'B3d', title: '全系統客戶名單只用一個來源', plain: '排程頁出現兩個 Soulful：一個是已停用的同名組織，排程頁查客戶時沒有濾掉停用的。現在所有列客戶的頁面、側欄客戶欄、產品門、影片工作台、社群、Telegram 機器人都改用同一個函式，只列啟用中的客戶、排序一致；另加自動檢查，以後有頁面自己查清單測試就會紅。由 SDK API 工人做。',
+    gate: '全套測試通過；排程頁只剩一個 Soulful。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'bc89a7982', depends: ['S7'], card: 'briefs/C1-one-client-list.md' },
+  { n: 48, code: 'W1', group: 'B3d', title: '網頁交稿入口：content.aware-wave.com 與 app 的題目頁', plain: '在題目頁加一個「交付外部稿件」區塊：貼文章、上傳圖片、填各頻道的社群文字，送出就建題目。各公司的人只看得到自己的網站；你用員工身分可以操作全部。產品門和員工頁共用同一個畫面。',
     gate: '全套測試通過；別的公司的網站看不到也交不了；兩邊都能實際交一篇。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: 'dd88dc7a7', depends: ['G3'], card: 'briefs/W1-W2-web-submit.md' },
 ];
 
@@ -385,5 +387,12 @@ export const RISKS = [
     { card: 'S6', risk: '舊的臨時網址關掉後，要回復只能重跑 tunnel.sh，會拿到新的隨機網址。', act: '不處理：新網址 mcp.aware-wave.com 已在用；舊腳本留著當備援。主機上沒有任何自動啟動舊網址的設定。' },
     { card: 'S7', risk: 'Soulful 的「今天」跟台灣差 8 小時（報告顯示 11-29）。', act: '原因是 Soulful 組織沒設時區，照規則用 UTC。要跟台灣同一天換日，要在 Soulful 組織設定填時區。' },
     { card: 'S6', risk: '部署 S4–S7 並把 ChatGPT 換到新網址。', act: '已完成：兩個服務部署健康、冒煙測試全過；新網址五個工具都能用，get_sites 看到兩站，錯的路徑回 404；舊網址已關。' },
+  ] },
+  { batch: 'C1（一份客戶名單）驗收', rows: [
+    { card: 'C1', risk: '已停用的同名組織（wp-member-7）還被不少資料參照，包含權益、付款、會員資格。', act: '不刪不合併：它看起來是會員線建出來的會員組織，不是重複的客戶。要不要處理由你決定。' },
+    { card: 'C1', risk: '社群品牌清單、排程頁原本依名稱排序，ops-console 原本新到舊，現在一律舊到新。', act: '不處理：全站一致是這張卡的目的。' },
+    { card: 'C1', risk: 'ops-console 原本把非啟用的客戶標成風險，現在不列。', act: '不處理：停用的客戶不該出現在營運總台。' },
+    { card: 'C1', risk: '主線有一個測試是紅的（設計產品門的 API 清單少了 codex-laptop），會擋住部署。', act: '不是 C1 造成的：Banner R4-L（08:58）帶進來的。要 Banner 那條線修好，C1 才能部署。' },
+    { card: 'C1', risk: '頁面沒有實際打開看。', act: '部署後監工打開排程頁確認只剩一個 Soulful。' },
   ] },
 ];
