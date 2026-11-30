@@ -43,6 +43,35 @@ class SceneVideoHoldTests(unittest.TestCase):
             for t in (1.25, 1.8, 2.4):  # past the clip: its last frame (white), never its first (black) nor a fade
                 self.assertGreater(_mean_luma(out, t), 200, f"at {t}s the scene is not the clip's held last frame")
 
+    def test_transition_joins_the_shots_without_moving_the_narration(self):
+        # operator 2026-11-30: 轉場就是片子之間 -- the chosen transition joins shot to shot, not only 片頭／片尾
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            black, white, voice = f"{d}/b.mp4", f"{d}/w.mp4", f"{d}/v.m4a"
+            for path, color in ((black, "black"), (white, "white")):
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"color={color}:s=320x180:r=24:d=2.5",
+                                "-c:v", "libx264", "-pix_fmt", "yuv420p", path], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=2", "-c:a", "aac", voice], check=True)
+            used = []
+            real = pipeline._run_ffmpeg
+            def spy(cmd, *a, **k):
+                used.append(" ".join(cmd))
+                return real(cmd, *a, **k)
+            with mock.patch.object(pipeline.config, "TEMP_DIR", pathlib.Path(d)), \
+                    mock.patch.object(pipeline, "_audio_duration", return_value=2.5), \
+                    mock.patch.object(pipeline, "_run_ffmpeg", spy):
+                out = pipeline.compose_base_video([{"narration": "一"}, {"narration": "二"}], [black, white], [voice, voice], "x",
+                                                  320, 180, 24, burn_captions=False,
+                                                  bookends=pipeline.resolve_bookends({"intro": None, "outro": None,
+                                                                                      "transition": "crossfade", "transition_s": 0.5}))
+            self.assertTrue(any("xfade=transition=fade:" in c for c in used), "no xfade between the shots")
+            got = {s["codec_type"]: float(s.get("duration") or 0) for s in pipeline._probe_streams(out)}
+            self.assertAlmostEqual(got["video"], 5.0, delta=0.15)
+            self.assertAlmostEqual(got["audio"], 5.0, delta=0.15)
+            self.assertLess(_mean_luma(out, 2.2), 30, "shot 1 before its join")
+            self.assertTrue(30 < _mean_luma(out, 2.75) < 225, "no blend inside the transition")
+            self.assertGreater(_mean_luma(out, 3.4), 225, "shot 2 after the transition")
+
 
 if __name__ == "__main__":
     unittest.main()
