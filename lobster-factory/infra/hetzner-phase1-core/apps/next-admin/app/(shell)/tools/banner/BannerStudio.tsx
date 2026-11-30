@@ -133,7 +133,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
   // C8: the brand kit of the organization this banner is saved for (null = own / default organization)
   const brand = useBrandKit(saveOrg);
   // R4-D: ONE scene flow for both entries (AI 一鍵設計, 畫面「AI 合成進場景」): one lane, newest pick wins across them
-  const sceneFlow = useSceneFlow({ sRef, setS, kitColors: brand.kit?.colors.length ? brand.kit.colors : null, subscriptionOwner: staff?.subscriptionOwner });
+  const sceneFlow = useSceneFlow({ sRef, setS, kitColors: brand.kit?.colors.length ? brand.kit.colors : null, subscriptionOwner: staff?.subscriptionOwner === true });
   const saveOrgRef = useRef(saveOrg);
   saveOrgRef.current = saveOrg;
   useEffect(() => {

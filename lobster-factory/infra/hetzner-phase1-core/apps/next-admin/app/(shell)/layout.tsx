@@ -8,8 +8,8 @@ import { getThemeConfig } from "../../lib/theme/store";
 import { currentBuildId } from "../../lib/build-id";
 import { DEFAULT_SECTIONS } from "../sidebar-sections";
 import { staffGrantOf, staffMayOpen, staffUnrestricted } from "../../lib/staff-access";
-import { requestActor, resolveSubject } from "../../lib/entitlements/subject";
-import { codexAllowed } from "../../lib/tarot/codex-bridge";
+import { resolveSubject } from "../../lib/entitlements/subject";
+import { isSubscriptionOwner } from "../../lib/tarot/subscription-owner";
 
 // The staff console's frame is app/PlatformFrame.tsx (one frame for the staff console and every product door, K5). The
 // staff-only parts are worked out and built here, not in the frame: the frame is also every door's, and a door's import
@@ -28,8 +28,6 @@ export default async function ShellLayout({ children }: { children: ReactNode })
   // Staff tool grants: a restricted staff member sees only the links of the tools ticked for them.
   const h = await headers();
   const grant = staffGrantOf(h);
-  // Codex 免費生圖 is the owner's alone (codexAllowed), so only she gets the laptop button.
-  const codexOwner = codexAllowed(requestActor(new Request("http://shell.local/", { headers: h })));
   const visible = staffUnrestricted(grant)
     ? null
     : DEFAULT_SECTIONS.flatMap(s => s.items).flatMap(i => (i.type === "link" && staffMayOpen(grant, i.href) ? [i.href] : []));
@@ -41,7 +39,8 @@ export default async function ShellLayout({ children }: { children: ReactNode })
     sitesPath: "/api/content/sites",
     visible,
     inboxBadge: <OpsInboxBadge />,
-    footTop: codexOwner ? <CodexLaptopButton /> : null,
+    // Codex 免費生圖 is the owner's alone, so only she gets the laptop button (decided here, never fetched by the page).
+    footTop: isSubscriptionOwner(h) ? <CodexLaptopButton owner /> : null,
     notice: <UpdateNotice buildId={currentBuildId()} />,
     children,
   });

@@ -3,7 +3,7 @@
 // count buttons and the candidate grid; a click puts the candidate's 16:9 picture on every size through its own crop
 // (R4-H, no outpaint) and the sizes no crop holds get their own priced drawing.
 import { usePaidFeatures } from "@/lib/entitlements/use-paid-features";
-import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { DEFAULT_SCENE_COUNT, SCENE_COUNTS } from "../banner-design";
 import { presetLabel, selectedSizes, type PresetKey, type State } from "../banner-state";
 import { EMPTY_VIEW, SIZE_DRAWING, candidatesLabel, guardOnDrawn, otherSizesPrice, refineSource, sceneFlow, type FlowView, type OkCell, type OtherSizesMode, type SceneSource } from "../scene-flow";
@@ -12,7 +12,7 @@ const modeFromUrl = (): OtherSizesMode =>
   typeof window !== "undefined" && new URLSearchParams(window.location.search).get("otherSizes") === "regenerate" ? "regenerate" : "extend";
 
 export function useSceneFlow(o: { sRef: MutableRefObject<State>; setS: Dispatch<SetStateAction<State>>; kitColors: readonly string[] | null;
-  subscriptionOwner?: () => Promise<boolean> }) {
+  subscriptionOwner: boolean }) {
   const [view, setView] = useState<FlowView>(EMPTY_VIEW);
   const [count, setCount] = useState<number>(DEFAULT_SCENE_COUNT);
   const kit = useRef(o.kitColors);
@@ -25,16 +25,9 @@ export function useSceneFlow(o: { sRef: MutableRefObject<State>; setS: Dispatch<
   const [flow] = useState(() => sceneFlow({ current: () => o.sRef.current, apply: o.setS, view: setView, check: (st) => guardOnDrawn(st, kit.current),
     blocked: () => gate.current() }));
   const [mode] = useState(modeFromUrl);
-  // 「GPT 訂閱生圖」 is the operator's own: only the staff page passes the probe (BannerStudioStaff.tsx), so a design door
-  // never lists it nor calls its route (the server refuses everyone but her too)
-  const [owner, setOwner] = useState(false);
-  const probe = useRef(o.subscriptionOwner).current;
-  useEffect(() => {
-    if (!probe) return;
-    let live = true;
-    probe().then((ok) => { if (live) setOwner(ok); }).catch(() => {});
-    return () => { live = false; };
-  }, [probe]);
+  // 「GPT 訂閱生圖」 is the operator's own: true only from the staff page's server render (BannerStudioStaff.tsx), so a
+  // design door never lists it (the server refuses everyone but her too)
+  const owner = o.subscriptionOwner;
   const busy = view.cells.some((c) => c.state === "wait") || Object.values(view.sizeJobs).includes(SIZE_DRAWING);
   // why a product candidate cannot be drawn on this account (null = it can): AI 一鍵設計 checks it before its paid design call
   return { ...flow, view, count, setCount, busy, mode, owner, compositeBlocked: gate.current() };

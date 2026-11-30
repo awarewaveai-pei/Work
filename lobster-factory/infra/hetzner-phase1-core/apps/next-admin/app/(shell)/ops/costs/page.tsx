@@ -3,6 +3,7 @@
 // lib/ai/spend-report.ts, so 月報, 真實花費 and 流水帳 cannot disagree. UI lives in CostsTabs.
 
 import Link from "next/link";
+import { headers } from "next/headers";
 import { getSupabaseWriteClient } from "@/lib/supabase-server";
 import { FREE_QUOTAS, INFRA_MONTHLY, TWD_RATE } from "@/lib/ai/cost-model";
 import { loadFreeQuotaUsage } from "@/lib/ai/free-quota";
@@ -10,6 +11,7 @@ import { FreeQuotaCard } from "./FreeQuotaCard";
 import { CodexQuotaCard } from "./CodexQuotaCard";
 import { loadSubscriptionUsage, loadSiteMonth, type SubscriptionUsage } from "@/lib/ai/codex-usage";
 import { subWorkerStatus } from "@/lib/tarot/codex-bridge";
+import { isSubscriptionOwner } from "@/lib/tarot/subscription-owner";
 import { loadOrgNames, loadSpendRows } from "@/lib/ai/spend-loader";
 import { loadFxDaily, loadFxRates } from "@/lib/ai/fx-loader";
 import { buildFxTable } from "@/lib/ai/fx-rates";
@@ -115,7 +117,7 @@ export default async function CostsPage() {
       </div>
 
       <FreeQuotaCard usage={quotaUsage} />
-      <CodexQuotaCard usage={subUsage} workers={subWorkerStatus()} siteMonth={siteMonth} />
+      <CodexQuotaCard usage={subUsage} workers={subWorkerStatus()} siteMonth={siteMonth} owner={isSubscriptionOwner(await headers())} />
       <CostsTabs data={data} monthlyInfraUsd={monthlyInfraUsd} />
     </div>
   );

@@ -1,9 +1,9 @@
 "use client";
 // Staff-only (/tools/banner): BannerStudio plus the calls a design door does not serve -- AI copy/design through
-// script-forge (video), the staff client list (whose 我的設計 it is saved into) and the operator's 「GPT 訂閱生圖」 probe
-// (/api/tools/codex-laptop). A door page renders BannerStudio without this
-// file, so its import closure names neither route (step-8 card §2 S1).
-import { useEffect, useState } from "react";
+// script-forge (video) and the staff client list (whose 我的設計 it is saved into); plus whether the operator's 「GPT 訂閱生圖」
+// is listed, which the server page decides (lib/tarot/subscription-owner.ts). A door page renders BannerStudio without this
+// file, so its import closure names neither route and the model is never listed (step-8 card §2 S1).
+import { useEffect, useMemo, useState } from "react";
 import BannerStudio from "./BannerStudio";
 import type { BannerStaffApi } from "./banner-state";
 import { roleHeader } from "@/lib/ops-role";
@@ -33,16 +33,16 @@ function SaveOrgPicker({ selected, onPick }: { selected: string | null; onPick(o
   );
 }
 
-const staff: BannerStaffApi = {
+const staffCalls: Omit<BannerStaffApi, "subscriptionOwner"> = {
   scriptForge: (task, fields, model) => fetch("/api/tools/script-forge", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...roleHeader("operator") },
     body: JSON.stringify({ module: "banner", task, fields, model }),
   }),
   SaveOrgPicker,
-  subscriptionOwner: () => fetch("/api/tools/codex-laptop", { cache: "no-store" }).then((r) => r.ok),
 };
 
-export default function BannerStudioStaff() {
+export default function BannerStudioStaff({ owner }: { owner: boolean }) {
+  const staff = useMemo<BannerStaffApi>(() => ({ ...staffCalls, subscriptionOwner: owner }), [owner]);
   return <BannerStudio staff={staff} />;
 }

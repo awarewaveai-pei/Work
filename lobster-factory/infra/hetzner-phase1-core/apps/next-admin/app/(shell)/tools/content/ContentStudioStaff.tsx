@@ -1,7 +1,8 @@
 "use client";
 // Staff-only (/tools/content): ContentStudio plus its AI-video calls to the video product. A content door page renders
 // ContentStudio without this file, so its import closure names no /api/video route (step-8 card §2 S1). The subscription
-// chain buttons are staff-only the same way (they call /api/tools/sub-worker and /api/tools/codex-laptop).
+// chain buttons are staff-only the same way (they call /api/tools/sub-worker and /api/tools/codex-laptop); `owner` comes
+// from the server page (lib/tarot/subscription-owner.ts).
 import type { ReactNode } from "react";
 import ContentStudio, { type ContentVideoApi, type ContentView } from "./ContentStudio";
 import TextChainButtons from "@/components/tools/TextChainButtons";
@@ -18,9 +19,8 @@ const video: ContentVideoApi = {
   embed: (body) => postJson("/api/video/embed-to-wp", body),
 };
 
-const chainControl: ChainControl = (value, onChange, disabled) =>
-  <TextChainButtons chain={value.chain} claudeModel={value.claudeModel} codexModel={value.codexModel} onChange={onChange} lane="owner" disabled={disabled} />;
-
-export default function ContentStudioStaff({ view, heading }: { view?: ContentView; heading?: ReactNode }) {
+export default function ContentStudioStaff({ owner, view, heading }: { owner: boolean; view?: ContentView; heading?: ReactNode }) {
+  const chainControl: ChainControl = (value, onChange, disabled) =>
+    <TextChainButtons chain={value.chain} claudeModel={value.claudeModel} codexModel={value.codexModel} onChange={onChange} lane="owner" owner={owner} disabled={disabled} />;
   return <ContentStudio video={video} chainControl={chainControl} view={view} heading={heading} />;
 }

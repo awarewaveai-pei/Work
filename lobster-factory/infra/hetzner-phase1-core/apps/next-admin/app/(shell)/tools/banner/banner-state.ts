@@ -932,6 +932,6 @@ export interface BannerStaffApi {
   scriptForge(task: "design" | "copy", fields: Record<string, unknown>, model: BannerAiModel): Promise<Response>;
   /** Card R3: which client's 我的設計 存到圖庫 saves into (staff work for a customer); null = 自用 (the default org). */
   SaveOrgPicker: ComponentType<{ selected: string | null; onPick(orgId: string | null, name?: string): void }>;
-  /** R4-L 「GPT 訂閱生圖」: true only for the operator (/api/tools/codex-laptop answers her alone). Not passed = never listed. */
-  subscriptionOwner(): Promise<boolean>;
+  /** R4-L 「GPT 訂閱生圖」: true only for the operator, decided by the server page (lib/tarot/subscription-owner.ts). */
+  subscriptionOwner: boolean;
 }
