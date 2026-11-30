@@ -559,10 +559,11 @@ def _render_scene_ffmpeg(asset_path, narration, audio_path, duration, out_path, 
 
     is_video = os.path.splitext(asset_path)[1].lower() in _VIDEO_EXTS
     if is_video:
-        inputs = ["-stream_loop", "-1", "-i", asset_path, "-i", audio_path]
-        vchain = (f"[0:v]{_fit_bt709(asset_path, w, h, fps)},"
-                  f"fade=t=in:st=0:d={fade_dur:.3f},"
-                  f"fade=t=out:st={fade_out_st:.3f}:d={fade_dur:.3f}[bg0]")
+        # A shot's clip plays once, then holds its last frame until the voice ends; no fade to black. It used to loop
+        # (-stream_loop -1) and fade out/in: on 2026-11-30 a 4.10 s clip under 4.2 s of voice jumped back to its own
+        # first frame for a beat, then dipped to black before the next shot -- read as a flicker at every join.
+        inputs = ["-i", asset_path, "-i", audio_path]
+        vchain = f"[0:v]{_fit_bt709(asset_path, w, h, fps)},tpad=stop_mode=clone:stop_duration={duration:.3f}[bg0]"
     else:
         inputs = ["-loop", "1", "-i", asset_path, "-i", audio_path]
         vchain = (f"[0:v]scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,crop={w * 2}:{h * 2},"
