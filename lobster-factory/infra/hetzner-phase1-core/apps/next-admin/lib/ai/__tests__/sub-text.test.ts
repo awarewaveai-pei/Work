@@ -87,6 +87,6 @@ describe("runTextChain", () => {
   });
   it("a skip as the page shows it", () => {
     expect(skipNote({ model: "sub-claude-haiku", error: "sub_worker_offline" })).toEqual({ model: "sub-claude-haiku", error: "sub_worker_offline", reason: "Claude 訂閱 Haiku：筆電離線" });
-    expect(skipNote({ model: "sub-codex-sol", error: "sub_worker_offline" }, "schedule").reason).toBe("Codex 訂閱 GPT-6.2 sol：主機沒有登入這一家或離線");
+    expect(skipNote({ model: "sub-codex-sol", error: "sub_worker_offline" }, "schedule").reason).toBe("Codex 訂閱 GPT-6.1 sol：主機沒有登入這一家或離線");
   });
 });

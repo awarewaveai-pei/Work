@@ -6,8 +6,8 @@ import type { BannerTextRoute } from "./banner-state";
 const ROUTES: Array<{ value: BannerTextRoute; label: string; note: string }> = [
   { value: "api", label: "API", note: "付費 API，按下面兩列的模型計價" },
   { value: "claude", label: "Claude 訂閱", note: "你的 Claude 方案（筆電）；不行才走 API" },
-  { value: "codex", label: "Codex 訂閱", note: "你的 ChatGPT 方案，Codex 模型 GPT-6.2 sol；不行才走 API" },
-  { value: "gpt", label: "GPT 訂閱", note: "按下就寫：你的 ChatGPT 方案（GPT-6.2 sol），0 元；筆電沒開時由主機代做" },
+  { value: "codex", label: "Codex 訂閱", note: "你的 ChatGPT 方案，Codex 模型 GPT-6.1 sol；不行才走 API" },
+  { value: "gpt", label: "GPT 訂閱", note: "按下就寫：你的 ChatGPT 方案（GPT-6.1 sol），0 元；筆電沒開時由主機代做" },
 ];
 
 export function TextRouteButtons({ route, onChange, disabled }: { route: BannerTextRoute; onChange: (r: BannerTextRoute) => void; disabled: boolean }) {

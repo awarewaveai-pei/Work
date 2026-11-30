@@ -33,6 +33,8 @@ const CODE_EXT = /\.(ts|tsx|mjs|cjs|js)$/;
 const MODEL_LITERAL = /["'`]((?:claude|gpt|gemini)-[A-Za-z0-9._-]*[A-Za-z0-9])["'`]/g;
 // Strings that look like model ids but are not text models sent to a vendor API.
 const NOT_TEXT_MODELS: Record<string, string> = {
+  "gpt-6.1-sol": "Codex CLI model of a ChatGPT-plan login (SUB_TEXT_MODELS sub-codex-sol), never an API id",
+  "gpt-6-astra": "Codex CLI model of a ChatGPT-plan login (SUB_TEXT_MODELS sub-codex-astra), never an API id",
   "gemini-cli": "terminal tool id (ops/tools page, inbox copy button), not an API model",
   "gemini-web": "web tool id (ops/tools page), not an API model",
   "claude-haiku-5": "family prefix for a startswith() thinking switch (video-service server.py), not an id",

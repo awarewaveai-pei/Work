@@ -56,11 +56,11 @@ describe("TextChainButtons", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sonnet" }));
     expect(onChange).toHaveBeenLastCalledWith({ chain: "claude+api", claudeModel: "sub-claude-sonnet", codexModel: "sub-codex-sol" });
     // K17: the codex row appears with a codex segment and carries the pick
-    expect(screen.queryByRole("button", { name: "GPT-6.2 astra" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "GPT-6 astra" })).toBeNull();
     cleanup();
     render(<TextChainButtons chain="claude+codex+api" claudeModel="sub-claude-opus" codexModel="sub-codex-sol" onChange={onChange} lane="owner" owner />);
     await screen.findAllByText(/筆電離線，這一段會跳過/);
-    fireEvent.click(screen.getByRole("button", { name: "GPT-6.2 astra" }));
+    fireEvent.click(screen.getByRole("button", { name: "GPT-6 astra" }));
     expect(onChange).toHaveBeenLastCalledWith({ chain: "claude+codex+api", claudeModel: "sub-claude-opus", codexModel: "sub-codex-astra" });
   });
 

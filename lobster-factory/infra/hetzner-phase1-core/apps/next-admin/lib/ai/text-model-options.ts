@@ -92,8 +92,10 @@ export function textModelOption(model: AiTextModel): (typeof AI_TEXT_MODELS)[num
 export const SUB_TEXT_MODELS = {
   "sub-codex-luna": { label: "Codex 訂閱 GPT-6 luna", tool: "codex", cliModel: "gpt-6-luna" },
   "sub-codex-terra": { label: "Codex 訂閱 GPT-6.1 terra", tool: "codex", cliModel: "gpt-6.1-terra" },
-  "sub-codex-sol": { label: "Codex 訂閱 GPT-6.2 sol", tool: "codex", cliModel: "gpt-6.2-sol" },
-  "sub-codex-astra": { label: "Codex 訂閱 GPT-6.2 astra", tool: "codex", cliModel: "gpt-6.2-astra" },
+  // cliModel = what a ChatGPT-plan login offers (codex models_cache.json, 2026-11-30): gpt-6.2-* answer "not supported
+  // when using Codex with a ChatGPT account"; the ids (ledger keys) stay
+  "sub-codex-sol": { label: "Codex 訂閱 GPT-6.1 sol", tool: "codex", cliModel: "gpt-6.1-sol" },
+  "sub-codex-astra": { label: "Codex 訂閱 GPT-6 astra", tool: "codex", cliModel: "gpt-6-astra" },
   "sub-claude-haiku": { label: "Claude 訂閱 Haiku", tool: "claude", cliModel: "haiku" },
   "sub-claude-sonnet": { label: "Claude 訂閱 Sonnet", tool: "claude", cliModel: "sonnet" },
   "sub-claude-opus": { label: "Claude 訂閱 Opus", tool: "claude", cliModel: "opus" },
