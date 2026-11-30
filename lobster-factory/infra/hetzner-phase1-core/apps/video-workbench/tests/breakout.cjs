@@ -32,6 +32,7 @@ const env = { REPLICATE_API_TOKEN: "test-only", GEMINI_API_KEY: "test-only" };
 // declares it (breakout); Seedance 2.0 Fast declares it is only for 破框 (onlyFor) and is in no other list.
 const general = generationPolicy.videoModels(env), kept = rules.eligible(generationPolicy.toolVideoModels(env, "breakout"));
 assert.deepEqual(kept.map((m) => m.id).sort(), ["gemini-omni-1.2-flash", "seedance-2-0-fast", "seedance-2-0-mini"], "breakout models: " + kept.map((m) => m.id));
+for (const m of kept) assert.ok(m.breakoutNote, "破框按鈕沒有特色說明：" + m.id); // operator 2026-11-30
 assert.deepEqual(general.map((m) => m.id).sort(), ["gemini-omni-1.2-flash", "kling-v4-flash", "seedance-2-0-mini"], "other tools' list changed: " + general.map((m) => m.id));
 assert.equal(generationPolicy.capabilities(env, {}).videoModels.some((m) => m.id === "seedance-2-0-fast"), false, "Seedance 2.0 Fast offered outside 破框");
 assert.notEqual(generationPolicy.videoModelOf({ type: "video", settings: { model: "seedance-2-0-fast" } }, env).id, "seedance-2-0-fast", "a non-破框 job ran Seedance 2.0 Fast");

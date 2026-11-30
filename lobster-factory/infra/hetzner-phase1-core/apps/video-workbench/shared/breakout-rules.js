@@ -51,7 +51,7 @@
   // may use; one emoji can be several), the subject is cut by whole graphemes until the whole prompt fits.
   const PROMPT_MAX = 4000;
   const SHOT = "Locked-off screen recording of one social media post, framed as the first frame throughout; no camera move, zoom, scroll or cut.";
-  const LOOK = "Realistic scale and perspective, lighting matching the photo; debris or motion blur only at the photo edge.";
+  const LOOK = "Realistic scale and perspective, lighting matching the photo; debris or motion blur only at the photo edge. The subject keeps everything it holds or wears in the photo for the whole video; nothing it carries is dropped or vanishes.";
   const STILL =
     "The interface (header, icons, likes, caption, navigation) is a flat printed layer frozen pixel for pixel from the first frame: same words, numbers and icons, no new text or logo, hidden only where the subject passes in front. Still for one second, then a sudden fast breakout, then a slow push toward the viewer.";
   const SCENE = {

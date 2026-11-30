@@ -111,7 +111,7 @@ function toolBreakoutScreen(t) {
             s = VideoWorkbenchBreakout.seconds(m);
           return `<button type="button" class="btn small ${on ? "selected" : ""}" data-flow-choice="breakoutModel" data-flow-value="${esc(m.id)}" data-flow-multiple="false" aria-pressed="${on}"${m.available === false ? " disabled" : ""}>${esc(m.label)} · ${s} 秒 · ${esc(toolBreakoutPrice(m))}${m.available === false ? "（未啟用）" : ""}</button>`;
         })
-        .join("")}</div>${vm?.note ? `<p class="note">${esc(vm.note)}</p>` : ""}`
+        .join("")}</div>${vm?.breakoutNote || vm?.note ? `<p class="note">${esc(vm.breakoutNote || vm.note)}</p>` : ""}`
     : `<p class="note" role="status">${VideoWorkbench.capabilities ? "目前沒有能把貼文當第一格畫面的影片模型。" : "載入影片模型中…"}</p>`;
   // 聲音: a choice when the models that can run offer both (sound, and a model without it or that can switch it off).
   const runs = rows.filter((m) => m.available !== false),
@@ -229,14 +229,19 @@ function toolBreakoutCover(ctx, img, x, y, w, h) {
     sh = h / s;
   ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
 }
-// Line icons, drawn at (x, y) top-left inside a box of size s.
+// The post's like heart is drawn liked (solid red), as a liked post looks.
+const BREAKOUT_LIKED = "rgb(255,48,64)";
+// Line icons, drawn at (x, y) top-left inside a box of size s; heart takes an optional fill colour.
 const toolBreakoutIcon = {
-  heart(ctx, x, y, s) {
+  heart(ctx, x, y, s, fill) {
     ctx.beginPath();
     ctx.moveTo(x + s / 2, y + s * 0.88);
     ctx.bezierCurveTo(x - s * 0.1, y + s * 0.45, x + s * 0.12, y - s * 0.02, x + s / 2, y + s * 0.25);
     ctx.bezierCurveTo(x + s * 0.88, y - s * 0.02, x + s * 1.1, y + s * 0.45, x + s / 2, y + s * 0.88);
-    ctx.stroke();
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    } else ctx.stroke();
   },
   bubble(ctx, x, y, s) {
     ctx.beginPath();
@@ -500,7 +505,7 @@ function toolBreakoutPostStacked(ctx, img, o, x, y, w, maxH, { measure = false, 
     mark(cy + 120 * k + captionH, 62 * k); // comments line
     const iy = cy + 22 * k,
       s = 40 * k;
-    toolBreakoutIcon.heart(ctx, x + pad, iy, s);
+    toolBreakoutIcon.heart(ctx, x + pad, iy, s, BREAKOUT_LIKED); // liked: solid red (operator 2026-11-30)
     toolBreakoutIcon.bubble(ctx, x + pad + 64 * k, iy, s);
     toolBreakoutIcon.send(ctx, x + pad + 128 * k, iy, s);
     toolBreakoutIcon.save(ctx, x + w - pad - s, iy, s);
@@ -595,7 +600,7 @@ function toolBreakoutPostColumn(ctx, img, o, x, y, w, maxH, { measure = false, p
     step = xStyle ? colW / 4 : 130 * k;
   order.forEach(([icon, count], i) => {
     const ix = colX + step * i;
-    toolBreakoutIcon[icon](ctx, ix, iy, s);
+    toolBreakoutIcon[icon](ctx, ix, iy, s, icon === "heart" ? BREAKOUT_LIKED : undefined);
     if (count !== null) {
       ctx.fillStyle = ink.sub;
       ctx.fillText(toolBreakoutCompact(count), ix + s + 10 * k, iy + s * 0.78);

@@ -31,6 +31,13 @@ const VIDEO_NOTES = Object.freeze({
   "seedance-2-0-mini": "有聲音，也可以把聲音選「靜音」關掉（要配自己的旁白或音樂時用）。插畫風（例如剪紙）最照角色圖的畫風，人物前後一致。最多放 9 張角色圖。不接受看起來像真人的角色圖；真人請用 Gemini Omni 或 Kling。",
   "kling-v4-flash": "有聲音（關不掉）。人物前後一致、動作最自然；畫風偏一般動畫，不照剪紙。最多放 10 張角色圖。真人可以，但開頭會照抄角色圖的姿勢。",
 });
+// One line per model under its 破框貼文動畫 button (operator 2026-11-30: 破框要說明特色). From the 2026-11-15/30 breakout runs
+// (next-admin MeasuredRuns.tsx breakout-video). Shown instead of VIDEO_NOTES on that page only.
+const BREAKOUT_NOTES = Object.freeze({
+  "gemini-omni-1.2-flash": "衝出框最乾淨（實測：照片變成畫框、玻璃碎開後主角走出來）。照片不是當第一格，而是當參考，開頭會跟原照片有點不同。有聲音，關不掉。三個裡最便宜。",
+  "seedance-2-0-fast": "實測唯一乾淨衝出框的（鯊魚從拿鐵照衝出來）。不收看起來像真人的照片。可以選無聲。三個裡最貴。",
+  "seedance-2-0-mini": "會衝出框，但會重畫貼文介面（頭像、愛心、導覽列），完成後由工具蓋回原樣。不收看起來像真人的照片。可以選無聲。",
+});
 // Models whose image input is the video's first frame (input schemas in next-admin lib/ai/video-motion-models.ts header:
 // Kling "start_image", Seedance "image"). Gemini Omni takes the image as a reference among its inputs, not as frame 1, so
 // it is false. Which models may run 破框 is each model's own breakout flag (shared/breakout-rules.js eligible), not this.
@@ -55,7 +62,7 @@ function toolVideoModels(env, tool) {
 function allVideoModels(env) {
   // maxImages = the most pictures one run of this model takes (the vendor's own limit, next-admin video-motion-models.ts
   // and gemini-video.cjs MODELS); multiImageDurations = the lengths allowed with more than one (null = any of durations).
-  const row = (id, m, extra) => ({ id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: m.multiImageDurations ? [...m.multiImageDurations] : null, firstFrame: FIRST_FRAME_MODELS.has(id), audio: m.audio, canMute: !!m.canMute, breakout: !!m.breakout, onlyFor: m.onlyFor || null, note: VIDEO_NOTES[id] || "", usdPerSec: videoUsd(id, 1), estimate: Object.hasOwn(GEMINI_VIDEO_RATES, id), free: false, ...extra });
+  const row = (id, m, extra) => ({ id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: m.multiImageDurations ? [...m.multiImageDurations] : null, firstFrame: FIRST_FRAME_MODELS.has(id), audio: m.audio, canMute: !!m.canMute, breakout: !!m.breakout, onlyFor: m.onlyFor || null, note: VIDEO_NOTES[id] || "", breakoutNote: BREAKOUT_NOTES[id] || "", usdPerSec: videoUsd(id, 1), estimate: Object.hasOwn(GEMINI_VIDEO_RATES, id), free: false, ...extra });
   const rows = [
     ...Object.entries(geminiVideo.MODELS).map(([id, m]) => row(id, m, { label: GEMINI_VIDEO_RATES[id].label, vendor: "Google", provider: "Google", model: id, keyName: "GEMINI_API_KEY", available: !!env.GEMINI_API_KEY })),
     ...Object.entries(replicateVideo.MOTION_MODELS).map(([id, m]) =>
