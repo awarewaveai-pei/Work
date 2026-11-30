@@ -495,12 +495,12 @@
             result.append(apply);
           }
           if (v.status === "succeeded") {
-            const detail = document.createElement("details"), summary = document.createElement("summary"), prompt = document.createElement("p"), parameters = document.createElement("p"), notes = document.createElement("div"), actions = document.createElement("div");
-            summary.textContent = "提示詞與生成參數";
-            prompt.textContent = v.input?.prompt || "無提示詞";
+            const detail = document.createElement("details"), summary = document.createElement("summary"), parameters = document.createElement("p"), notes = document.createElement("div"), actions = document.createElement("div");
+            summary.textContent = "生成參數";
             const settings = v.input?.settings || {};
             parameters.textContent = [settings.model, settings.ratio, settings.quality, settings.duration ? settings.duration + " 秒" : "", v.result.width && v.result.height ? v.result.width + " × " + v.result.height : ""].filter(Boolean).join(" · ");
-            detail.append(summary, prompt, parameters); result.append(detail);
+            if (v.input?.prompt) result.append(VideoWorkbench.promptBlock(v.input.prompt));
+            detail.append(summary, parameters); result.append(detail);
             notes.className = "job-result-notes";
             actions.className = "job-result-actions";
             const action = (name, callback) => {
@@ -516,7 +516,6 @@
               };
               actions.append(button);
             };
-            if (v.input?.prompt) action("複製提示詞", () => VideoWorkbench.copyText(v.input.prompt, "已複製提示詞"));
             if (restoreRoute(v)) action("重新生成（先還原設定）", () => VideoWorkbench.generator.import({ intent: "restore-job", job: v }));
             if (v.type === "image") {
               const asset = { id: "job-" + v.id, name: v.input?.prompt?.slice(0, 80) || "圖片成果", kind: "image", type: "image/png", url };

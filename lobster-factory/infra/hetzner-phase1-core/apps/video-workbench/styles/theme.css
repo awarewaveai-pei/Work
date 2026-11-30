@@ -115,3 +115,6 @@ html[data-awarewave-embedded] .app > main { flex: 1; height: auto; min-height: 0
 .job-view .job-result-actions button {
   margin: 0;
 }
+/* The prompt a result was made from (shared/assets-ui.js promptBlock): full text under the result, one 複製. */
+.job-prompt { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; margin: 12px 0; padding: 12px; border: 1px solid var(--card-border); border-radius: var(--radius-sm); }
+.job-prompt p { grid-column: 1 / -1; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 14em; overflow: auto; user-select: text; }

@@ -166,6 +166,11 @@
         panel.dataset.assetPreviewPanel = "";
         panel.innerHTML = VideoWorkbench.sanitize(`<button data-asset-preview-close>返回素材庫</button>${VideoWorkbench.assetPreviewHtml(a)}`);
         $("workspaceArea").append(panel);
+        const jobId = VideoWorkbench.assetJobId(a);
+        if (jobId)
+          VideoWorkbench.generations.get(jobId).then((job) => {
+            if (job?.input?.prompt && panel.isConnected) panel.append(VideoWorkbench.promptBlock(job.input.prompt));
+          }, () => {}); // no job (deleted, or an upload): no prompt block
       } else if (b.hasAttribute("data-asset-preview-close")) closePreview();
       else if (b.dataset.assetRemoveBg) {
         const a = await getAsset(b.dataset.assetRemoveBg);

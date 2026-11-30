@@ -27,6 +27,18 @@
   };
   // Copy that works where the Clipboard API is refused (a frame without clipboard-write, plain http): the API, else
   // execCommand on a selected textarea, else the text shown selected for the person to copy -- never a raw error.
+  // The prompt a result was made from, shown in full under it with one 複製 (operator 2026-11-30: 以後回來看就能直接複製).
+  // The text stays in the job (input.prompt); nothing is stored twice.
+  VideoWorkbench.promptBlock = (text) => {
+    const box = document.createElement("div"), label = document.createElement("strong"), body = document.createElement("p"), copy = document.createElement("button");
+    box.className = "job-prompt"; label.textContent = "提示詞"; body.textContent = text; copy.type = "button"; copy.textContent = "複製";
+    copy.onclick = () => VideoWorkbench.copyText(text, "已複製提示詞");
+    box.append(label, copy, body);
+    return box;
+  };
+  // The job a library asset came from: a finished job's asset is "job-<id>" (runtime.js jobAsset). The job is read through
+  // this organization's own /generations route, so another organization's job is never reached.
+  VideoWorkbench.assetJobId = (a) => (/^job-([0-9a-f-]{8,})$/i.exec(String(a?.id || ""))?.[1]) || (typeof a?.origin?.jobId === "string" ? a.origin.jobId : null);
   VideoWorkbench.copyText = async (text, done = "已複製") => {
     try {
       await navigator.clipboard.writeText(text);

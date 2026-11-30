@@ -63,14 +63,17 @@ const SRT = "1\n00:00:00,000 --> 00:00:01,500\n第一句\n";
     // 1. 破框: no episode (no 片頭 group), no subtitles.
     {
       const shown = await open(jobs.breakout);
-      assert.deepEqual(shown, ["複製提示詞", "重新生成（先還原設定）", "複製連結", "送審與投遞"], "破框按鈕：" + shown);
+      assert.deepEqual(shown, ["重新生成（先還原設定）", "複製連結", "送審與投遞"], "破框按鈕：" + shown);
       assert.equal(await p.locator(".job-view .job-result-notes", { hasText: "片頭" }).count(), 0, "沒有集數的成片出現片頭說明");
       // The panel is in view and focused (歷史紀錄 is a long page).
       const where = await p.evaluate(() => { const el = document.querySelector(".job-view"), r = el.getBoundingClientRect(); return { top: r.top, inView: r.top >= 0 && r.top < innerHeight, focused: document.activeElement === el }; });
       assert(where.inView && where.focused, "結果視窗不在畫面上：" + JSON.stringify(where));
       // 複製: the Clipboard API refused (as in the shell's frame) -> execCommand; that refused too -> the text shown selected.
       await p.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new DOMException("denied", "NotAllowedError")); });
-      await click("複製提示詞");
+      // W16: the prompt is shown in full under the result, with its own 複製 (no 複製提示詞 in the row).
+      const promptText = await p.locator(".job-view .job-prompt p").innerText();
+      assert.equal(promptText, jobs.breakout.input.prompt, "成品下方的提示詞不是這支的");
+      await p.locator(".job-view .job-prompt button", { hasText: "複製" }).click();
       await p.waitForFunction(() => [...document.querySelectorAll(".service-error")].some((b) => b.textContent === "已複製提示詞"));
       await p.evaluate(() => { document.execCommand = () => false; });
       await click("複製連結");
@@ -96,7 +99,7 @@ const SRT = "1\n00:00:00,000 --> 00:00:01,500\n第一句\n";
     // 2. 專案鏡頭: a shot, not a cut -> no 片頭; no subtitles; restores in the generator.
     {
       const shown = await open(jobs.shot);
-      assert.deepEqual(shown, ["複製提示詞", "重新生成（先還原設定）", "複製連結", "送審與投遞"], "鏡頭按鈕：" + shown);
+      assert.deepEqual(shown, ["重新生成（先還原設定）", "複製連結", "送審與投遞"], "鏡頭按鈕：" + shown);
       assert.equal(await p.locator(".job-view .job-result-notes", { hasText: "片頭" }).count(), 0);
       await click("重新生成（先還原設定）");
       await p.waitForFunction(() => !document.querySelector(".job-view"));
@@ -106,7 +109,7 @@ const SRT = "1\n00:00:00,000 --> 00:00:01,500\n第一句\n";
     // 3. Generator video with subtitle files: SRT / VTT download, 改字幕 opens the 字幕 tool on this video.
     {
       const shown = await open(jobs.generator);
-      assert.deepEqual(shown, ["複製提示詞", "重新生成（先還原設定）", "複製連結", "送審與投遞", "下載 SRT", "下載 VTT", "改字幕"], "生成器按鈕：" + shown);
+      assert.deepEqual(shown, ["重新生成（先還原設定）", "複製連結", "送審與投遞", "下載 SRT", "下載 VTT", "改字幕"], "生成器按鈕：" + shown);
       await click("下載 SRT");
       await click("下載 VTT");
       await p.waitForFunction(() => window.__w15.downloads.length === 2);
@@ -123,9 +126,32 @@ const SRT = "1\n00:00:00,000 --> 00:00:01,500\n第一句\n";
       await p.evaluate(() => VideoWorkbench.router.activate("generator"));
       const shown = await open(jobs.quickRender);
       // its free covers make it a cover target: the AI cover buttons are paid (data-paid) and not pressed here
-      assert.deepEqual(shown.slice(0, 3), ["複製提示詞", "複製連結", "送審與投遞"], "快速輸出按鈕：" + shown);
-      assert(shown.length > 3 && shown.slice(3).every((t) => t.startsWith("AI 設計封面 · ")), "快速輸出按鈕：" + shown);
+      assert.deepEqual(shown.slice(0, 2), ["複製連結", "送審與投遞"], "快速輸出按鈕：" + shown);
+      assert(shown.length > 2 && shown.slice(2).every((t) => t.startsWith("AI 設計封面 · ")), "快速輸出按鈕：" + shown);
       assert.equal(await p.locator('.job-view .job-cover-actions button:not([data-paid="video.image"])').count(), 0);
+    }
+
+    // 6. W16: 素材庫 preview of a finished job's asset shows that job's prompt with 複製; an upload (no job) shows none.
+    {
+      const job = jobs.breakout;
+      await p.route("**/generations/" + job.id, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(job) }));
+      const preview = async (asset) => {
+        await p.evaluate((a) => {
+          document.querySelectorAll("[data-asset-preview-panel]").forEach((el) => el.remove());
+          VideoWorkbench.assets.list = async () => [a];
+          let area = document.getElementById("workspaceArea");
+          if (!area) { area = Object.assign(document.createElement("div"), { id: "workspaceArea" }); document.body.append(area); }
+          const b = Object.assign(document.createElement("button"), { type: "button", textContent: "預覽" });
+          b.dataset.assetPreview = a.id; area.append(b); b.click(); b.remove();
+        }, asset);
+        await p.waitForSelector("[data-asset-preview-panel]", { state: "attached" });
+        await p.waitForTimeout(800);
+      };
+      await preview({ id: "job-" + job.id, kind: "video", name: "破框", type: "video/mp4", url: job.result.url });
+      assert.equal(await p.locator("[data-asset-preview-panel] .job-prompt p").textContent(), job.input.prompt, "素材庫看不到這支的提示詞");
+      await preview({ id: "upload-1", kind: "image", name: "上傳的圖", type: "image/png", url: "/uploads/x.png" });
+      assert.equal(await p.locator("[data-asset-preview-panel] .job-prompt").count(), 0, "沒有任務的素材出現提示詞框");
+      await p.evaluate(() => document.querySelectorAll("[data-asset-preview-panel]").forEach((el) => el.remove()));
     }
 
     // 5. The same 破框 video as an episode's cut whose 片頭 is set: the 片頭 group shows all three; 編輯片頭 opens the
@@ -140,7 +166,7 @@ const SRT = "1\n00:00:00,000 --> 00:00:01,500\n第一句\n";
       });
       const job = { ...jobs.breakout, id: "w15-episode-cut", input: { ...jobs.breakout.input, link: { ...link, step: "finish", tool: "bookends", target: "output" } } };
       const shown = await open(job);
-      assert.deepEqual(shown, ["複製提示詞", "重新生成（先還原設定）", "複製連結", "編輯片頭", "重新生成片頭 · 免費", "加入這支影片 · 免費", "送審與投遞"], "一集成片按鈕：" + shown);
+      assert.deepEqual(shown, ["重新生成（先還原設定）", "複製連結", "編輯片頭", "重新生成片頭 · 免費", "加入這支影片 · 免費", "送審與投遞"], "一集成片按鈕：" + shown);
       assert.match(await p.locator(".job-view .job-result-notes").innerText(), /本集片頭：標題卡/);
       await click("編輯片頭");
       const dialog = p.locator("dialog", { hasText: "編輯片頭" });
