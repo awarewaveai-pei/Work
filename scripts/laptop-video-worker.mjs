@@ -79,6 +79,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const tail = (s, n = 600) => (s.length > n ? s.slice(-n) : s).trim();
 
 class AuthError extends Error {}
+/** 409 stale_lease (B1-fix2): the job's lease is no longer ours -- another worker holds it now. Never retried. */
+class StaleLeaseError extends Error {}
 
 /** The worker with every outside dependency passed in (tests use a fake server, engine and lock path). */
 export function createWorker({ base, secret, engine = DEFAULT_ENGINE, tmpRoot, heartbeatMs = HEARTBEAT_MS,
@@ -105,6 +107,7 @@ export function createWorker({ base, secret, engine = DEFAULT_ENGINE, tmpRoot, h
     });
     if (res.status === 401) throw new AuthError("密鑰不對（401）");
     const data = res.status === 204 ? null : await res.json().catch(() => null);
+    if (res.status === 409 && data?.error === "stale_lease") throw new StaleLeaseError("租約已不是這個工人的（409 stale_lease）");
     if (!res.ok) throw new Error(`${route} 回 ${res.status}`);
     return data;
   }
@@ -119,22 +122,23 @@ export function createWorker({ base, secret, engine = DEFAULT_ENGINE, tmpRoot, h
     await writeFile(file, Buffer.from(await res.arrayBuffer()));
   }
 
-  async function report(id, result) {
+  async function report({ id, lease }, result) {
+    const query = `?id=${encodeURIComponent(id)}&lease=${encodeURIComponent(lease ?? "")}`;
     // The clip took ~9 min of GPU: a network blip must not throw it away.
     for (let attempt = 1; ; attempt++) {
       try {
         return result.mp4
-          ? await post("complete", { body: result.mp4, type: "video/mp4", query: `?id=${encodeURIComponent(id)}`, timeoutMs: 300_000 })
-          : await post("complete", { json: { id, error: result.error } });
+          ? await post("complete", { body: result.mp4, type: "video/mp4", query, timeoutMs: 300_000 })
+          : await post("complete", { json: { id, lease, error: result.error }, query });
       } catch (e) {
-        if (e instanceof AuthError || attempt >= 3) throw e;
+        if (e instanceof AuthError || e instanceof StaleLeaseError || attempt >= 3) throw e;
         log(`回報失敗，${attempt * 5} 秒後重試：`, String(e).slice(0, 120));
         await sleep(attempt * 5_000);
       }
     }
   }
 
-  function runEngine(files, id, startedAt) {
+  function runEngine(files, { id, lease }, startedAt) {
     return new Promise((resolve) => {
       const argv = engineCommand(engine, files);
       const child = spawn(argv[0], argv.slice(1), { env: childEnv(process.env), windowsHide: true,
@@ -145,7 +149,7 @@ export function createWorker({ base, secret, engine = DEFAULT_ENGINE, tmpRoot, h
       child.stderr.on("data", (d) => { out = tail(out + d, 4000); });
       const beat = setInterval(async () => {
         try {
-          const r = await post("heartbeat", { json: { id, progress: Math.round((Date.now() - startedAt) / 1000) }, timeoutMs: 20_000 });
+          const r = await post("heartbeat", { json: { id, lease, progress: Math.round((Date.now() - startedAt) / 1000) }, timeoutMs: 20_000 });
           if (r?.cancel === true && !canceled) { canceled = true; log(`工作 ${id} 被取消，停止引擎`); stopEngine({ child, outFile: files.out }); }
         } catch (e) { log("心跳失敗：", String(e).slice(0, 120)); }
       }, heartbeatMs);
@@ -172,13 +176,19 @@ export function createWorker({ base, secret, engine = DEFAULT_ENGINE, tmpRoot, h
       await download(job.start, files.start);
       if (job.end) await download(job.end, files.end);
       await writeFile(files.promptFile, String(job.prompt ?? ""), "utf8");
-      const { code, out, canceled } = await runEngine(files, job.id, startedAt);
+      const { code, out, canceled } = await runEngine(files, job, startedAt);
       if (canceled) { log(`工作 ${job.id} 已取消，不上傳`); return "worked"; }
       let error = engineError(code);
       const size = error ? 0 : await stat(files.out).then((s) => s.size, () => 0);
       if (!error && !size) error = "engine_failed";
       if (error) log(`引擎結束碼 ${code} → ${error}`, tail(out, 300));
-      await report(job.id, error ? { error } : { mp4: await readFile(files.out) });
+      try {
+        await report(job, error ? { error } : { mp4: await readFile(files.out) });
+      } catch (e) {
+        if (!(e instanceof StaleLeaseError)) throw e;
+        log(`工作 ${job.id} 的租約已被收回（另一個工人在做），結果丟棄`);
+        return "worked";
+      }
       log(error ? `回報 ${error}` : `完成，上傳 ${Math.round(size / 1024)} KB`, `，${Math.round((Date.now() - startedAt) / 1000)} 秒`);
       return error === "gpu_busy" ? "busy" : "worked";
     } finally {

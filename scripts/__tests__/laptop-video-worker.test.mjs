@@ -35,7 +35,7 @@ else process.exit(Number(mode.split(":")[1]));
 `);
 
 /** Fake workbench: hands out one job, records every request; heartbeat answers `cancel`. */
-async function fakeServer({ cancel = false, end = true, repeat = false } = {}) {
+async function fakeServer({ cancel = false, end = true, repeat = false, stale = false } = {}) {
   const calls = [];
   let handedOut = false;
   const server = createServer(async (req, res) => {
@@ -49,12 +49,15 @@ async function fakeServer({ cancel = false, end = true, repeat = false } = {}) {
     if (url.pathname === "/api/laptop-video/claim") {
       if (handedOut && !repeat) { res.writeHead(204).end(); return; }
       handedOut = true;
-      return json({ id: "job-1", prompt: "a cat walks", seconds: 5, ratio: "16:9",
+      return json({ id: "job-1", lease: "lease-1", prompt: "a cat walks", seconds: 5, ratio: "16:9",
         start: "/api/laptop-video/frame/job-1/start", end: end ? "/api/laptop-video/frame/job-1/end" : null });
     }
     if (url.pathname.startsWith("/api/laptop-video/frame/")) return res.writeHead(200, { "Content-Type": "image/png" }).end("PNG");
     if (url.pathname === "/api/laptop-video/heartbeat") return json({ cancel });
-    if (url.pathname === "/api/laptop-video/complete") return json({ ok: true });
+    if (url.pathname === "/api/laptop-video/complete") {
+      if (stale) return res.writeHead(409, { "Content-Type": "application/json" }).end(JSON.stringify({ error: "stale_lease" }));
+      return json({ ok: true });
+    }
     res.writeHead(404).end();
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
@@ -73,7 +76,7 @@ function worker(srv, mode, extra = {}) {
 const routes = (calls) => calls.map((c) => c.route.replace("/api/laptop-video/", ""));
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
-test("claim → frames → heartbeat → mp4 uploaded for that job; temp folder removed", async () => {
+test("claim → frames → heartbeat → mp4 uploaded for that job, same lease on heartbeat and upload; temp folder removed", async () => {
   const srv = await fakeServer();
   try {
     const { w, tmpRoot } = worker(srv, "ok", { heartbeatMs: 40 });
@@ -83,7 +86,9 @@ test("claim → frames → heartbeat → mp4 uploaded for that job; temp folder 
     assert.ok(r.includes("heartbeat"), "at least one heartbeat while the engine ran");
     const done = srv.calls.at(-1);
     assert.equal(done.route, "/api/laptop-video/complete");
-    assert.equal(done.query, "?id=job-1");
+    assert.equal(done.query, "?id=job-1&lease=lease-1");
+    const beats = srv.calls.filter((c) => c.route.endsWith("/heartbeat")).map((c) => JSON.parse(c.body.toString()));
+    assert.ok(beats.length > 0 && beats.every((b) => b.id === "job-1" && b.lease === "lease-1"));
     assert.equal(done.type, "video/mp4");
     assert.equal(done.body.toString(), "MP4|a cat walks|flf");
     assert.ok(srv.calls.every((c) => c.auth === `Bearer ${SECRET}`));
@@ -114,7 +119,7 @@ for (const [code, error] of [[3, "engine_oom"], [1, "engine_failed"]]) {
       assert.equal(await w.runOne(), "worked");
       const done = srv.calls.at(-1);
       assert.equal(done.route, "/api/laptop-video/complete");
-      assert.deepEqual(JSON.parse(done.body.toString()), { id: "job-1", error });
+      assert.deepEqual(JSON.parse(done.body.toString()), { id: "job-1", lease: "lease-1", error });
     } finally { await srv.close(); }
   });
 }
@@ -126,11 +131,24 @@ test("engine exit 4 → complete { error: \"gpu_busy\" }, then no claim for the 
     // idle 700 ms ends the loop; a gpu_busy job is not work, so the idle clock keeps running through it
     assert.equal(await w.loop({ idleMs: 700, gpuWaitMs: 400 }), 0);
     const done = srv.calls.find((c) => c.route.endsWith("/complete"));
-    assert.deepEqual(JSON.parse(done.body.toString()), { id: "job-1", error: "gpu_busy" });
+    assert.deepEqual(JSON.parse(done.body.toString()), { id: "job-1", lease: "lease-1", error: "gpu_busy" });
     const claims = srv.calls.map((c, i) => [c, i]).filter(([c]) => c.route.endsWith("/claim"));
     assert.ok(claims.length >= 2, "claims again after the wait");
     for (let k = 1; k < claims.length; k++) {
       assert.ok(claims[k][0].at - srv.calls[claims[k][1] - 1].at >= 390, "next claim only after the GPU wait");
     }
+  } finally { await srv.close(); }
+});
+
+test("complete answers 409 stale_lease → no retry, temp folder removed, worker goes on", async () => {
+  const srv = await fakeServer({ end: false, stale: true });
+  try {
+    const { w, tmpRoot } = worker(srv, "exit:1");
+    assert.equal(await w.runOne(), "worked");
+    const completes = srv.calls.filter((c) => c.route.endsWith("/complete"));
+    assert.equal(completes.length, 1);
+    assert.equal(completes[0].query, "?id=job-1&lease=lease-1");
+    assert.deepEqual(JSON.parse(completes[0].body.toString()), { id: "job-1", lease: "lease-1", error: "engine_failed" });
+    assert.deepEqual(existsSync(tmpRoot) ? readdirSync(tmpRoot) : [], []);
   } finally { await srv.close(); }
 });

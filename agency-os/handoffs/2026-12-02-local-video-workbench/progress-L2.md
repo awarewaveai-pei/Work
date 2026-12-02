@@ -1,3 +1,3 @@
-- 做完：B1-fix L2：取消與工人被停時先跑引擎 --cancel --out <同一個 OUT>（wsl 路徑同轉換），再 killTree。測試 5/5、codex 8/8、突變紅→綠。
-- 下一步：L3 的 --cancel 進來後，L7 實測取消 30 秒內 WSL 程序清空、鎖放開。
+- 做完：B1-fix2 L2：存 claim 的 lease，心跳 {id,lease,progress}、交回 ?id=&lease=（JSON 也帶 lease）；409 stale_lease 記 log、清暫存、不重試。測試 6/6、codex 8/8、突變紅→綠。
+- 下一步：L1 照同契約改完後 L7 實測。
 - 卡住：無。
