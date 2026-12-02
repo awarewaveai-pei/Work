@@ -7,12 +7,11 @@
 //   node scripts/laptop-video-worker.mjs --idle-min 0   # never stop on its own
 //
 // Env: LAPTOP_VIDEO_SECRET (required; not the Codex image secret), VW_BASE (default https://video.aware-wave.com),
-// ENGINE (the "make one clip" command, PLAN §2 L3 contract; a JSON array or a space-separated line),
-// GPU_LOCK (default D:\AI\gpu.lock, the lock shared with the speed-up benches, PLAN I7).
-// The laptop only dials out (I3). One clip at a time; while the GPU lock exists no job is claimed. The engine takes and
-// releases that lock itself (exit 4 = it could not); this worker never touches it.
+// ENGINE (the "make one clip" command, PLAN §2 L3 contract; a JSON array or a space-separated line).
+// The laptop only dials out (I3). One clip at a time. The GPU lock (PLAN I7) is the engine's alone: exit 4 = it could
+// not take it → the job goes back as gpu_busy and this worker claims nothing for 60 s.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeSync } from "node:fs";
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -76,7 +75,7 @@ const tail = (s, n = 600) => (s.length > n ? s.slice(-n) : s).trim();
 class AuthError extends Error {}
 
 /** The worker with every outside dependency passed in (tests use a fake server, engine and lock path). */
-export function createWorker({ base, secret, engine = DEFAULT_ENGINE, gpuLock, tmpRoot, heartbeatMs = HEARTBEAT_MS,
+export function createWorker({ base, secret, engine = DEFAULT_ENGINE, tmpRoot, heartbeatMs = HEARTBEAT_MS,
   log = () => {} }) {
   const BASE = base.replace(/\/+$/, "");
   const origin = new URL(BASE).origin;
@@ -141,9 +140,9 @@ export function createWorker({ base, secret, engine = DEFAULT_ENGINE, gpuLock, t
     });
   }
 
-  /** One claim and, if a job came, the whole clip. → "busy" | "idle" | "worked". Network errors throw. */
+  /** One claim and, if a job came, the whole clip. → "idle" | "worked" | "busy" (the engine found the GPU taken).
+   *  Network errors throw. */
   async function runOne() {
-    if (existsSync(gpuLock)) return "busy";
     const job = await post("claim", { json: {}, timeoutMs: CLAIM_TIMEOUT_MS });
     if (!job?.id) return "idle";
     if (!/^[\w-]{1,100}$/.test(String(job.id))) throw new Error(`工作 id 格式不對：${String(job.id).slice(0, 40)}`);
@@ -166,7 +165,7 @@ export function createWorker({ base, secret, engine = DEFAULT_ENGINE, gpuLock, t
       if (error) log(`引擎結束碼 ${code} → ${error}`, tail(out, 300));
       await report(job.id, error ? { error } : { mp4: await readFile(files.out) });
       log(error ? `回報 ${error}` : `完成，上傳 ${Math.round(size / 1024)} KB`, `，${Math.round((Date.now() - startedAt) / 1000)} 秒`);
-      return "worked";
+      return error === "gpu_busy" ? "busy" : "worked";
     } finally {
       await rm(dir, { recursive: true, force: true }).catch(() => {});
     }
@@ -174,7 +173,7 @@ export function createWorker({ base, secret, engine = DEFAULT_ENGINE, gpuLock, t
 
   /** Until idle too long (idleMs 0 = never) or the secret is refused. */
   async function loop({ idleMs, gpuWaitMs = GPU_WAIT_MS, once = false }) {
-    let lastWorkAt = Date.now(), failures = 0, busyLogged = false;
+    let lastWorkAt = Date.now(), failures = 0;
     for (;;) {
       if (!once && idleMs > 0 && Date.now() - lastWorkAt >= idleMs) { log("閒置太久，自動關閉。"); return 0; }
       let r;
@@ -190,10 +189,8 @@ export function createWorker({ base, secret, engine = DEFAULT_ENGINE, gpuLock, t
         continue;
       }
       if (r === "worked") lastWorkAt = Date.now();
-      if (r === "busy" && !busyLogged) log("顯示卡忙（gpu.lock 存在），先不領工作");
-      busyLogged = r === "busy";
       if (once) return 0;
-      if (r === "busy") await sleep(gpuWaitMs);
+      if (r === "busy") { log(`顯示卡被別人用著，${gpuWaitMs / 1000} 秒內不領工作`); await sleep(gpuWaitMs); }
     }
   }
 
@@ -245,7 +242,7 @@ async function main() {
   if (!once && !takeLock()) { log("已經有一個筆電影片工人在跑，這個結束。"); return 0; }
   const base = process.env.VW_BASE || "https://video.aware-wave.com";
   const worker = createWorker({ base, secret, engine: parseEngine(process.env.ENGINE), log,
-    gpuLock: process.env.GPU_LOCK || "D:\\AI\\gpu.lock", tmpRoot: path.join(tmpdir(), "laptop-video") });
+    tmpRoot: path.join(tmpdir(), "laptop-video") });
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => { worker.stopEngine(); process.exit(0); });
   log(`筆電影片工人啟動，連線 ${base}` + (idleMs > 0 ? `（${idleMs / 60_000} 分鐘沒有工作會自己關掉）` : ""));
   return worker.loop({ idleMs, once });

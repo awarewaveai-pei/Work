@@ -27,7 +27,7 @@ else process.exit(Number(mode.split(":")[1]));
 `);
 
 /** Fake workbench: hands out one job, records every request; heartbeat answers `cancel`. */
-async function fakeServer({ cancel = false, end = true } = {}) {
+async function fakeServer({ cancel = false, end = true, repeat = false } = {}) {
   const calls = [];
   let handedOut = false;
   const server = createServer(async (req, res) => {
@@ -35,11 +35,11 @@ async function fakeServer({ cancel = false, end = true } = {}) {
     for await (const c of req) chunks.push(c);
     const body = Buffer.concat(chunks);
     const url = new URL(req.url, "http://x");
-    calls.push({ route: url.pathname, query: url.search, type: req.headers["content-type"], auth: req.headers.authorization, body });
+    calls.push({ at: Date.now(), route: url.pathname, query: url.search, type: req.headers["content-type"], auth: req.headers.authorization, body });
     if (req.headers.authorization !== `Bearer ${SECRET}`) { res.writeHead(401).end(); return; }
     const json = (o) => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(o));
     if (url.pathname === "/api/laptop-video/claim") {
-      if (handedOut) { res.writeHead(204).end(); return; }
+      if (handedOut && !repeat) { res.writeHead(204).end(); return; }
       handedOut = true;
       return json({ id: "job-1", prompt: "a cat walks", seconds: 5, ratio: "16:9",
         start: "/api/laptop-video/frame/job-1/start", end: end ? "/api/laptop-video/frame/job-1/end" : null });
@@ -58,8 +58,8 @@ function worker(srv, mode, extra = {}) {
   const pidFile = path.join(dir, "engine.pid");
   const tmpRoot = path.join(dir, "tmp");
   const w = createWorker({ base: srv.base, secret: SECRET, engine: [process.execPath, ENGINE_JS, mode, pidFile],
-    gpuLock: path.join(dir, "gpu.lock"), tmpRoot, heartbeatMs: 50, ...extra });
-  return { w, pidFile, tmpRoot, gpuLock: path.join(dir, "gpu.lock") };
+    tmpRoot, heartbeatMs: 50, ...extra });
+  return { w, pidFile, tmpRoot };
 }
 
 const routes = (calls) => calls.map((c) => c.route.replace("/api/laptop-video/", ""));
@@ -95,7 +95,7 @@ test("heartbeat answers cancel → engine killed, nothing uploaded", async () =>
   } finally { await srv.close(); }
 });
 
-for (const [code, error] of [[3, "engine_oom"], [4, "gpu_busy"], [1, "engine_failed"]]) {
+for (const [code, error] of [[3, "engine_oom"], [1, "engine_failed"]]) {
   test(`engine exit ${code} → complete { error: "${error}" }`, async () => {
     const srv = await fakeServer({ end: false });
     try {
@@ -108,12 +108,18 @@ for (const [code, error] of [[3, "engine_oom"], [4, "gpu_busy"], [1, "engine_fai
   });
 }
 
-test("gpu.lock exists → no claim", async () => {
-  const srv = await fakeServer();
+test("engine exit 4 → complete { error: \"gpu_busy\" }, then no claim for the GPU wait", async () => {
+  const srv = await fakeServer({ end: false, repeat: true });
   try {
-    const { w, gpuLock } = worker(srv, "ok");
-    mkdirSync(gpuLock);
-    assert.equal(await w.runOne(), "busy");
-    assert.equal(srv.calls.length, 0);
+    const { w } = worker(srv, "exit:4");
+    // idle 700 ms ends the loop; a gpu_busy job is not work, so the idle clock keeps running through it
+    assert.equal(await w.loop({ idleMs: 700, gpuWaitMs: 400 }), 0);
+    const done = srv.calls.find((c) => c.route.endsWith("/complete"));
+    assert.deepEqual(JSON.parse(done.body.toString()), { id: "job-1", error: "gpu_busy" });
+    const claims = srv.calls.map((c, i) => [c, i]).filter(([c]) => c.route.endsWith("/claim"));
+    assert.ok(claims.length >= 2, "claims again after the wait");
+    for (let k = 1; k < claims.length; k++) {
+      assert.ok(claims[k][0].at - srv.calls[claims[k][1] - 1].at >= 390, "next claim only after the GPU wait");
+    }
   } finally { await srv.close(); }
 });

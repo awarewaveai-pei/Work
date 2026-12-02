@@ -1,3 +1,3 @@
-- 做完：scripts/laptop-video-worker.mjs＋測試 6/6、codex-image-worker 8/8、安裝 ps1 同一按鈕拉起兩支工人（實測雙視窗）。
-- 下一步：L7 筆電實跑（要 GPU、要 LAPTOP_VIDEO_SECRET）；送出形狀見共用筆記 L2-wire-shape.md，L1 須對齊 complete?id=。
+- 做完：照 e8be39da4 拿掉工人的 gpu.lock 檢查；引擎 exit 4 → 回 gpu_busy、60 秒內不 claim。測試 5/5、codex-image-worker 8/8。
+- 下一步：L7 筆電實跑（要 GPU、要 LAPTOP_VIDEO_SECRET）；上傳形狀見共用筆記 L2-wire-shape.md。
 - 卡住：無。
