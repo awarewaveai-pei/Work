@@ -38,18 +38,18 @@ const C = 'PLAN.md';
 export const STEPS = [
   // 第一批
   { n: 1, code: 'L1', group: 'B1', title: '工作台的筆電佇列與來源', plain: '在影片工作台加一個「筆電」來源，用法跟 Gemini、Replicate 一樣。工作排進存在硬碟上的佇列，主機重開也不會丟。筆電來領工作、回報進度、交回影片。',
-    gate: '測試涵蓋：領工作、筆電斷線後工作退回佇列、交回影片、取消、主機重開後佇列還在。別的帳號看不到筆電來源。Gemini、Replicate 的既有測試一行不改全過。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: [], card: 'briefs/L1.md' },
+    gate: '測試涵蓋：領工作、筆電斷線後工作退回佇列、交回影片、取消、主機重開後佇列還在。別的帳號看不到筆電來源。Gemini、Replicate 的既有測試一行不改全過。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: [], card: 'briefs/L1.md', commit: 'c695fd69d' },
   { n: 2, code: 'L2', group: 'B1', title: '筆電上的影片工人', plain: '筆電上一支小程式：去網站領工作、下載首尾幀、叫引擎生成、把影片傳回去。跟生圖用同一顆「啟動筆電」按鈕一起開。只往外連，主機不會連進筆電。',
-    gate: '用假網站和假引擎測：領工作、回報進度、交回；中途取消會停；引擎失敗回報錯誤；顯示卡被加速測試占用時不領工作。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: [], card: 'briefs/L2.md' },
+    gate: '用假網站和假引擎測：領工作、回報進度、交回；中途取消會停；引擎失敗回報錯誤；顯示卡被加速測試占用時不領工作。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: [], card: 'briefs/L2.md', commit: 'a9092e814' },
   { n: 3, code: 'L3', group: 'B1', title: '引擎接口第一版', plain: '把今天在筆電上跑的生成腳本收進程式庫，包成一個固定的「生成一段」指令。之後加速版只換裡面，外面不動。也補上「只有首幀」的照片動。',
-    gate: '同一對分鏡圖（K04 → K05）跑出 81 格影片；只給首幀跑出一段照片動。', risk: 'Low', model: 'Sonnet 5.5', status: 'in_progress', depends: [], card: 'briefs/L3.md' },
+    gate: '同一對分鏡圖（K04 → K05）跑出 81 格影片；只給首幀跑出一段照片動。', risk: 'Low', model: 'Sonnet 5.5', status: 'done', depends: [], card: 'briefs/L3.md', commit: '43836cc1f' },
   // 第二批
   { n: 4, code: 'L4', group: 'B2', title: '工作台畫面', plain: '「動起來」多兩顆按鈕：「筆電（免費）照片動」和「筆電（免費）首尾幀」，標 NT$0 和「一段約 9 分鐘」。筆電沒開時顯示「筆電離線」和「啟動筆電」。首尾幀可一鍵把下一鏡的分鏡圖當尾幀。卡片顯示排第幾、跑了幾分鐘。',
-    gate: '本機實看兩顆按鈕、離線提示、一鍵帶入尾幀、進度；別的帳號看不到；沒有下拉選單。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: ['L1'], card: C, before: '待決 2' },
+    gate: '本機實看兩顆按鈕、離線提示、一鍵帶入尾幀、進度；別的帳號看不到；沒有下拉選單。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: ['L1'], card: C, decided: '只給你本人用，員工和客戶看不到（2026-12-02 你選定）。' },
   { n: 5, code: 'L5', group: 'B2', title: '分鏡圖可選 Codex 免費生圖', plain: '工作台畫分鏡圖時，模型清單多「Codex（免費）」，只給你本人。筆電畫好自動帶回工作台。',
-    gate: '原本的付費生圖不變；筆電沒開時說清楚原因；測試加一條「等筆電畫完再取回」。', risk: 'Low', model: 'Sonnet 5.5', status: 'not_started', depends: [], card: C },
-  { n: 6, code: 'L6', group: 'B2', title: '一鏡到底接片', plain: '首尾幀接起來的兩段，接縫那一格會重複一次（前段最後一格＝後段第一格），看起來會頓一下。快速輸出在「轉場＝無」時自動去掉重複的那一格。',
-    gate: '兩段各 81 格，接起來是 161 格；其他轉場的輸出不變。', risk: 'Low', model: 'Sonnet 5.5', status: 'not_started', depends: [], card: C },
+    gate: '原本的付費生圖不變；筆電沒開時說清楚原因；測試加一條「等筆電畫完再取回」。', risk: 'Low', model: 'Sonnet 5.5', status: 'in_progress', depends: [], card: 'briefs/L5.md' },
+  { n: 6, code: 'L6', group: 'B2', title: '一鏡到底接縫', plain: '首尾幀接起來的兩段，接縫那一格會重複一次，看起來頓一下。改在源頭處理：引擎做首尾幀時少輸出最後那一格（剛好 5.0 秒），之後不管怎麼接都不會重複，網站三個服務都不用改。',
+    gate: '首尾幀片段 80 格、照片動 81 格；兩段接起來沒有重複的格。', risk: 'Low', model: 'Sonnet 5.5', status: 'in_progress', depends: [], card: C },
   // 第三批
   { n: 7, code: 'L7', group: 'B3', title: '部署與線上實走', plain: '兩個服務一次部署。然後在正式站從頭走一次：開專案 → Codex 畫四格分鏡圖 → 每鏡選筆電首尾幀 → 快速輸出 15 秒，跟今天的測試片比。',
     gate: '正式站做出 15 秒一鏡到底，接縫連續；帳本記 NT$0；付費來源照常可用。', risk: 'High', model: 'Opus 5.5', status: 'not_started', depends: ['L1', 'L2', 'L3', 'L4', 'L5', 'L6'], card: C, before: '待決 1' },
@@ -61,7 +61,6 @@ export const STEPS = [
 const ASK = (yes, no) => [{ k: '同意', t: yes, pick: true }, { k: '先不要', t: no }];
 export const OPEN = [
   { n: 1, what: '主機設定三件：影片工作台的容器加筆電工人專用密鑰、加「你是擁有者」的帳號編號；網站轉址加一條，讓筆電交回的影片送到影片工作台。都走失敗會自動還原的工具。', before: 'L7', src: 'PLAN.md 第 2 節 L7', options: ASK('正式站可以派工作給筆電。', '筆電來源只在本機測試，正式站先不開。') },
-  { n: 2, what: '筆電免費來源只給你本人用，員工和客戶看不到。', before: 'L4', src: 'PLAN.md 第 0 節 I5', options: ASK('照做：只限本人。', '另外說要開給誰。') },
 ];
 
 export const SAFE = [
@@ -86,6 +85,8 @@ export const RISKS = [
     { card: 'L2', risk: '你在網站按取消時，筆電這邊停不下來：工人只殺掉 Windows 端的程式，WSL 裡的生成照跑，顯示卡也一直占著。', act: '監工實測確認（殺掉後 8 秒，三支程式都還在、鎖還被拿著）。已處理：引擎加了「取消」指令（L3 6905f2fdf），工人取消時先呼叫它（L2 3d1ab5179）。監工照工人的做法實測：取消 1 秒完成，WSL 裡三支程式全停、鎖放開。' },
     { card: 'L3', risk: '引擎在等生成時收不到停止訊號，要等這段跑完（約 10 分鐘）才停得下來。', act: '監工實測確認。已處理（6905f2fdf）：生成改在背景跑，引擎邊等邊聽停止訊號；上面那次實測 1 秒停乾淨。' },
     { card: 'L3', risk: '生成程式非記憶體原因當掉時，也會被報成「記憶體不足」，你看到的原因會是錯的。', act: '已處理（6905f2fdf）：只有記錄裡真的寫了記憶體不足才這樣報；用假的生成程式測過：記憶體不足報 3、其他錯誤報 1。' },
+    { card: 'L1', risk: 'Codex 審查：筆電逾時、工作被另一次領走後，舊的那次還能交回，結果會被記成成功，新的那次反而被拒。', act: '監工核對屬實。現在處理：每次領工作發一個租約編號，心跳和交回都要帶，對不上一律拒絕；L1、L2 照同一份契約改（briefs/B1-fix2.md）。' },
+    { card: 'L7', risk: 'Codex 審查：正式站的網站轉址還沒把筆電的請求送到影片工作台，容器也還沒有筆電的密鑰和擁有者編號。', act: '本來就排在 L7（待決 1）：網站轉址加一條、容器加兩個環境變數，都走失敗會自動還原的工具；部署後實走驗證。' },
     { card: 'L2', risk: '取消時工人最多停 45 秒等引擎結束，這段時間不送心跳。', act: '不處理：主機那邊 3 分鐘沒心跳才判定筆電離線，45 秒在範圍內；實測取消只花 1 秒。' },
     { card: 'L2', risk: '筆電工人的專用密鑰還沒放進筆電的設定檔。', act: 'L7 處理：產生一把密鑰，筆電設定檔和主機容器各放一份（待決 1 一起做）。' },
     { card: 'L3', risk: '首尾幀這段跑了 741 秒，比早上的測試（取樣 276 秒）慢很多。', act: '記錄不處理：當時加速那邊正在下載模型、讀寫 D 槽；速度歸加速監工台量，L8 換引擎時再比一次。' },

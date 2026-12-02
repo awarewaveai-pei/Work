@@ -47,9 +47,9 @@
 - `next-admin/public/editor-shared/image-models.js:73` `VIDEO_SCENE_MODELS` 的 OpenAI 組加 `codex-image`（operatorOnly）；`api/internal/video/workbench/scene-image` 對 codex-image 走 `deferIfCodex`（`codex-bridge.ts:362`）回 202，`video-workbench/backend/scene-image.cjs` 收到 202 就輪詢結果。
 - 驗收：既有付費模型路徑不變；codex-image 筆電離線時回明確錯誤；scene-image 測試加一條 202 輪詢。
 
-### L6 一鏡到底接片（Sonnet 5.5）
-- 首尾幀接起來的鏡頭，相鄰兩段的接縫格重複（前段最後一格＝後段第一格）。快速輸出在「轉場＝無」且兩段都是筆電首尾幀、尾幀＝下一段首幀時，去掉後段第一格（`video-service/pipeline.py` 接片處）。
-- 驗收：兩段 81 格 → 161 格；其他轉場不變。
+### L6 一鏡到底接縫（改在源頭；併入 L3 引擎，Sonnet 5.5）
+- 首尾幀片段的最後一格＝下一段的第一格，接起來會停一格。2026-12-02 監工改設計：不在快速輸出（跨 video-workbench／next-admin／video-service）加旗標，改由引擎在有 `--end` 時只輸出前 80 格（剛好 5.0 秒 @16fps），任何接法都不重複；照片動（無尾幀）維持 81 格。
+- 驗收：K04→K05 輸出 80 格；只給首幀 81 格；README 寫明。
 
 ### L7 部署＋線上實走（監工）
 - 一批一次部署：`sg-deploy.sh video-workbench`＋`next-admin`。主機設定（待決 1，皆經 `safe-infra-patch.sh`）：video-workbench 容器加 `LAPTOP_VIDEO_SECRET`、`CODEX_IMAGE_OWNER_USER_ID`（擁有者規則同 `next-admin/lib/tarot/codex-bridge.ts:124` codexAllowed）；nginx `video.aware-wave.com` 加 `location /api/laptop-video/` → video_workbench、`client_max_body_size` 夠 mp4（否則落到 `nginx/default.conf:715` 的 next-admin，上限 50M）。
