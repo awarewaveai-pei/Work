@@ -11,13 +11,21 @@ import { createWorker } from "../laptop-video-worker.mjs";
 const SECRET = "made-up-laptop-secret-000";
 const root = mkdtempSync(path.join(tmpdir(), "l2-worker-test-"));
 
-// Fake engine (L3 contract): mode ok | sleep | exit:<n>. Writes its pid so the test can check it was killed.
+// Fake engine (L3 contract): mode ok | sleep | exit:<n>. Writes its pid and --out so the test can check it was killed.
+// Called with --cancel --out (B1-fix) it only records that call: its --out, and whether the clip was still running.
 const ENGINE_JS = path.join(root, "fake-engine.mjs");
 writeFileSync(ENGINE_JS, `
 import { writeFileSync, readFileSync } from "node:fs";
 const [mode, pidFile, ...rest] = process.argv.slice(2);
 const arg = (f) => { const i = rest.indexOf(f); return i >= 0 ? rest[i + 1] : undefined; };
+if (rest[0] === "--cancel") {
+  let running = false;
+  try { process.kill(Number(readFileSync(pidFile, "utf8")), 0); running = true; } catch {}
+  writeFileSync(pidFile + ".cancel", JSON.stringify({ args: rest, running }));
+  process.exit(0);
+}
 writeFileSync(pidFile, String(process.pid));
+writeFileSync(pidFile + ".out", arg("--out"));
 if (mode === "ok") setTimeout(() => {
   writeFileSync(arg("--out"), "MP4|" + readFileSync(arg("--prompt-file"), "utf8") + "|" + (arg("--end") ? "flf" : "i2v"));
   process.exit(0);
@@ -83,7 +91,7 @@ test("claim → frames → heartbeat → mp4 uploaded for that job; temp folder 
   } finally { await srv.close(); }
 });
 
-test("heartbeat answers cancel → engine killed, nothing uploaded", async () => {
+test("heartbeat answers cancel → engine --cancel --out <same OUT> while it runs, then killed; nothing uploaded", async () => {
   const srv = await fakeServer({ cancel: true });
   try {
     const { w, pidFile } = worker(srv, "sleep");
@@ -91,6 +99,9 @@ test("heartbeat answers cancel → engine killed, nothing uploaded", async () =>
     assert.equal(await w.runOne(), "worked");
     assert.ok(Date.now() - t0 < 20_000, "did not wait for the 60 s engine");
     assert.equal(alive(Number(readFileSync(pidFile, "utf8"))), false);
+    const cancel = JSON.parse(readFileSync(pidFile + ".cancel", "utf8"));
+    assert.deepEqual(cancel.args, ["--cancel", "--out", readFileSync(pidFile + ".out", "utf8")]);
+    assert.equal(cancel.running, true, "the engine's own --cancel is sent before the launcher is killed");
     assert.equal(routes(srv.calls).includes("complete"), false);
   } finally { await srv.close(); }
 });

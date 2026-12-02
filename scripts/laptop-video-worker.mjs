@@ -47,6 +47,12 @@ export function engineCommand(engine, { start, end, promptFile, seconds, out }) 
     "--seconds", String(seconds), "--out", p(out)];
 }
 
+/** The engine's own stop for the clip writing `out` (L3 contract `--cancel --out`, B1-fix): it ends everything it
+ *  started inside WSL, which killing wsl.exe does not (measured 2026-12-02). */
+export function engineCancelCommand(engine, out) {
+  return [...engine, "--cancel", "--out", (isWsl(engine) ? toWslPath : (x) => x)(out)];
+}
+
 /** Engine exit code → null (success) or the error the workbench records (L1 complete). */
 export function engineError(code) {
   if (code === 0) return null;
@@ -62,7 +68,7 @@ export function childEnv(env) {
   return out;
 }
 
-/** Stop the engine and everything it started (wsl.exe → bash → ComfyUI). */
+/** Stop the local launcher process tree (wsl.exe and below on the Windows side). */
 function killTree(child) {
   if (!child.pid || child.exitCode !== null) return;
   if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
@@ -80,7 +86,15 @@ export function createWorker({ base, secret, engine = DEFAULT_ENGINE, tmpRoot, h
   const BASE = base.replace(/\/+$/, "");
   const origin = new URL(BASE).origin;
   const auth = { Authorization: `Bearer ${secret}` };
-  let current = null; // the running engine, killed if the worker itself is stopped
+  let current = null; // { child, outFile } of the running engine, stopped if the worker itself is stopped
+
+  /** Engine's --cancel first (waits up to its 30 s), then the launcher tree. Sync: also runs from a signal handler. */
+  function stopEngine({ child, outFile }) {
+    const [cmd, ...args] = engineCancelCommand(engine, outFile);
+    const r = spawnSync(cmd, args, { env: childEnv(process.env), stdio: "ignore", windowsHide: true, timeout: 45_000 });
+    if (r.status !== 0) log(`引擎 --cancel 結束碼 ${r.status ?? r.error?.code ?? "逾時"}`);
+    killTree(child);
+  }
 
   async function post(route, { json, body, type, query = "", timeoutMs = 60_000 }) {
     const res = await fetch(`${BASE}/api/laptop-video/${route}${query}`, {
@@ -120,18 +134,19 @@ export function createWorker({ base, secret, engine = DEFAULT_ENGINE, tmpRoot, h
     }
   }
 
-  function runEngine(argv, id, startedAt) {
+  function runEngine(files, id, startedAt) {
     return new Promise((resolve) => {
+      const argv = engineCommand(engine, files);
       const child = spawn(argv[0], argv.slice(1), { env: childEnv(process.env), windowsHide: true,
         detached: process.platform !== "win32", stdio: ["ignore", "pipe", "pipe"] });
-      current = child;
+      current = { child, outFile: files.out };
       let out = "", canceled = false;
       child.stdout.on("data", (d) => { out = tail(out + d, 4000); });
       child.stderr.on("data", (d) => { out = tail(out + d, 4000); });
       const beat = setInterval(async () => {
         try {
           const r = await post("heartbeat", { json: { id, progress: Math.round((Date.now() - startedAt) / 1000) }, timeoutMs: 20_000 });
-          if (r?.cancel === true && !canceled) { canceled = true; log(`工作 ${id} 被取消，停止引擎`); killTree(child); }
+          if (r?.cancel === true && !canceled) { canceled = true; log(`工作 ${id} 被取消，停止引擎`); stopEngine({ child, outFile: files.out }); }
         } catch (e) { log("心跳失敗：", String(e).slice(0, 120)); }
       }, heartbeatMs);
       const done = (code) => { clearInterval(beat); current = null; resolve({ code, out, canceled }); };
@@ -157,7 +172,7 @@ export function createWorker({ base, secret, engine = DEFAULT_ENGINE, tmpRoot, h
       await download(job.start, files.start);
       if (job.end) await download(job.end, files.end);
       await writeFile(files.promptFile, String(job.prompt ?? ""), "utf8");
-      const { code, out, canceled } = await runEngine(engineCommand(engine, files), job.id, startedAt);
+      const { code, out, canceled } = await runEngine(files, job.id, startedAt);
       if (canceled) { log(`工作 ${job.id} 已取消，不上傳`); return "worked"; }
       let error = engineError(code);
       const size = error ? 0 : await stat(files.out).then((s) => s.size, () => 0);
@@ -194,7 +209,7 @@ export function createWorker({ base, secret, engine = DEFAULT_ENGINE, tmpRoot, h
     }
   }
 
-  return { runOne, loop, stopEngine: () => current && killTree(current) };
+  return { runOne, loop, stopEngine: () => current && stopEngine(current) };
 }
 
 /** A browser-launched worker inherits the browser's environment, which may predate the secret: fall back to the

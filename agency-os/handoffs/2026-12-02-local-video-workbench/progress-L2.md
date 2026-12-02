@@ -1,3 +1,3 @@
-- 做完：照 e8be39da4 拿掉工人的 gpu.lock 檢查；引擎 exit 4 → 回 gpu_busy、60 秒內不 claim。測試 5/5、codex-image-worker 8/8。
-- 下一步：L7 筆電實跑（要 GPU、要 LAPTOP_VIDEO_SECRET）；上傳形狀見共用筆記 L2-wire-shape.md。
+- 做完：B1-fix L2：取消與工人被停時先跑引擎 --cancel --out <同一個 OUT>（wsl 路徑同轉換），再 killTree。測試 5/5、codex 8/8、突變紅→綠。
+- 下一步：L3 的 --cancel 進來後，L7 實測取消 30 秒內 WSL 程序清空、鎖放開。
 - 卡住：無。
