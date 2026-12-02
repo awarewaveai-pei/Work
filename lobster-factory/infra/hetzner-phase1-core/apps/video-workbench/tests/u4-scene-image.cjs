@@ -12,7 +12,7 @@ const catalog = require(path.join(source, "public/editor-shared/image-models.js"
   const cap = sceneImage.capability({});
   assert.deepEqual(cap.groups.map((g) => g.group), Object.keys(catalog.VIDEO_SCENE_MODELS));
   assert.deepEqual(cap.groups.flatMap((g) => g.models.map((m) => m.id)), Object.values(catalog.VIDEO_SCENE_MODELS).flat());
-  assert.ok(cap.groups.flatMap((g) => g.models).every((m) => Number.isFinite(m.usd) && m.usd > 0 && m.label));
+  assert.ok(cap.groups.flatMap((g) => g.models).every((m) => Number.isFinite(m.usd) && (m.usd > 0 || m.operatorOnly) && m.label));
   assert.equal(sceneImage.capability(null).available, false);
   console.log("PASS 1 按鈕清單＝主系統 image-models.js 的影片生圖模型，每顆有單價");
 
@@ -34,7 +34,7 @@ const catalog = require(path.join(source, "public/editor-shared/image-models.js"
 
   answer = () => ({ ok: true, url, origin: { kind: "ai_generated", model: "flux-schnell", provider: "flux" }, costUsd: 0.003 });
   await assert.rejects(sceneImage.run(job, { main, fetchImpl, mediaStore, signal: new AbortController().signal }), /與所選模型不符/);
-  assert.throws(() => sceneImage.request({ ...input, settings: { imageModel: "codex-image" } }, main), /生圖模型無效/);
+  assert.throws(() => sceneImage.request({ ...input, settings: { imageModel: "not-a-model" } }, main), /生圖模型無效/);
   assert.throws(() => sceneImage.request({ ...input, ratio: "1:1", settings: { imageModel: "flux-dev" } }, main), /16:9、9:16、4:5/);
   assert.throws(() => sceneImage.request(input, null), /需要連上主系統/);
   assert.throws(() => sceneImage.request({ ...input, references: { images: [{ url: "/generated/a.png" }] } }, main), /不使用參考圖/);
@@ -55,6 +55,40 @@ const catalog = require(path.join(source, "public/editor-shared/image-models.js"
   assert.deepEqual([again.origin.model, again.origin.costUsd, again.origin.jobId], ["flux-dev", 0.025, "job-3"]);
   assert.equal(sceneImage.kept({ input: { ...input, settings: { imageModel: "flux-schnell" } }, finishing: paid }), null, "換了模型就不是同一張");
   console.log("PASS 4 主系統已計費的圖：下載失敗仍保留；重試直接取回、不再呼叫主系統（不重複收費）");
+
+  // L5: Codex 免費生圖 (owner only): next-admin answers 202 {codexJob}; the workbench polls every 3 s and keeps the picture.
+  const realSleep = setTimeout;
+  global.setTimeout = (fn, ms, ...a) => realSleep(fn, ms > 100 ? 0 : ms, ...a); // main-route-vendor sleep(3000) -> instant
+  const owner = "123e4567-e89b-42d3-a456-426614174099";
+  const codexInput = { ...input, settings: { imageModel: "codex-image", ratio: "9:16" } };
+  assert.ok(cap.groups.flatMap((g) => g.models).some((m) => m.id === "codex-image" && m.operatorOnly && m.usd === 0));
+  const calls2 = [];
+  let pending = 2;
+  const codexMain = { organizationId: main.organizationId, call: async (route, o = {}) => {
+    calls2.push([o.method || "GET", route]);
+    if (route === sceneImage.ROUTE) return { ok: true, status: 202, value: { pending: true, codexJob: "cj-1" } };
+    if (pending-- > 0) return pending === 1 ? { ok: false, status: 502, value: {} } : { ok: true, status: 202, value: { pending: true } }; // a proxy blip, then pending
+    return { ok: true, status: 200, value: answer({ imageModel: "codex-image" }) };
+  } };
+  answer = (body) => ({ ok: true, url, origin: { kind: "ai_generated", model: body.imageModel, provider: "codex" }, costUsd: 0 });
+  const got = await sceneImage.run({ id: "job-c", input: codexInput, createdBy: owner }, { main: codexMain, fetchImpl, mediaStore, signal: new AbortController().signal });
+  assert.deepEqual(got.origin, { kind: "ai_generated", model: "codex-image", provider: "codex", costUsd: 0, jobId: "job-c" });
+  assert.deepEqual(calls2[1], ["GET", `${sceneImage.ROUTE}/jobs/cj-1?userId=${owner}`]);
+  assert.equal(calls2.length, 4, "POST，輪詢 3 次（代理 502、排隊中、完成）");
+  console.log("PASS 5 Codex 生圖：202 → 輪詢 → 取回圖");
+
+  const offline = { organizationId: main.organizationId, call: async (route) => route === sceneImage.ROUTE ? { ok: true, status: 202, value: { codexJob: "cj-2" } } : { ok: true, status: 202, value: { pending: true } } };
+  const realNow = Date.now; let t = realNow();
+  Date.now = () => (t += 61000); // each poll step is one minute later: the 4-minute wait runs out
+  try { await assert.rejects(sceneImage.run({ id: "job-d", input: codexInput, createdBy: owner }, { main: offline, fetchImpl, mediaStore, signal: new AbortController().signal }), /筆電沒開，Codex 免費生圖無法使用/); } finally { Date.now = realNow; }
+  const off2 = { organizationId: main.organizationId, call: async () => ({ ok: false, status: 502, value: { ok: false, code: "codex_worker_offline", error: "x" } }) };
+  await assert.rejects(sceneImage.run({ id: "job-e", input: codexInput, createdBy: owner }, { main: off2, fetchImpl, mediaStore, signal: new AbortController().signal }), /筆電沒開，Codex 免費生圖無法使用/);
+  const aborter = new AbortController(), seen = [];
+  const cancelling = { organizationId: main.organizationId, call: async (route, o = {}) => (seen.push(o.method || "GET"), route === sceneImage.ROUTE ? { ok: true, status: 202, value: { codexJob: "cj-3" } } : (aborter.abort(), { ok: true, status: 202, value: {} })) };
+  await assert.rejects(sceneImage.run({ id: "job-f", input: codexInput, createdBy: owner }, { main: cancelling, fetchImpl, mediaStore, signal: aborter.signal }));
+  assert.ok(seen.includes("DELETE"), "停止時要取消主系統那邊的 Codex 工作");
+  global.setTimeout = realSleep;
+  console.log("PASS 6 逾時／筆電離線＝「筆電沒開，Codex 免費生圖無法使用」；停止時取消主系統工作");
 })().catch((e) => {
   console.error(e);
   process.exitCode = 1;

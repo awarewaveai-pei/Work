@@ -15,6 +15,8 @@ vi.mock("@/lib/content/blocks/video-pipeline", () => ({
 }));
 
 import { POST } from "./route";
+import { GET as pollGet, DELETE as pollDelete } from "./jobs/[id]/route";
+import { resetCodexBridgeForTests } from "@/lib/tarot/codex-bridge";
 import { isTarotModel } from "@/lib/tarot/image-gen";
 import { VIDEO_SCENE_MODELS } from "@/public/editor-shared/image-models.js";
 
@@ -25,8 +27,16 @@ const call = (body: Record<string, unknown>, token = "internal-secret") => POST(
   body: JSON.stringify({ organizationId: org, prompt: "清晨廚房", imageModel: "flux-dev", ratio: "9x16", ...body }),
 }));
 
+const OWNER = "123e4567-e89b-42d3-a456-426614174099";
+const poll = (id: string, userId: string, fn: typeof pollGet | typeof pollDelete = pollGet, token = "internal-secret") => fn(
+  new Request(`http://localhost/api/internal/video/workbench/scene-image/jobs/${id}?userId=${userId}`, { method: fn === pollGet ? "GET" : "DELETE", headers: { authorization: "Bearer " + token } }),
+  { params: Promise.resolve({ id }) },
+);
+
 beforeEach(() => {
   vi.clearAllMocks();
+  resetCodexBridgeForTests();
+  vi.stubEnv("CODEX_IMAGE_OWNER_USER_ID", OWNER);
   vi.stubEnv("VW_INTERNAL_TOKEN", "internal-secret");
   // Records the org the paid ask would bill: the one runForOrg scoped, or none.
   buildSceneAsset.mockImplementation(async (_scene: unknown, opts: { imageModel: string }) => ({
@@ -44,11 +54,42 @@ describe("POST /api/internal/video/workbench/scene-image", () => {
   });
 
   it("refuses a model outside the video list, a bad token, and a picture from another model", async () => {
-    expect((await call({ imageModel: "codex-image" })).status).toBe(400);
+    expect((await call({ imageModel: "not-a-model" })).status).toBe(400);
     expect((await call({}, "wrong")).status).toBe(401);
     expect(buildSceneAsset).not.toHaveBeenCalled();
     buildSceneAsset.mockResolvedValueOnce({ ok: true, asset: url, origin: { kind: "ai_generated", model: "flux-schnell", provider: "flux" } });
     expect((await call({})).status).toBe(502);
+  });
+
+  it("codex-image: a non-owner is refused before anything runs; the owner gets 202 and polls the picture", async () => {
+    for (const userId of [undefined, "123e4567-e89b-42d3-a456-426614174077"]) {
+      const r = await call({ imageModel: "codex-image", ...(userId ? { userId } : {}) });
+      expect([r.status, (await r.json()).code]).toEqual([403, "codex_operator_only"]);
+    }
+    expect(buildSceneAsset).not.toHaveBeenCalled();
+
+    const r = await call({ imageModel: "codex-image", userId: OWNER });
+    expect(r.status).toBe(202);
+    const { codexJob } = await r.json();
+    expect((await poll(codexJob, "123e4567-e89b-42d3-a456-426614174077")).status).toBe(403);
+    const done = await vi.waitFor(async () => { const r = await poll(codexJob, OWNER); if (r.status === 202) throw new Error("pending"); return r; });
+    expect(runForOrg).toHaveBeenCalledWith(org, "ops:video:" + OWNER, expect.any(Function));
+    expect([done.status, await done.json()]).toEqual([200, { ok: true, url, origin: { kind: "ai_generated", model: "codex-image", provider: "flux" }, costUsd: 0 }]);
+    expect((await (await poll(codexJob, OWNER)).json()).code).toBe("codex_job_gone"); // taken = dropped
+    expect((await poll(codexJob, OWNER, pollGet, "wrong")).status).toBe(401);
+  });
+
+  it("codex-image: an offline laptop answers its code, and the owner can cancel a running job", async () => {
+    buildSceneAsset.mockResolvedValueOnce({ ok: false, status: 502, error: "場景 0 圖片生成失敗：codex_worker_offline" });
+    const { codexJob } = await (await call({ imageModel: "codex-image", userId: OWNER })).json();
+    const failed = await vi.waitFor(async () => { const r = await poll(codexJob, OWNER); if (r.status === 202) throw new Error("pending"); return r; });
+    expect([failed.status, (await failed.json()).code]).toEqual([502, "codex_worker_offline"]);
+
+    buildSceneAsset.mockImplementationOnce(() => new Promise(() => {}));
+    const second = await (await call({ imageModel: "codex-image", userId: OWNER })).json();
+    expect((await poll(second.codexJob, OWNER)).status).toBe(202);
+    expect((await poll(second.codexJob, OWNER, pollDelete)).status).toBe(200);
+    expect((await poll(second.codexJob, OWNER, pollDelete)).status).toBe(404);
   });
 
   it("every listed video scene model is one buildSceneAsset keeps (it swaps any other id to flux-schnell after billing)", () => {

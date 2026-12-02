@@ -9,13 +9,17 @@
 // runs it to the end and bills; api.cjs refuses a cancel while it runs); its answer is kept on the job (job.finishing)
 // before anything local can fail, and a retry of that job takes the kept picture instead of drawing (and paying) again.
 const path = require("node:path");
-const { fail, refusal, download } = require("./main-route-vendor.cjs");
+const { fail, refusal, sleep, download } = require("./main-route-vendor.cjs");
 const source = require("./appearance.cjs").resolveSource(path.join(__dirname, ".."), process.env);
 const catalog = require(path.join(source, "public/editor-shared/image-models.js"));
 
 const ROUTE = "/api/internal/video/workbench/scene-image",
   TIMEOUT_MS = 290000, // buildSceneAsset waits on the vendor (Replicate / OpenAI / Google) up to ~280 s
-  MAX_DOWNLOAD = 20 * 1024 * 1024;
+  MAX_DOWNLOAD = 20 * 1024 * 1024,
+  CODEX_POLL_MS = 3000, // next-admin answers a Codex (owner-only, laptop) picture 202 {codexJob}; we poll scene-image/jobs/<id>
+  CODEX_WAIT_MS = 4 * 60000; // = next-admin lib/tarot/codex-bridge.ts RUN_LEASE_MS
+const LAPTOP_OFF = "筆電沒開，Codex 免費生圖無法使用";
+const LAPTOP_CODES = new Set(["codex_worker_offline", "codex_worker_timeout", "codex_timeout", "codex_worker_busy"]);
 const RATIOS = { "16:9": "16x9", "9:16": "9x16", "4:5": "4x5" };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -30,7 +34,7 @@ function capability(main) {
       group,
       models: ids.filter((id) => rows.has(id)).map((id) => {
         const m = rows.get(id);
-        return { id, label: m.label, note: m.note || "", usd: m.usd, estimate: m.vendor === "OpenAI" || !!(m.usdPerInputMp || m.usdPerOutputMp) };
+        return { id, label: m.label, note: m.note || "", usd: m.usd, ...(m.operatorOnly ? { operatorOnly: true } : {}), estimate: m.vendor === "OpenAI" || !!(m.usdPerInputMp || m.usdPerOutputMp) };
       }),
     })),
   };
@@ -38,6 +42,26 @@ function capability(main) {
 
 const modelOf = (input) => input?.operation === "project-shot" && typeof input?.settings?.imageModel === "string" && input.settings.imageModel ? input.settings.imageModel : null;
 const known = (id) => Object.values(catalog.VIDEO_SCENE_MODELS).some((ids) => ids.includes(id));
+
+// The answer of a Codex picture next-admin deferred (202): poll every CODEX_POLL_MS up to CODEX_WAIT_MS, as next-admin built it
+// for this owner (userId in the query). A stopped job (signal) cancels the detached work there. Not tryCall: the final answer
+// may be a 5xx and is taken (dropped) by the first poll that sees it, so it must be used, never asked for again.
+async function pollCodex(main, id, userId, signal) {
+  const route = `${ROUTE}/jobs/${encodeURIComponent(id)}?userId=${encodeURIComponent(userId)}`;
+  const deadline = Date.now() + CODEX_WAIT_MS;
+  try {
+    for (;;) {
+      await sleep(CODEX_POLL_MS, signal);
+      if (Date.now() > deadline) throw fail(LAPTOP_OFF);
+      let r = null;
+      try { r = await main.call(route, { signal, timeoutMs: 30000 }); } catch (e) { if (signal.aborted) throw e; }
+      if (r && r.status !== 202 && (r.value?.ok !== undefined || r.value?.code !== undefined)) return r; // else a proxy's own 5xx: ask again
+    }
+  } catch (e) {
+    if (signal.aborted) await main.call(route, { method: "DELETE", timeoutMs: 10000 }).catch(() => {});
+    throw e;
+  }
+}
 
 // Checked before the job is accepted: the body next-admin gets. main = null (local mode) refuses.
 function request(input, main) {
@@ -68,7 +92,9 @@ async function run(job, { main, fetchImpl, mediaStore, signal, onPaid = () => {}
   let paid = kept(job);
   if (!paid) {
     const body = { organizationId: main.organizationId(), ...asked, ...(UUID.test(String(job.createdBy || "")) ? { userId: job.createdBy } : {}) };
-    const r = await main.call(ROUTE, { method: "POST", body, timeoutMs: TIMEOUT_MS }); // no job signal: not cancellable
+    let r = await main.call(ROUTE, { method: "POST", body, timeoutMs: TIMEOUT_MS }); // no job signal: not cancellable
+    if (r.status === 202 && r.value?.codexJob) r = await pollCodex(main, String(r.value.codexJob), body.userId, signal);
+    if (LAPTOP_CODES.has(r.value?.code)) throw fail(LAPTOP_OFF);
     if (!r.ok || r.value.ok !== true) throw refusal("主系統無法生成畫面", r);
     const { url, origin, costUsd } = r.value;
     if (!/^https:\/\//.test(String(url || "")) || origin?.kind !== "ai_generated" || origin.model !== asked.imageModel) throw fail("主系統回的畫面與所選模型不符");

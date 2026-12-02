@@ -74,7 +74,7 @@ export const VIDEO_SCENE_MODELS = Object.freeze({
   FLUX: Object.freeze(["flux-schnell", "flux-dev", "flux-kontext-dev", "flux-kontext-pro", "flux-2-max"]),
   Ideogram: Object.freeze(["ideogram-v2a-turbo", "ideogram-v3-balanced", "ideogram-v4-turbo", "ideogram-v4-quality", "ideogram-character"]),
   Google: Object.freeze(["nano-banana-2", "nano-banana-pro"]),
-  OpenAI: Object.freeze(["openai-low", "openai-medium", "openai-high"]),
+  OpenAI: Object.freeze(["openai-low", "openai-medium", "openai-high", "codex-image"]),
 });
 
 /** `zh` = does a 繁中 instruction work on this button, measured 2026-11-09 on one card with one sentence:
