@@ -5,8 +5,9 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { createWorker } from "../laptop-video-worker.mjs";
+import { DEFAULT_ENGINE, createWorker, toWslPath } from "../laptop-video-worker.mjs";
 
 const SECRET = "made-up-laptop-secret-000";
 const root = mkdtempSync(path.join(tmpdir(), "l2-worker-test-"));
@@ -151,4 +152,9 @@ test("complete answers 409 stale_lease → no retry, temp folder removed, worker
     assert.deepEqual(JSON.parse(completes[0].body.toString()), { id: "job-1", lease: "lease-1", error: "engine_failed" });
     assert.deepEqual(existsSync(tmpRoot) ? readdirSync(tmpRoot) : [], []);
   } finally { await srv.close(); }
+});
+
+test("default engine = clip.sh beside the worker file (same checkout, one version)", () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  assert.equal(DEFAULT_ENGINE.at(-1), toWslPath(path.join(here, "..", "local-video-engine", "clip.sh")));
 });

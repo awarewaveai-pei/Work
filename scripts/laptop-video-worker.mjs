@@ -15,10 +15,12 @@ import { closeSync, mkdirSync, openSync, readFileSync, rmSync, statSync, writeSy
 import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { childEnv as codexChildEnv } from "./codex-image-worker.mjs";
 
-export const DEFAULT_ENGINE = ["wsl", "-d", "Ubuntu", "--", "bash", "/mnt/d/Work/scripts/local-video-engine/clip.sh"];
+// The engine beside this file: a worker run from any checkout runs that same checkout's engine (one version, PLAN I4).
+export const DEFAULT_ENGINE = ["wsl", "-d", "Ubuntu", "--", "bash",
+  toWslPath(path.join(path.dirname(fileURLToPath(import.meta.url)), "local-video-engine", "clip.sh"))];
 const HEARTBEAT_MS = 30_000;
 const GPU_WAIT_MS = 60_000;
 const BACKOFF_MAX_MS = 60_000;
