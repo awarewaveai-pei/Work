@@ -1,0 +1,3 @@
+- 做完：scripts/laptop-video-worker.mjs＋測試 6/6、codex-image-worker 8/8、安裝 ps1 同一按鈕拉起兩支工人（實測雙視窗）。
+- 下一步：L7 筆電實跑（要 GPU、要 LAPTOP_VIDEO_SECRET）；送出形狀見共用筆記 L2-wire-shape.md，L1 須對齊 complete?id=。
+- 卡住：無。
