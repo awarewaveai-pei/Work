@@ -3,10 +3,10 @@
 #   clip.sh --start A.png [--end B.png] --prompt-file P.txt --seconds 5 --out OUT.mp4
 # exit 0 ok (stdout last line {"seconds_total":N,"seconds_sampling":N}) | 1 failed | 2 bad args
 #      3 out of memory | 4 GPU busy (lock held, nothing started)
-# One fresh ComfyUI per clip: back-to-back runs in one process get OOM-killed at the 21 GB WSL limit.
+# One fresh ComfyUI per clip: back-to-back runs in one process get OOM-killed at the 32 GB WSL limit.
 set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LOCK="${GPU_LOCK:-/mnt/d/AI/gpu.lock}"
+LOCK="${GPU_LOCK:-/run/lock/gpu.lock}"; OWNER="${GPU_OWNER:-/run/lock/gpu.owner}"
 COMFY_DIR="${COMFY_DIR:-$HOME/ComfyUI}"
 VENV="${COMFY_VENV:-$HOME/venv-comfy}"
 PORT="${COMFY_PORT:-8188}"
@@ -22,12 +22,14 @@ done
 [ "$SEC" = "5" ] || { echo "--seconds only 5 (81 frames)" >&2; exit 2; }
 [ -f "$START" ] && [ -f "$PF" ] && { [ -z "$END" ] || [ -f "$END" ]; } || { echo "input file missing" >&2; exit 2; }
 
-mkdir "$LOCK" 2>/dev/null || { echo "gpu_busy: $(cat "$LOCK/owner" 2>/dev/null)" >&2; exit 4; }
+# flock, no rm/trap for the lock: the kernel frees it on any exit; ComfyUI inherits fd 9, so it stays held while the GPU is in use.
+exec 9>"$LOCK"
+flock -n 9 || { echo "gpu_busy: $(cat "$OWNER" 2>/dev/null)" >&2; exit 4; }
+echo "$$ laptop-video $(date -Is)" > "$OWNER"
 SRV=""
-cleanup() { [ -n "$SRV" ] && kill "$SRV" 2>/dev/null && wait "$SRV" 2>/dev/null; rm -f "$LOCK/owner"; rmdir "$LOCK" 2>/dev/null; }
+cleanup() { [ -n "$SRV" ] && kill "$SRV" 2>/dev/null && wait "$SRV" 2>/dev/null; }
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
-echo "laptop-video clip.sh $$ $(date -Is)" > "$LOCK/owner"
 
 T0=$(date +%s)
 WORK="$(mktemp -d)"; LOG="$WORK/comfy.log"
