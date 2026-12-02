@@ -85,12 +85,13 @@ const STORE = "awarewave-projects-screenshot-frontend-v1";
     assert.equal(await f.locator("#overlay").isHidden(), true);
     console.log("PASS 3 圖庫素材（對話框開著時主頁寫上鏡頭）→ 關窗後鏡頭卡就換成新圖，不必重整");
 
-    // U4.5: one button per first-frame model this ratio can run, each with its seconds and NT$／秒; the one clicked is sent.
-    const motion = f.locator('[data-action="motionShot"][data-index="0"]');
-    await f.locator('[data-action="motionShot"][data-index="0"] .paid-price').first().waitFor();
+    // U4.5 / W2: 「從這張畫面開始」 -- one button per first-frame model this ratio can run, each with its seconds (the shot's
+    // 時長, StoryCast.motionSeconds) and the NT$ of those seconds; the one clicked is sent.
+    const motion = f.locator('[data-action="motionShot"][data-route="frame"][data-index="0"]');
+    await p.waitForFunction(() => [...document.querySelector("#projectsFrame").contentDocument.querySelectorAll('[data-action="motionShot"][data-route="frame"]')].some((b) => /NT\$/.test(b.textContent)));
     const offered = await motion.evaluateAll((els) => els.map((el) => ({ id: el.dataset.value, text: el.textContent.trim() })));
     assert.ok(offered.length >= 2, "要列出可選的首幀影片模型：" + JSON.stringify(offered));
-    for (const o of offered) assert.match(o.text, /\d+ 秒 · NT\$[\d.]+／秒$/, "每顆標秒數與每秒 NT$：" + o.text);
+    for (const o of offered) assert.match(o.text, /\d+ 秒 · (約 )?NT\$[\d.]+$/, "每顆標秒數與這些秒數的 NT$：" + o.text);
     assert.equal(offered.some((o) => o.text.includes("$") && !o.text.includes("NT$")), false, "不得出現 US$");
     // B2: at a narrow card no button runs past the card's right edge.
     const overflow = await f.locator(".shot").first().evaluate((card) => {
@@ -99,13 +100,13 @@ const STORE = "awarewave-projects-screenshot-frontend-v1";
     });
     assert.deepEqual(overflow, [], "鏡頭卡的按鈕不得超出卡片右緣");
     const chosen = offered[1];
-    await f.locator(`[data-action="motionShot"][data-index="0"][data-value="${chosen.id}"]`).click();
+    await f.locator(`[data-action="motionShot"][data-route="frame"][data-index="0"][data-value="${chosen.id}"]`).click();
     await p.waitForFunction(({ STORE, url }) => JSON.parse(VideoWorkbench.storage.getItem(STORE)).projects[0].episodes[0].shots[0].video === url, { STORE, url: video });
     const motionJob = sent.find((b) => b.type === "video");
     assert.equal(sent.filter((b) => b.type === "video").length, 1);
     assert.deepEqual([motionJob.type, motionJob.model, motionJob.settings.model, motionJob.references.images[0].url, motionJob.link.target], ["video", chosen.id, chosen.id, stock.url, "shot:s1"]);
     await f.locator(`.shot video[src="${video}"]`).waitFor();
-    console.log("PASS 2 讓這鏡動起來 → 列出首幀模型（秒數＋NT$／秒、不溢出卡片），送出的任務帶所選模型；完成後 shot.video 有值");
+    console.log("PASS 2 讓這鏡動起來 → 列出首幀模型（鏡頭時長算出的秒數＋這些秒數的 NT$、不溢出卡片），送出的任務帶所選模型；完成後 shot.video 有值");
 
     // U4.4: 生圖模型 -- a vendor group, then one of its models with its NT$／張; the shot has cast pictures, which these
     // models do not use: the card says so. 生成畫面 sends that model and no references.

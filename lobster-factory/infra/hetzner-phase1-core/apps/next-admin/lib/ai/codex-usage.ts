@@ -67,7 +67,8 @@ export async function loadSubscriptionUsage(db: SupabaseClient, now: Date): Prom
 }
 
 export interface SiteMonthRow { siteId: string | null; name: string; sub: number; api: number; apiTwd: number }
-export interface ArticleLogRow { model: string; cost_usd: number | string; job_id: string | null }
+/** vendor 訂閱 = a subscription row whatever its model (G5: an article handed in from ChatGPT, model chatgpt-subscription). */
+export interface ArticleLogRow { model: string; cost_usd: number | string; job_id: string | null; vendor?: string | null }
 
 /** One row per site (topic id -> site); articles whose topic has no known site land in 未指定. Pure: no reads. */
 export function buildSiteMonth(rows: ArticleLogRow[], siteOfTopic: ReadonlyMap<string, string>, siteName: ReadonlyMap<string, string>): SiteMonthRow[] {
@@ -77,7 +78,7 @@ export function buildSiteMonth(rows: ArticleLogRow[], siteOfTopic: ReadonlyMap<s
     const key = siteId ?? "";
     let row = by.get(key);
     if (!row) { row = { siteId, name: siteId ? (siteName.get(siteId) ?? siteId) : "未指定", sub: 0, api: 0, apiTwd: 0 }; by.set(key, row); }
-    if (isSubTextModel(r.model) || r.model === LEGACY_SUB_CODEX_ID) row.sub += 1;
+    if (r.vendor === SUB_VENDOR || isSubTextModel(r.model) || r.model === LEGACY_SUB_CODEX_ID) row.sub += 1;
     else { row.api += 1; row.apiTwd += Number(r.cost_usd) * TWD_RATE; }
   }
   return [...by.values()].sort((a, b) => (a.siteId === null ? 1 : 0) - (b.siteId === null ? 1 : 0) || b.sub + b.api - (a.sub + a.api));
@@ -97,7 +98,7 @@ async function inChunks<T>(ids: string[], fetch: (part: string[]) => PromiseLike
 /** This Taipei month's articles per site. null = any read failed (shown as 讀不到, never as 0). */
 export async function loadSiteMonth(db: SupabaseClient, monthStartIso: string): Promise<SiteMonthRow[] | null> {
   try {
-    const { data, error } = await db.from("ai_call_logs").select("model, cost_usd, job_id").eq("route", ARTICLE_ROUTE).gte("created_at", monthStartIso).limit(5000);
+    const { data, error } = await db.from("ai_call_logs").select("model, cost_usd, job_id, vendor").eq("route", ARTICLE_ROUTE).gte("created_at", monthStartIso).limit(5000);
     if (error) return null;
     const rows = (data ?? []) as ArticleLogRow[];
     const topicIds = [...new Set(rows.map((r) => r.job_id).filter((x): x is string => !!x))];

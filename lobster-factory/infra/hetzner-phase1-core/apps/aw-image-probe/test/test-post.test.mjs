@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, writeFile, unlink } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -87,7 +87,7 @@ test('ambiguous remote create never retries, survives process-state loss, secret
   assert.equal(first.error, 'operation_failed'); assert.equal(first.needs_reconciliation, true);
   assert.equal((await createTestPost(f.input, f.deps)).replayed, true); assert.equal(f.created.length, 1);
   const job = (await readdir(f.stateDir)).find(n => n.startsWith('job-'));
-  await writeFile(path.join(f.stateDir, job), JSON.stringify({ stage: 'creating_post' }));
+  await writeFile(path.join(f.stateDir, job), JSON.stringify({ site_id: 'aware-wave', stage: 'creating_post' }));
   assert.equal((await createTestPost(f.input, f.deps)).error, 'submission_in_progress_or_unknown');
   assert.equal(f.created.length, 1);
 });
@@ -114,4 +114,39 @@ test('existing codec handles real high entropy pixels; generated bundle stays ti
     let bytes; try { bytes = await readFile(new URL('../../next-admin/' + source, import.meta.url)); } catch (e) { if (e.code === 'ENOENT') continue; throw e; }
     assert.equal(createHash('sha256').update(bytes.toString('utf8').replace(/\r\n/g, '\n')).digest('hex'), expected, 'run npm run build:shared after changing existing WP logic');
   }
+});
+test('site_id + request_id isolate two sites even when the submission ID is identical', async () => {
+  const f = await fixture(), seen = [], originalBridge = f.deps.bridge;
+  f.deps.sites = () => ({ 'aware-wave': { base_url: 'https://aware-wave.test', image_blocks: 'core' }, soulful: { base_url: 'https://soulful.test', image_blocks: 'kadence' } });
+  f.deps.bridge = async (site, route, body) => {
+    seen.push([site.base_url, route]);
+    const r = await originalBridge(site, route, body);
+    return route === '/post' ? { ...r, post_id: site.base_url.includes('soulful') ? 199 : 99 } : r;
+  };
+  const aw = await createTestPost(f.input, f.deps);
+  const soul = await createTestPost({ ...f.input, site_id: 'soulful', title: 'Soulful independent article' }, f.deps);
+  assert.equal(aw.ok, true); assert.equal(soul.ok, true);
+  assert.equal(aw.post_id, 99); assert.equal(soul.post_id, 199);
+  assert.deepEqual(seen.filter(x => x[1] === '/post').map(x => x[0]), ['https://aware-wave.test', 'https://soulful.test']);
+  assert.equal((await createTestPost({ ...f.input, site_id: 'soulful', title: 'Soulful independent article' }, f.deps)).replayed, true);
+  assert.equal(f.created.length, 2);
+});
+test('core-only site saves editable core image blocks without Kadence dependency', async () => {
+  const f = await fixture();
+  f.deps.sites = () => ({ 'aware-wave': { base_url: 'https://aware-wave.test', image_blocks: 'core' } });
+  const r = await createTestPost(f.input, f.deps); assert.equal(r.ok, true);
+  const content = f.calls.find(c => c[0] === '/draft/update')[1].content;
+  assert.equal((content.match(/<!-- wp:image /g) || []).length, 3);
+  assert.equal(content.includes('kadence/'), false); assert.ok(content.startsWith(f.input.html));
+});
+test('0.2 legacy ledger still replays old drafts and never leaks into another site', async () => {
+  const f = await fixture(); await createTestPost(f.input, f.deps);
+  const name = (await readdir(f.stateDir)).find(n => n.startsWith('request-'));
+  const bytes = await readFile(path.join(f.stateDir, name));
+  const legacy = 'request-' + createHash('sha256').update(f.input.request_id).digest('hex') + '.json';
+  assert.notEqual(name, legacy, 'new ledger must include site_id in its request path');
+  await writeFile(path.join(f.stateDir, legacy), bytes); await unlink(path.join(f.stateDir, name));
+  f.deps.download = async () => { throw Error('expired'); };
+  const again = await createTestPost(f.input, f.deps);
+  assert.equal(again.ok, true); assert.equal(again.replayed, true); assert.equal(f.created.length, 1);
 });

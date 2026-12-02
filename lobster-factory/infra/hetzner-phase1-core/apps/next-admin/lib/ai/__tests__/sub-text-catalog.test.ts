@@ -31,7 +31,7 @@ describe("訂閱 text models live apart from API models (K3)", () => {
   });
   it("text chains", () => {
     expect(TEXT_CHAINS.map((chain) => resolveTextChain({ chain, apiModel: "gpt-5.4" }))).toEqual([
-      ["sub-claude-opus", "sub-codex-sol", "gpt-5.4"], ["sub-claude-opus", "gpt-5.4"], ["sub-codex-sol", "gpt-5.4"], ["gpt-5.4"]]);
+      ["sub-claude-opus", "sub-codex-sol", "gpt-5.4"], ["sub-claude-opus", "gpt-5.4"], ["sub-codex-sol", "gpt-5.4"], ["sub-codex-sol"], ["gpt-5.4"]]);
     expect(resolveTextChain({ chain: "claude+api", apiModel: "gpt-5.4", claudeModel: "sub-claude-haiku" })).toEqual(["sub-claude-haiku", "gpt-5.4"]);
     expect(resolveTextChain({ chain: "claude+api", apiModel: "x", claudeModel: "sub-codex-sol" })).toEqual(["sub-claude-opus", DEFAULT_AI_TEXT_MODEL]);
     expect(resolveTextChain({ chain: "codex+api", apiModel: "sub-codex-sol" })).toEqual(["sub-codex-sol", DEFAULT_AI_TEXT_MODEL]);
@@ -40,7 +40,8 @@ describe("訂閱 text models live apart from API models (K3)", () => {
     for (const bad of ["sub-claude-haiku", "sub-codex", "gpt-5.4", 7, undefined]) expect(resolveTextChain({ chain: "codex+api", apiModel: "x", codexModel: bad })).toEqual(["sub-codex-sol", DEFAULT_AI_TEXT_MODEL]);
     expect(resolveTextChain({ chain: "claude+codex+api", apiModel: "x", claudeModel: "sub-claude-haiku", codexModel: "sub-codex-luna" })).toEqual(["sub-claude-haiku", "sub-codex-luna", DEFAULT_AI_TEXT_MODEL]);
     expect(isTextChain("api")).toBe(true);
-    expect(isTextChain("codex")).toBe(false);
+    expect(isTextChain("codex")).toBe(true); // subscription only (banner GPT 訂閱)
+    expect(isTextChain("gpt")).toBe(false);
   });
   it("logAiCall writes usd 0, vendor 訂閱, answered_model, even with no token counts", async () => {
     const f = gateFixture({ credits: true, balance: 500 });

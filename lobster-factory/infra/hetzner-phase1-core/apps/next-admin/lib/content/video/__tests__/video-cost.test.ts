@@ -77,4 +77,10 @@ describe("computeVideoCost", () => {
     expect(tts.tool).toBe("OpenAI tts-1-hd");
     expect(tts.totalUsd).toBeCloseTo(0.009, 6);
   });
+  it("motion: a removed model id (old setting) = no motion, $0; a live one is priced", () => {
+    const motion = (videoMotionModel: string) => computeVideoCost({ ...base, videoMotionModel }).lines.find((l) => l.id === "motion")!;
+    expect(motion("veo-3-1-fast").totalUsd).toBe(0);
+    expect(motion("runway-gen4-turbo").totalUsd).toBe(0);
+    expect(motion("seedance-2-0-mini").totalUsd).toBeCloseTo(3 * 5 * 0.09, 6);
+  });
 });

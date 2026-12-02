@@ -44,8 +44,10 @@ function storedModels(chain: string, claudeModel: string, codexModel: string): s
   return [chain.startsWith("claude") ? label(claudeModel, "claude") : "", chain.includes("codex") ? label(codexModel, "codex") : ""].filter(Boolean);
 }
 
-export default function TextModelButtons({ site, sites, onSaved, onApplied }: {
+export default function TextModelButtons({ site, sites, owner, onSaved, onApplied }: {
   site: ManagedSite;
+  /** The operator herself (server page, lib/tarot/subscription-owner.ts): only she gets the subscription chain buttons. */
+  owner: boolean;
   /** Every site the page lists: the apply-all confirm names this organization's other active ones. */
   sites: readonly ManagedSite[];
   onSaved: (updated: ManagedSite) => void;
@@ -111,7 +113,7 @@ export default function TextModelButtons({ site, sites, onSaved, onApplied }: {
       </div>
       {site.subscriptionsAllowed ? (
         <>
-          <TextChainButtons lane="schedule" chain={chain} claudeModel={claudeModel} codexModel={codexModel} disabled={saving}
+          <TextChainButtons lane="schedule" owner={owner} chain={chain} claudeModel={claudeModel} codexModel={codexModel} disabled={saving}
             onChange={(next: ChainChoice) =>
               void save({ textChain: next.chain, ...(next.chain.startsWith("claude") ? { textClaudeModel: next.claudeModel } : {}),
                 ...(next.chain.includes("codex") ? { textCodexModel: next.codexModel } : {}) })} />

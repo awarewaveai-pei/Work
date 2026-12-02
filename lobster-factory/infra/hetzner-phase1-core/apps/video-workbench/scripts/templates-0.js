@@ -297,10 +297,7 @@ function renderDetail() {
       state.template = null;
       render();
     } else if (b.id === "share") {
-      navigator.clipboard?.writeText(location.href).then(
-        () => toast("已複製頁面網址"),
-        () => toast("無法複製連結"),
-      );
+      VideoWorkbench.copyText(location.href, "已複製頁面網址");
     } else if (b.id === "report") {
       toast("檢舉功能需要正式後端");
     } else if (b.id === "like") {

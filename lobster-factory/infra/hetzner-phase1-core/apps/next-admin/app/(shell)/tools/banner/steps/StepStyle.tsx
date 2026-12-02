@@ -7,7 +7,7 @@ import { brandKitPatch } from "../kit/apply-kit";
 import { LOGO_AUTO, type LogoPos } from "../banner-layout";
 import type { TypeSizes } from "../banner-layers";
 import { FIELD_RANGES } from "../field-ranges";
-import { applyLayout, extractPalette, luminance, saturation, type State } from "../banner-state";
+import { editShown, extractPalette, luminance, saturation, type State } from "../banner-state";
 import type { StepSlot } from "./order";
 import { StepCard, SubHead, type StepCtx } from "./ui";
 
@@ -24,7 +24,7 @@ export default function StepStyle({ slot, s, set, setS, sRef, brand, drawnType }
     const { patch, logoError } = await brandKitPatch(kit, true);
     setS((prev) => ({ ...prev, ...patch, saved: false, ...(logoError ? { error: logoError } : {}) }));
   }
-  // a corner button goes through applyLayout like every position button: the logo's drag is dropped, so it always shows
+  // a corner button goes through editShown like every position button: the logo's drag is dropped, so it always shows
   const logoPos: LogoPos = s.logoPos ?? "bl";
   // the slider turns logoAuto off, 自動大小 back on; it shows the drawn size (a corner's room / the width cap may shrink it)
   const logoAuto = s.logoAuto;
@@ -32,7 +32,7 @@ export default function StepStyle({ slot, s, set, setS, sRef, brand, drawnType }
   const logoShrunk = !logoAuto && logoShown < s.logoScale - 0.0005;
   const pct = (v: number) => `${Math.round(v * 1000) / 10}%`;
   const setLogo = (patch: Pick<State, "logoAuto"> & { logoScale?: number }) =>
-    setS((prev) => ({ ...prev, ...patch, saved: false, error: null }));
+    setS((prev) => ({ ...editShown(prev, patch), saved: false, error: null }));
   const LOGO_CORNERS: { pos: LogoPos; label: string }[] = [
     { pos: "tl", label: "左上" }, { pos: "tr", label: "右上" }, { pos: "bl", label: "左下" }, { pos: "br", label: "右下" },
   ];
@@ -104,7 +104,7 @@ export default function StepStyle({ slot, s, set, setS, sRef, brand, drawnType }
             {LOGO_CORNERS.map((c) => (
               <button key={c.pos} type="button" className={logoPos === c.pos ? "btn btn-primary" : "btn btn-ghost"}
                 style={{ fontSize: 12, padding: "2px 8px" }} data-testid={`banner-logo-pos-${c.pos}`}
-                onClick={() => setS((prev) => ({ ...applyLayout(prev, { logoPos: c.pos }), saved: false, error: null }))}>
+                onClick={() => setS((prev) => ({ ...editShown(prev, { logoPos: c.pos }), saved: false, error: null }))}>
                 {c.label}
               </button>
             ))}

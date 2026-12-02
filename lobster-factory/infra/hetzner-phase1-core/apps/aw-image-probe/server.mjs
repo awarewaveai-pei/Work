@@ -9,6 +9,9 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { fetchImage } from "./download.mjs";
 import { createTestPost, TestPostInput, configuredSites } from "./test-post.mjs";
+import { getSites, getBrief, getArticleHistory, getJobStatus, getDailyReport } from "./site-tools.mjs";
+import { submitArticle, SubmitArticleInput } from "./submit-article.mjs";
+const VERSION = "0.4.0";
 
 const PORT = Number(process.env.PORT || 8787);
 const SECRET = process.env.PROBE_SECRET || "";          // URL path secret: /mcp/<SECRET>
@@ -56,10 +59,35 @@ const FileObject = z.object({
 });
 
 function buildServer() {
-  const server = new McpServer({ name: "aw-image-probe", version: "0.2.0" });
+  const server = new McpServer({ name: "aw-image-probe", version: VERSION });
+  const readTool = (name, description, inputSchema, run) => server.registerTool(name, {
+    description, inputSchema, annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+  }, async args => {
+    try {
+      const result = await run(args);
+      return { isError: !result.ok, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+    } catch (e) {
+      const error = /^[a-z][a-z0-9_]{1,100}$/.test(e.message || '') ? e.message : 'read_unavailable';
+      const result = { ok: false, error };
+      return { isError: true, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+    }
+  });
+  readTool('get_sites', 'List the sites that take hand-ins (submit_article): site_id, name, url, connected social channels, articles per day, and the picture rules. Returns no passwords or keys. Call first, then get_brief for each site before writing.', {}, () => getSites());
+  readTool('get_brief', 'Call BEFORE writing for a site from get_sites. Returns its writing brief: language, country, tone, article type, readability, point of view, brand voice, marketing brief, audience, must-carry paragraphs, forbidden terms, image style; connected channels with their length limits (write social text only for these); titles and keywords of the last 90 days (do not repeat them); open topics of this month (write these first); how many articles the site can still take today (remaining = 0: do not submit); and the submission format (meta block, IMAGE_PLACEHOLDER_N, body 3:2, cover 16:9 without text, square 1:1 optional).', {
+    site_id: TestPostInput.shape.site_id,
+  }, getBrief);
+  readTool('get_daily_report', "Call AFTER the day's submit_article calls are done, then report the result to the operator. For every site that takes hand-ins it returns one day (date YYYY-MM-DD; omit = each site's today): articles allowed, handed in by GPT today and still remaining (web-form hand-ins are listed but not counted); each article's title, state (queued, making, reviewed = waiting for the operator to press 發布, published, failed), the failure reason, the WordPress draft edit URL, and the checks that did not pass in one line. Read only.", {
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  }, getDailyReport);
+  readTool('get_article_history', 'Read recent published posts and up to the latest 30 drafts from ONE authorized site to check recent topic duplication. This is a bounded recent history, not a complete archive.', {
+    site_id: TestPostInput.shape.site_id, limit: z.number().int().min(1).max(50).default(20),
+  }, getArticleHistory);
+  readTool('get_job_status', 'Look up a submission using BOTH site_id and request_id. Returns persisted processing result and known post/media IDs; for submit_article also the current topic status in Aware Wave. No writes or retries are performed.', {
+    site_id: TestPostInput.shape.site_id, request_id: TestPostInput.shape.request_id,
+  }, getJobStatus);
   server.registerTool("create_test_post", {
     title: "Create WordPress test draft with 4-10 images",
-    description: "AW-WP-05. Creates a DRAFT ONLY on a configured test website. Pass 4-10 native ChatGPT image FILES in images (not paths or descriptions). First = 4:3 featured cover; remaining 3-9 = 3:2 Kadence inline images after the HTML body. Centre-crops other ratios; compresses every image to WebP under 200 KB. Use site_id aware-wave. Reuse request_id on retries; never change it after an uncertain result. Preview requires WordPress login. No AI API is called.",
+    description: "AW-WP-05/06. Creates a DRAFT ONLY on ONE authorized WordPress site from get_sites. Pass 4-10 native ChatGPT image FILES in images (not paths or descriptions). First = 4:3 featured cover; remaining 3-9 = 3:2 inline images after the HTML body, using blocks compatible with that site. Centre-crops other ratios; compresses every image to WebP under 200 KB. Reuse BOTH site_id and request_id on retries; never change them after an uncertain result. Preview requires WordPress login. No AI generation API is called.",
     inputSchema: TestPostInput.shape,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     _meta: { "openai/fileParams": ["images"] },
@@ -70,6 +98,23 @@ function buildServer() {
       return { isError: !result.ok, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
     } catch {
       const result = { ok: false, error: "test_post_unavailable", request_id: args.request_id };
+      return { isError: true, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+    }
+  });
+
+  server.registerTool("submit_article", {
+    title: "Hand in one finished article with its images",
+    description: "Hands ONE finished article for ONE site from get_sites to Aware Wave, which makes the article and social posts from it. Pass native ChatGPT image FILES (not paths or descriptions): body_images = 3-4 in IMAGE_PLACEHOLDER order, cover_image = one 16:9 background with no text, square_image = optional 1:1. Images keep their ratio and are compressed to WebP. Returns topic_id and topic_status. Reuse BOTH site_id and request_id on retries; never change them after an uncertain result. No AI generation API is called.",
+    inputSchema: SubmitArticleInput.shape,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    _meta: { "openai/fileParams": ["body_images", "cover_image", "square_image"] },
+  }, async (args) => {
+    try {
+      const result = await submitArticle(args);
+      await log({ result: "submit_article", request_id: args.request_id, ok: result.ok, topic_id: result.topic_id, error: result.error });
+      return { isError: !result.ok, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
+    } catch {
+      const result = { ok: false, error: "submit_article_unavailable", request_id: args.request_id };
       return { isError: true, content: [{ type: "text", text: JSON.stringify(result) }], structuredContent: result };
     }
   });
@@ -192,7 +237,7 @@ function buildServer() {
 
 const app = express();
 app.use(express.json({ limit: "1mb" }));
-app.get("/health", (_req, res) => res.json({ ok: true, version: "0.2.0" }));
+app.get("/health", (_req, res) => res.json({ ok: true, version: VERSION }));
 
 // Stateless Streamable HTTP: a fresh server + transport per request.
 app.all(`/mcp/${SECRET}`, async (req, res) => {

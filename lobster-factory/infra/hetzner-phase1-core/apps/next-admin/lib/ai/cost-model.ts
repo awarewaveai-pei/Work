@@ -167,13 +167,19 @@ export const MEDIA_MODELS: Record<string, MediaModel> = {
   "lyria-3-clip-preview":              { vendor: "Google", kind: "tool", status: "active" },
   // video-service default until 2026-10-28; OpenAI: "The model 'dall-e-3' does not exist".
   "dall-e-3":                          { vendor: "OpenAI", kind: "image", status: "retired" },
-  "runwayml/gen4-turbo":               { vendor: "Replicate", kind: "video", status: "active", verifiedAt: "2026-10-28" },
-  "google/veo-3.1-fast":               { vendor: "Replicate", kind: "video", status: "active", verifiedAt: "2026-10-28" },
-  "google/veo-3.1":                    { vendor: "Replicate", kind: "video", status: "active", verifiedAt: "2026-10-28" },
+  // Runway / Veo 3.1 / Veo 3.1 Fast / Luma Ray 3.2: removed from the app 2026-11-30 (operator: only Gemini Omni, Seedance 2.0
+  // Mini, Kling 4.0 Flash; none broke out of the frame). Still on Replicate; retired = no code may call them.
+  "runwayml/gen4-turbo":               { vendor: "Replicate", kind: "video", status: "retired" },
+  "google/veo-3.1-fast":               { vendor: "Replicate", kind: "video", status: "retired" },
+  "google/veo-3.1":                    { vendor: "Replicate", kind: "video", status: "retired" },
+  "bytedance/seedance-2.0-mini":       { vendor: "Replicate", kind: "video", status: "active", verifiedAt: "2026-11-30" },
+  // video-workbench 破框 only (video-motion-models.ts onlyFor).
+  "bytedance/seedance-2.0-fast":       { vendor: "Replicate", kind: "video", status: "active", verifiedAt: "2026-11-30" },
+  "kwaivgi/kling-v4-flash":            { vendor: "Replicate", kind: "video", status: "active", verifiedAt: "2026-11-30" },
   // Luma Ray 2 / Flash 2 left Replicate (404 on 2026-10-28; only luma/ray-3.2 is listed), so they left the motion picker.
   "luma/ray-flash-2-720p":             { vendor: "Replicate", kind: "video", status: "retired" },
   "luma/ray-2-720p":                   { vendor: "Replicate", kind: "video", status: "retired" },
-  "luma/ray-3.2":                      { vendor: "Replicate", kind: "video", status: "active", verifiedAt: "2026-10-28" },
+  "luma/ray-3.2":                      { vendor: "Replicate", kind: "video", status: "retired" },
   "851-labs/background-remover":       { vendor: "Replicate", kind: "tool", status: "active", version: "a029dff38972b5fda4ec5d75d7d1cd25aeff621d2cf4946a41055d7db66b80bc", verifiedAt: "2026-10-28" },
   "firtoz/trellis":                    { vendor: "Replicate", kind: "tool", status: "active", version: "e8f6c45206993f297372f5436b90350817bd9b4a0d52d2a76df50c1c8afa2b3c", verifiedAt: "2026-11-10" },
   "black-forest-labs/flux-fill-pro":   { vendor: "Replicate", kind: "tool", status: "active", version: "41c767bcbfffe54ef8f05eb4d0100f9314790f7fc43a7b88d73ec06839deddb9", verifiedAt: "2026-10-28" },
@@ -186,13 +192,26 @@ export const MEDIA_MODELS: Record<string, MediaModel> = {
 
 /**
  * AI 影片動態（image-to-video）每秒 USD 價格。keys = lib/ai/video-motion-models.ts MOTION_MODELS。
- * 價格來源：2026-09-12 直接讀 replicate.com/<slug> 頁面內嵌 JSON 的 "or N seconds for $X" 換算，
- * 非猜測（Runway/Luma/Google 官方直連 API 定價與 Replicate 轉售價不同，此表只適用走 Replicate）。
+ * 價格來源：2026-11-30 三筆（Seedance 2.0 Mini、Seedance 2.0 Fast、Kling 4.0 Flash，皆 720p 有聲）＝Replicate 帳單實扣／頁面標價
+ * （廠商官方直連 API 定價與 Replicate 轉售價不同，此表只適用走 Replicate）。
  */
 // Record 鍵型別釘死 VideoMotionModel（非 string）：新增動態模型時，忘記在這裡補對應費率會直接
 // TS 編譯失敗，而不是靜默漏記那個模型的真實花費（IMAGE_RATES/TOOL_RATES 用 string 鍵的舊模式
 // 沒有這層保護，critic 2026-09-12 建議這張新的、金額較大的表從一開始就收緊）。
 export const VIDEO_MOTION_RATES: Record<import("./video-motion-models").VideoMotionModel, { usdPerSec: number; label: string; vendor: string; defaultDurationSec: number }> = {
+  // 5 s 720p with sound billed $0.45 (Replicate bill 2026-11-30).
+  "seedance-2-0-mini":  { usdPerSec: 0.09,  label: "Seedance 2.0 Mini",  vendor: "ByteDance/Replicate", defaultDurationSec: 5 },
+  // 5 s 720p with sound billed $0.75 (Replicate bill 2026-11-30). 破框 only.
+  "seedance-2-0-fast":  { usdPerSec: 0.15,  label: "Seedance 2.0 Fast",  vendor: "ByteDance/Replicate", defaultDurationSec: 5 },
+  // Page price $0.094/s; a 5.04 s run billed $0.47 (2026-11-30).
+  "kling-v4-flash":     { usdPerSec: 0.094, label: "Kling 4.0 Flash",    vendor: "Kuaishou/Replicate",  defaultDurationSec: 5 },
+};
+/**
+ * Motion models removed 2026-11-30 (MEDIA_MODELS retired rows), at the rate a job sent before the removal was sent at:
+ * read only to charge such a job that is still running (video-workbench provider-cost.cjs videoUsd). Never offered,
+ * never priced for a new run (provider-cost.cjs priceOf refuses them).
+ */
+export const RETIRED_VIDEO_MOTION_RATES: Record<string, { usdPerSec: number; label: string; vendor: string; defaultDurationSec: number }> = {
   "runway-gen4-turbo":  { usdPerSec: 0.05, label: "Runway Gen-4 Turbo", vendor: "Runway/Replicate", defaultDurationSec: 5 },
   "veo-3-1-fast":       { usdPerSec: 0.10, label: "Google Veo 3.1 Fast",vendor: "Google/Replicate", defaultDurationSec: 8 },
   "veo-3-1":            { usdPerSec: 0.20, label: "Google Veo 3.1",     vendor: "Google/Replicate", defaultDurationSec: 8 },

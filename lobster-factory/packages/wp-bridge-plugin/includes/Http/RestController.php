@@ -577,6 +577,7 @@ final class RestController {
 				$code = 422; // dependency missing
 				break;
 			case 'email_required':
+			case 'bad_status':
 				$code = 400; // bad input
 				break;
 			default: // create_failed / upsert_failed

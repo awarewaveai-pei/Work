@@ -6,7 +6,8 @@
 // the consent, so no client_schedules row is needed -- the same rule as the 「做到草稿」 video projects
 // (lib/content/video/advance-auto-projects.ts).
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { STARTED_STATUSES } from "./tick";
+import { makeStarted, STARTED_STATUSES, type TickDeps } from "./tick";
+import type { Topic } from "./store";
 
 export const TOPIC_ADVANCE_ACTOR = "system:content_topic_advance";
 
@@ -55,4 +56,45 @@ export async function advanceStartedOrganizations(deps: TopicAdvanceDeps, organi
   const summary = lines.join("; ") || "no topics";
   deps.log(`[content_topic_advance] ${summary}`);
   return summary;
+}
+
+// S4: external topics (GPT's and the web form's hand-ins) are made one at a time across the host: every firing, when none
+// is being made, the oldest queued one ('approved', store.ts nextQueuedExternal) is started and made after the answer;
+// the next firing takes the next. The queue is the table, so a restart loses nothing. A lost making (restart mid-way)
+// stays 'generating' until the advance above fails it as interrupted (tick.ts STALE_GENERATING_MS, with its stop notice),
+// which frees the queue. The organization's daily start cap is not asked (S5, store.ts startTopic).
+
+export interface ExternalQueueDeps {
+  /** An external topic is being made now, any organization. */
+  making(): Promise<boolean>;
+  /** The oldest queued external topic, any organization; null = none. */
+  next(): Promise<Topic | null>;
+  /** The topic's organization's pipeline, as the one who handed it in (topicDeps with its stop notices). */
+  pipeline(t: Topic): Promise<TickDeps>;
+}
+
+// Set while this process starts and makes one: two overlapping firings must not each start a different topic.
+let queueBusy = false;
+
+/** Before the answer: the topic this firing makes, null = one is being made or none waits. Throws on a read error. */
+export async function queuedExternalToMake(deps: ExternalQueueDeps): Promise<Topic | null> {
+  if (queueBusy || await deps.making()) return null;
+  return deps.next();
+}
+
+/** After the answer: starts and makes it. One that cannot be made (its site, a feature) goes back to 'proposed' with why,
+ *  so it does not hold the queue. Throws only on a read or write error of the pipeline itself. */
+export async function makeQueuedExternal(deps: ExternalQueueDeps, t: Topic): Promise<string> {
+  if (queueBusy) return `${t.id}: another is being made`;
+  queueBusy = true;
+  try {
+    const p = await deps.pipeline(t);
+    const blocked = await p.blocker(t);
+    if (blocked) return `${t.id}: ${(await p.move(t, "proposed", { last_error: blocked })) ? "returned" : "moved elsewhere"}`;
+    const started = await p.start(t, 0);   // 0: an external start does not read the cap (store.ts startTopic S5)
+    if (!started) return `${t.id}: moved elsewhere`;
+    return `${t.id}: ${await makeStarted(p, started)}`;
+  } finally {
+    queueBusy = false;
+  }
 }

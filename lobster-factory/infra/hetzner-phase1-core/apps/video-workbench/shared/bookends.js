@@ -112,7 +112,7 @@
   async function edit(v) {
     const hit = await current(v, true), caps = V.capabilities || await V.loadCapabilities(), templates = caps.remotionTemplates || [],
       assets = await V.assets.list(), d = document.createElement("dialog");
-    let draft = clone(hit.e.intro || { kind: "title", fields: { title: hit.p.title }, seconds: 3, transition: Transitions.AUTO.id, transitionSeconds: 0.5 });
+    let draft = clone(hit.e.intro || { kind: "title", fields: { title: hit.p.title }, seconds: 3, transition: S.bookendTransition(hit.e), transitionSeconds: S.bookendTransitionSeconds(hit.e) });
     // card R3: a 橫幅字卡's picture is picked from 我的設計 through shared/design-picker.js, as in the editor's 片頭 pane
     const ratio = v.result?.ratio || v.input?.settings?.ratio || v.input?.settings?.project?.ratio || hit.p.ratio;
     let designs = null;
@@ -141,7 +141,8 @@
         ev.preventDefault(); const submit = d.querySelector('[type=submit]'); submit.disabled = true;
         try {
           const end = S.normalizeBookend(draft, templates); if (draft.kind !== 'none' && !end) throw Error('請確認標題、長度與轉場設定');
-          const e = { ...hit.e, intro: end };
+          const e = { ...hit.e, intro: end }, join = S.episodeTransition(hit.e), tooLong = S.joinProblem({ intro: end, outro: hit.e.outro }, join.transition, join.transitionSeconds);
+          if (tooLong) throw Error(tooLong);
           if (end?.kind === 'template') { const made = S.bookendJob(hit.p, e, 'intro', ratio, templates); if (made.problem) throw Error(made.problem); }
           await V.spine.setBookends({ projectId: hit.p.id, episodeId: hit.e.id, intro: end });
           if (end) await render(hit.p, e, 'intro', ratio); d.close(); V.notify('片頭已更新；按「加入這支影片」產生新版本');

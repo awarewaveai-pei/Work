@@ -96,13 +96,16 @@ function generatorNormalizeSettings() {
   state.ratios = generatorRatios().filter((ratio) => allowed.includes(ratio));
   if (!state.ratios.length) state.ratios = [allowed[0] || "16:9"];
   state.ratio = state.ratios[0];
-  if (typeof vm.audio === "boolean") state.audio = vm.audio ? "有聲" : "靜音"; // the 聲音 chip always says what the model makes
+  // The 聲音 chip always says what the model will make: no sound track = 靜音; one it cannot switch off = 有聲.
+  if (vm.audio === false) state.audio = "靜音";
+  else if (vm.audio === true && !vm.canMute) state.audio = "有聲";
 }
-// 聲音 chip -> the first model that can run here and makes (有聲) or does not make (靜音) sound; null = none can.
+// 聲音 chip -> the current model when it can make that (靜音 = no sound track or canMute), else the first model that can
+// run here and can; null = none can.
 function generatorModelForAudio(audio) {
-  const want = audio === "有聲", vm = generatorVideoModel();
-  if (vm.audio === want && vm.available !== false) return vm;
-  return VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities).find((m) => m.audio === want && m.available !== false && !m.requiresImage) || null;
+  const fits = (m) => m.available !== false && (audio === "有聲" ? m.audio !== false : m.audio === false || !!m.canMute), vm = generatorVideoModel();
+  if (fits(vm)) return vm;
+  return VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities).find((m) => fits(m) && !m.requiresImage) || null;
 }
 // How many pictures one run of this model takes (the server's per-model maxImages; an older server = the top-level number).
 function generatorMaxImages(vm) {
@@ -198,7 +201,7 @@ function generatorApplyPreset(preset) {
   if (!Object.hasOwn(preset.settings, "subtitleOptions")) state.subtitleOptions = generatorSubtitleDefaults();
   for (const key of generatorSettingKeys) if (Object.hasOwn(preset.settings, key)) state[key] = structuredClone(preset.settings[key]);
   const kind = state.mode === "image" ? "image" : state.mode === "spoken" ? "audio" : "video";
-  if (preset.model) state.model[state.mode] = kind === "video" ? VideoWorkbenchVideoModels.get(VideoWorkbench.capabilities, preset.model).id : VideoWorkbench.capabilities?.models?.[kind] || preset.model;
+  if (preset.model) state.model[state.mode] = kind === "video" ? VideoWorkbenchVideoModels.pick(VideoWorkbench.capabilities, preset.model, preset.settings).id : VideoWorkbench.capabilities?.models?.[kind] || preset.model;
   generatorNormalizeSettings();
   if (state.mode === "director") state.directorLength = state.duration;
   if (state.mode === "product") state.productDuration = state.duration;
@@ -253,7 +256,10 @@ function generatorValidation(input) {
     if (input.referenceMode === "first" && !input.references?.firstFrame?.length) throw Error("首尾幀參考必須先選擇首幀。");
     if (input.references?.lastFrame?.length && !caps.lastFrameReference) throw Error("目前影片服務尚未支援尾幀控制。");
     if (settings.subtitle === "開" && !caps.subtitles) throw Error("字幕燒錄尚未接入，請先關閉自動字幕。");
-    if (settings.audio === "靜音" && vm.audio) throw Error(vm.label + " 一定有聲音；要無聲影片，請把模型換成沒有聲音的（例如 Veo 3.1 Fast）。");
+    if (settings.audio === "靜音" && vm.audio && !vm.canMute) {
+      const can = VideoWorkbenchVideoModels.list(caps).filter((m) => m.canMute && m.available !== false).map((m) => m.label);
+      throw Error(vm.label + " 一定有聲音（關不掉）；要無聲影片，請" + (can.length ? "把模型換成 " + can.join("、") + "（可以關掉聲音）" : "把聲音改成「有聲」") + "。");
+    }
     if (settings.watermark !== "不套用" && !caps.generationWatermark) throw Error("請使用應用工具中的影片浮水印，生成服務尚未支援此選項。");
     const refs = Object.values(input.references || {}).flat();
     if (!caps.multiModalReferences && refs.some((r) => /^(video|audio)\//.test(r.type || "") || ["video", "audio"].includes(r.kind))) throw Error("目前影片服務只接受圖片參考；影片及音訊參考需要其他服務。");

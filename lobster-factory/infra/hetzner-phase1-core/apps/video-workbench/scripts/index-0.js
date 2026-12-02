@@ -614,7 +614,7 @@ async function panel(p) {
     if (generatorVideoMode()) {
       const seconds = Number(generatorVideoSeconds()), count = state.mode === "director" ? 1 : generatorRatios().length;
       return pop(
-        '<h3>影片模型</h3><p class="small-note">不知道選哪個：要影片自帶聲音，選 Gemini Omni；要配自己的旁白或音樂，選 Veo 3.1 Fast。</p>' +
+        '<h3>影片模型</h3><p class="small-note">不知道選哪個：真人風選 Gemini Omni（最便宜）；插畫風（例如剪紙）選 Seedance 2.0 Mini（不收真人照片當角色圖）；要配自己的旁白或音樂、不要影片的聲音，選 Seedance 2.0 Mini 再把聲音選「靜音」；動作最自然選 Kling 4.0 Flash。三個都有聲音。</p>' +
           '<p class="small-note">按鈕上是這次設定的費用（' + (count > 1 ? count + " 種比例、" : "") + "長度不支援時改用該模型的預設長度）。</p>" +
           VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities).map((vm) => {
             const s = vm.durations.includes(seconds) ? seconds : vm.defaultDurationSec || vm.durations[0];
@@ -709,12 +709,14 @@ document.addEventListener("click", (e) => {
     render();
   } else if (t.dataset.audio) {
     const next = generatorVideoMode() ? generatorModelForAudio(t.dataset.audio) : null;
-    if (generatorVideoMode() && !next) VideoWorkbench.notify("目前沒有可用的" + (t.dataset.audio === "有聲" ? "有聲音" : "沒有聲音") + "的影片模型。");
-    else if (next && next.id !== generatorVideoModel().id) {
-      state.model[state.mode] = next.id;
-      VideoWorkbench.notify("聲音選「" + t.dataset.audio + "」，模型已換成 " + next.label + "。");
+    if (generatorVideoMode() && !next) VideoWorkbench.notify("目前沒有可用的" + (t.dataset.audio === "有聲" ? "有聲音" : "能關掉聲音") + "的影片模型。");
+    else {
+      if (next && next.id !== generatorVideoModel().id) {
+        state.model[state.mode] = next.id;
+        VideoWorkbench.notify("聲音選「" + t.dataset.audio + "」，模型已換成 " + next.label + "（" + (t.dataset.audio === "靜音" ? "可以關掉聲音" : "有聲音") + "）。");
+      }
+      state.audio = t.dataset.audio;
     }
-    if (!generatorVideoMode()) state.audio = t.dataset.audio;
     generatorNormalizeSettings();
     panel("settings");
     render();
@@ -1157,7 +1159,7 @@ VideoWorkbench.generator = {
     // Reference metadata must not switch the configured service model; a project's own default model (projectModel,
     // picked by the user in the project settings) does (card RV).
     if (target === "reference" && typeof payload.projectModel === "string")
-      state.model.reference = VideoWorkbenchVideoModels.get(VideoWorkbench.capabilities, payload.projectModel).id;
+      state.model.reference = VideoWorkbenchVideoModels.pick(VideoWorkbench.capabilities, payload.projectModel).id;
     generatorNormalizeSettings();
     state.ratios = [state.ratio];
     state.data[target] = prompt;
@@ -1214,7 +1216,7 @@ VideoWorkbench.loadCapabilities()
   .then((c) => {
     if (c.models) {
       // A picked Replicate model stays; anything else becomes the server's default (card RV, same as the server).
-      for (const mode of ["director", "reference", "cartoon", "product"]) state.model[mode] = VideoWorkbenchVideoModels.get(c, state.model[mode]).id;
+      for (const mode of ["director", "reference", "cartoon", "product"]) state.model[mode] = VideoWorkbenchVideoModels.pick(c, state.model[mode], state).id;
       state.model.image = c.models.image || state.model.image;
       state.model.spoken = c.models.audio || state.model.spoken;
     }

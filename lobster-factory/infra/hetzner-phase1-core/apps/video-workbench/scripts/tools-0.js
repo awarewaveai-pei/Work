@@ -572,6 +572,8 @@ VideoWorkbench.tools = {
     tool = payload.tool;
     restoreToolDraft();
     if (payload.settings) values = structuredClone(payload.settings);
+    // 重新生成（先還原設定） of a 破框 job (generator-results.js): its input read back into this tool's form.
+    if (payload.restore && tool === "breakout") values = VideoWorkbenchBreakout.formValues(payload.restore);
     if (payload.selection) selection = structuredClone(payload.selection);
     // Card PJ.2: opened for an episode = its output goes back there; opened any other way = belongs to no episode.
     toolLink = payload.link ? structuredClone(payload.link) : null;
@@ -597,7 +599,8 @@ VideoWorkbench.tools = {
     }
     if (payload.asset) {
       const asset = { ...payload.asset, type: payload.asset.type || VideoWorkbench.mediaKind(payload.asset) + "/" };
-      files[tool === "region" ? "image" : "src"] = asset;
+      // The picture tools read files.image; every other tool its source.
+      files[["region", "breakout"].includes(tool) ? "image" : "src"] = asset;
       if (tool === "region" && !payload.selection) selection.regions = [];
     }
     setToolHash("#" + tool); render(); saveDraft();

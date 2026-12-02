@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// K10: the article page opens with the site's image style and model and the 4:3 ratio; picking another style or ratio
+// K10: the article page opens with the site's image style and model and the 3:2 ratio; picking another style or ratio
 // for this article changes the page only -- the site is never written back.
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -28,7 +28,7 @@ const SITE: ManagedSite = {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("ContentStudio -- the site's image defaults (K10)", () => {
-  it("brings in the site's style, model and 4:3; a change for this article sends nothing to the site", async () => {
+  it("brings in the site's style, model and 3:2; a change for this article sends nothing to the site", async () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, _init?: RequestInit) => {
       const url = String(input);
       const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body }) as Response;
@@ -50,7 +50,7 @@ describe("ContentStudio -- the site's image defaults (K10)", () => {
     const style = await screen.findByRole("group", { name: "配圖風格（只改這篇）" });
     await waitFor(() => expect(within(style).getByRole("button", { name: WATERCOLOR.zh.split("｜")[0] }).getAttribute("aria-pressed")).toBe("true"));
     const ratio = screen.getByRole("group", { name: "內文圖片比例" });
-    expect(within(ratio).getByRole("button", { name: /^4:3/ }).getAttribute("aria-pressed")).toBe("true");
+    expect(within(ratio).getByRole("button", { name: /^3:2/ }).getAttribute("aria-pressed")).toBe("true");
     expect(within(screen.getByRole("group", { name: "AI 圖片" })).getByRole("button", { name: /^Nano Banana 2\.1/ }).getAttribute("aria-pressed")).toBe("true");
 
     fireEvent.click(within(style).getByRole("button", { name: "西方畫家" }));

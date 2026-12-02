@@ -101,22 +101,42 @@ window.VideoWorkbenchProviders = {
   };
 })();
 // Card RV: the video models a job can pick, from /capabilities videoModels (backend/generation-policy.cjs). A host or
-// older server without that list = one model with the top-level limits, as before.
+// older server without that list = one model with the top-level limits, as before. list(caps, tool) = that tool's list
+// (capabilities.toolVideoModels: also the rows only it may run, Seedance 2.0 Fast for 破框).
 (function () {
-  const list = (caps) =>
-    Array.isArray(caps?.videoModels) && caps.videoModels.length
+  const list = (caps, tool) =>
+    tool && Array.isArray(caps?.toolVideoModels?.[tool])
+      ? caps.toolVideoModels[tool]
+      : Array.isArray(caps?.videoModels) && caps.videoModels.length
       ? caps.videoModels
       : [{ id: caps?.models?.video || "", label: caps?.models?.video || "影片模型", provider: "", durations: caps?.videoDurations || [4, 6, 8], ratios: caps?.videoRatios || ["16:9", "9:16"], requiresImage: false, usdPerSec: null, defaultDurationSec: 8, available: caps?.video !== false }];
   // Unknown or old values (a shut-down sora-2, no value) = the default, like the server (generation-policy videoModelOf).
   const get = (caps, id) => list(caps).find((m) => m.id === id) || list(caps)[0];
-  // A saved setting naming a model the vendor shut down (capabilities.retiredVideoModels) is moved to the default;
+  // A saved setting naming a model this app no longer runs (capabilities.retiredVideoModels) is moved to the default (a
+  // 靜音 setting: the first model that can switch sound off), like the server (generation-policy replaceRetired);
   // returns the one sentence the page shows, or null when nothing changed.
   const replaceRetired = (caps, settings) => {
     const name = settings && caps?.retiredVideoModels?.[settings.model];
     if (!name) return null;
-    const next = get(caps);
+    const next = get(caps, caps?.retiredReplacements?.[settings.audio === "靜音" ? "mute" : "default"]);
     settings.model = next.id;
     return name + " 已停止服務，已改用 " + next.label;
+  };
+  // The model id a rerun of this job input runs (the retry button's price): a retired id -> the server's replacement for
+  // that kind of job (capabilities.retiredReplacements; backend/generation-policy.cjs replaceRetired), else the id itself.
+  const rerunModel = (caps, input) => {
+    const id = input?.settings?.model ?? input?.model;
+    if (!caps?.retiredVideoModels?.[id] && !(input?.operation === "breakout" && leftTool(caps, id, "breakout"))) return id;
+    const mute = input?.settings?.audio === "靜音", kind = input?.operation === "breakout" ? (mute ? "breakoutMute" : "breakout") : mute ? "mute" : "default";
+    return caps.retiredReplacements?.[kind] ?? id;
+  };
+  // The row a saved id runs (get), saying once on the page when the id was a retired model (replaceRetired).
+  // settings = the saved settings it came with (their 聲音), if any.
+  const told = new Set(); // one sentence once per page load, however many saved modes named the same retired model
+  const pick = (caps, id, settings = {}) => {
+    const swapped = { audio: settings?.audio, model: id }, note = replaceRetired(caps, swapped);
+    if (note && !told.has(note)) { told.add(note); window.VideoWorkbench?.notify?.(note); }
+    return get(caps, swapped.model);
   };
   const usd = (m, seconds, count = 1) => (Number.isFinite(m?.usdPerSec) ? m.usdPerSec * seconds * count : null);
   const priceText = (m, seconds, count = 1, caps = window.VideoWorkbench?.capabilities) => {
@@ -124,5 +144,11 @@ window.VideoWorkbenchProviders = {
     const t = v === null ? "" : window.VideoWorkbenchMoney(v, caps);
     return v === null ? "依實際用量" : t && m.estimate ? "約 " + t : t;
   };
-  window.VideoWorkbenchVideoModels = { list, get, usd, priceText, replaceRetired };
+  // A live model that may not run this tool (a 破框 draft or job on Kling 4.0 Flash): its row, else null (the server's
+  // rule: generation-policy.cjs replaceRetired; breakout = its own flag, shared/breakout-rules.js eligible).
+  const leftTool = (caps, id, tool) => {
+    const rows = list(caps, tool);
+    return tool === "breakout" && !rows.some((m) => m.id === id && m.breakout === true) ? rows.find((m) => m.id === id) || null : null;
+  };
+  window.VideoWorkbenchVideoModels = { list, get, pick, usd, priceText, replaceRetired, rerunModel, leftTool };
 })();

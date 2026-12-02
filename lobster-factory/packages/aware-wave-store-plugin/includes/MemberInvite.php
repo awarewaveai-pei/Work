@@ -142,7 +142,9 @@ final class MemberInvite {
 				$unit = $state['unit'] !== '' ? '〈' . self::e( $state['unit'] ) . '〉' : '你的單位';
 				return $box( '<p>已連上' . $unit . '。</p><a class="button awbridge-btn" href="' . self::e( $ctx['account'] ) . '">到我的帳號</a>' );
 			case self::PENDING:
-				return $box( '<p>你有一個單位邀請還沒完成。請先到信箱按確認連結，確認後會自動連上。</p><a class="button awbridge-btn" href="' . self::e( $ctx['resend'] ) . '">重寄確認信</a>' );
+				return $box( '<p>你有一個單位邀請還沒完成。請先到信箱按確認連結，確認後會自動連上。</p>'
+					// the My Account page already carries the one unverified notice (with its link); other pages need their own
+					. ( ( $ctx['notice_shown'] ?? false ) ? '' : EmailVerification::resendLink( $ctx['resend'], 'button awbridge-btn' ) ) );
 			case self::RETRY_VIEW:
 				return $box(
 					'<p>暫時連不上 AwareWave，你的邀請還保留著。請稍後再試一次。</p>'
@@ -153,7 +155,7 @@ final class MemberInvite {
 			default:
 				$known = self::REFUSALS[ $state['code'] ] ?? null;
 				$lines = $known ?? array( self::OTHER[0], self::OTHER[1] . $state['code'] );
-				$extra = $state['code'] === 'email_unverified' ? ' <a href="' . self::e( $ctx['resend'] ) . '">重寄確認信</a>' : '';
+				$extra = $state['code'] === 'email_unverified' && ! ( $ctx['notice_shown'] ?? false ) ? ' ' . EmailVerification::resendLink( $ctx['resend'] ) : '';
 				return $box( '<p>' . self::e( $lines[0] ) . '</p><p>' . self::e( $lines[1] ) . $extra . '</p>' );
 		}
 	}
@@ -404,6 +406,7 @@ final class MemberInvite {
 			array(
 				'account' => $this->accountUrl(),
 				'resend'  => EmailVerification::resendUrl(),
+				'notice_shown' => true, // render() is on woocommerce_account_dashboard, where EmailVerification::dashboardNotice() prints
 				'form'    => admin_url( 'admin-post.php' ),
 				'nonce'   => wp_nonce_field( self::RETRY, '_wpnonce', true, false ),
 			)

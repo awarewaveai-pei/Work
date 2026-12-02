@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { MOTION_MODELS, isVideoMotionModel } from "../video-motion-models";
-import { MEDIA_MODELS, VIDEO_MOTION_RATES } from "../cost-model";
+import { MEDIA_MODELS, RETIRED_VIDEO_MOTION_RATES, VIDEO_MOTION_RATES } from "../cost-model";
 
 describe("video-motion-models", () => {
   it("every model has a rate with the same default duration, and an active MEDIA_MODELS slug", () => {
@@ -20,18 +20,39 @@ describe("video-motion-models", () => {
     expect(src).not.toMatch(/^\s*import\s/m);
   });
 
-  it("image is sent only when given; Runway requires it", () => {
+  it("Seedance 2.0 Mini, Kling 4.0 Flash, and Seedance 2.0 Fast for 破框 only (operator 2026-11-30); the removed four are not motion models", () => {
+    expect(Object.keys(MOTION_MODELS)).toEqual(["seedance-2-0-mini", "seedance-2-0-fast", "kling-v4-flash"]);
+    expect(Object.fromEntries(Object.entries(MOTION_MODELS).map(([id, m]) => [id, m.maxReferenceImages]))).toEqual({ "seedance-2-0-mini": 9, "seedance-2-0-fast": 9, "kling-v4-flash": 10 });
+    // 破框 = the models that declare it (Kling 4.0 Flash never left the photo); Fast is reserved for it, so next-admin's own
+    // pipelines (isVideoMotionModel) never run it
+    expect(Object.entries(MOTION_MODELS).filter(([, m]) => m.breakout).map(([id]) => id)).toEqual(["seedance-2-0-mini", "seedance-2-0-fast"]);
+    expect(MOTION_MODELS["seedance-2-0-fast"].onlyFor).toBe("breakout");
+    expect(isVideoMotionModel("seedance-2-0-fast")).toBe(false);
+    expect(isVideoMotionModel("seedance-2-0-mini")).toBe(true);
+    expect(MOTION_MODELS["seedance-2-0-fast"].buildInput({ prompt: "p", aspectRatio: "9:16", durationSec: 5, imageUrl: "u", audio: true })).toEqual({ image: "u", prompt: "p", aspect_ratio: "9:16", duration: 5, resolution: "720p", generate_audio: true });
+    // An old saved id: false, so the draft route drops it, the pipeline keeps the scenes static and the estimate is $0
+    // (app/api/video/draft/route.ts, lib/content/blocks/video-pipeline.ts, lib/content/video/video-cost.ts).
+    for (const id of ["runway-gen4-turbo", "veo-3-1-fast", "veo-3-1", "luma-ray-3-2", "sora-2", "toString"]) expect(isVideoMotionModel(id)).toBe(false);
+    for (const slug of ["runwayml/gen4-turbo", "google/veo-3.1-fast", "google/veo-3.1", "luma/ray-3.2"]) expect(MEDIA_MODELS[slug]?.status).toBe("retired");
+    // Their rates stay only for a job sent before the removal (video-workbench provider-cost.cjs), never as a live row.
+    expect(Object.keys(RETIRED_VIDEO_MOTION_RATES).filter((id) => Object.hasOwn(VIDEO_MOTION_RATES, id))).toEqual([]);
+  });
+
+  it("靜音: Seedance sends generate_audio:false; Kling cannot mute", () => {
     const base = { prompt: "p", aspectRatio: "16:9" as const, durationSec: 5 };
-    expect(MOTION_MODELS["runway-gen4-turbo"].requiresImage).toBe(true);
-    expect(MOTION_MODELS["veo-3-1-fast"].buildInput(base)).not.toHaveProperty("image");
-    expect(MOTION_MODELS["veo-3-1-fast"].buildInput({ ...base, imageUrl: "u", resolution: "720p" })).toMatchObject({ image: "u", resolution: "720p", generate_audio: false });
-    expect(MOTION_MODELS["luma-ray-3-2"].buildInput({ ...base, imageUrl: "u" })).toMatchObject({ start_image: "u", resolution: "720p" });
-    // Subject references: only Veo 3.1 has the field; they replace the first frame, and the others ignore them.
-    expect(MOTION_MODELS["veo-3-1"].buildInput({ ...base, imageUrl: "u", referenceImageUrls: ["a", "b"] })).toMatchObject({ reference_images: ["a", "b"] });
-    expect(MOTION_MODELS["veo-3-1"].buildInput({ ...base, imageUrl: "u", referenceImageUrls: ["a", "b"] })).not.toHaveProperty("image");
-    expect(MOTION_MODELS["veo-3-1-fast"].buildInput({ ...base, referenceImageUrls: ["a", "b"] })).not.toHaveProperty("reference_images");
-    expect(Object.fromEntries(Object.entries(MOTION_MODELS).map(([id, m]) => [id, m.maxReferenceImages]))).toEqual({ "runway-gen4-turbo": 1, "veo-3-1-fast": 1, "veo-3-1": 3, "luma-ray-3-2": 1 });
-    expect(isVideoMotionModel("sora-2")).toBe(false);
-    expect(isVideoMotionModel("toString")).toBe(false);
+    expect(MOTION_MODELS["seedance-2-0-mini"].canMute).toBe(true);
+    expect(MOTION_MODELS["seedance-2-0-mini"].buildInput({ ...base, audio: false })).toMatchObject({ generate_audio: false });
+    expect(MOTION_MODELS["kling-v4-flash"].canMute).toBe(false);
+    expect(MOTION_MODELS["kling-v4-flash"].buildInput({ ...base, audio: false })).not.toHaveProperty("generate_audio");
+  });
+
+  it("Seedance / Kling: character pictures replace the first frame and are named in the prompt's first line", () => {
+    const base = { prompt: "p", aspectRatio: "16:9" as const, durationSec: 5 };
+    const both = { ...base, imageUrl: "u", referenceImageUrls: ["a", "b"] };
+    expect(MOTION_MODELS["seedance-2-0-mini"].buildInput(both)).toEqual({ reference_images: ["a", "b"], prompt: "[Image1] [Image2] are the character reference images.\np", aspect_ratio: "16:9", duration: 5, resolution: "720p", generate_audio: true });
+    expect(MOTION_MODELS["seedance-2-0-mini"].buildInput({ ...base, imageUrl: "u" })).toEqual({ image: "u", prompt: "p", aspect_ratio: "16:9", duration: 5, resolution: "720p", generate_audio: true });
+    expect(MOTION_MODELS["kling-v4-flash"].buildInput(both)).toEqual({ reference_images: ["a", "b"], prompt: "@image_1 @image_2 are the character reference images.\np", aspect_ratio: "16:9", duration: 5 });
+    expect(MOTION_MODELS["kling-v4-flash"].buildInput({ ...base, imageUrl: "u" })).toEqual({ start_image: "u", prompt: "p", aspect_ratio: "16:9", duration: 5 });
+    for (const id of ["seedance-2-0-mini", "kling-v4-flash"] as const) expect(MOTION_MODELS[id].audio).toBe(true);
   });
 });

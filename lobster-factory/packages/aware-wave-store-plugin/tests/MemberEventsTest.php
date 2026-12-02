@@ -6,6 +6,7 @@
 
 namespace AwareWave\Store\Tests;
 
+use AwareWave\Store\HeldDelivery;
 use AwareWave\Store\MemberEvents;
 use AwareWave\Store\Settings;
 use AwareWave\Store\Signature;
@@ -24,6 +25,13 @@ final class MemberEventsTest extends TestCase {
 	/** @var int */
 	private $now = 1764064800;   // 2025-11-25T10:00:00Z
 
+	/** @var list<array{0:string,1:string,2:string}> */
+	private $mails = array();
+	/** @var list<string> */
+	private $seen = array();
+	/** @var bool */
+	private $mailFails = false;
+
 	private function events( FakeHttp $http, bool $enabled = true ): MemberEvents {
 		return new MemberEvents(
 			new Settings( $enabled, 'https://app.aware-wave.com', self::SECRET, self::SECRET ),
@@ -36,7 +44,19 @@ final class MemberEventsTest extends TestCase {
 			},
 			function ( string $line ): void {
 				$this->logged[] = $line;
-			}
+			},
+			new HeldDelivery(
+				function ( string $to, string $subject, string $body ) {
+					$this->mails[] = array( $to, $subject, $body );
+					return ! $this->mailFails;
+				},
+				function (): array {
+					return $this->seen;
+				},
+				function ( array $ids ): void {
+					$this->seen = $ids;
+				}
+			)
 		);
 	}
 
@@ -100,13 +120,88 @@ final class MemberEventsTest extends TestCase {
 		$this->assertStringContainsString( 'refused', end( $this->logged ) );
 	}
 
-	public function test_switched_off_nothing_is_queued_or_sent(): void {
+	public function test_switched_off_the_event_is_queued_and_held_not_sent_and_not_dropped(): void {
 		$http = new FakeHttp( 200 );
 		$ev   = $this->events( $http, false );
 		$ev->onDeleteUser( 42 );
-		$ev->onEmailChange( 42, 'a@b.tw', 'c@d.tw' );
-		$this->assertSame( array(), $this->queued );
-		$this->assertSame( 'disabled', $ev->deliver( array( 'event_id' => 'member_deleted:42:x', 'body' => '{}', 'attempt' => 0 ) ) );
+		$this->assertCount( 1, $this->queued, 'queued even while off' );
+		$job = array_shift( $this->queued )[1];
+		$this->assertSame( 'disabled', $ev->deliver( $job ) );
 		$this->assertSame( array(), $http->requests );
+		$this->assertCount( 1, $this->queued, 'tried again later, not dropped' );
+		[ $at, $again ] = $this->queued[0];
+		$this->assertSame( $this->now + HeldDelivery::HOLD_DELAY, $at );
+		$this->assertSame( $job['body'], $again['body'] );
+		// The same job comes back while still off: held again, logged only once.
+		$this->assertSame( 'disabled', $ev->deliver( array_shift( $this->queued )[1] ) );
+		$this->assertCount( 1, $this->queued );
+		$this->assertCount( 1, $this->logged );
+	}
+
+	public function test_after_the_last_attempt_the_event_keeps_retrying_every_six_hours_with_one_alert(): void {
+		$http = new FakeHttp( 503 );
+		$ev   = $this->events( $http );
+		$ev->onDeleteUser( 42 );
+		$job            = array_shift( $this->queued )[1];
+		$job['attempt'] = MemberEvents::MAX_ATTEMPTS - 1;
+		$this->assertSame( 'gave_up', $ev->deliver( $job ) );
+		$this->assertCount( 1, $this->mails );
+		$this->assertCount( 1, $this->queued );
+		[ $at, $tail ] = $this->queued[0];
+		$this->assertSame( $this->now + HeldDelivery::TAIL_DELAY, $at );
+		$this->assertSame( $job['body'], $tail['body'] );
+		array_shift( $this->queued );
+		$this->assertSame( 'gave_up', $ev->deliver( $tail ) );
+		$this->assertCount( 1, $this->mails, 'one alert per event' );
+		$this->assertCount( 1, $this->queued, 'still not dropped' );
+	}
+
+	public function test_resend_deleted_refuses_an_existing_user_and_queues_for_a_missing_one(): void {
+		$ev = $this->events( new FakeHttp( 200 ) );
+		$this->assertSame( 'user_exists', $ev->resendDeleted( 2, function ( int $id ): bool { return true; } ) );
+		$this->assertSame( array(), $this->queued );
+		$this->assertSame( 'queued', $ev->resendDeleted( 2, function ( int $id ): bool { return false; } ) );
+		$this->assertCount( 1, $this->queued );
+		$body = json_decode( $this->queued[0][1]['body'], true );
+		$this->assertSame( array( 'member_deleted', 2 ), array( $body['kind'], $body['wp_user_id'] ) );
+	}
+
+	public function test_two_jobs_with_the_same_event_id_send_one_alert(): void {
+		$ev   = $this->events( new FakeHttp( 503 ) );
+		$base = array( 'event_id' => 'member_deleted:42:same', 'body' => '{}', 'attempt' => MemberEvents::MAX_ATTEMPTS - 1 );
+		$ev->deliver( $base );
+		$ev->deliver( $base );
+		$this->assertCount( 1, $this->mails );
+	}
+
+	public function test_a_failed_mail_is_sent_again_on_the_next_tail_retry(): void {
+		$ev   = $this->events( new FakeHttp( 503 ) );
+		$base = array( 'event_id' => 'member_deleted:42:mail', 'body' => '{}', 'attempt' => MemberEvents::MAX_ATTEMPTS - 1 );
+		$this->mailFails = true;
+		$ev->deliver( $base );
+		$this->assertCount( 1, $this->mails );
+		$this->mailFails = false;
+		$ev->deliver( array_shift( $this->queued )[1] );
+		$this->assertCount( 2, $this->mails, 'not marked sent after a failed wp_mail' );
+		$ev->deliver( array_shift( $this->queued )[1] );
+		$this->assertCount( 2, $this->mails, 'marked once it went out' );
+	}
+
+	public function test_resend_deleted_fails_when_scheduling_fails_and_the_command_exits_with_an_error(): void {
+		require_once __DIR__ . '/stubs/wp-cli.php';
+		$ev = new MemberEvents(
+			new Settings( true, 'https://app.aware-wave.com', self::SECRET, self::SECRET ),
+			new FakeHttp( 200 ),
+			function ( int $at, array $job ): bool {
+				return false;
+			},
+			function (): int {
+				return $this->now;
+			},
+			function ( string $line ): void {}
+		);
+		$this->assertSame( 'schedule_failed', $ev->resendDeleted( 2, function ( int $id ): bool { return false; } ) );
+		$this->expectException( \RuntimeException::class );
+		( new \AwareWave\Store\ResendDeletedCommand( $ev ) )( array( '2' ) );
 	}
 }

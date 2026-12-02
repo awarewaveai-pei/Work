@@ -1,0 +1,116 @@
+# 影片工作台：故事片人物一致 派工表（監工用）
+
+續接語：我是這條線的監工。讀本檔；`mcp__ccd_session_mgmt__list_sessions {linked:true}` 看工人；工人交回照「驗收」做，不問操作者。操作者 2026-11-29 授權：監工派工、選模型、工人 context 過長自行 compact／clear、整批交回後一起判 RISKS、風險處理完才部署；回報繁中、金額 NT$。建議模型：Fable 5.2（監工）。
+
+目標：專案頁做「同一組角色連續演出」的故事片時，角色圖真的送進生圖與生影片，流程每一步有可見回饋。
+來源：監工 2026-11-27／29 在 video.aware-wave.com 實際開專案走流程（專案「實測｜深夜的塔羅牌」，線上保留）；WORKLOG 2026-11-29（續4）。
+
+## 批次
+
+| 批 | 卡 | 內容 | 模型 | 狀態 |
+|---|---|---|---|---|
+| 0 | — | 生成檔全部 503（`shared/adapters.js:163`）＋許可偶發失敗（`backend/main-system.cjs:290`） | 監工 | main `ef7bbfc0e`；2026-11-29 05:49Z 起部署 video-workbench（`DEPLOY_HOLD_OVERRIDE=1`，橫幅維持暫停） |
+| 0 | — | 多張參考圖（Gemini 6／Veo 3.1 3） | 前一段 | main `a4c29f2f5`；未對真供應商實測 → 部署後監工實測 |
+| 1 | W1 | 專案角色帶入「我的角色」、分鏡綁角色、角色描述進提示詞、AI 輔助回饋 | Opus 5.5 | 驗收過；併入 main（`c3d1cd3ac`） |
+| 1 | W3 | 角色頁：風格鈕看不到字、風格清單與專案同一份、下拉改按鈕、假表頭 | Sonnet 5.5 | 驗收過；併入 main（`937d9d4b6`＋`dacbac2ad`） |
+| 1 | — | 批 1 部署＋線上實走 | 監工 | 06:29:12Z complete，deployed `ba2827f8b`，healthy，smoke 全 OK。線上：角色頁 0 個 select、115 風格、選剪紙後主圖為紅色剪紙風；「AI 生成設定圖」預填名稱與設定；專案「從我的角色帶入」小夜 → 名稱、設定、1 張圖一次帶入；`noAi` 0 處 |
+| 2 | W2 | 讓這鏡動起來：用角色圖直接生（Gemini／Veo 3.1）、秒數照鏡頭、卡片上的進度、鏡頭數 2／3 | Opus 5.5 | 驗收過；併入 main（W2 `c8224e5d6`） |
+| 2 | W4 | 生圖標價 NT$6.08 對實扣 NT$0.62–1.36；影片 job `costUsd` 為空（可能沒記帳）；素材庫同圖兩筆 | Opus 5.5 | 驗收過；併入 main（W4 `5686b6935`）。影片有記帳，只是 GET 沒回欄位 |
+| 2 | — | 批 2 部署＋線上實走 | 監工 | 10:26:52Z complete，deployed `4e8f82849`。兩排按鈕、秒數、總價、標價 NT$2.24 皆生效；Gemini 6 秒 `8c3d7ed6`、Veo 3.1 8 秒 `aeb523d9`（2 張角色圖）succeeded |
+| 3 | W5 | 接上一鏡：上一鏡影片最後一格當這一鏡第一格 | Opus 5.5 | 驗收過；併入 main（`e3e52d508`）；未部署 |
+| 3 | W6 | 一致性比對也比影片：方案 `briefs/W6-plan.md` | Opus 5.5 | 收下（`2b5d3284c`） |
+| 3 | W7 | 一致性比對也比影片：實作（卡在 `briefs/W6-plan.md` 後半） | Opus 5.5 | 驗收過；併入 main（`199b761b5`） |
+| 3 | W8 | 用角色圖生影片：開頭不可出現參考圖與黑邊（Veo 3.1 實測缺陷） | Opus 5.5 | 驗收過；併入 main（`a3fa6e38d`） |
+| 3 | — | 批 3 部署＋線上實走 | 監工 | 第一次 11:1xZ 被部署鎖拒絕（另一 session 的 next-admin 部署）；重跑 11:28:38Z complete，deployed `1fca08d76`。接上一鏡：鏡頭 4＝鏡頭 3 最後一格＋來源標示 ✓。一致性比對：無核准版 → 先存 r1 → 報價「6 組（4 個鏡頭，分 1 批）約 NT$3.16」→ 每鏡列中段／結尾結果 ✓。Veo 3.1 重測 `b9a05f2d`：開頭設定圖與黑邊消失 ✓，但畫風變實拍 ✗ → W9 |
+| 4 | W9 | 用角色圖生影片：畫風照專案風格（風格句排最前，不丟參考圖的質感） | Opus 5.5 | 已部署（`64570864a`），未線上重測 |
+| 5 | W10 | 接 Seedance 2.0 Mini／Kling 4.0 Flash（Replicate、有聲）＋特色價錢規則；Kling 3.0 Omni 操作者改「不接」（`--resume` 0 輪失敗 → 監工自己拿掉） | Opus 5.5（SDK US$3.74） | main `211d7890b` |
+| 5 | W11 | 實測紀錄頁加「故事片・剪紙風／真人風」兩組＋破框結論改正 | Sonnet 5.5（SDK US$0.52） | main `bacadea25`＋說明改正 `41811907e` |
+| 5 | — | 批 5 部署＋線上實走 | 監工 | 2026-11-29T18:44:03Z complete，deployed `41811907e`，healthy，smoke 全 OK。線上：每個鏡頭兩排都有 Seedance 2.0 Mini／Kling 4.0 Flash 與價錢；鏡頭 2「用角色圖直接生」Seedance 4 秒 job `3005a6ed` succeeded，實扣 US$0.36＝標價 NT$11.5，剪紙風、人物一致、有音軌 |
+
+同線同檔不並行：W1 → W2 同一個 session（先 `clear_session`）。工人 worktree 由 app 建。brief 在 `briefs/`，派工訊息只指向檔案。
+
+## 驗收（每張卡）
+1. 讀 FILES／TESTS／RISKS → 讀 diff；回報裡的 `file:line` grep 驗真。
+2. 整合處 cherry-pick → `node tests/gate.cjs`＋卡片點名的測試；有畫面的卡在本機 4178 實看。
+3. 整批交回後獨立一步「一起看 RISKS」：會出錯貨／沒實看／main 紅 → 當輪處理；要改別的系統 → 掛下一張卡；理論性 → 記一行。結果寫本檔。
+4. 併入 main（detached worktree → `git push origin HEAD:main`，D:\Work 共用 checkout 不動）；`clear_session` 工人；派下一批。
+5. 部署一批一次：`sg-deploy.sh video-workbench`，之後監工在線上照「資產→角色→加入素材庫／帶入→專案→分鏡→生畫面→動起來」實走一遍。
+
+## 續接點（2026-11-29 20:00，監工額度用完時停在這裡）
+- W9 `c478a1cce` 已驗收、併入 main（`64570864a`）、**已部署**：`sg-deploy.sh video-workbench` 11:56:55Z complete，healthy，smoke 全 OK，容器內 `story-cast.js` 含 `Art style:`。
+- **未做**：線上重測畫風。順序：專案「實測｜深夜的塔羅牌」鏡頭 2 →「用角色圖直接生」→ 先 Gemini Omni（約 NT$13），抽格看是否剪紙風；對了再測 Veo 3.1（NT$51）。抽格法：主機容器內 ffmpeg `fps=1,scale=480:-1,tile=4x2`，檔在 `/data/orgs/39ad4149-…/generated/`。
+- 未開卡：R16 一致性比對理由文字的內部流水號；素材庫既有重複筆；角色頁剪紙主圖畫成整張場景（非乾淨立繪）。
+- 兩個工人 session 閒置（線P `local_f2091c26…`、線C `local_fa16d43b…`）。整合處 `D:\Worktrees\Work\bold-hertz-da06b9`＝main。本檔這一段與批 4 列的更新尚未 commit（D:\Work 工作區）。
+- 累計實測花費約 NT$155。
+- 2026-11-30 操作者取消「不用中國模型」、要有聲音。監工直呼 Replicate（未經工作台）鏡頭 2 同兩張角色圖、5 秒、720p：Seedance 2.0 Mini（剪紙、人物一致、最佳）、Kling 3.0 Omni（剪紙背景、人物偏立體、近景）、Kling 4.0 Flash（人物一致、動作好、無剪紙風；US$0.094/s）、Seedance 2.0 Fast（把風格參考圖當牆上掛畫、兩側黑 ✗）。四支皆有 aac 音軌。檔在 `D:\tmp\video-story-test\sound-test\`；prediction id 在 `runs.json`。實扣（操作者貼 Replicate 帳單）：Mini US$0.45、Kling 4 Flash 0.47、Seedance Fast 0.75、Kling 3 Omni 1.13（5 秒）→ 每秒 Mini 0.09／Gemini Omni 約 0.072。本輪 NT$90，累計約 NT$245。同提示詞 Gemini Omni 5 秒（直呼 Interactions API，`sound-test/gemini-omni.mp4`）：照描述最準（開窗、星星飄出）、人物一致、有聲，但畫風是柔和插畫＋少量剪紙裝飾，非紅色剪紙；usage 32419 tokens ≈ US$0.36（NT$11.5）。累計約 NT$257。
+- 真人風（`D:\tmp\video-story-test\real-test\`）：flux-kontext-pro 把小夜立繪轉真人照（`ref-real.png`）→ 同鏡頭 2、1 張圖、5 秒：Gemini Omni 最佳（真人、照描述、人物一致、有聲，約 NT$11.4）；Kling 4.0 Flash 真人一致但開頭照抄立繪姿勢、最後一秒跳成背影換鏡（NT$15）；Seedance 2.0 Mini **拒絕真人臉參考圖**（E005 flagged as sensitive）→ 真人風不能用 Seedance。Replicate 餘額 < US$5（429 限流訊息）。累計約 NT$285。
+
+## 批 6（2026-11-30）
+| 卡 | 內容 | 模型 | 狀態 |
+|---|---|---|---|
+| W12 | 影片模型只留 Gemini／Seedance 2.0 Mini／Kling 4.0 Flash；Runway、Luma、Veo 3.1、Veo 3.1 Fast 全刪（含破框：操作者「破不了框就不留，之前有紀錄」） | Opus 5.5 SDK US$9.13（前兩次派出在動手前停掉：操作者兩度改範圍） | main `0979b4114`＋監工改比較頁速度為實測 `957d7a73f`；VW 部署 2026-11-29T19:40:15Z complete，healthy。線上：生成器只三顆、專案鏡頭卡只三個（從這張畫面開始＝Seedance、Kling）、破框只 Seedance NT$14.4／Kling NT$15＋生成音效／無聲 |
+| W13 | 破框實測：兩張照片（小夜主圖、重新生成的拿鐵照；11-15 原拿鐵照已不在）× Gemini／Seedance 2.0 Mini／Kling 4.0 Flash，直呼 API | Opus 5.5 SDK US$0.89（找照片停下）＋US$2.18 | main `ef89913aa`（實測紀錄頁 6 列＋`public/guides/breakout-2026-11-30.jpg`）。結果：Gemini 兩張都衝出（小夜那支最乾淨；但非第一格，破框工具選不到）；Seedance 兩張都衝出但重畫愛心／導覽列（工具的鎖定還原能否蓋回待頁面實跑）；Kling 兩張都沒衝出。模型費約 NT$81.5 |
+
+| W14 | 破框鎖定還原（重畫介面不算主角）；破框模型＝Gemini／Seedance 2.0 Fast／Seedance 2.0 Mini（Kling 拿掉）；每顆按鈕標價；實測紀錄補齊 | Opus 5.5 SDK US$9.71 | main `7855ab36d`。監工補 `1e3895104`：破框每模型特色說明（BREAKOUT_NOTES）、貼文愛心實心紅（操作者）、提示詞要主角手上的東西不消失（線上片最後塔羅牌不見）。VW 部署 2026-11-30T01:13:11Z healthy；破框清單＝Gemini NT$11.1／Seedance Mini NT$14.4／Seedance Fast NT$24.0。修前修後（同一支片離線重跑）：頭像、愛心、導覽列每格都是工具版。**未做**：線上再跑一支（Chrome 斷線、內建瀏覽器未登入） |
+
+| W15 | 結果視窗按鈕依資料顯示；破框「重新生成」回破框工具；複製後備；檢視任務捲到視窗 | Opus 5.5 SDK US$5.27 | main `dd395fd16`；VW 部署 2026-11-30T02:04:35Z healthy。線上（內建瀏覽器）破框兩支只剩 4 顆可見：複製提示詞（剪貼簿被拒時跳出已選取文字的視窗 ✓）、重新生成（回破框工具、照片還原 ✓）、複製連結、送審與投遞 |
+| W18 | 轉場長度 0.5／1／1.5／2 秒（預設 1、舊集數 0.5）＋轉場不得長於片頭片尾；路線圖 `ROADMAP.md` | Opus 5.5（side session，訂閱） | main `a28a581b9`；VW 部署 2026-11-30T07:57:36Z healthy。線上快速輸出溶解 1 秒（免費）：第 7 版 16.4 秒，freezedetect 0、硬切 0、3 個接縫約 1 秒溶解。路線圖操作者版 https://claude.ai/artifact/LX2zpbvUVWB7wDX5QFEkEe ；付費實測項等操作者決定 |
+| W16 | 提示詞全文顯示在成品下方＋複製；素材庫看得到提示詞 | SDK 餘額不足（US$0.92、無改動）→ 操作者「用訂閱直接做」，監工做 | main `001343c4d`；VW 部署 2026-11-30T02:32:05Z。線上：破框結果視窗下方「提示詞」全文＋複製 ✓；素材庫預覽同一支有提示詞＋複製 ✓。607bf4fa 仍顯示「編輯片頭」（操作者先前按過、已連到一集，W15 RISK 已述）。操作者要求部署時一併部署其他 session 的：next-admin 2026-11-30T02:38:22Z complete，deployed `001343c4d`（含其他 session 的 F3 `832bfb50e` 與 bot 提交），healthy，smoke 全 OK |
+
+### 批 6 RISKS
+- R32 W14 線上重跑（內建瀏覽器，job `607bf4fa`，US$0.45＝標價 NT$14.4）：頭像「A」、實心紅愛心、「個讚」、文字每格都是工具版 ✓；塔羅牌全程在手上 ✓；小夜從照片牆破洞走出來 ✓。主角腿經過的導覽列格子照影片（首頁圖示變實心、多進度條），屬已知取捨。Gemini、Seedance 2.0 Fast 尚未經工具實跑。
+- R25 next-admin 端（比較頁、實測紀錄頁、價目、內容產線清單）未上線：主機 `DEPLOY_HOLD`（橫幅 R3）擋住 03:00 自動部署；舊 next-admin 的內容產線仍認得 Runway 等 id，直到下次部署。
+- R26 Seedance 靜音價沿用有聲價（未實測）。
+- R27 沒有 Gemini 金鑰時預設換 Seedance（不收真人角色圖，被拒不扣錢）。
+- R28 `scripts/storyboards-0.js` 範例提示詞仍寫「Runway Gen-3」：給外部工具的範例文字、受分鏡靈感雜湊基準保護 → 不改。
+- R30 W13 直呼 API，沒經破框工具的鎖定還原 → 2026-11-30 破框頁實跑 Seedance＋小夜（job `159f9465`，US$0.45＝標價 NT$14.4，有聲）：小夜第 60 格起越過按讚列、第 119 格近景蓋滿 ✓；但工具**沒有蓋回**模型改掉的介面：第 30 格起頭像換成她的臉、愛心變紅、底部導覽列圖示換了、多一條進度條 ✗ → 破框鎖定還原對 Seedance 不夠，待開卡。
+- R31 W13 有 3 支在建立時被 Replicate 429（餘額 < US$5）擋下、未扣錢，工人間隔 15 秒重送（非生成失敗重試）→ 接受；儲值仍待操作者。
+- R29 W12 第 2 輪 Codex 額度用完（至 12/01 05:51）→ 書面自審＋突變（舊無聲破框草稿保持無聲）；`ORACLE_WAIVED`。
+
+## RISKS 紀錄
+### 批 5（2026-11-30）— W10＋W11，一起看過
+- R18 Kling 只收 PNG／JPEG：WebP 圖送出前就擋、白話說明（Codex 第 1 輪）→ 接受；角色圖多為 PNG。
+- R19 生成器頁參考圖上限 9，Kling 標 10 → 第 10 張加不進，不會送錯；記錄。
+- R20 Kling 有第一格圖時比例跟圖走（同 Luma）→ 專案鏡頭圖照專案比例生；記錄。
+- R21 `shared/breakout-rules.js` `CHINESE_ORIGIN` 仍把中國模型排除在破框工具外 → 舊規則殘留；實測紀錄頁寫「可以接，但還沒接進破框工具」；要接另開卡。
+- R22 Seedance 每秒價只有 5 秒、4 秒兩筆實扣（0.09/s 一致）→ 其他長度假設線性。
+- R23 W11 頁面未實看 → next-admin 部署（每天 03:00 自動，或 DEPLOY_HOLD）後看一次。
+- R24 Replicate 餘額 < US$5（429 訊息寫明）→ 操作者儲值。
+- W10 Codex 2 輪（`agency-os/reports/oracle/2026-11-30-review-88089fb7.md`、`-6c641a06.md`）；W11 無 Codex，監工讀 diff。
+### 批 0（2026-11-29）— 已部署、已線上實走，兩項風險都關閉
+- 部署：`sg-deploy.sh video-workbench` 05:52:48Z complete，容器 healthy，smoke 全 OK，deployed commit `3be932424`；橫幅 `DEPLOY_HOLD` 以 override 略過，只限 video-workbench，next-admin 未部署。
+- 生成檔 503：線上 `/generated/b1491399…png` 200；專案頁鏡頭圖、素材選擇器縮圖都顯示。
+- 多張參考圖對真供應商：Gemini Omni 送 3 張（`task: "reference_to_video"`）→ job `3ba1e88a` succeeded，8 秒。Veo 3.1 的 `reference_images` 未實測（NT$51，等 W2 接上按鈕後一起測）。
+- 線上重走結果（專案「實測｜深夜的塔羅牌」）：角色頁建「小夜」＋主圖 → 加入素材庫 → 專案角色「從素材庫選擇」→ 鏡頭 2 綁角色後生畫面，請求帶 1 張參考圖（先前 0 張），臉與髮型照主圖；Runway 讓這鏡動起來 5 秒 succeeded（幾乎不動，畫風完全保留）；Gemini 3 張參考圖 8 秒（人物全程一致、動作多，畫風偏立體紙雕，不是平面剪紙）。抽格圖在監工 scratchpad，未入庫。
+### 批 4（進行中）
+- R15 W8 的開頭句讓 Veo 3.1 丟掉畫風（剪紙專案生出實拍，job `b9a05f2d`）→ W9；部署後先用 Gemini 測（約 NT$13），再測一支 Veo 3.1（NT$51）。
+- R16 一致性比對的理由文字出現內部流水號（「與場景2相同畫面」），使用者看不懂是哪一格 → 小事，掛 W9 之後的收尾卡。
+- 累計實測花費約 NT$155（至 2026-11-29 19:40）。
+
+### 批 3（2026-11-29）— W5＋W7＋W8，一起看過
+- R9 結果：開頭修好；副作用見 R15。
+- R12 三張卡都沒有 Codex（額度鎖到 20:18）→ 書面自審＋W5／W7 守衛突變＋監工讀 `backend/video-frames.cjs` 全文；`ORACLE_WAIVED`。
+- R13 W7 頁面未在本機走過 → 部署後線上走一次。
+- R14 W7 的格進主系統素材帳冊（每格一列、成本 0）→ 接受。
+- R9 Veo 3.1 角色圖路：第 0–2 秒是角色設定圖本身＋黑邊（job `aeb523d9`）→ W8；修好前每支 NT$51 有 3 秒不能用。
+- R10 W5 無 Codex（額度鎖到 20:18）→ 書面自審＋守衛突變＋監工讀取格路由；`ORACLE_WAIVED`。
+- R11 W6「取中段＋結尾 2 格」→ 監工看四支實測片抽格，人物兩處皆可見；接受。
+- R5 關閉：Veo 3.1 `reference_images` 對真供應商成立。
+
+### 批 2（2026-11-29）— W2＋W4，一起看過
+- R6 用角色圖生影片的 job 沒有 `link.from`；執行中改綁角色，完成的影片仍放上鏡頭 → 60–120 秒的窗口，卡片此時顯示生成中；記錄不開卡。
+- R7 生圖品質 auto → 固定 `medium`（`backend/generation-policy.cjs` `IMAGE_QUALITY`；按鈕 US$0.07＝NT$2.24）→ 線上實扣 NT$0.62–1.36 表示 auto 原本就在 medium 以下；一個常數可改回；已告知操作者。
+- R8 既有素材庫重複筆不清 → 卡片規定，接受。
+- R5 Veo 3.1 `reference_images` → 本批部署後實測。
+- 整合處全綠：gate ok＋7 支 node 測試＋3 支瀏覽器測試。
+
+### 批 1（2026-11-29）— W1＋W3，一起看過
+- R1 名稱是別人姓名的子字串會綁錯（只有「阿明」、鏡頭寫「阿明媽媽」）→ 鏡頭卡可點掉；記錄不開卡。
+- R2 舊專案已綁角色的鏡頭重新生圖多一行「角色：」→ W1 的目的，接受。
+- R3 W3 補充一行未再跑 Codex → 監工讀 diff（`esc()` 包住的預設文字），接受。
+- R4 verify-build-gates 324/325 → linked worktree 的 `check-claude-sync`，非產品問題。
+- R5 Veo 3.1 `reference_images` 未實測 → W2 接上按鈕後測。
+- 監工本機 4192 實看兩張卡的畫面，皆符合。整合處：`D:\Worktrees\Work\bold-hertz-da06b9`（線P 的工作樹）。
+
+### 批 0 重走新發現
+- 重走新發現（已併入卡片）：角色頁主圖不是剪紙風（風格被「預設（寫實）」蓋過；W3 第 2 項）；「延伸生成」五塊黑底看不到字、「AI 生成設定圖」不帶入已填的角色設定（已補給 W3）；素材庫同一張圖出現兩筆（生成結果＋加入素材庫）→ 掛 W4 一併看；影片 job 的 `costUsd` 交回時為空 → 掛 W4 查。

@@ -324,6 +324,12 @@ export async function r2ListObjects(
 
 const DESIGN_KEY_RE = /^(designs|web)\/\d{4}-\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|jpeg|webp)$/;
 
+/** True iff `url` is a public designs-bucket object under a key buildDesignKey / buildWebImageKey mint (DESIGN_KEY_RE):
+ *  what getDesignObjectByUrl will read. G2: an article handed in from outside may name only such pictures. */
+export function isMintedDesignUrl(url: unknown): url is string {
+  return isDesignsAsset(url) && DESIGN_KEY_RE.test(url.slice(getDesignsPublicBase().length + 1).split(/[?#]/)[0]);
+}
+
 /** Read one designs-bucket object named by its PUBLIC url, through the R2 API (no outbound fetch of a caller-given
  *  url: the url only names a key after isDesignsAsset proves it is ours). */
 export async function getDesignObjectByUrl(

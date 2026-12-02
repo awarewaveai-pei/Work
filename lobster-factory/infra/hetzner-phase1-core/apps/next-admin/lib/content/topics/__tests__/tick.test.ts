@@ -218,6 +218,15 @@ describe("auto publish (I5)", () => {
     expect(q.published).toEqual(["a"]);
   });
 
+  it("G2 an external topic on an auto publish site with a passed review: stays reviewed, nothing is published (schedule on or off)", async () => {
+    for (const run of [tickTopics, advanceStartedTopics]) {
+      const q = queue([topic("x", { source_ref: { via: "external" }, ...(run === tickTopics ? {} : { status: "drafted", review }) })], undefined, undefined, { auto: true });
+      await run(q.deps);
+      expect(q.db.get("x")?.status).toBe("reviewed");
+      expect(q.published).toEqual([]);
+    }
+  });
+
   it("a drafted topic from an earlier firing is published by the next when both hold", async () => {
     const q = queue([topic("a", { status: "drafted", review }), topic("b", { status: "drafted", review: failed })], undefined, undefined, { auto: true });
     await tickTopics(q.deps);

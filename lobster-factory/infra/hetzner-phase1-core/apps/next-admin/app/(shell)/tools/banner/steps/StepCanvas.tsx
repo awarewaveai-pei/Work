@@ -3,17 +3,16 @@ import { useRef, useState } from "react";
 import { roleHeader } from "@/lib/ops-role";
 import { CANVAS_STAFF_HREF, openInCanvas } from "@/components/tools/canvas-handoff";
 import { useDoorHref } from "@/app/DoorContext";
-import { STUDIO_MODEL_OPTIONS, modelSupportsRefs, modelCompositesProduct } from "@/lib/studio/model-options";
 import { STYLE_CATALOG } from "../../tarot/tarotStyles";
 import { BANNER_RETURN_TOOL } from "../banner-canvas-return";
 import { ntdLabel, removeBgNtd } from "../banner-design";
 import type { GroundingOpts } from "../product-grounding";
 import { FIELD_RANGES } from "../field-ranges";
 import {
-  BG_PLACE_RESET, PRESETS, aiBgPromptOf, applyLayout, groundingOn, narrowedSizes, selectedSizes, withSharedBackground,
+  BG_PLACE_RESET, PRESETS, aiBgPromptOf, editShown, groundingOn, narrowedSizes, selectedSizes, withSharedBackground,
   type BgMode, type ProductPos, type State,
 } from "../banner-state";
-import { generateBgPicture, imageNtd } from "../scene-flow";
+import { bannerComposites, bannerMaxRefs, bannerModels, candidatesLabel, generateBgPicture, isSubscription, modelLabel, sceneSourceOf, styleRefsOf } from "../scene-flow";
 import type { StepSlot } from "./order";
 import { SceneCountRow, ScenePicker, type SceneFlowHandle } from "./SceneFlow";
 import { AccordionSection, PresetChips, StepCard, SubHead, type StepCtx } from "./ui";
@@ -71,13 +70,14 @@ const BG_VIBE_PRESETS = [
   "Raw & edgy", "Sacred & divine", "Electric & vibrant",
 ];
 
-const MODEL_GROUPS = Array.from(new Set(STUDIO_MODEL_OPTIONS.map((m) => m.group)));
 const STYLE_GROUPS_ALL = Array.from(new Set(STYLE_CATALOG.map((s) => s.group)));
 
 const BG_MODE_LABEL: Record<BgMode, string> = { color: "純色", gradient: "漸層", upload: "上傳圖", ai: "AI 生成" };
 
 export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slot: StepSlot; flow: SceneFlowHandle }) {
   const canvasHref = useDoorHref(CANVAS_STAFF_HREF);
+  // the subscription model is listed for the operator only (scene-flow.ts bannerModels)
+  const models = bannerModels(flow.owner), modelGroups = Array.from(new Set(models.map((m) => m.group)));
   const bgFileRef         = useRef<HTMLInputElement>(null);
   const productFileRef    = useRef<HTMLInputElement>(null);
   const aiBgFileRef       = useRef<HTMLInputElement>(null);
@@ -143,20 +143,18 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
   const picked = selectedSizes(s);
   const compositing = s.aiBgCompositeProduct && !!s.productImage;
 
-  /** Product ref first; a style ref only if the model has spare ref slots. */
-  const styleRefs = (): string[] => (s.aiBgRefMode === "ref" && s.aiBgRefImage ? [s.aiBgRefImage] : []);
 
   async function generateAiBg() {
     if (!effectiveBgPrompt.trim() && !compositing) return;
     if (compositing) {
       setS((prev) => ({ ...prev, error: null }));
-      void flow.draw(s, flow.count, { scene: effectiveBgPrompt, product: s.productImage, model: s.aiBgModel, styleRefs: styleRefs() });
+      void flow.draw(s, flow.count, sceneSourceOf(s));
       return;
     }
     setS((prev) => ({ ...prev, generating: true, error: null }));
-    const maxRefs = STUDIO_MODEL_OPTIONS.find((m) => m.value === s.aiBgModel)?.maxRefs ?? 0;
+    const maxRefs = bannerMaxRefs(s.aiBgModel);
     try {
-      const image = await generateBgPicture({ model: s.aiBgModel, prompt: effectiveBgPrompt, aspect: p.aspect, refs: styleRefs().slice(0, maxRefs) });
+      const image = await generateBgPicture({ model: s.aiBgModel, prompt: effectiveBgPrompt, aspect: p.aspect, refs: styleRefsOf(s).slice(0, maxRefs) });
       // the product is drawn over this background (事後疊加): contact shadow, reflection, tone match on
       setS((prev) => ({
         ...withSharedBackground(prev, { bgImage: image, bgMode: "ai", bgImageHasProduct: false }), generating: false,
@@ -179,6 +177,13 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
       <SubHead first={true}>產品圖</SubHead>
       <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 4 }}>
         <input ref={productFileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={handleProductUpload} />
+        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+        {s.productImage && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={s.productImage} alt="產品圖" data-testid="banner-product-thumb"
+            style={{ width: 64, height: 64, flexShrink: 0, objectFit: "contain", borderRadius: 6, border: "1px solid var(--border)",
+              background: "repeating-conic-gradient(var(--backdrop-transparent) 0% 25%, var(--card-bg) 0% 50%) 0 0 / 12px 12px" }} />
+        )}
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => productFileRef.current?.click()}>
             {s.productImage ? "換圖" : "上傳產品圖"}
@@ -201,6 +206,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
             </button>
           )}
         </div>
+        </div>
         {s.productImage && (
           <>
             <div className="form-row">
@@ -211,7 +217,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
                     className={s.productPos === pos ? "btn btn-primary" : "btn btn-ghost"}
                     style={{ fontSize: 11, padding: "3px 8px" }}
                     data-testid={`banner-product-pos-${pos}`}
-                    onClick={() => setS((prev) => ({ ...applyLayout(prev, { productPos: pos }), saved: false, error: null }))}>
+                    onClick={() => setS((prev) => ({ ...editShown(prev, { productPos: pos }), saved: false, error: null }))}>
                     {{ center: "中央", left: "左", right: "右", "bottom-right": "右下" }[pos]}
                   </button>
                 ))}
@@ -346,7 +352,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
               style={{ width: 32, height: 26, border: "none", background: "none", cursor: "pointer" }} />
           </label>
           <button className="btn btn-ghost" style={{ fontSize: 12, padding: "2px 8px" }} data-testid="banner-bg-reset"
-            onClick={() => setS((prev) => ({ ...prev, ...BG_PLACE_RESET, saved: false, error: null }))}>重設</button>
+            onClick={() => setS((prev) => ({ ...editShown(prev, BG_PLACE_RESET), saved: false, error: null }))}>重設</button>
         </div>
       )}
 
@@ -357,12 +363,12 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
           {/* 圖片模型 */}
           <AccordionSection
             title="圖片模型"
-            summary={STUDIO_MODEL_OPTIONS.find((m) => m.value === s.aiBgModel)?.label ?? s.aiBgModel}
+            summary={modelLabel(s.aiBgModel)}
             icon="🤖"
             defaultOpen
           >
             <div style={{ display: "flex", gap: 4, marginBottom: 8, flexWrap: "wrap" }}>
-              {MODEL_GROUPS.map((g) => (
+              {modelGroups.map((g) => (
                 <button key={g}
                   className={s.aiBgModelGroup === g ? "btn btn-primary" : "btn btn-ghost"}
                   style={{ fontSize: 11, padding: "2px 8px" }}
@@ -370,13 +376,13 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
               ))}
             </div>
             <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-              {STUDIO_MODEL_OPTIONS.filter((m) => m.group === s.aiBgModelGroup).map((m) => (
+              {models.filter((m) => m.group === s.aiBgModelGroup).map((m) => (
                 <button key={m.value}
                   className={s.aiBgModel === m.value ? "btn btn-primary" : "btn btn-ghost"}
                   style={{ fontSize: 11, padding: "3px 8px" }}
                   onClick={() => set("aiBgModel", m.value)}>
-                  {m.label}
-                  <span style={{ opacity: 0.45, fontSize: 9, marginLeft: 3 }}>NT${m.costNt}</span>
+                  {modelLabel(m.value)}
+                  <span style={{ opacity: 0.45, fontSize: 9, marginLeft: 3 }}>{isSubscription(m.value) ? "訂閱，0 元" : `NT$${m.costNt}`}</span>
                 </button>
               ))}
             </div>
@@ -456,7 +462,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
           {/* 參考圖 */}
           <AccordionSection title="參考圖" summary={s.aiBgRefMode === "ref" ? "風格參考" : "無"} icon="🖼">
             <input ref={aiBgFileRef} type="file" accept="image/*" style={{ display: "none" }} onChange={handleAiBgRefUpload} />
-            {!modelSupportsRefs(s.aiBgModel) ? (
+            {!(bannerMaxRefs(s.aiBgModel) > 0) ? (
               <p className="form-hint">此模型純文字生圖，不支援參考圖</p>
             ) : (
               <>
@@ -510,7 +516,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
                     // img2img / ideogram-character's face ref); auto-switch to nano-banana-2 otherwise.
                     setS((prev) => {
                       const next = { ...prev, aiBgCompositeProduct: true, saved: false, error: null };
-                      if (!modelCompositesProduct(prev.aiBgModel)) {
+                      if (!bannerComposites(prev.aiBgModel)) {
                         next.aiBgModel = "nano-banana-2";
                         next.aiBgModelGroup = "Google+";
                       }
@@ -525,12 +531,12 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
                   ? "AI 把產品放進場景（放在桌面、真實光影），匯出時不再事後疊加產品。"
                   : "AI 只生背景，產品圖事後疊在上層（可調位置/大小）。"}
               </p>
-              {s.aiBgCompositeProduct && modelCompositesProduct(s.aiBgModel) && narrowedSizes(picked, s.aiBgModel).length > 0 && (
+              {s.aiBgCompositeProduct && bannerComposites(s.aiBgModel) && narrowedSizes(picked, s.aiBgModel).length > 0 && (
                 <p className="form-hint" style={{ marginTop: 4 }} data-testid="banner-wide-ratio-hint">
                   {narrowedSizes(picked, s.aiBgModel).map((k) => PRESETS[k].ratio).join("、")} 用這個模型會以 16:9 生成再裁，上下約 20% 看不到；改選 Nano Banana 2 會用 21:9 生成，看得到的高度從 59% 變 78%。
                 </p>
               )}
-              {s.aiBgCompositeProduct && !modelCompositesProduct(s.aiBgModel) && (
+              {s.aiBgCompositeProduct && !bannerComposites(s.aiBgModel) && (
                 <p className="form-hint" style={{ marginTop: 4, color: "var(--badge-red-text)" }}>
                   ⚠ 此模型不會把產品「放進場景」（flux-dev 是 img2img、ideogram-character 是人臉參考）。請在「圖片模型」改選 Nano Banana 2/Pro、FLUX Kontext 或 GPT-Image-1。
                 </p>
@@ -557,17 +563,18 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
             )}
           </div>
 
-          {compositing && <SceneCountRow flow={flow} eachNtd={imageNtd(s.aiBgModel)} />}
+          {compositing && <SceneCountRow flow={flow} label={(n) => candidatesLabel(s.aiBgModel, true, n)} />}
           <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4 }}>
             <button
               className="btn btn-primary"
-              disabled={s.generating || flow.busy || !aiBgHasInput || (s.aiBgCompositeProduct && !!s.productImage && !modelCompositesProduct(s.aiBgModel))}
+              title={compositing ? flow.compositeBlocked ?? undefined : undefined}
+              disabled={s.generating || flow.busy || !aiBgHasInput || (s.aiBgCompositeProduct && !!s.productImage && !bannerComposites(s.aiBgModel)) || (compositing && !!flow.compositeBlocked)}
               onClick={generateAiBg} data-testid="banner-ai-bg-generate">
               {s.generating || flow.busy
                 ? "生成中…"
                 : compositing
-                  ? `合成產品到場景：候選 ${flow.count} 張（${ntdLabel(flow.count * imageNtd(s.aiBgModel))}）`
-                  : `${s.bgImage && s.bgMode === "ai" ? "重新生成" : "生成背景"}（${ntdLabel(imageNtd(s.aiBgModel))}）`}
+                  ? `合成產品到場景：候選 ${flow.count} 張（${candidatesLabel(s.aiBgModel, true, flow.count)}）`
+                  : `${s.bgImage && s.bgMode === "ai" ? "重新生成" : "生成背景"}（${candidatesLabel(s.aiBgModel, false)}）`}
             </button>
             {s.bgImage && s.bgMode === "ai" && (
               <span className="form-hint" style={{ color: "var(--badge-green-text)" }}>

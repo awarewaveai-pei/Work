@@ -42,7 +42,8 @@ export function hasProblem(p: { lastError: string | null; failed: number; notOpe
   return Boolean(p.lastError) || p.failed > 0 || p.notOpened;
 }
 
-const IN_PROGRESS: ReadonlySet<TopicStatus> = new Set(["generating", "drafted", "waiting_video", "embedded", "publishing"]);
+/** "製作中" on the topics page (its inProgress count); the daily report (S7) reads the same set. */
+export const IN_PROGRESS: ReadonlySet<TopicStatus> = new Set(["generating", "drafted", "waiting_video", "embedded", "publishing"]);
 
 export function buildOverview(input: OverviewInput): OverviewRow[] {
   const schedule = new Map(input.schedules.map((s) => [s.organizationId, s]));

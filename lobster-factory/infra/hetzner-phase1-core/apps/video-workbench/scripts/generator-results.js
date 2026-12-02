@@ -1,5 +1,4 @@
 // Result actions restore or route drafts. They never submit a generation.
-const generatorResultTools = ["region", "voice", "edit", "short", "follow", "subtitle", "upscale", "enhance", "sfx", "music", "watermark", "cta", "privacy", "depth", "separate"];
 function generatorRestoredAsset(asset, bucket = "images") {
   const extension = String(asset.url || "").split(/[?#]/)[0].split(".").at(-1).toLowerCase();
   const mime = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm", mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4" }[extension];
@@ -7,16 +6,18 @@ function generatorRestoredAsset(asset, bucket = "images") {
 }
 async function generatorResultAction(payload) {
   if (payload.intent === "restore-job") {
-    const input = payload.job?.input;
-    if (!input) throw Error("這筆任務沒有可還原的設定");
+    const input = payload.job?.input, route = VideoWorkbench.restoreRoute(payload.job);
+    // Where a job goes back to is one rule (shared/jobs-view.js restoreRoute), the same that shows the button.
+    if (!route) throw Error("這種成果沒有可還原的設定");
     if (input.operation === 'editor-export') return generatorOpenTool({ tool: 'edit', project: input.settings.project });
     if (input.operation === 'follow-track') return generatorOpenTool({ tool: 'follow', asset: input.references.src, settings: { ...(input.settings.followDraft || {}), followStart: input.settings.start, followEnd: input.settings.end, followMode: '跟拍人物', followTrack: input.settings.followDraft?.followTrack || input.settings.points } });
     if (input.operation === 'follow-manual') return generatorOpenTool({ tool: 'follow', asset: input.references.src, settings: { followStart: input.settings.start, followEnd: input.settings.end, followCenter: input.settings.center * 100 } });
     if (input.operation === 'subtitle-burn') return generatorOpenTool({ tool: 'subtitle', asset: input.references.src, settings: { subtitleCues: input.settings.cues.map(cue => ({ ...cue, id: crypto.randomUUID() })), subtitleStyle: input.settings.style, subtitleColor: input.settings.color, subtitleSize: input.settings.size, subtitlePosition: input.settings.position } });
     if (input.operation === 'voice-overlay') return generatorOpenTool({ tool: 'voice', asset: input.references.src, settings: { voiceMode: '影片／圖片配音', voiceSourceKind: input.settings.image ? '圖片' : '影片', voiceAsMusic: true } });
-    if (generatorResultTools.includes(input.operation)) {
+    if (route === 'breakout') return generatorOpenTool({ tool: 'breakout', restore: input, ...(input.settings?.sourceImage ? { asset: { url: input.settings.sourceImage, name: '破框貼文照片' } } : {}) });
+    if (route !== "generator") {
       const asset = input.references?.src || input.references?.images?.[0] || input.references?.image;
-      return generatorOpenTool({ tool: input.operation, asset, settings: input.settings, selection: input.selection });
+      return generatorOpenTool({ tool: route, asset, settings: input.settings, selection: input.selection });
     }
     const mode = tabs.some(([key]) => key === input.mode) ? input.mode : payload.job.type === "image" ? "image" : payload.job.type === "audio" ? "spoken" : "reference";
     generatorSwitchMode(mode);
@@ -29,7 +30,7 @@ async function generatorResultAction(payload) {
     const defaults = generatorDefaultSettings(mode);
     for (const key of generatorSettingKeys) if (key !== "style") state[key] = structuredClone(settings[key] ?? defaults[key]);
     // The video model that job ran (card RV); a value the server does not offer becomes its default, like the server.
-    if (generatorVideoMode(mode)) state.model[mode] = VideoWorkbenchVideoModels.get(VideoWorkbench.capabilities, settings.model).id;
+    if (generatorVideoMode(mode)) state.model[mode] = VideoWorkbenchVideoModels.pick(VideoWorkbench.capabilities, settings.model, settings).id;
     if (!settings.ratios) state.ratios = [settings.ratio || state.ratio];
     // draftPrompt = what the user typed; prompt also carries applied skill guidance (generator-controls.js).
     const typed = input.draftPrompt ?? input.prompt ?? "";
@@ -79,7 +80,7 @@ async function generatorResultAction(payload) {
 // Which tools exist is checked once, by the tools page (tools-0.js acceptAsset against TOOLS).
 async function generatorOpenTool(payload) {
   if (payload.asset && !VideoWorkbench.safeUrl(payload.asset.url)) throw Error("素材網址無效");
-  if (payload.asset) payload = { ...payload, asset: generatorRestoredAsset(payload.asset, payload.tool === "region" ? "images" : "source") };
+  if (payload.asset) payload = { ...payload, asset: generatorRestoredAsset(payload.asset, ["region", "breakout"].includes(payload.tool) ? "images" : "source") };
   VideoWorkbench.router.activate("tools");
   const frame = document.getElementById("toolsFrame"), deadline = Date.now() + 10000;
   while (!frame.contentWindow?.VideoWorkbench?.tools?.acceptAsset) {

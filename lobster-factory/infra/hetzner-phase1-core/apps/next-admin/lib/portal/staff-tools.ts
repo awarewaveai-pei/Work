@@ -17,6 +17,7 @@ export interface StaffTool { key: string; name: string; group: StaffToolGroup; p
 /** Staff-only APIs (on no product door) and the tools whose pages call them. Door APIs come from the registry. */
 export const STAFF_API_OWNERS: Readonly<Record<string, readonly string[]>> = {
   "/api/ops/clients": ["ops/clients"],
+  "/api/ops/member-crm-sync": ["ops/clients"],   // M4: member tags + TEST role into aware-wave.com, owner/admin only (route)
   "/api/ops/org-search": ["ops/clients", "design", "collect", "outreach", "ops/integrations", "content", "video"],   // names only: every client picker (OrgPicker.tsx) and the client rail (/tools/video, card K11)
   "/api/ops/clients/[slug]/collection-sources": ["collect"],
   "/api/ops/clients/[slug]/cognitive-os-import": ["collect"],

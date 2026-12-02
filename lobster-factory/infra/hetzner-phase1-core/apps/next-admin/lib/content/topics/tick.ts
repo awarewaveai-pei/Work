@@ -153,9 +153,13 @@ export async function continuePublishing(deps: TickDeps, row: Topic, fresh: bool
   }
 }
 
-/** I5: a reviewed topic goes out only with a passed review AND a site set to auto publish; otherwise it stays a draft. */
+/** G2: an article handed in from outside (source_ref.via = "external"; make.ts ExternalSubmission). */
+export const isExternal = (t: Pick<Topic, "source_ref">) => (t.source_ref as { via?: unknown } | null)?.via === "external";
+
+/** I5: a reviewed topic goes out only with a passed review AND a site set to auto publish; otherwise it stays a draft.
+ *  G2: an external topic never goes out by itself, whatever the site's mode: only a person's 「發布」 (requestPublish). */
 export async function publishReviewed(deps: TickDeps, reviewed: Topic): Promise<"reviewed" | "scheduled" | PublishOutcome> {
-  if ((reviewed.review as TopicReview | null)?.pass !== true) return "reviewed";
+  if ((reviewed.review as TopicReview | null)?.pass !== true || isExternal(reviewed)) return "reviewed";
   let auto: boolean;
   try {
     auto = (await deps.autoPublishes(reviewed)) === true;

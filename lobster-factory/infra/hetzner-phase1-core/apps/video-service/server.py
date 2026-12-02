@@ -341,7 +341,8 @@ def _validate_bookends(payload: dict):
     payload names neither (the old path, unchanged). A segment is {"title", "duration"} (title card) or {"asset_url"}
     (a rendered template video, https only, fetched like a scene asset). Refused with the legacy intro_title (one intro)."""
     intro, outro = payload.get("intro"), payload.get("outro")
-    if intro is None and outro is None:
+    # A transition with neither intro nor outro joins the shots (operator 2026-11-30: 轉場就是片子之間).
+    if intro is None and outro is None and payload.get("transition", "none") in (None, "none"):
         return None
     if payload.get("intro_title"):
         raise ValueError("intro 與 intro_title 只能擇一")

@@ -80,9 +80,12 @@ const ORIENTATION = { "1:1": "square", "2:3": "portrait", "3:4": "portrait", "4:
   "3:2": "landscape", "4:3": "landscape", "16:9": "landscape" };
 
 export function buildPrompt(job) {
-  const refs = job.refs.length
-    ? `The ${job.refs.length} attached image(s) are references: follow them as the description says (edit target, style, or subject).\n`
-    : "";
+  // refRole "subject" (the caller says so): the references are what a NEW picture shows, never a picture to edit --
+  // without it Codex may repaint the product photo itself (banner 2026-11-30: three near-copies of the photo, theme lost)
+  const refs = !job.refs.length ? ""
+    : job.refRole === "subject"
+      ? `The ${job.refs.length} attached image(s) are NOT an edit target: draw a completely NEW picture as the description says. Image 1 is the subject/product to place in it, unchanged (same shape, label and colours); any others are style references only.\n`
+      : `The ${job.refs.length} attached image(s) are references: follow them as the description says (edit target, style, or subject).\n`;
   return [
     "Use the built-in image_gen tool to generate exactly ONE image.",
     `Aspect ratio ${job.aspectRatio} (${ORIENTATION[job.aspectRatio] ?? "portrait"}), highest available resolution.`,

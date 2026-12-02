@@ -23,7 +23,7 @@ describe("article image prompt", () => {
     gen.prompts = [];
     const md = '![正念呼吸](IMAGE_PLACEHOLDER_1 "A woman breathing slowly by a window at dawn")\n\n![舊草稿](IMAGE_PLACEHOLDER_2)';
     for (const m of md.matchAll(imagePlaceholders())) {
-      await makeContentImage({ model: "flux-schnell", prompt: (m[3] ?? "").trim() || m[1], aspectRatio: "4:3", seed: null,
+      await makeContentImage({ model: "flux-schnell", prompt: (m[3] ?? "").trim() || m[1], aspectRatio: "3:2", seed: null,
         imageStyle: m[2] === "1" ? WATERCOLOR.prompt : "", purpose: "article", costLog: { route: "t", tool: "t" } }, grant);
     }
     const style = (p: string) => p.trim().replace(/[.\s]+$/, "");

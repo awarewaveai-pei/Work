@@ -52,6 +52,7 @@ const IMAGE_USAGE = { input_tokens: 50, output_tokens: 4160, input_tokens_detail
   const { signPermit } = await import(pathToFileURL(path.join(appDir, "lib/entitlements/permit.ts")).href);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vw-p6-main-"));
   const calls = { openai: 0, theme: 0, permits: [], assets: [], jobs: [], usage: [], releaseText: [] };
+  let replicateClip = null;
   let permitMode = "allow", themeAnswer = ":root{--body-bg:#112233;}", usageDown = false, assetsDown = false, releaseTextDown = false, assetsDelayMs = 0;
   // next-admin, as its route files answer.
   async function fetchImpl(url, options = {}) {
@@ -62,6 +63,13 @@ const IMAGE_USAGE = { input_tokens: 50, output_tokens: 4160, input_tokens_detail
       if (url.endsWith("/responses")) return Response.json({ output_text: "腳本", model: "gpt-4.1-mini", usage: TEXT_USAGE });
       if (url.endsWith("/audio/speech")) return new Response(Buffer.concat([Buffer.from("ID3"), Buffer.alloc(64)]));
       throw Error("unexpected openai " + url);
+    }
+    // Replicate video (block 6b2): one prediction that succeeds at once; the file is the real clip made in that block.
+    if (url.startsWith("https://api.replicate.com/") || url.startsWith("https://replicate.delivery/")) {
+      if (/^https:\/\/api\.replicate\.com\/v1\/models\/.+\/predictions$/.test(url)) return Response.json({ id: "pred-w4", status: "starting" });
+      if (url === "https://api.replicate.com/v1/predictions/pred-w4") return Response.json({ id: "pred-w4", status: "succeeded", output: "https://replicate.delivery/w4/out.mp4" });
+      if (url === "https://replicate.delivery/w4/out.mp4") return new Response(replicateClip);
+      throw Error("unexpected replicate " + url);
     }
     assert(url.startsWith(BASE + "/api/internal/"), "只打 next-admin 內部路由：" + url);
     if (url === BASE + "/api/internal/entitlements/permit/video") {
@@ -311,7 +319,10 @@ const IMAGE_USAGE = { input_tokens: 50, output_tokens: 4160, input_tokens_detail
     // 6b. Per provider kind: real cost from next-admin's tables; a model with no price is refused before the call.
     {
       const costs = require("../backend/provider-cost.cjs");
-      near(costs.videoUsd("veo-3-1-fast", 8), 8 * rates.VIDEO_MOTION_RATES["veo-3-1-fast"].usdPerSec, "影片");
+      near(costs.videoUsd("seedance-2-0-mini", 8), 8 * rates.VIDEO_MOTION_RATES["seedance-2-0-mini"].usdPerSec, "影片");
+      // Removed 2026-11-30: a job sent before still finishes at its rate; a new run is refused before the call (W12).
+      near(costs.videoUsd("veo-3-1-fast", 8), 8 * rates.RETIRED_VIDEO_MOTION_RATES["veo-3-1-fast"].usdPerSec, "已移除模型的舊任務");
+      assert.throws(() => costs.priceOf("video", "veo-3-1-fast"), /尚無價目/, "已移除的 Veo 仍可新開付費任務");
       assert.throws(() => costs.videoUsd("sora-2", 8), /尚無價目/, "Sora 2 已下線：不再計價");
       const tts = rates.OPENAI_TTS_RATES["gpt-4o-mini-tts"];
       near(costs.speechUsd("gpt-4o-mini-tts", 1000, 90), (1000 * tts.textInPerM + 90 * tts.audioTokensPerSec * tts.audioOutPerM) / 1e6, "語音（字數＋音檔秒數）");
@@ -341,6 +352,37 @@ const IMAGE_USAGE = { input_tokens: 50, output_tokens: 4160, input_tokens_detail
       assert.equal(refused.status, 400, "不在清單的配音服務不建立任務");
       // 2027 row: Google's doubled price applies from 2027-01-01; no usage = 1 token per character + 25 tokens per second.
       near(costs.speechUsd("gemini-3.8-flash-lite-tts", 10, 4, null, "2027-01-02T00:00:00Z"), (10 * 1 + 4 * 25 * 12) / 1e6, "2027 價目與無 usage 估算");
+    }
+
+    // 6b2. Card W4.2: connected mode, a succeeded video job answers its own costUsd (= result.origin.costUsd, rate x
+    // seconds) and the usage report carries that cost, once. tests/replicate-video.cjs runs local mode (no usage report)
+    // and asserted only result.origin.costUsd, so GET's top-level costUsd being absent for video was never checked.
+    {
+      const clip = path.join(dir, "w4-video.mp4");
+      require("node:child_process").execFileSync(require("ffmpeg-static"), ["-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=size=64x64:rate=10", "-f", "lavfi", "-i", "sine=frequency=440", "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", clip]);
+      replicateClip = fs.readFileSync(clip);
+      const vs = createServer({ dataDir: path.join(dir, "w4-video"), env: { ...env, REPLICATE_API_TOKEN: "test-only-replicate" }, fetchImpl: withGemini });
+      await new Promise((r) => vs.listen(0, "127.0.0.1", r));
+      try {
+        const vport = vs.address().port;
+        const sent = await request(vport, "POST", "/api/vw/generations", who(), JSON.stringify({ type: "video", mode: "reference", prompt: "海邊日出", settings: { model: "seedance-2-0-mini", ratio: "16:9", quality: "720p", duration: 8 }, idempotencyKey: "w4-video" }));
+        assert.equal(sent.status, 202, sent.body);
+        const id = JSON.parse(sent.body).id;
+        let job;
+        for (let i = 0; i < 200; i++) {
+          job = JSON.parse((await request(vport, "GET", "/api/vw/generations/" + id, who())).body);
+          if (job.status === "succeeded" && job.result?.assetId) break;
+          assert.ok(["queued", "running", "succeeded"].includes(job.status), JSON.stringify(job));
+          await new Promise((r) => setTimeout(r, 30));
+        }
+        const expected = Math.round(8 * rates.VIDEO_MOTION_RATES["seedance-2-0-mini"].usdPerSec * 1e6) / 1e6;
+        assert.equal(job.result.origin.costUsd, expected);
+        assert.equal(job.costUsd, expected, "成功的影片 job 要回自己的 costUsd");
+        await wait(() => calls.usage.some((u) => u.job_id === id));
+        assert.deepEqual(calls.usage.filter((u) => u.job_id === id), [{ organization_id: BILLING, feature_key: "video.motion", actor: "video:" + USER, job_id: id, cost_usd: expected }], "影片用量回報帶成本，一次");
+      } finally {
+        vs.close();
+      }
     }
 
     // 6d. Connected mode (HttpAdapter): the server's refusal message reaches the user, never a bare status code.

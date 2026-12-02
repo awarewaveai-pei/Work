@@ -136,6 +136,9 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     const r = await main.ingest({ url, file, origin, sources, costUsd, jobId, ratio, coverOf, coverKind });
     return r.skipped ? { ledger: r.skipped } : { assetId: r.assetId, checksumSha256: r.checksumSha256 };
   }
+  // Cards W5 / W7: frames of this org's own videos -- one ownership check, one frame cutter (backend/video-frames.cjs).
+  const videoFrames = require("./video-frames.cjs").createVideoFrames({ dataDir, outputs, localFile, generatedVideo: GENERATED_VIDEO, run: mediaTools.run,
+    inspect: require("./media-inspect.cjs").inspectMedia, register: main ? register : null, registered: (u) => !!main?.entryOf(u)?.assetId, publicError: (m) => publicError(m) });
   // Upload-style responses: registered before the answer; a failed registration fails the request.
   const registered = async (asset) => (main ? { ...asset, ...(await register(asset.url, asset.origin)) } : asset);
   // Every uploadable type. Images are kept as /generated files (bytes); the rest go to the media store, so only those can
@@ -173,7 +176,16 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     settling.set(job.id, run);
     return run;
   }
+  // job.costUsd is the one cost field GET /generations/<id> answers. Image / speech / edit runs set it; video, music,
+  // enhance and the other runs price only result.origin.costUsd (what the usage report sends): copied so every succeeded
+  // job states the cost it was charged -- at settle, and on GET for a job settled before this existed.
+  function statedCost(job) {
+    if (job.status !== "succeeded" || job.costUsd !== undefined || !Number.isFinite(job.result?.origin?.costUsd)) return;
+    job.costUsd = job.result.origin.costUsd;
+    persist();
+  }
   async function settleOnce(job) {
+    statedCost(job);
     if (unsettled(job) && (!main || !job.result.url)) {
       job.result.ledger = main ? "no_file" : "local_mode";
       persist();
@@ -950,6 +962,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
               : ["9:16", "4:5"].includes(ratio)
                 ? "1024x1536"
                 : "1024x1024",
+          quality: generationPolicy.IMAGE_QUALITY,
           n: 1,
         };
         let result;
@@ -977,7 +990,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           result = await r.json();
         } else result = await provider("/images/generations", body, signal);
         if (!result.data?.[0]?.b64_json) throw Error("圖片服務沒有回傳圖片");
-        job.costUsd = costs.imageUsd(providerModels.image, result.usage);
+        job.costUsd = costs.imageUsd(providerModels.image, result.usage, body.quality);
         job.result = {
           url: output(Buffer.from(result.data[0].b64_json, "base64"), "png"),
         };
@@ -1008,6 +1021,8 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         job.video = { id: vm.id, provider: vm.provider, model: vm.model, seconds };
         job.providerId = await generationPolicy.videoVendor(vm.provider).create({
           model: vm.id, prompt, ratio, seconds, env, fetchImpl, signal,
+          // 靜音 reaches the vendor only on a model that can switch sound off (validate refuses it on the others).
+          audio: input.settings?.audio !== "靜音",
           // One picture = imageUrl (the first frame where the model has one); more = subject references, all of them.
           ...(refs.length > 1 ? { referenceImageUrls: refs.map((r) => imageReference(r.url)) } : refs.length ? { imageUrl: imageReference(refs[0].url) } : {}),
         });
@@ -1112,7 +1127,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     const vendor = generationPolicy.videoVendor(job.video?.provider);
     // A finishing job's vendor run is done (finishBreakout owns it now): nothing to ask the vendor.
     if (job.providerId && vendor && job.stage !== "finishing" && ["queued", "running"].includes(job.status)) {
-      const result = await vendor.status({ id: job.providerId, env, fetchImpl });
+      const result = await vendor.status({ id: job.providerId, model: job.video?.id, env, fetchImpl });
       if (job.status === "cancelled") return job; // cancelled while this poll was in flight: the cancel wins
       job.status = result.status === "succeeded" ? "running" : result.status;
       if (result.error) job.error = publicError(result.error);
@@ -1135,6 +1150,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       }
       persist();
     }
+    statedCost(job);
     if (job.status !== before || unsettled(job) || (main && job.status === "succeeded" && (job.ledgerError || job.releaseTextError || job.coverRegisterError))) {
       let timer;
       const waited = new Promise((r) => (timer = setTimeout(r, settleWaitMs, false)));
@@ -1215,6 +1231,9 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     finally { if (key) { submissionLocks.delete(key); unlock(); } }
   }
   async function startUnique(input, res, extra, req) {
+    // A retired video model (an old job retried, an old saved setting) runs its replacement; the job says so (notice).
+    const retired = generationPolicy.replaceRetired(input, env);
+    if (retired) input = retired.input;
     // VD.4: refused before any outside call (permit, account refresh, vendor) unless it names a finished export of this
     // workbench with its covers (Codex ccdf770d F3).
     if (input?.operation === "cover-ai") require("./cover-ai.cjs").exportFor(jobs, input.settings?.forJob);
@@ -1290,6 +1309,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         ...(main && req?.vwIdentity?.userId ? { createdBy: req.vwIdentity.userId } : {}),
         ...(paid ? { paid } : {}),
         ...(paidFeature ? { paidFeature } : {}),
+        ...(retired ? { notice: retired.notice } : {}),
         ...(keptScene ? { finishing: keptScene } : {}),
         ...(keptQuick ? { quickRenderDone: keptQuick } : {}),
       };
@@ -1548,7 +1568,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (req.method === "GET" && route === "/capabilities") {
         await elevenlabs.account(env, fetchImpl); // the plan + credits the ElevenLabs rows price by (cached 10 min)
         const soundOut = await soundPolicy.allowed(); // plan U7: rows that send sound out are off for a client who keeps it here
-        json(res, 200, { ...generationPolicy.capabilities(env, mediaTools.supported), blender: { ...require("./blender.cjs").capability(env), motions: blender3d().motions }, imageTo3d: imageTo3d.capability(env, { priced: !!main }), prices: costs.displayPrices({ ...providerModels, text: textModel, transcribe: transcribe.defaultEngine(env).model }), editorAgent: { ready: !!env.OPENAI_API_KEY }, transcribe: transcribe.capability(env, undefined, { soundOut }), audioTools: audioTools.capability(env, { soundOut }), imageEdit: imageEdit.capability(env), maxSentReferences: MAX_SENT_REFERENCES, remotion: await remotion.configured(env, appDir), remotionTemplates: remotion.catalog, introStyles: remotion.introStyles, sceneImage: sceneImage.capability(main), visualStyles: require("./visual-styles.cjs").catalog,
+        json(res, 200, { ...generationPolicy.capabilities(env, mediaTools.supported), blender: { ...require("./blender.cjs").capability(env), motions: blender3d().motions }, imageTo3d: imageTo3d.capability(env, { priced: !!main }), prices: costs.displayPrices({ ...providerModels, imageQuality: generationPolicy.IMAGE_QUALITY, text: textModel, transcribe: transcribe.defaultEngine(env).model }), editorAgent: { ready: !!env.OPENAI_API_KEY }, transcribe: transcribe.capability(env, undefined, { soundOut }), audioTools: audioTools.capability(env, { soundOut }), imageEdit: imageEdit.capability(env), maxSentReferences: MAX_SENT_REFERENCES, remotion: await remotion.configured(env, appDir), remotionTemplates: remotion.catalog, introStyles: remotion.introStyles, sceneImage: sceneImage.capability(main), visualStyles: require("./visual-styles.cjs").catalog,
           reference: require("./reference.cjs").allowed(env, req) && require("./reference.cjs").present(env),
           // P6 L3: connected = finished videos open next-admin /release (same origin) for review and delivery.
           // Plan X3: storageBases = our own storage (next-admin r2.ts publicBucketBases); [] when it cannot be read now.
@@ -1709,6 +1729,29 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           id: crypto.randomUUID(), kind: "image", type: "image/png", url: output(buffer, "png"), size: buffer.length,
           origin: { kind: "render", engine: "workbench-3d-viewer", ...ref("sceneId"), ...(Number.isInteger(input.sceneRevision) ? { sceneRevision: input.sceneRevision } : {}), ...ref("parentAssetId") },
         }));
+        return true;
+      }
+      // Card W5 接上一鏡: { url, parentAssetId? } -> the video's last frame as a PNG picture (local ffmpeg, no vendor, no
+      // charge). Only this org's own generated or stored video: localFile resolves inside this org's dataDir, so another
+      // org's file does not exist here. The picture is a render of that video (rights follow it: sources = [url]).
+      if (req.method === "POST" && route === "/tools/last-frame") {
+        const input = await body(req), url = String(input.url || ""), video = videoFrames.ownVideo(url);
+        if (!video) throw Object.assign(Error("找不到這支影片（只能取本組織自己的影片）"), { status: 400 });
+        const tmp = path.join(outputs, crypto.randomUUID() + ".tmp.png");
+        try {
+          await videoFrames.takeFrame(video.file, { at: "last", out: tmp });
+          const buffer = fs.readFileSync(tmp);
+          if (buffer.length < 33 || buffer.readUInt32BE(0) !== 0x89504e47) throw Error("取不到最後一格");
+          const asset = {
+            id: crypto.randomUUID(), kind: "image", type: "image/png", url: output(buffer, "png"), size: buffer.length, name: "影片最後一格",
+            origin: { kind: "render", engine: "last-frame", sourceUrl: url, ...(typeof input.parentAssetId === "string" && input.parentAssetId ? { parentAssetId: input.parentAssetId.slice(0, 100) } : {}), costUsd: 0 },
+          };
+          json(res, 201, main ? { ...asset, ...(await register(asset.url, asset.origin, { sources: [url] })) } : asset);
+        } catch (e) {
+          throw Object.assign(Error("取最後一格失敗：" + publicError(e.message)), { status: e.status || 500 });
+        } finally {
+          fs.rmSync(tmp, { force: true });
+        }
         return true;
       }
       if (req.method === "POST" && route === "/compositor/stills") {
@@ -2017,6 +2060,8 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (req.method === "POST" && route === "/bible/apply") { json(res, 200, await storyBible.apply(await body(req))); return true; }
       if (req.method === "POST" && route === "/bible/draft") { json(res, 200, await storyBible.draft(await body(req))); return true; }
       if (req.method === "POST" && route === "/bible/public-urls") { json(res, 200, await storyBible.publicUrls(await body(req))); return true; }
+      // Card W7: the middle and last frame of each shot video, registered, for the 一致性比對 (backend/video-frames.cjs).
+      if (req.method === "POST" && route === "/bible/video-frames") { json(res, 200, await videoFrames.frames(await body(req))); return true; }
       // Card R3: a banner-tool card (我的設計) as the 片頭's picture. Only this server's organization's designs: the main
       // system answers by organization (next-admin lib/content/video/opener-designs.ts), a design of another one is a 404.
       // Picked = downloaded from our own storage and made a JPEG within the project's render size, whole and in its own

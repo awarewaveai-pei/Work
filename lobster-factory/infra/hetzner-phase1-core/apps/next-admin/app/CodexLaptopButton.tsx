@@ -10,8 +10,15 @@ const AFTER_START_WINDOW_MS = 60_000;
 
 type State = "unknown" | "online" | "offline" | "starting";
 
-/** Codex 免費生圖: is the owner's laptop worker up, and a link that starts it. Rendered for the owner only. */
-export function CodexLaptopButton({ variant = "sidebar" }: { variant?: "sidebar" | "page" }) {
+type Variant = "sidebar" | "page";
+
+/** Codex 免費生圖: is the owner's laptop worker up, and a link that starts it. `owner` is decided by the server page
+ *  (lib/tarot/subscription-owner.ts); anyone else gets nothing and no request to /api/tools/codex-laptop. */
+export function CodexLaptopButton({ owner, variant = "sidebar" }: { owner: boolean; variant?: Variant }) {
+  return owner ? <LaptopStatus variant={variant} /> : null;
+}
+
+function LaptopStatus({ variant }: { variant: Variant }) {
   const [state, setState] = useState<State>("unknown");
   const startedAt = useRef(0);
 

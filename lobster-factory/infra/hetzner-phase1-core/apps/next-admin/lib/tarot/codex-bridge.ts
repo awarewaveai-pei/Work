@@ -50,7 +50,8 @@ export type SubLane = "owner" | "schedule";
 export const SUB_TOOLS: readonly SubTool[] = ["codex", "claude"];
 
 export interface CodexRef { mime: string; b64: string }
-export interface CodexJobInput { prompt: string; aspectRatio: string; refs: CodexRef[] }
+/** refRole "subject": the refs are the subject / style of a NEW picture, never an edit target (the worker's wording). */
+export interface CodexJobInput { prompt: string; aspectRatio: string; refs: CodexRef[]; refRole?: "subject" }
 /** One text job: the CLI runs `system` + `prompt` with no tools and answers plain text. cliModel null = the CLI's own default. */
 export interface SubTextJobInput { tool: SubTool; lane: SubLane; cliModel: string | null; system: string; prompt: string }
 /** timeLeftMs: the lease; the worker stops after it (nobody would receive the answer). A job with no `kind` = image (old worker). */
@@ -216,13 +217,22 @@ function enqueue<O>(signal: AbortSignal, build: (settle: (r: O) => void) => Job)
   });
 }
 
-/** Queue one picture for the laptop. Resolves at once with codex_worker_offline when no worker is polling, or
- *  codex_quota_exhausted while the plan's Codex allowance is spent. */
+/** Where an owner job runs (operator 2026-11-30: a press must work without her laptop): her laptop when it can take it,
+ *  else the host worker, which is logged in to her own plan (the schedule lane's daemon). Neither = "owner", so the job
+ *  fails with the laptop's own reason. Schedule jobs never move to the laptop. */
+export function ownerLane(tool: SubTool, kind: JobKind, now = Date.now()): SubLane {
+  const can = (lane: SubLane) => workerOnline(lane, tool, kind, now) && quotaBlocked(lane, tool, now) === null;
+  return can("owner") || !can("schedule") ? "owner" : "schedule";
+}
+
+/** Queue one picture of the owner's (laptop, else host: ownerLane). Resolves at once with codex_worker_offline when no
+ *  worker is polling, or codex_quota_exhausted while the plan's Codex allowance is spent. */
 export function runOnLaptop(input: CodexJobInput, signal: AbortSignal): Promise<CodexOutcome> {
-  if (!workerOnline("owner", "codex")) return Promise.resolve({ ok: false, error: "codex_worker_offline" });
-  if (quotaBlocked("owner", "codex", Date.now()) !== null) return Promise.resolve({ ok: false, error: "codex_quota_exhausted" });
+  const lane = ownerLane("codex", "image");
+  if (!workerOnline(lane, "codex")) return Promise.resolve({ ok: false, error: "codex_worker_offline" });
+  if (quotaBlocked(lane, "codex", Date.now()) !== null) return Promise.resolve({ ok: false, error: "codex_quota_exhausted" });
   return enqueue<CodexOutcome>(signal, (settle) => ({
-    ...input, kind: "image", lane: "owner", tool: "codex", codes: IMAGE_CODES,
+    ...input, kind: "image", lane, tool: "codex", codes: IMAGE_CODES,
     id: crypto.randomUUID(), claimedAt: null, timer: null,
     resolve: settle, fail: (error) => settle({ ok: false, error }),
   }));
@@ -231,7 +241,8 @@ export function runOnLaptop(input: CodexJobInput, signal: AbortSignal): Promise<
 /** Queue one text job on its lane. Fails at once, without queueing: no worker on the lane that runs text with the
  *  tool (sub_worker_offline), or the tool's allowance spent (sub_quota_exhausted). */
 export function runSubJob(input: SubTextJobInput, signal: AbortSignal): Promise<SubTextOutcome> {
-  const { lane, tool } = input;
+  const { tool } = input;
+  const lane = input.lane === "owner" ? ownerLane(tool, "text") : input.lane;
   if (!workerOnline(lane, tool, "text")) return Promise.resolve({ ok: false, error: "sub_worker_offline" });
   const blockedUntil = quotaBlocked(lane, tool, Date.now());
   if (blockedUntil !== null) return Promise.resolve({ ok: false, error: "sub_quota_exhausted", quotaResetsAt: blockedUntil });

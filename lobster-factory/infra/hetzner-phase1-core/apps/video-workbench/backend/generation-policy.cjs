@@ -14,46 +14,100 @@ const speech = require("./speech.cjs");
 const music = require("./music.cjs");
 const toolCosts = Object.freeze({ removeBackground: TOOL_RATES["bg-remove"].usd });
 const models = (env) => ({ image: vwEnv(env, "IMAGE_MODEL") || "gpt-image-2.5-flare", video: videoModels(env)[0].id, audio: speech.defaultModel(env).id, music: music.defaultModel(env).id });
-// Video models the vendor shut down (OpenAI GET /v1/models/sora-2: shutdown_date 2026-09-24). A saved setting or an
-// old job naming one runs the default; the page says so once (shared/models.js replaceRetired).
-const RETIRED_VIDEO_MODELS = Object.freeze({ "sora-2": "Sora 2", "sora-2-pro": "Sora 2 Pro" });
+// The quality every OpenAI image request sends (api.cjs image branch). Named, never "auto": auto lets OpenAI pick a quality
+// per prompt, so no price could be shown before the click. The button price is cost-model's openai-<quality> row
+// (provider-cost.cjs displayPrices), the charge is the reply's usage.
+const IMAGE_QUALITY = "medium";
+// Video models this app no longer runs: shut down by the vendor (OpenAI GET /v1/models/sora-2: shutdown_date 2026-09-24),
+// or removed by the operator 2026-11-30 (「只要那三個」: Runway / Luma / Veo never broke out of the frame, next-admin
+// tools/ai-models MeasuredRuns breakout-video). A saved setting or an old job naming one runs the replacement
+// (replaceRetired); the page says so once (shared/models.js replaceRetired, the job's notice). Old jobs keep their id,
+// result and charge.
+const RETIRED_VIDEO_MODELS = Object.freeze({ "sora-2": "Sora 2", "sora-2-pro": "Sora 2 Pro", "runway-gen4-turbo": "Runway Gen-4 Turbo", "veo-3-1-fast": "Google Veo 3.1 Fast", "veo-3-1": "Google Veo 3.1", "luma-ray-3-2": "Luma Ray 3.2" });
 // One line per video model under its button, for someone choosing for the first time (operator 2026-11-10: 「當作使用者是第一次使用」).
-// The 聲音 setting picks between the two kinds: 有聲 = a model with sound, 靜音 = one without (scripts/index-0.js).
+// The 聲音 setting: 靜音 = the model's sound switched off (canMute), else a model that can (scripts/index-0.js).
 const VIDEO_NOTES = Object.freeze({
-  "gemini-omni-1.2-flash": "預設。影片自帶現場聲音（關不掉），比較便宜。會自己分成幾個鏡頭；要一個鏡頭拍到底，請在描述寫「一鏡到底，不要切鏡頭」。",
-  "veo-3-1-fast": "沒有聲音。要配自己的旁白或音樂時用：把聲音選「靜音」就會自動換成它。",
-  "veo-3-1": "沒有聲音。Veo 3.1 Fast 的完整版，價格是兩倍。",
-  "runway-gen4-turbo": "沒有聲音。最便宜，但一定要放一張圖當第一格畫面。",
-  "luma-ray-3-2": "沒有聲音。只能做 5 秒。",
+  "gemini-omni-1.2-flash": "預設。真人風最好，影片自帶現場聲音（關不掉），有聲音的模型裡最便宜。剪紙等插畫風會變得比較柔和。會自己分成幾個鏡頭；要一個鏡頭拍到底，請在描述寫「一鏡到底，不要切鏡頭」。",
+  "seedance-2-0-mini": "有聲音，也可以把聲音選「靜音」關掉（要配自己的旁白或音樂時用）。插畫風（例如剪紙）最照角色圖的畫風，人物前後一致。最多放 9 張角色圖。不接受看起來像真人的角色圖；真人請用 Gemini Omni 或 Kling。",
+  "kling-v4-flash": "有聲音（關不掉）。人物前後一致、動作最自然；畫風偏一般動畫，不照剪紙。最多放 10 張角色圖。真人可以，但開頭會照抄角色圖的姿勢。",
+});
+// One line per model under its 破框貼文動畫 button (operator 2026-11-30: 破框要說明特色). From the 2026-11-15/30 breakout runs
+// (next-admin MeasuredRuns.tsx breakout-video). Shown instead of VIDEO_NOTES on that page only.
+const BREAKOUT_NOTES = Object.freeze({
+  "gemini-omni-1.2-flash": "衝出框最乾淨（實測：照片變成畫框、玻璃碎開後主角走出來）。照片不是當第一格，而是當參考，開頭會跟原照片有點不同。有聲音，關不掉。三個裡最便宜。",
+  "seedance-2-0-fast": "實測唯一乾淨衝出框的（鯊魚從拿鐵照衝出來）。不收看起來像真人的照片。可以選無聲。三個裡最貴。",
+  "seedance-2-0-mini": "會衝出框，但會重畫貼文介面（頭像、愛心、導覽列），完成後由工具蓋回原樣。不收看起來像真人的照片。可以選無聲。",
 });
 // Models whose image input is the video's first frame (input schemas in next-admin lib/ai/video-motion-models.ts header:
-// Runway "image", Veo "image" = start frame, Luma "start_image"). Gemini Omni takes the image as a reference among its
-// inputs, not as frame 1, so it is false. Tools that need frame 1 exact (破框貼文動畫, shared/breakout-rules.js) read this.
-const FIRST_FRAME_MODELS = Object.freeze(new Set(["runway-gen4-turbo", "veo-3-1-fast", "veo-3-1", "luma-ray-3-2"]));
+// Kling "start_image", Seedance "image"). Gemini Omni takes the image as a reference among its inputs, not as frame 1, so
+// it is false. Which models may run 破框 is each model's own breakout flag (shared/breakout-rules.js eligible), not this.
+const FIRST_FRAME_MODELS = Object.freeze(new Set(["seedance-2-0-mini", "kling-v4-flash"]));
 // Video vendor modules by job.video.provider (each: token, create, status, download, cancel); null = none (an old Sora job).
 const VIDEO_VENDORS = Object.freeze({ Google: geminiVideo, Replicate: replicateVideo });
 const videoVendor = (provider) => (Object.hasOwn(VIDEO_VENDORS, provider) ? VIDEO_VENDORS[provider] : null);
 // Video models a job can pick (card RV): Gemini (cheapest per second with audio, vendor-alternatives-20261110.md), then
-// next-admin's Replicate models (lib/ai/video-motion-models.ts) with Veo 3.1 Fast first, so providers.choose falls back to it
-// when there is no Gemini key. VW_VIDEO_MODEL names the default when it can run. The default comes first in the list.
+// next-admin's Replicate models (lib/ai/video-motion-models.ts) in that file's order, so providers.choose falls back to the
+// first of them (Seedance 2.0 Mini) when there is no Gemini key. VW_VIDEO_MODEL names the default when it can run. The
+// default comes first in the list. canMute = 靜音 switches its sound off (Seedance generate_audio:false).
 // usdPerSec = the button price (provider-cost.cjs videoUsd, the same function the charge uses). estimate = billed by the
 // finished run's token usage (GEMINI_VIDEO_RATES), so the button price is only an estimate: pages put 約 before it.
+// A row with onlyFor (Seedance 2.0 Fast: 破框) is in no list but its tool's: videoModels = every other tool's list,
+// toolVideoModels(env, tool) = that list plus the tool's own rows.
 function videoModels(env) {
+  return allVideoModels(env).filter((m) => !m.onlyFor);
+}
+function toolVideoModels(env, tool) {
+  return allVideoModels(env).filter((m) => !m.onlyFor || m.onlyFor === tool);
+}
+function allVideoModels(env) {
   // maxImages = the most pictures one run of this model takes (the vendor's own limit, next-admin video-motion-models.ts
   // and gemini-video.cjs MODELS); multiImageDurations = the lengths allowed with more than one (null = any of durations).
-  const row = (id, m, extra) => ({ id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: m.multiImageDurations ? [...m.multiImageDurations] : null, firstFrame: FIRST_FRAME_MODELS.has(id), audio: m.audio, note: VIDEO_NOTES[id] || "", usdPerSec: videoUsd(id, 1), estimate: Object.hasOwn(GEMINI_VIDEO_RATES, id), free: false, ...extra });
+  const row = (id, m, extra) => ({ id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: m.multiImageDurations ? [...m.multiImageDurations] : null, firstFrame: FIRST_FRAME_MODELS.has(id), audio: m.audio, canMute: !!m.canMute, breakout: !!m.breakout, onlyFor: m.onlyFor || null, note: VIDEO_NOTES[id] || "", breakoutNote: BREAKOUT_NOTES[id] || "", usdPerSec: videoUsd(id, 1), estimate: Object.hasOwn(GEMINI_VIDEO_RATES, id), free: false, ...extra });
   const rows = [
     ...Object.entries(geminiVideo.MODELS).map(([id, m]) => row(id, m, { label: GEMINI_VIDEO_RATES[id].label, vendor: "Google", provider: "Google", model: id, keyName: "GEMINI_API_KEY", available: !!env.GEMINI_API_KEY })),
-    ...Object.entries(replicateVideo.MOTION_MODELS).sort(([a], [b]) => (b === "veo-3-1-fast") - (a === "veo-3-1-fast")).map(([id, m]) =>
+    ...Object.entries(replicateVideo.MOTION_MODELS).map(([id, m]) =>
       row(id, m, { label: VIDEO_MOTION_RATES[id].label, vendor: VIDEO_MOTION_RATES[id].vendor, provider: "Replicate", model: m.slug, keyName: "REPLICATE_API_TOKEN", available: !!env.REPLICATE_API_TOKEN })),
   ];
-  const first = providers.choose(rows, vwEnv(env, "VIDEO_MODEL"));
+  const first = providers.choose(rows.filter((r) => !r.onlyFor), vwEnv(env, "VIDEO_MODEL"));
   return [first, ...rows.filter((r) => r !== first)].map(({ free, ...m }) => m);
 }
-// The model a video job runs: a known id, else the default (sora-2, an old project's "VideoWorkbench V3", no value).
+// The model a video job runs: a known id, else the default (an old project's "VideoWorkbench V3", no value). A retired id
+// is swapped before this by start() (replaceRetired).
 function videoModelOf(input, env) {
-  const list = videoModels(env), id = input?.settings?.model ?? input?.model;
+  const list = input?.operation === "breakout" ? toolVideoModels(env, "breakout") : videoModels(env), id = input?.settings?.model ?? input?.model;
   return list.find((m) => m.id === id) || list[0];
+}
+// 靜音 on a model that always makes sound: the sentence names the models that can switch it off (from the list, not by name).
+function muteError(vm, list) {
+  const can = list.filter((m) => m.canMute && m.available !== false).map((m) => m.label);
+  return Error(vm.label + " 一定有聲音（關不掉）；要無聲影片，請" + (can.length ? "把模型換成 " + can.join("、") + "（可以關掉聲音）" : "把聲音改成「有聲」") + "。");
+}
+// The one rule for what replaces a retired model (the server here, pages through capabilities.retiredReplacements):
+// 破框 = the cheapest available model that may run it (the breakout page's own default, shared/breakout-rules.js), and
+// of those one that can be silent for a 靜音 job (every removed model made no sound, so an old breakout draft or job is
+// 無聲); 靜音 = the first available model that can switch sound off; else the default.
+function retiredReplacements(env) {
+  const list = videoModels(env), rules = require("../shared/breakout-rules.js"), frame = rules.byPrice(rules.eligible(toolVideoModels(env, "breakout"))), runs = (m) => m.available !== false;
+  const silent = (m) => runs(m) && (!m.audio || m.canMute);
+  return { default: list[0], mute: list.find(silent) || list[0], breakout: frame.find(runs) || frame[0] || null, breakoutMute: frame.find(silent) || frame.find(runs) || frame[0] || null };
+}
+const replacementKind = (input) => (input?.operation === "breakout" ? (input?.settings?.audio === "靜音" ? "breakoutMute" : "breakout") : input?.settings?.audio === "靜音" ? "mute" : "default");
+// An input naming a retired model (an old job retried, an old saved setting), or a 破框 input naming a model that may no
+// longer run it (Kling 4.0 Flash, 2026-11-30): the same input on the model that replaces it, with the length fitted to
+// that model, and the one sentence the job shows (notice). null = nothing to replace.
+function replaceRetired(input, env) {
+  const id = input?.settings?.model ?? input?.model;
+  const breakout = input?.operation === "breakout", rules = require("../shared/breakout-rules.js");
+  const leftBreakout = breakout && typeof id === "string" && !rules.eligible(toolVideoModels(env, "breakout")).some((m) => m.id === id) && allVideoModels(env).find((m) => m.id === id);
+  if (typeof id !== "string" || !(Object.hasOwn(RETIRED_VIDEO_MODELS, id) || leftBreakout)) return null;
+  const vm = retiredReplacements(env)[replacementKind(input)];
+  if (!vm) return null; // no model keeps frame 1: validation refuses the job as before
+  const asked = Number(input.duration || input.settings?.duration || vm.defaultDurationSec);
+  const seconds = breakout ? rules.seconds(vm) : vm.durations.includes(asked) ? asked : vm.defaultDurationSec;
+  const next = { ...input, settings: { ...input.settings, model: vm.id, duration: seconds } };
+  if (input.model !== undefined) next.model = vm.id;
+  if (input.duration !== undefined) next.duration = seconds;
+  return { input: next, notice: (leftBreakout ? leftBreakout.label + " 不再用於破框，已改用 " : RETIRED_VIDEO_MODELS[id] + " 已停止服務，已改用 ") + vm.label + (seconds !== asked ? "（" + seconds + " 秒）" : "") };
 }
 // The one check of how many pictures a video run may carry; validate (before the job exists) and the run itself call it.
 // A first-frame run sends one picture as the frame; a second would turn every picture into a subject reference.
@@ -73,6 +127,10 @@ function capabilities(env, localTools) {
     provider,
     models: models(env),
     videoModels: videoModels(env), retiredVideoModels: RETIRED_VIDEO_MODELS,
+    // Per tool: its list including the rows only it may run (toolVideoModels); pages read it through shared/models.js list.
+    toolVideoModels: { breakout: toolVideoModels(env, "breakout") },
+    // The model id each kind of rerun of a retired model runs (replaceRetired): shared/models.js prices and names it.
+    retiredReplacements: Object.fromEntries(Object.entries(retiredReplacements(env)).map(([k, m]) => [k, m?.id ?? null])),
     // Top-level video limits = the default model; per-model limits are in videoModels.
     videoDurations: videoModels(env)[0].durations, videoRatios: videoModels(env)[0].ratios, videoQualities: ["720p"],
     // Top-level = the default model, like videoDurations; pages read each model's own maxImages.
@@ -109,8 +167,7 @@ function validate(input, type, env = process.env) {
   if (vm.requiresImage && !refs.length) throw Error(vm.label + " 需要一張參考圖當第一格畫面；請先加入圖片。");
   if (settings.quality && settings.quality !== "720p") throw Error("目前影片服務只支援 720p");
   if (settings.subtitle === "開") throw Error("字幕燒錄服務尚未接入，請先關閉自動字幕。");
-  // A saved 有聲 with a silent model is an old draft (before 2026-11-10 the setting did nothing): it runs as it always did.
-  if (settings.audio === "靜音" && vm.audio) throw Error(vm.label + " 一定有聲音；要無聲影片，請把模型換成沒有聲音的（例如 Veo 3.1 Fast）。");
+  if (settings.audio === "靜音" && vm.audio && !vm.canMute) throw muteError(vm, videoModels(env));
   if (settings.watermark && settings.watermark !== "不套用") throw Error("生成服務尚未支援浮水印；請在影片完成後使用浮水印工具。");
 }
 function imageDimensions(settings) {
@@ -122,4 +179,4 @@ function imageDimensions(settings) {
   const dimensions = imageOutputs[settings.quality]?.[settings.ratio];
   if (settings.imageLayout !== 'center-crop' || !Array.isArray(dimensions)) throw Error('圖片輸出設定無效'); return dimensions;
 }
-module.exports = { provider, models, videoModels, videoVendor, checkVideoImages, referenceList,RETIRED_VIDEO_MODELS, videoModelOf, toolCosts, capabilities, validate, imageOutputs, imageDimensions };
+module.exports = { provider, models, IMAGE_QUALITY, videoModels, toolVideoModels, videoVendor, checkVideoImages, referenceList, RETIRED_VIDEO_MODELS, replaceRetired, videoModelOf, toolCosts, capabilities, validate, imageOutputs, imageDimensions };

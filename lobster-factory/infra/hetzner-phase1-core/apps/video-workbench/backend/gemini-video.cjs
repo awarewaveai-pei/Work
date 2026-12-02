@@ -8,8 +8,10 @@ const MAX_VIDEO_BYTES = 80 * 1024 * 1024; // same cap as replicate-video.cjs
 // Pictures (aistudio.google.com/docs/omni "Image inputs", read 2026-11-27): "up to 6 reference images per request (up to
 // 3 images per character for up to 2 characters)". The model reads one picture by the prompt; two could also be read as
 // first and last frame, so two or more go with task "reference_to_video" (the workbench has no last-frame control).
+// breakout: may run 破框 (next-admin video-motion-models.ts header): given the post as its one picture it started on the
+// post in both 2026-11-30 runs; finishing checks that per job (backend/breakout.cjs firstFrameError).
 const MODELS = Object.freeze({
-  "gemini-omni-1.2-flash": Object.freeze({ defaultDurationSec: 8, durations: Object.freeze([4, 6, 8, 10, 15]), ratios: Object.freeze(["16:9", "9:16"]), requiresImage: false, maxReferenceImages: 6, audio: true }),
+  "gemini-omni-1.2-flash": Object.freeze({ defaultDurationSec: 8, durations: Object.freeze([4, 6, 8, 10, 15]), ratios: Object.freeze(["16:9", "9:16"]), requiresImage: false, maxReferenceImages: 6, audio: true, canMute: false, breakout: true }),
 });
 
 // 503 = nothing was sent (shared/runtime.js treats it as a safe rejection).

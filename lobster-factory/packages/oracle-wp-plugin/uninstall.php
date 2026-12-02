@@ -12,8 +12,9 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 	exit;
 }
 
-// The plugin is not loaded during uninstall: the tables come from Members\Store::KINDS and Daily\Store::TABLES.
+// The plugin is not loaded during uninstall: the tables come from Members\Store::KINDS, Members\Readings::TABLE and Daily\Store::TABLES.
 require_once __DIR__ . '/includes/Members/Store.php';
+require_once __DIR__ . '/includes/Members/Readings.php';
 require_once __DIR__ . '/includes/Daily/Store.php';
 require_once __DIR__ . '/includes/Daily/Runner.php';
 require_once __DIR__ . '/includes/Daily/Hooks.php';

@@ -1,5 +1,6 @@
 // The banner design: its State, the blank design, sizes (C5 multi-size, C11 multi-select), templates, the AI design
 // sanitizer and the colour helpers. Moved from BannerStudio.tsx (R2-B1); no React here.
+import type { ReactNode } from "react";
 import type { ComponentType } from "react";
 import {
   DEFAULT_CTA_SHADOW, DEFAULT_TEXT_SHADOW, loadImage,
@@ -7,10 +8,12 @@ import {
 } from "./banner-layers";
 import { applySemantic, dropPositions, semanticElems } from "./banner-layout";
 import type { GroundingOpts } from "./product-grounding";
-import { COMPOSITION, type LayoutSize } from "./composition";
+import { COMPOSITION, TEXT_POS_PRESETS, textPosOf, type LayoutSize, type TextPos } from "./composition";
 import type { BannerAiModel, PicArea } from "./banner-design";
 import { bgStatsFromColors, bgStatsFromPixels, mergeBgInfo, type BgInfo } from "./design-colors";
 import { modelTakesRatio, type StudioModel, type AspectRatio, type ModelAspectRatio } from "@/lib/studio/model-options";
+/** A banner image model (GPT 訂閱 = codex-image, scene-flow SUBSCRIPTION_MODEL). */
+export type BannerModel = StudioModel;
 import { resolveStylePrompt } from "../tarot/cards";
 
 // ---------------------------------------------------------------------------
@@ -43,13 +46,13 @@ export const PRESETS = {
 } as const satisfies Record<string, LayoutSize & { aspect: AspectRatio; wideAspect?: ModelAspectRatio; shape: "tall" | "square" | "wide"; use: string; where: string; star?: boolean; file?: string }>;
 export type PresetKey = keyof typeof PRESETS;
 /** The ratio a picture of size `k` is drawn at by `model`: its wider ratio when the model takes it, else its `aspect`. */
-export function pictureAspect(k: PresetKey, model: StudioModel): ModelAspectRatio {
+export function pictureAspect(k: PresetKey, model: BannerModel): ModelAspectRatio {
   const wide = wideAspectOf(k);
   return wide && modelTakesRatio(model, wide) ? wide : PRESETS[k].aspect;
 }
 const wideAspectOf = (k: PresetKey): ModelAspectRatio | undefined => { const p = PRESETS[k]; return "wideAspect" in p ? p.wideAspect : undefined; };
 /** Sizes of `keys` that would be drawn wider by a model that takes their wider ratio, but not by `model`. */
-export const narrowedSizes = (keys: readonly PresetKey[], model: StudioModel): PresetKey[] =>
+export const narrowedSizes = (keys: readonly PresetKey[], model: BannerModel): PresetKey[] =>
   keys.filter((k) => { const wide = wideAspectOf(k); return !!wide && pictureAspect(k, model) !== wide; });
 export const presetLabel = (k: PresetKey) => `${PRESETS[k].ratio} ${PRESETS[k].use}`;
 
@@ -93,7 +96,7 @@ export const FONT_PAIRS: { label: string; headline: string; body: string }[] = [
 export const COPY_TONES = ["促銷", "品牌形象", "活動", "教育"] as const;
 export type CopyTone = typeof COPY_TONES[number];
 export type BgMode   = "color" | "gradient" | "upload" | "ai";
-export type TextPos  = "top" | "center" | "bottom";
+export type { TextPos };
 export type ProductPos = "center" | "left" | "right" | "bottom-right";
 
 // ── Marketing / conversion element types ──
@@ -136,7 +139,7 @@ export interface State {
   aiBgVibe:          string;
   aiBgLighting:      string;   // 打光/構圖方向（與 subject/vibe 正交）
   aiBgStyle:         string;
-  aiBgModel:         StudioModel;
+  aiBgModel:         BannerModel;
   aiBgRefImage:      string | null;
   aiBgRefMode:       "none" | "ref";
   aiBgPromptOvr:     string;
@@ -178,6 +181,8 @@ export interface State {
   trustText:    string;  // 評論數 / 保固說明
   // export controls
   badgeScale:          number;
+  priceScale:          number;   // R4-K: own size x of the price row / CTA button (old designs: absent = 1)
+  ctaScale:            number;
   textScrimOpacity:    number;
   dimOverlayOpacity:   number;
   // background picture placement (dragged / wheel-zoomed on the preview): scale x "cover", centre offset / canvas size
@@ -279,6 +284,8 @@ export const INIT: State = {
   trustStars:   5,
   trustText:    "",
   badgeScale:          1.0,
+  priceScale:          1.0,
+  ctaScale:            1.0,
   textScrimOpacity:    0.5,
   dimOverlayOpacity:   0.45,
   bgImgScale: 1,
@@ -322,14 +329,16 @@ export const INIT: State = {
 /** The fields a size may set for itself; everything else (words, colours, images, fonts…) is shared by all sizes. */
 export const SIZE_KEYS = [
   "positions", "headlineSize", "subtextSize", "typeAuto", "letterSpacing", "bodyLetterSpacing", "productScale", "productPos",
-  "badgeScale", "textPos", "textAlignH", "badgePos", "logoPos", "bgImgScale", "bgImgX", "bgImgY", "logoScale", "logoAuto",
+  "badgeScale", "priceScale", "ctaScale", "textPos", "textAlignH", "badgePos", "logoPos", "bgImgScale", "bgImgX", "bgImgY", "logoScale", "logoAuto",
   // R3-C: 合成進場景 draws one picture per size at that size's ratio; a size without its own uses the main size's
   "bgImage", "bgImageHasProduct", "bgProductArea", "bgCanvasEdited",
 ] as const;
 export type SizePatch = Partial<Pick<State, (typeof SIZE_KEYS)[number]>>;
 export const pickSize = (st: State): SizePatch => Object.fromEntries(SIZE_KEYS.map((k) => [k, st[k]])) as SizePatch;
 /** The background fields a size may hold for itself (its own picture and where it sits). */
-const BG_SIZE_KEYS = ["bgImage", "bgImageHasProduct", "bgProductArea", "bgCanvasEdited", "bgImgScale", "bgImgX", "bgImgY"] as const satisfies readonly (typeof SIZE_KEYS)[number][];
+const BG_PIC_KEYS = ["bgImage", "bgImageHasProduct", "bgProductArea", "bgCanvasEdited"] as const satisfies readonly (typeof SIZE_KEYS)[number][];
+const BG_PLACE_KEYS = ["bgImgScale", "bgImgX", "bgImgY"] as const satisfies readonly (typeof SIZE_KEYS)[number][];
+const BG_SIZE_KEYS = [...BG_PIC_KEYS, ...BG_PLACE_KEYS] as const;
 // pictures are multi-MB data URLs: compare by reference first, never stringify one that is the same
 const sameField = (a: unknown, b: unknown) => a === b || (typeof a !== "string" && typeof b !== "string" && JSON.stringify(a) === JSON.stringify(b));
 
@@ -370,7 +379,12 @@ export function leaveSize(st: State): State {
   const back: State = { ...st, ...main, editingSize: null };
   const base = variantOf(back, key, false);
   const diff = SIZE_KEYS.filter((f) => !sameField(st[f], base[f]));
-  const keys = diff.some((f) => (OWN_TYPE as readonly string[]).includes(f)) ? [...new Set([...diff, ...OWN_TYPE])] : diff;
+  const held = st.sizeOverrides[key] ?? {};
+  const has = (g: readonly string[]) => diff.some((f) => g.includes(f));
+  const bgHas = (g: readonly string[]) => has(g) || g.some((f) => held[f as keyof SizePatch] !== undefined);
+  // R4-G: a background the size held or now differs in is kept: its own picture with its own placement, a placement
+  // whole -- a field equal to the main size's today must not start following the main size's next drag / picture
+  const keys = [...new Set([...diff, ...(has(OWN_TYPE) ? OWN_TYPE : []), ...(bgHas(BG_PIC_KEYS) ? BG_SIZE_KEYS : bgHas(BG_PLACE_KEYS) ? BG_PLACE_KEYS : [])])];
   const patch = Object.fromEntries(keys.map((f) => [f, st[f]])) as SizePatch;
   return { ...back, sizeOverrides: { ...st.sizeOverrides, [key]: patch } };
 }
@@ -387,6 +401,34 @@ function onMain(st: State, fn: (m: State) => State): State {
  *  Every bgImage write goes through this (withSharedBackground, withSizeBackgrounds, the canvas editor's return). */
 export function backgroundFields(image: string | null, hasProduct: boolean, area: PicArea | null, canvasEdited = false) {
   return { bgImage: image, bgImageHasProduct: hasProduct, bgProductArea: hasProduct ? area : null, bgCanvasEdited: hasProduct && canvasEdited, ...BG_PLACE_RESET };
+}
+/** R4-G / R4-I invariant: a write aimed at one size never changes what another size shows. A size without its own value
+ *  of a field shows the main size's, so before the main size alone changes `fields` (its own background, an element
+ *  edit) every picked size still inheriting them gets them written into its override as it shows them now. */
+export function pinInherited(m: State, fields: readonly (typeof SIZE_KEYS)[number][] = BG_SIZE_KEYS): State["sizeOverrides"] {
+  const sizeOverrides = { ...m.sizeOverrides };
+  if (!fields.length) return sizeOverrides;
+  for (const k of selectedSizes(m)) {
+    if (k === m.preset) continue;
+    const o: Record<string, unknown> = { ...sizeOverrides[k] };
+    const missing = fields.filter((f) => o[f] === undefined);
+    if (!missing.length) continue;
+    const v = variantOf(m, k);
+    for (const f of missing) o[f] = v[f];
+    sizeOverrides[k] = o as SizePatch;
+  }
+  return sizeOverrides;
+}
+/** R4-I: the one way a direct element edit on the size shown is written (drag, 回到自動排版, position / alignment buttons,
+ *  type / scale sliders, logo size, background drag / zoom / reset): it changes only that size. In a size tweak the live
+ *  state is that size; on the main size the other picked sizes first hold the size fields it changes (pinInherited) --
+ *  a type field is skipped, no other size inherits the main size's type (variantOf). Position-like fields drop the moved
+ *  elements' drags (applySemantic) so the button shows. Design-wide actions (templates, AI design) use applyLayout. */
+export function editShown(st: State, patch: Partial<State>): State {
+  const next = applySemantic(st, patch);
+  if (st.editingSize) return next;
+  const changed = SIZE_KEYS.filter((f) => !(OWN_TYPE as readonly string[]).includes(f) && !sameField(st[f], next[f]));
+  return { ...next, sizeOverrides: pinInherited(st, changed) };
 }
 /** R3-C: one background for every size (uploaded, generated, an AI 一鍵設計 scene picked): the main size gets it centred,
  *  every size's own picture and placement go, so each size crops this one. */
@@ -408,12 +450,13 @@ export interface BakedPicture { image: string; area: PicArea | null }
 /** R3-C: 合成進場景 per size over the `sizes` it ran for -- each size that got a picture holds it (centred) with its
  *  product area as its own background; a size of this run whose call failed loses its own background (an older run's
  *  picture and area are stale) and crops the main size's, whose product area maps onto it (R3-E). The main size's
- *  picture is the main design's; the main size failing keeps the main picture it had. */
+ *  picture is the main design's (the sizes inheriting it pinned first, pinInherited); the main size failing keeps the
+ *  main picture it had. */
 export function withSizeBackgrounds(st: State, pics: Partial<Record<PresetKey, BakedPicture>>, sizes: readonly PresetKey[]): State {
   const bg = (p: BakedPicture) => backgroundFields(p.image, true, p.area);
   return onMain(st, (m) => {
     const own = pics[m.preset];
-    const sizeOverrides = { ...m.sizeOverrides };
+    const sizeOverrides = own ? pinInherited(m) : { ...m.sizeOverrides };
     for (const k of sizes) {
       if (k === m.preset) continue;
       const p = pics[k];
@@ -423,6 +466,43 @@ export function withSizeBackgrounds(st: State, pics: Partial<Record<PresetKey, B
       sizeOverrides[k] = rest;
     }
     return { ...m, ...(own ? bg(own) : {}), bgMode: "ai", sizeOverrides, saved: false };
+  });
+}
+/** R4-G: the master on sizes picked after it was applied (`sizes`): each gets the picture explicitly with its placement
+ *  in `placed` (none = centred). Nothing else changes -- the main size and every other size keep what they show. */
+export function withMasterOnSizes(st: State, master: BakedPicture, placed: Partial<Record<PresetKey, Pick<State, "bgImgScale" | "bgImgX" | "bgImgY">>>,
+  sizes: readonly PresetKey[]): State {
+  return onMain(st, (m) => {
+    const sizeOverrides = { ...m.sizeOverrides };
+    for (const k of sizes) if (k !== m.preset) sizeOverrides[k] = { ...sizeOverrides[k], ...backgroundFields(master.image, true, master.area), ...placed[k] };
+    return { ...m, sizeOverrides, saved: false };
+  });
+}
+/** R4-E: the one write of a 16:9 master over the `sizes` it was applied to. A size in `placed` shows the master (the
+ *  product baked in at `master.area`) through its own placement -- no cropped copy, so it stays draggable / zoomable; a
+ *  size in `own` holds its own picture (a size drawn on its own), centred. Every size of the
+ *  run gets its placement written explicitly; one in neither (not croppable, waiting for its own drawing) shows the
+ *  master centred -- never the main size's placement, which is made for another ratio. A size showing the master
+ *  inherits the picture from the main size (one copy; a later shared background reaches it) unless the main size holds
+ *  its own picture; the main size drawn on its own later pins it first (withSizeBackgrounds -> pinInherited). */
+export function withMasterBackground(st: State, master: BakedPicture, placed: Partial<Record<PresetKey, Pick<State, "bgImgScale" | "bgImgX" | "bgImgY">>>,
+  own: Partial<Record<PresetKey, BakedPicture>>, sizes: readonly PresetKey[]): State {
+  const fields = (k: PresetKey): SizePatch => {
+    const o = own[k];
+    return o ? backgroundFields(o.image, true, o.area) : { ...backgroundFields(master.image, true, master.area), ...placed[k] };
+  };
+  return onMain(st, (m) => {
+    const sizeOverrides = { ...m.sizeOverrides }, mainOwn = !!own[m.preset];
+    // a size outside the run loses its own background too (picked later, it must not show an older picture)
+    for (const k of new Set([...Object.keys(sizeOverrides) as PresetKey[], ...sizes])) {
+      if (k === m.preset) continue;
+      const rest = { ...sizeOverrides[k] };
+      for (const f of BG_SIZE_KEYS) delete rest[f];
+      if (!sizes.includes(k)) { sizeOverrides[k] = rest; continue; }
+      const f = fields(k);
+      sizeOverrides[k] = { ...rest, ...(own[k] || mainOwn ? f : { bgImgScale: f.bgImgScale, bgImgX: f.bgImgX, bgImgY: f.bgImgY }) };
+    }
+    return { ...m, ...fields(m.preset), bgMode: "ai", sizeOverrides, saved: false };
   });
 }
 /** R3-C: the background a picked AI 一鍵設計 candidate becomes. It has the product baked in only when it was drawn with
@@ -455,9 +535,11 @@ export function selectedSizes(st: State): PresetKey[] {
 }
 /** The size shown and edited now. */
 export const editingSizeOf = (st: State): PresetKey => st.editingSize?.key ?? st.preset;
-/** Make picked size `k` the main one (the old main size was dropped): the design as it looked at `k` becomes the main design. */
+/** Make picked size `k` the main one (the old main size was dropped): the design as it looked at `k` becomes the main design.
+ *  The other sizes inheriting the old main background keep it (pinInherited): `k`'s own picture must not reach them. */
 export function promoteMain(st: State, k: PresetKey, dropped: PresetKey): State {
-  const m = leaveSize(st);
+  const left = leaveSize(st);
+  const m = { ...left, sizeOverrides: pinInherited(left) };
   const v = variantOf(m, k);
   const sizeOverrides = { ...m.sizeOverrides };
   delete sizeOverrides[k];
@@ -500,7 +582,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "sale-blast", label: "促銷爆款", icon: "🔥",
     patch: {
-      textPos: "center", textAlignH: "left", productPos: "right",
+      textPos: TEXT_POS_PRESETS.center, textAlignH: "left", productPos: "right",
       textColor: "#ffffff", textScrim: true, textOutline: true, dimOverlay: false,
       ctaText: "立即選購", ctaBg: "#ff5a5f", ctaTextColor: "#ffffff",
       badgeText: "限時優惠", badgeStyle: "burst", badgeColor: "#e11d48", badgePos: "tr",
@@ -510,7 +592,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "luxury-min", label: "極簡精品", icon: "🤍",
     patch: {
-      textPos: "center", textAlignH: "center", productPos: "center",
+      textPos: TEXT_POS_PRESETS.center, textAlignH: "center", productPos: "center",
       textColor: "#ffffff", textScrim: false, textOutline: false, dimOverlay: true,
       ctaText: "了解更多", ctaBg: "#ffffff", ctaTextColor: "#111111",
       badgeText: "", showPrice: false, trustType: "none",
@@ -519,7 +601,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "urgency", label: "限時搶購", icon: "⏰",
     patch: {
-      textPos: "bottom", textAlignH: "center", productPos: "center",
+      textPos: TEXT_POS_PRESETS.bottom, textAlignH: "center", productPos: "center",
       textColor: "#ffffff", textScrim: true, textOutline: true, dimOverlay: false,
       ctaText: "馬上搶購", ctaBg: "#f59e0b", ctaTextColor: "#111111",
       badgeText: "限時優惠", badgeStyle: "ribbon", badgeColor: "#dc2626", badgePos: "tl",
@@ -529,7 +611,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "festive-gift", label: "節慶禮物", icon: "🎁",
     patch: {
-      textPos: "center", textAlignH: "center", productPos: "left",
+      textPos: TEXT_POS_PRESETS.center, textAlignH: "center", productPos: "left",
       textColor: "#fff7ed", textScrim: true, textOutline: true, dimOverlay: false,
       ctaText: "選購禮物", ctaBg: "#be123c", ctaTextColor: "#ffffff",
       badgeText: "母親節限定", badgeStyle: "pill", badgeColor: "#be123c", badgePos: "tr",
@@ -539,7 +621,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "brand-hero", label: "形象主視覺", icon: "✦",
     patch: {
-      textPos: "center", textAlignH: "center", productPos: "center",
+      textPos: TEXT_POS_PRESETS.center, textAlignH: "center", productPos: "center",
       textColor: "#ffffff", textScrim: false, textOutline: true, dimOverlay: true,
       ctaText: "探索系列", ctaBg: "#111827", ctaTextColor: "#ffffff",
       badgeText: "", showPrice: false, trustType: "none",
@@ -548,7 +630,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "social-promo", label: "社群貼文", icon: "📱",
     patch: {
-      textPos: "bottom", textAlignH: "left", productPos: "right",
+      textPos: TEXT_POS_PRESETS.bottom, textAlignH: "left", productPos: "right",
       textColor: "#ffffff", textScrim: true, textOutline: true, dimOverlay: false,
       ctaText: "點我下單", ctaBg: "#6366f1", ctaTextColor: "#ffffff",
       badgeText: "熱賣中", badgeStyle: "pill", badgeColor: "#6366f1", badgePos: "tl",
@@ -563,7 +645,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "opener-center", label: "片頭：大標題置中", icon: "🎬", group: "opener", fit: 0.1,
     patch: {
-      textPos: "center", textAlignH: "center",
+      textPos: TEXT_POS_PRESETS.center, textAlignH: "center",
       textScrim: false, textOutline: true, dimOverlay: true, brandBar: false,
       ctaText: "", badgeText: "", showPrice: false, trustType: "none",
     },
@@ -571,7 +653,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "opener-title-sub", label: "片頭：標題＋副標", icon: "🎞", group: "opener", fit: 0.1,
     patch: {
-      textPos: "center", textAlignH: "center",
+      textPos: TEXT_POS_PRESETS.center, textAlignH: "center",
       textScrim: true, textOutline: true, dimOverlay: false, brandBar: false,
       ctaText: "", badgeText: "", showPrice: false, trustType: "none",
     },
@@ -579,7 +661,7 @@ export const TEMPLATES: { key: string; label: string; icon: string; patch: Parti
   {
     key: "opener-left-bar", label: "片頭：左對齊大字＋品牌色條", icon: "▍", group: "opener", fit: 0.1,
     patch: {
-      textPos: "center", textAlignH: "left",
+      textPos: TEXT_POS_PRESETS.center, textAlignH: "left",
       textScrim: false, textOutline: true, dimOverlay: true, brandBar: true,
       ctaText: "", badgeText: "", showPrice: false, trustType: "none",
     },
@@ -596,20 +678,27 @@ export function templatePatch(t: (typeof TEMPLATES)[number], preset: PresetKey):
   return { ...base, balanceTitle: true, typeAuto: false, headlineSize, subtextSize: Math.round(headlineSize * 0.42) };
 }
 
-/** Every position button and template goes through here (R2-A applySemantic): the elements the patch moves lose their
- *  drag, so the button always shows. Tweaking a size = only that size's drags go. On the main size, a size tweak that
- *  does not set the field itself inherits the new value, so its drags of those elements go too. */
+/** Every template and AI 一鍵設計 layout goes through here (R2-A applySemantic): the elements the patch moves lose their
+ *  drag, so the layout always shows. A design-wide layout reaches every size (R4-I): it is applied to the main design
+ *  (a size tweak ended first, reopened after), and each size's own value of a field the patch sets goes (a field
+ *  editShown pinned included) with its drags of the moved elements -- where the main value then shows: a size whose
+ *  group layout sets the field (variantOf) keeps its own, and type stays each size's own. Element edits use editShown. */
 export function applyLayout(st: State, patch: Partial<State>): State {
-  const next = applySemantic(st, patch);
-  if (st.editingSize) return next;
-  const sizeOverrides = { ...st.sizeOverrides };
-  for (const k of Object.keys(sizeOverrides) as PresetKey[]) {
-    const o = sizeOverrides[k];
-    if (!o?.positions) continue;
-    const inherited = Object.fromEntries(Object.keys(patch).filter((f) => !(f in o)).map((f) => [f, true]));
-    sizeOverrides[k] = { ...o, positions: dropPositions(o.positions, semanticElems(inherited)) };
-  }
-  return { ...next, sizeOverrides };
+  return onMain(st, (m) => {
+    const next = applySemantic(m, patch);
+    const fields = SIZE_KEYS.filter((f) => f in patch && !(OWN_TYPE as readonly string[]).includes(f));
+    const sizeOverrides = { ...m.sizeOverrides };
+    for (const k of Object.keys(sizeOverrides) as PresetKey[]) {
+      const held = sizeOverrides[k] ?? {}, o: SizePatch = { ...held };
+      for (const f of fields) delete o[f];
+      const shown = variantOf({ ...next, sizeOverrides: { ...sizeOverrides, [k]: o } }, k);
+      const reached = fields.filter((f) => sameField(shown[f], next[f]));
+      for (const f of fields) if (!reached.includes(f) && held[f] !== undefined) (o as Record<string, unknown>)[f] = held[f];
+      if (o.positions) o.positions = dropPositions(o.positions, semanticElems(Object.fromEntries(reached.map((f) => [f, true]))));
+      sizeOverrides[k] = o;
+    }
+    return { ...next, sizeOverrides };
+  });
 }
 
 export const BG_PLACE_RESET = { bgImgScale: 1, bgImgX: 0, bgImgY: 0 } as const satisfies Partial<State>;
@@ -727,7 +816,7 @@ export function sanitizeDesign(raw: Record<string, unknown>): Partial<State> {
   if (typeof raw.trustStars === "number") assign("trustStars", Math.max(1, Math.min(5, Math.round(raw.trustStars))));
   assign("trustText", str(raw.trustText));
   assign("accentHighlight", bool(raw.accentHighlight));
-  assign("textPos", enumOf<TextPos>(raw.textPos, ["top", "center", "bottom"]));
+  assign("textPos", textPosOf(raw.textPos));
   assign("textAlignH", enumOf<TextAlignH>(raw.textAlignH, ["left", "center", "right"]));
   assign("aiBgSubject", str(raw.aiBgSubject));
   assign("aiBgVibe", str(raw.aiBgVibe));
@@ -819,12 +908,22 @@ export async function measureBackground(st: State, sizes: readonly PresetKey[]):
   return { ...bgStatsFromColors("color", st.bgColor), mode: st.bgMode };
 }
 
+/** The typed scene blocks (subject, vibe, lighting, style), joined; "" = none. */
+const sceneBlocks = (s: State): string => {
+  const styleStr = s.aiBgStyle ? resolveStylePrompt(s.aiBgStyle) : "";
+  return [s.aiBgSubject.trim(), s.aiBgVibe.trim(), s.aiBgLighting.trim(), styleStr].filter(Boolean).join(", ");
+};
 /** The AI background prompt: the typed override, else the blocks (subject, vibe, lighting, style) joined. */
 export function aiBgPromptOf(s: State): string {
   if (s.aiBgPromptTouched) return s.aiBgPromptOvr;
-  const styleStr = s.aiBgStyle ? resolveStylePrompt(s.aiBgStyle) : "";
-  const parts = [s.aiBgSubject.trim(), s.aiBgVibe.trim(), s.aiBgLighting.trim(), styleStr].filter(Boolean);
-  return parts.length ? parts.join(", ") + ", banner background image" : "";
+  const blocks = sceneBlocks(s);
+  return blocks ? blocks + ", banner background image" : "";
+}
+/** R4-H: the scene text every candidate of both entries (AI 一鍵設計, 畫面「AI 合成進場景」) is drawn from: the typed
+ *  scene (override or blocks) + the design topic (copyBrief) when there is one -- the scene must follow the topic. */
+export function sceneTextOf(s: State): string {
+  const scene = (s.aiBgPromptTouched ? s.aiBgPromptOvr : sceneBlocks(s)).trim(), topic = s.copyBrief.trim();
+  return [scene, topic && `The scene must fit this design topic: ${topic}`].filter(Boolean).join(". ");
 }
 
 // Calls a design door does not serve: AI copy and one-click design bill video.script through /api/tools/script-forge
@@ -833,7 +932,13 @@ export function aiBgPromptOf(s: State): string {
 export interface BannerStaffApi {
   /** The text model's streamed answer to `prompt` (the script-forge response). */
   /** One task of the server's banner module (lib/script-forge/modules.ts): the prompt is built there, not here. */
-  scriptForge(task: "design" | "copy", fields: Record<string, unknown>, model: BannerAiModel): Promise<Response>;
+  scriptForge(task: "design" | "copy", fields: Record<string, unknown>, model: BannerAiModel, route?: BannerTextRoute): Promise<Response>;
   /** Card R3: which client's 我的設計 存到圖庫 saves into (staff work for a customer); null = 自用 (the default org). */
   SaveOrgPicker: ComponentType<{ selected: string | null; onPick(orgId: string | null, name?: string): void }>;
+  /** R4-L 「GPT 訂閱生圖」: true only for the operator, decided by the server page (lib/tarot/subscription-owner.ts). */
+  subscriptionOwner: boolean;
+  /** The 文字 AI 走法 buttons (staff page only: a design door may not reach the subscription APIs). */
+  routeControl(route: BannerTextRoute, onChange: (r: BannerTextRoute) => void, disabled: boolean): ReactNode;
 }
+/** Where banner copy / design are written (operator 2026-11-30: 【API】【Claude 訂閱】【Codex 訂閱】【GPT 訂閱】). */
+export type BannerTextRoute = "api" | "claude" | "codex" | "gpt";

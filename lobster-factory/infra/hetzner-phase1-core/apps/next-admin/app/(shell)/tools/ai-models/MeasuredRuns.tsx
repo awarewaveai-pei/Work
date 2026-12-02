@@ -28,6 +28,8 @@ type Group = {
   /** A test that renders its own results (it carries its own summary, so the header shows no facts/conclusion). */
   body?: React.ReactNode;
   image?: { src: string; alt: string; caption: string };
+  /** The exact prompts sent, shown in collapsed blocks under the rows. */
+  prompts?: { label: string; text: string }[];
   /** The full bake-off page, embedded in a sandboxed iframe from the staff-only bakeoff route. */
   page?: BakeoffSlug;
 };
@@ -46,6 +48,34 @@ const W5 = "2026-11-14（續5）破框：入口邊開格、照參考改寫提示
 const ART = "agency-os/reports/model-bakeoff/2026-11-article/（key.json、editor-review.md）";
 
 const ARTIMG = "agency-os/reports/model-bakeoff/2026-11-article-image/（runs.json、image-bakeoff.html）";
+
+// Prompts of the 2026-11-30 story-video runs, verbatim from the run scripts (D:\tmp\video-story-test\prompts\run4.py, real2.py, real1.py).
+const PAPERCUT_STYLE = "Hand-cut paper art, single sheet scissored and knifed into flat silhouettes and hollowed lattice patterns, tiny fibers feathering the cut edges, layers casting faint shadow. Flat folk ornament built from interlocking solids and holes. Cinnabar red, paper white, black, gold, blue-green. Folk-inspired, flat, decorative.";
+const PAPERCUT_PROMPT = [
+  `Art style: ${PAPERCUT_STYLE} Every frame of the whole video is drawn in this art style.`,
+  "Every frame, from the first to the last, is a full-bleed 16:9 shot of the scene described below with the character in it, with no black bars, no split screen and no text.",
+  "{圖1} is the design sheet of the character Xiao Ye: keep her face, black shoulder-length bob, cream oversized sweater, dark trousers and the dark blue tarot card with gold stars. {圖2} shows the paper-cut art style and texture to use. The sheets' plain backgrounds and layouts are not part of the picture and are replaced entirely by the scene.",
+  "Scene: at night by the window, Xiao Ye brings the tarot card close to her chest; fine gold light rises from the card face, gold stars lift off the card one by one as if carried by an unseen wind and drift out along the window; the dark room is cut by starlight into layered paper-like edges of light and shadow, mysterious and gentle.",
+  "Sound: quiet night room tone, a soft rustle of paper, a gentle twinkling chime as the stars drift away. No speech, no singing.",
+].join("\n");
+const LIVE_PROMPT = [
+  "Art style: photorealistic live-action film, shot on a cinema camera, natural skin texture, real room, soft practical lighting. Every frame of the whole video is live-action, not animation or illustration.",
+  "Every frame, from the first to the last, is a full-bleed 16:9 shot of the scene described below with the character in it, with no black bars, no split screen and no text.",
+  "{圖1} is the design sheet of the character Xiao Ye: keep her face, black shoulder-length bob with bangs, cream oversized sweater, dark trousers and the dark blue tarot card with a gold star. The sheet's plain background and layout are not part of the picture and are replaced entirely by the scene.",
+  "Scene: at night by the window of her small apartment, Xiao Ye brings the tarot card close to her chest; fine gold light rises from the card face, small glowing gold stars lift off the card one by one as if carried by an unseen wind and drift out of the open window into the night sky over the city; the dark room is lit softly by the starlight, mysterious and gentle.",
+  "Sound: quiet night room tone, distant city hum, a gentle twinkling chime as the stars drift away. No speech, no singing.",
+].join("\n");
+const FLUX_PROMPT = "Turn this illustration into a photorealistic studio photograph of a real young East Asian woman: same black shoulder-length bob with bangs, same cream oversized knit sweater, dark wide trousers, white sneakers, holding the same dark blue tarot card with a gold star. Full body, standing, plain light background, natural skin texture, soft studio light, 50mm photo. Not an illustration.";
+const REF_SYNTAX = "{圖1}／{圖2} 的寫法：Seedance 2.0 [Image1]／[Image2]；Kling 4.0 Flash @image_1／@image_2；Kling 3.0 Omni <<<image_1>>>／<<<image_2>>>；Gemini Omni「The first reference image」（只有一張時寫 The reference image）。";
+const STORY_SRC_P = "監工直呼 Replicate／Google API，prediction id 在 D:\\tmp\\video-story-test\\sound-test\\runs.json；實扣＝操作者貼的 Replicate 帳單；2026-11-29 列＝WORKLOG 2026-11-29 影片工作台故事片人物一致批 0–3";
+const BREAKOUT_SRC = "監工直呼 Replicate／Google API，prediction id 與用量在 D:\\tmp\\video-story-test\\breakout-test\\w13\\runs.json；Replicate＝計費秒數×頁面標價（Seedance US$0.09／秒、Kling US$0.094／秒）；Gemini＝回應用量×GEMINI_VIDEO_RATES（估算）";
+const BREAKOUT_ASK_X = "小夜主圖（插畫，無真人）做成 IG 貼文；主角小夜拿著塔羅牌從照片走出來、往下越過按讚列；5 秒、720p、9:16";
+const BREAKOUT_ASK_L = "沒有人的拿鐵照片（重新生成的，不是 11-15 那張）做成 IG 貼文；鯊魚往下衝出照片；5 秒、720p、9:16";
+const BREAKOUT_PROMPT_X = "Locked-off screen recording of one social media post, framed as the first frame throughout; no camera move, zoom, scroll or cut. Only the photo is a live 3D scene: the subject — 照片裡的女孩小夜拿著塔羅牌，從照片裡走出來，往下跨過按讚列 — (in the photo or emerging from it) bursts out through the photo's border in full 3D toward the viewer, covering part of the interface below. Realistic scale and perspective, lighting matching the photo; debris or motion blur only at the photo edge. The interface (header, icons, likes, caption, navigation) is a flat printed layer frozen pixel for pixel from the first frame: same words, numbers and icons, no new text or logo, hidden only where the subject passes in front. Still for one second, then a sudden fast breakout, then a slow push toward the viewer.";
+const BREAKOUT_PROMPT_L = "Locked-off screen recording of one social media post, framed as the first frame throughout; no camera move, zoom, scroll or cut. Only the photo is a live 3D scene: the subject — 一隻鯊魚張大嘴，捲著浪花從照片裡往下朝鏡頭衝出來 — (in the photo or emerging from it) bursts out through the photo's border in full 3D toward the viewer, covering part of the interface below. Realistic scale and perspective, lighting matching the photo; debris or motion blur only at the photo edge. The interface (header, icons, likes, caption, navigation) is a flat printed layer frozen pixel for pixel from the first frame: same words, numbers and icons, no new text or logo, hidden only where the subject passes in front. Still for one second, then a sudden fast breakout, then a slow push toward the viewer.";
+const STORY_SRC_L = "監工直呼 API，D:\\tmp\\video-story-test\\real-test\\runs.json；Kling 實扣＝頁面標價 US$0.094/秒×5 秒";
+const STORY_ASK_P = "專案「實測｜深夜的塔羅牌」鏡頭 2（小夜拿塔羅牌近胸前、金星飄出窗外），兩張角色圖（立繪＋剪紙風），同一段英文提示詞，5 秒、720p、16:9、要求有聲";
+const STORY_ASK_L = "同一鏡頭，只用一張真人照片立繪當角色圖，真人風英文提示詞，5 秒、720p、16:9、要求有聲";
 
 const GROUPS: Group[] = [
   {
@@ -117,17 +147,73 @@ const GROUPS: Group[] = [
     category: "video",
     title: "破框貼文動畫",
     question: "哪一個影片模型能讓主角乾淨衝出貼文照片框？",
-    conclusion: "還沒有可提供的模型：唯一乾淨衝出框的 Seedance 是中國模型，不採用；Veo 3.1 Fast 還沒測。",
-    intro: "同一個流程（IG 貼文、照片當第一格、5 秒、9:16），主角要往下衝出照片。貼文文字列由我們鎖定。",
+    conclusion: "破框工具可選 Gemini Omni、Seedance 2.0 Fast、Seedance 2.0 Mini（2026-11-30 起）：三個都衝出過照片框；Kling 4.0 Flash 兩次都沒衝出，已從破框拿掉。Seedance 會重畫介面，工具收尾時把頭像、按讚列、導覽列蓋回工具畫的那版；Gemini 沒有第一格（照片當參考圖），影片第一格不是貼文時不鎖定、照原樣交付並註明。",
+    intro: "同一個流程（IG 貼文、照片當第一格、5 秒、9:16），主角要往下衝出照片。貼文文字列由我們鎖定。2026-11-30 六支：直接呼叫供應商 API，結果是模型原始輸出（沒經過工具的鎖定還原）；貼文畫面照工具版型重畫，提示詞用工具的 breakout-rules prompt()；Seedance 無聲，Kling、Gemini 有聲（關不掉）。",
     rows: [
+      { date: "2026-11-30", model: "Seedance 2.0 Mini（小夜，破框頁）", asked: "破框頁實跑：小夜照片、IG 貼文 9:16、生成音效，主角往下越過按讚列（job 159f9465）", money: "實扣 NT$14.4（US$0.45＝標價）",
+        result: "衝出 ✓：第 60 格越過按讚列。介面被改 ✗（修之前）：第 30 格起頭像「A」變人臉、空心愛心變紅、導覽列圖示換掉、多一條進度條。原因：模型把整張貼文放大 2%、整層調灰，工具把每一格都當成主角進來而全部放行。修好後用同一支影片重跑收尾：頭像、愛心、導覽列每一格都是工具畫的那版，越過按讚列的腿照影片顯示。",
+        src: "線上 job 159f9465（org 39ad4149）；修前修後抽格 D:\\tmp\\video-story-test\\breakout-test\\w14\\before-after.jpg", plain: true },
+      { date: "2026-11-30", model: "Gemini Omni（小夜）", asked: BREAKOUT_ASK_X, money: "約 NT$11.3（照用量估算）", result: "照片不是第一格（只能當參考圖），但第 0 格跟貼文一樣。照片變成牆上的畫框，玻璃碎開，小夜走出來，到第 119 格蓋過圖示列和文字；沒被蓋到的標題、按讚數、文字沒變。", src: BREAKOUT_SRC, plain: true, verdict: "good" },
+      { date: "2026-11-30", model: "Seedance 2.0 Mini（小夜）", asked: BREAKOUT_ASK_X, money: "NT$14.4（計費 5 秒×標價）", result: "小夜衝出照片框、往下越過按讚列；但第 60 格起模型重畫了介面（紅色愛心、換了導覽列圖示），之後鏡頭推到只剩她的腿。", src: BREAKOUT_SRC, plain: true },
+      { date: "2026-11-30", model: "Kling 4.0 Flash（小夜）", asked: BREAKOUT_ASK_X, money: "NT$15.0（計費 5.04 秒×標價）", result: "沒衝出：小夜一直在照片裡，只是照片內放大。貼文介面每一格都沒變。", src: BREAKOUT_SRC, plain: true, verdict: "bad" },
+      { date: "2026-11-30", model: "Gemini Omni（拿鐵）", asked: BREAKOUT_ASK_L, money: "約 NT$11.3（照用量估算）", result: "照片不是第一格（只能當參考圖）。鯊魚從咖啡杯衝出照片框；但第 30 格起頂端多了一條新標題列（帳號名＋台北市）和輪播點，第 90 格起水花蓋滿下方的文字列和導覽列。", src: BREAKOUT_SRC, plain: true, control: true },
+      { date: "2026-11-30", model: "Seedance 2.0 Mini（拿鐵）", asked: BREAKOUT_ASK_L, money: "NT$14.4（計費 5 秒×標價）", result: "鯊魚衝出照片框、往下蓋過按讚列；但第 30 格起模型重畫了介面（紅色愛心、換了導覽列圖示、帳號名變 café、留言列字變了）。", src: BREAKOUT_SRC, plain: true, control: true },
+      { date: "2026-11-30", model: "Kling 4.0 Flash（拿鐵）", asked: BREAKOUT_ASK_L, money: "NT$15.0（計費 5.04 秒×標價）", result: "沒衝出：鯊魚從咖啡杯冒出、越來越大，但一直在照片框裡。貼文介面每一格都沒變。", src: BREAKOUT_SRC, plain: true, control: true, verdict: "bad" },
       { date: "2026-11-13/14", model: "Runway Gen-4 Turbo", asked: "照片裡的主角衝出貼文框，真跑 5 次", money: "實扣 NT$8.00，標價 NT$8.00（一致）",
         result: "5 次主角都沒離開照片。文字列「12.4K／389／127」在第 0／30／60／90／119 格完全相同（有鎖定時）。", src: W5, verdict: "bad" },
       { date: "2026-11-15", model: "Luma Ray 3.2", asked: "同一個流程，從工具頁面送出", money: "實扣 NT$9.60，標價 NT$9.60（一致）", result: "鯊魚出現了，但沒有乾淨衝出照片框，後段變成一層霧蓋過貼文。同一天另用全英文提示詞直接在 Replicate 跑一次：第 30 格衝出照片框，之後模型把貼文下方的文字整塊抹掉（這次扣款沒對帳）。", src: "Replicate 帳單畫面與各次 prediction 回應（WORKLOG 沒寫）", verdict: "bad", plain: true },
       { date: "2026-11-15", model: "Grok Imagine Video", asked: "5 秒、720p、9:16，用有人物的貼文照片", money: "估約 NT$11.20（依模型頁牌價估，實扣沒對帳）", result: "接受有人物的照片。鯊魚的鰭越過照片下緣，蓋到圖示列。", src: "Replicate 帳單畫面與各次 prediction 回應（WORKLOG 沒寫）", verdict: "bad", plain: true },
-      { date: "2026-11-15", model: "Seedance 2.0 Fast（不採用：中國模型）", asked: "同一個流程，兩次", money: "第一次沒收費；第二次帳單約 NT$24.00", result: "第一次失敗（E005）：照片裡有看起來像真人的人物。第二次用沒有人的拿鐵照片，5 秒、720p、無聲，鯊魚乾淨地衝出照片框。因為是中國模型，不提供給使用者。", src: "Replicate 帳單畫面與各次 prediction 回應（WORKLOG 沒寫）", verdict: "bad", plain: true },
+      { date: "2026-11-15", model: "Seedance 2.0 Fast", asked: "同一個流程，兩次", money: "第一次沒收費；第二次帳單約 NT$24.00", result: "第一次失敗（E005）：照片裡有看起來像真人的人物。第二次用沒有人的拿鐵照片，5 秒、720p、無聲，鯊魚乾淨地衝出照片框。2026-11-30 起接進破框工具（只用在破框）。", src: "Replicate 帳單畫面與各次 prediction 回應（WORKLOG 沒寫）", verdict: "good", plain: true },
       { date: "尚未實測", model: "Veo 3.1 Fast", asked: "—", money: "—", result: "還沒跑。", src: W5, verdict: "todo" },
     ],
-    image: { src: "/guides/breakout-frames.jpg", alt: "Runway 破框貼文動畫的第 0、30、60、90、119 格", caption: "Runway 第 5 次：第 0／30／60／90／119 格。照片裡的鯊魚一直在照片內，下方文字列每一格都一樣。" },
+    image: { src: "/guides/breakout-2026-11-30.jpg", alt: "2026-11-30 破框貼文動畫六支的第 0、30、60、90、119 格", caption: "2026-11-30 六支：每列一張照片＋一個模型，第 0／30／60／90／119 格。" },
+    prompts: [
+      { label: "送出的提示詞：小夜（breakout-rules prompt() 組出）", text: BREAKOUT_PROMPT_X },
+      { label: "送出的提示詞：拿鐵（breakout-rules prompt() 組出）", text: BREAKOUT_PROMPT_L },
+    ],
+  },
+  {
+    key: "story-papercut",
+    category: "video",
+    title: "故事片・剪紙風",
+    question: "專案畫風是剪紙時，哪個影片模型能用角色圖生出「同一個人＋剪紙風＋有聲音」？",
+    conclusion: "剪紙風用 Seedance 2.0 Mini（畫風最準、5 秒 NT$14.4）；Gemini Omni 最便宜、最照描述，但畫風變柔和插畫。",
+    intro: "2026-11-30，直接呼叫供應商 API（不經工作台）。專案「實測｜深夜的塔羅牌」鏡頭 2（小夜把塔羅牌拿近胸前，金色星星從牌上飄出窗外），兩張角色圖（小夜立繪＋剪紙風那張），同一段英文提示詞，5 秒、720p、16:9、要求有聲。五支都有音軌。另列 2026-11-29 在工作台裡跑的五支（提示詞不同，做為對照）。",
+    rows: [
+      { date: "2026-11-30", model: "Gemini Omni", asked: STORY_ASK_P, money: "約 NT$11.5（照用量估算）", result: "最照描述（開窗、星星飄出），人物一致、有聲；畫風是柔和插畫，只有窗框和牆上掛飾有剪紙花樣。", src: STORY_SRC_P, plain: true },
+      { date: "2026-11-30", model: "Seedance 2.0 Mini", asked: STORY_ASK_P, money: "實扣 NT$14.4", result: "剪紙風、人物一致、有聲；背景幾乎照抄剪紙那張角色圖，旁邊多了窗簾。", src: STORY_SRC_P, plain: true, verdict: "good" },
+      { date: "2026-11-30", model: "Kling 4.0 Flash", asked: STORY_ASK_P, money: "實扣 NT$15.0", result: "人物一致、動作最自然、有聲；完全不是剪紙風（一般動畫）。", src: STORY_SRC_P, plain: true },
+      { date: "2026-11-30", model: "Seedance 2.0 Mini（工作台，4 秒）", asked: "工作台內：專案「實測｜深夜的塔羅牌」鏡頭 2「用角色圖直接生」，4 秒（job 3005a6ed）", money: "實扣 NT$11.5（US$0.36＝標價）", result: "剪紙風、人物一致、有聲。", src: "線上 job 3005a6ed；agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md 批 5", plain: true },
+      { date: "2026-11-30", model: "Seedance 2.0 Fast", asked: STORY_ASK_P, money: "實扣 NT$24.0", result: "把剪紙角色圖當成牆上的一幅畫，左右兩側黑，人物站在畫裡。", src: STORY_SRC_P, plain: true, verdict: "bad" },
+      { date: "2026-11-30", model: "Kling 3.0 Omni", asked: STORY_ASK_P, money: "實扣 NT$36.2", result: "背景剪紙、人物偏立體、拍成近景；最貴。", src: STORY_SRC_P, plain: true },
+      { date: "2026-11-29", model: "Runway Gen-4 Turbo", asked: "工作台內：從鏡頭畫面開始，5 秒", money: "實扣 NT$8.0", result: "從鏡頭畫面開始 5 秒：幾乎不動，畫風完全保留，沒有聲音。", src: STORY_SRC_P, plain: true, control: true },
+      { date: "2026-11-29", model: "Gemini Omni（2 張角色圖，6 秒）", asked: "工作台內：用角色圖直接生，6 秒", money: "實扣 NT$13.8", result: "專案「用角色圖直接生」第一支成功。", src: STORY_SRC_P, plain: true, control: true },
+      { date: "2026-11-29", model: "Gemini Omni（3 張參考圖，8 秒）", asked: "工作台內：3 張參考圖，8 秒", money: "實扣 NT$18.4", result: "人物全程一致、動作多，畫風偏立體紙雕。", src: STORY_SRC_P, plain: true, control: true },
+      { date: "2026-11-29", model: "Veo 3.1（2 張角色圖，8 秒）", asked: "工作台內：2 張角色圖，8 秒", money: "實扣 NT$51.2", result: "第 0–2 秒是角色設定圖本身加黑邊，之後才是剪紙場景；已修（W8）。", src: STORY_SRC_P, plain: true, verdict: "bad", control: true },
+      { date: "2026-11-29", model: "Veo 3.1（修黑邊後）", asked: "工作台內：修掉開頭黑邊後重跑", money: "實扣 NT$51.2", result: "開頭正常，但剪紙專案變真人實拍；提示詞已改（W9），尚未重測。", src: STORY_SRC_P, plain: true, verdict: "bad", control: true },
+    ],
+    image: { src: "/guides/story-papercut-frames.jpg", alt: "剪紙風故事片五個模型的畫面", caption: "2026-11-30 五支：每列一個模型，每秒一格。" },
+    prompts: [
+      { label: "送出的提示詞（2026-11-30 五支，英文原文）", text: `${REF_SYNTAX}\n\n${PAPERCUT_PROMPT}` },
+    ],
+  },
+  {
+    key: "story-live",
+    category: "video",
+    title: "故事片・真人風",
+    question: "要真人風格時，哪個影片模型能用真人照片的角色圖生出同一個人？",
+    conclusion: "真人風用 Gemini Omni（最像真人、最照描述、5 秒約 NT$11.4）；Seedance 不收真人照片角色圖。",
+    intro: "2026-11-30，先用 FLUX Kontext Pro 把小夜插畫立繪轉成真人照片立繪（約 NT$1.3），再用它當唯一一張角色圖，同一鏡頭、真人風提示詞，5 秒、720p、要求有聲。",
+    rows: [
+      { date: "2026-11-30", model: "Seedance 2.0 Mini", asked: STORY_ASK_L, money: "NT$0（沒扣）", result: "被擋：The input or output was flagged as sensitive (E005)，不收看起來像真人的角色圖。", src: STORY_SRC_L, plain: true, verdict: "bad" },
+      { date: "2026-11-30", model: "Gemini Omni", asked: STORY_ASK_L, money: "約 NT$11.4（照用量估算）", result: "真人實拍感、臉和衣服一致、照描述演（窗邊、星星飄出窗外、城市夜景）、有聲。", src: STORY_SRC_L, plain: true, verdict: "good" },
+      { date: "2026-11-30", model: "Kling 4.0 Flash", asked: STORY_ASK_L, money: "實扣 NT$15.0", result: "真人、臉一致、有聲；開頭照抄立繪「舉牌微笑」的姿勢，最後一秒自己跳成背影的另一個鏡頭。", src: STORY_SRC_L, plain: true },
+    ],
+    image: { src: "/guides/story-live-frames.jpg", alt: "真人風故事片兩個模型的畫面（Seedance 被擋，沒有畫面）", caption: "2026-11-30 兩支（Seedance 被擋）：每列一個模型，每秒一格。" },
+    prompts: [
+      { label: "送出的提示詞：影片（英文原文）", text: `${REF_SYNTAX}\n\n${LIVE_PROMPT}` },
+      { label: "送出的提示詞：FLUX Kontext Pro 轉真人照片立繪（英文原文）", text: FLUX_PROMPT },
+    ],
   },
   {
     key: "music",
@@ -330,6 +416,13 @@ function TestDetail({ g }: { g: Group }) {
           <figcaption>{g.image.caption}</figcaption>
         </figure>
       ) : null}
+
+      {g.prompts?.map((p) => (
+        <details key={p.label} className="mr-prompts">
+          <summary>{p.label}</summary>
+          <pre>{p.text}</pre>
+        </details>
+      ))}
 
       {src ? <p className="mr-source">{shared(g.rows, srcLabel) ? "出處" : "其餘各列出處"}：{src}</p> : null}
     </article>
