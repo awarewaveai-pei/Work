@@ -45,14 +45,14 @@ export const STEPS = [
     gate: '同一對分鏡圖（K04 → K05）跑出 81 格影片；只給首幀跑出一段照片動。', risk: 'Low', model: 'Sonnet 5.5', status: 'done', depends: [], card: 'briefs/L3.md', commit: '43836cc1f' },
   // 第二批
   { n: 4, code: 'L4', group: 'B2', title: '工作台畫面', plain: '「動起來」多兩顆按鈕：「筆電（免費）照片動」和「筆電（免費）首尾幀」，標 NT$0 和「一段約 9 分鐘」。筆電沒開時顯示「筆電離線」和「啟動筆電」。首尾幀可一鍵把下一鏡的分鏡圖當尾幀。卡片顯示排第幾、跑了幾分鐘。',
-    gate: '本機實看兩顆按鈕、離線提示、一鍵帶入尾幀、進度；別的帳號看不到；沒有下拉選單。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: ['L1'], card: C, decided: '只給你本人用，員工和客戶看不到（2026-12-02 你選定）。' },
+    gate: '本機實看兩顆按鈕、離線提示、一鍵帶入尾幀、進度；別的帳號看不到；沒有下拉選單。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: ['L1'], card: 'briefs/L4.md', decided: '只給你本人用，員工和客戶看不到（2026-12-02 你選定）。', commit: 'a25296b9d' },
   { n: 5, code: 'L5', group: 'B2', title: '分鏡圖可選 Codex 免費生圖', plain: '工作台畫分鏡圖時，模型清單多「Codex（免費）」，只給你本人。筆電畫好自動帶回工作台。',
-    gate: '原本的付費生圖不變；筆電沒開時說清楚原因；測試加一條「等筆電畫完再取回」。', risk: 'Low', model: 'Sonnet 5.5', status: 'in_progress', depends: [], card: 'briefs/L5.md' },
+    gate: '原本的付費生圖不變；筆電沒開時說清楚原因；測試加一條「等筆電畫完再取回」。', risk: 'Low', model: 'Sonnet 5.5', status: 'done', depends: [], card: 'briefs/L5.md', commit: '992c57649' },
   { n: 6, code: 'L6', group: 'B2', title: '一鏡到底接縫', plain: '首尾幀接起來的兩段，接縫那一格會重複一次，看起來頓一下。改在源頭處理：引擎做首尾幀時少輸出最後那一格（剛好 5.0 秒），之後不管怎麼接都不會重複，網站三個服務都不用改。',
-    gate: '首尾幀片段 80 格、照片動 81 格；兩段接起來沒有重複的格。', risk: 'Low', model: 'Sonnet 5.5', status: 'in_progress', depends: [], card: C },
+    gate: '首尾幀片段 80 格、照片動 81 格；兩段接起來沒有重複的格。', risk: 'Low', model: 'Sonnet 5.5', status: 'done', depends: [], card: C, commit: '37ce8eb86' },
   // 第三批
   { n: 7, code: 'L7', group: 'B3', title: '部署與線上實走', plain: '兩個服務一次部署。然後在正式站從頭走一次：開專案 → Codex 畫四格分鏡圖 → 每鏡選筆電首尾幀 → 快速輸出 15 秒，跟今天的測試片比。',
-    gate: '正式站做出 15 秒一鏡到底，接縫連續；帳本記 NT$0；付費來源照常可用。', risk: 'High', model: 'Opus 5.5', status: 'not_started', depends: ['L1', 'L2', 'L3', 'L4', 'L5', 'L6'], card: C, before: '待決 1' },
+    gate: '正式站做出 15 秒一鏡到底，接縫連續；帳本記 NT$0；付費來源照常可用。', risk: 'High', model: 'Opus 5.5', status: 'in_progress', depends: ['L1', 'L2', 'L3', 'L4', 'L5', 'L6'], card: C, decided: '你 2026-12-03 交代由監工全權決定：主機設定已套用（密鑰、擁有者編號、網站轉址，皆經可自動還原的工具）。' },
   // 之後
   { n: 8, code: 'L8', group: 'B4', title: '換成加速版引擎', plain: '加速監工台定案後，把 L3 的引擎內部換成加速版。網站和筆電工人都不動。',
     gate: '同一段重跑，畫面不變差，記下新舊秒數。', risk: 'Low', model: 'Sonnet 5.5', status: 'not_started', depends: ['L3'], card: C },
@@ -60,7 +60,7 @@ export const STEPS = [
 
 const ASK = (yes, no) => [{ k: '同意', t: yes, pick: true }, { k: '先不要', t: no }];
 export const OPEN = [
-  { n: 1, what: '主機設定三件：影片工作台的容器加筆電工人專用密鑰、加「你是擁有者」的帳號編號；網站轉址加一條，讓筆電交回的影片送到影片工作台。都走失敗會自動還原的工具。', before: 'L7', src: 'PLAN.md 第 2 節 L7', options: ASK('正式站可以派工作給筆電。', '筆電來源只在本機測試，正式站先不開。') },
+
 ];
 
 export const SAFE = [
@@ -93,5 +93,12 @@ export const RISKS = [
     { card: 'L3', risk: '工人的工作區留了一筆未提交的每日記事。', act: '不處理：只在工人自己的工作區，整合時只挑程式的 commit，不帶這個檔。' },
     { card: 'L1', risk: '正式站每個組織各有一份工作台資料，筆電佇列若跟著拆開，筆電就領不到工作。', act: '現在處理：工人回報後監工核對同意，佇列改放整個服務共用的一份，內部網址在分組織之前處理。' },
   ] },
-  { batch: '第二批（交回後整批審查）', rows: [] },
+  { batch: '第二批（交回後整批審查）', rows: [
+    { card: 'L4', risk: '筆電離線的提示只在開頁時讀一次；筆電開機後舊頁面仍顯示離線。', act: '接受：離線時一樣能送出，工作會排隊等筆電；重新整理就更新。' },
+    { card: 'L4', risk: '只有「從這張畫面開始」能帶尾幀；下一鏡之後換了圖，尾幀不會自動跟著換。', act: '接受：卡片會提示「那一鏡的畫面換過了」，由你決定要不要重帶。' },
+    { card: 'L5', risk: 'Codex 分鏡圖的擁有者只靠帳號編號判斷，沒有另外檢查「是員工」。', act: '接受：你的帳號編號只屬於你一人；判斷仍是主系統那一條規則。' },
+    { card: 'L5', risk: '工作台只等 4 分鐘就判筆電沒開；執行中的 Codex 圖不能取消；別人也看得到 Codex 按鈕。', act: '已修（992c57649）：等到主系統的總上限 8 分半、逾時取消那邊的工作；Codex 圖可取消；按鈕只給你看。' },
+    { card: 'L5', risk: 'Codex 審查：取消時若通知主系統失敗，那邊的生圖會繼續跑。', act: '不改：主系統自己最多跑 8 分半就停、結果 10 分鐘後丟掉，只耗 Codex 額度、不花錢。' },
+    { card: 'L6', risk: '若快速輸出那邊也去掉接縫那一格，會多掉一格。', act: '已確認：只在引擎端去掉，快速輸出不處理。' },
+  ] },
 ];

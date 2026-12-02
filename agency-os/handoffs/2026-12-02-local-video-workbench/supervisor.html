@@ -81,8 +81,8 @@ ul.opts li.pick{color:var(--ink)} ul.opts li.pick b{color:var(--done)}
 <aside><div class="in">
   <h1>筆電免費影片 監工台</h1>
   <p class="upd">更新於 <span data-computed>2026-12-02</span></p>
-  <div class="bar" data-computed><i class="d" style="width:37.5%"></i><i class="g" style="width:25%"></i></div>
-  <nav><a href="#now"><span>現況</span><small></small></a><a href="#steps"><span>批次與卡</span><small><span data-computed>3</span>／<span data-computed>8</span> 已併入</small></a><a href="#safe"><span>不會弄壞現有的東西</span><small></small></a><a href="#open"><span>到時要你做的事</span><small><span data-computed>1</span> 項</small></a><a href="#risks"><span>風險與處置</span><small></small></a><a href="#paths"><span>檔案</span><small></small></a></nav>
+  <div class="bar" data-computed><i class="d" style="width:75%"></i><i class="g" style="width:12.5%"></i></div>
+  <nav><a href="#now"><span>現況</span><small></small></a><a href="#steps"><span>批次與卡</span><small><span data-computed>6</span>／<span data-computed>8</span> 已併入</small></a><a href="#safe"><span>不會弄壞現有的東西</span><small></small></a><a href="#open"><span>到時要你做的事</span><small><span data-computed>0</span> 項</small></a><a href="#risks"><span>風險與處置</span><small></small></a><a href="#paths"><span>檔案</span><small></small></a></nav>
 </div></aside>
 <main>
 <p class="sub">在 video.aware-wave.com 的「動起來」多一個「筆電（免費）」來源，跟 Gemini、Replicate 並排。你在網站上操作，影片在筆電顯示卡上生成，NT$0。分鏡圖也可選 Codex 免費生圖。加速的事由另一個監工台負責，這裡不做。共 <span data-computed>8</span> 張卡。</p>
@@ -121,45 +121,49 @@ ul.opts li.pick{color:var(--ink)} ul.opts li.pick b{color:var(--done)}
         <p><b>卡片：</b><code>briefs/L3.md</code></p>
         <p><b>併入於：</b><code>43836cc1f</code></p>
       </details>
-    </div></li><li class="grp">可同時進行：<a href="#L4">L4</a>、<a href="#L5">L5</a>、<a href="#L6">L6</a></li><li class="step todo" id="L4">
+    </div></li><li class="grp">可同時進行：<a href="#L4">L4</a>、<a href="#L5">L5</a>、<a href="#L6">L6</a></li><li class="step done" id="L4">
     <div class="n">4</div>
     <div class="b">
       <p class="plain">「動起來」多兩顆按鈕：「筆電（免費）照片動」和「筆電（免費）首尾幀」，標 NT$0 和「一段約 9 分鐘」。筆電沒開時顯示「筆電離線」和「啟動筆電」。首尾幀可一鍵把下一鏡的分鏡圖當尾幀。卡片顯示排第幾、跑了幾分鐘。</p>
-      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">模型：Opus 5.5</span></p>
+      <p class="meta"><span class="pill st-done">已併入</span><span class="pill risk-med">風險 Medium</span><span class="who">模型：Opus 5.5</span></p>
       <p class="donewhen"><b>完成的樣子：</b>本機實看兩顆按鈕、離線提示、一鍵帶入尾幀、進度；別的帳號看不到；沒有下拉選單。</p>
       <details><summary>細節：L4 工作台畫面</summary>
         <p><b>需先完成：</b><a href="#L1">L1</a></p>
         <p><b>決定：</b>只給你本人用，員工和客戶看不到（2026-12-02 你選定）。</p>
-        <p><b>卡片：</b><code>PLAN.md</code></p>
+        <p><b>卡片：</b><code>briefs/L4.md</code></p>
+        <p><b>併入於：</b><code>a25296b9d</code></p>
       </details>
-    </div></li><li class="step doing" id="L5">
+    </div></li><li class="step done" id="L5">
     <div class="n">5</div>
     <div class="b">
       <p class="plain">工作台畫分鏡圖時，模型清單多「Codex（免費）」，只給你本人。筆電畫好自動帶回工作台。</p>
-      <p class="meta"><span class="pill st-doing">進行中</span><span class="pill risk-low">風險 Low</span><span class="who">模型：Sonnet 5.5</span></p>
+      <p class="meta"><span class="pill st-done">已併入</span><span class="pill risk-low">風險 Low</span><span class="who">模型：Sonnet 5.5</span></p>
       <p class="donewhen"><b>完成的樣子：</b>原本的付費生圖不變；筆電沒開時說清楚原因；測試加一條「等筆電畫完再取回」。</p>
       <details><summary>細節：L5 分鏡圖可選 Codex 免費生圖</summary>
         <p><b>需先完成：</b>無</p>
         <p><b>卡片：</b><code>briefs/L5.md</code></p>
+        <p><b>併入於：</b><code>992c57649</code></p>
       </details>
-    </div></li><li class="step doing" id="L6">
+    </div></li><li class="step done" id="L6">
     <div class="n">6</div>
     <div class="b">
       <p class="plain">首尾幀接起來的兩段，接縫那一格會重複一次，看起來頓一下。改在源頭處理：引擎做首尾幀時少輸出最後那一格（剛好 5.0 秒），之後不管怎麼接都不會重複，網站三個服務都不用改。</p>
-      <p class="meta"><span class="pill st-doing">進行中</span><span class="pill risk-low">風險 Low</span><span class="who">模型：Sonnet 5.5</span></p>
+      <p class="meta"><span class="pill st-done">已併入</span><span class="pill risk-low">風險 Low</span><span class="who">模型：Sonnet 5.5</span></p>
       <p class="donewhen"><b>完成的樣子：</b>首尾幀片段 80 格、照片動 81 格；兩段接起來沒有重複的格。</p>
       <details><summary>細節：L6 一鏡到底接縫</summary>
         <p><b>需先完成：</b>無</p>
         <p><b>卡片：</b><code>PLAN.md</code></p>
+        <p><b>併入於：</b><code>37ce8eb86</code></p>
       </details>
-    </div></li><li class="step todo" id="L7">
+    </div></li><li class="step doing" id="L7">
     <div class="n">7</div>
     <div class="b">
       <p class="plain">兩個服務一次部署。然後在正式站從頭走一次：開專案 → Codex 畫四格分鏡圖 → 每鏡選筆電首尾幀 → 快速輸出 15 秒，跟今天的測試片比。</p>
-      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-high">風險 High</span><span class="who">模型：Opus 5.5</span></p>
+      <p class="meta"><span class="pill st-doing">進行中</span><span class="pill risk-high">風險 High</span><span class="who">模型：Opus 5.5</span></p>
       <p class="donewhen"><b>完成的樣子：</b>正式站做出 15 秒一鏡到底，接縫連續；帳本記 NT$0；付費來源照常可用。</p>
       <details><summary>細節：L7 部署與線上實走</summary>
-        <p><b>需先完成：</b><a href="#L1">L1</a>、<a href="#L2">L2</a>、<a href="#L3">L3</a>、<a href="#L4">L4</a>、<a href="#L5">L5</a>、<a href="#L6">L6</a>；待決 1</p>
+        <p><b>需先完成：</b><a href="#L1">L1</a>、<a href="#L2">L2</a>、<a href="#L3">L3</a>、<a href="#L4">L4</a>、<a href="#L5">L5</a>、<a href="#L6">L6</a></p>
+        <p><b>決定：</b>你 2026-12-03 交代由監工全權決定：主機設定已套用（密鑰、擁有者編號、網站轉址，皆經可自動還原的工具）。</p>
         <p><b>卡片：</b><code>PLAN.md</code></p>
       </details>
     </div></li><li class="step todo" id="L8">
@@ -176,9 +180,9 @@ ul.opts li.pick{color:var(--ink)} ul.opts li.pick b{color:var(--done)}
 
 <section id="safe"><h2>不會弄壞現有的東西</h2><p class="lead">現有的付費來源原樣保留；筆電是多出來的選項，拿掉就回到今天的樣子。</p><ul class="yn rules"><li><b>現有的付費來源</b><span>Gemini、Replicate 的程式與價格一行不改；沒選筆電時，工作台的行為與今天相同。</span></li><li><b>筆電只往外連</b><span>主機從不連進筆電；筆電用專用密鑰領工作，跟生圖的密鑰分開。</span></li><li><b>顯示卡一次一件事</b><span>工人一次只跑一段；加速監工台在跑測試時，工人不領工作，排在後面。</span></li><li><b>不花錢</b><span>工人執行時拿掉所有 API 金鑰，不可能改走付費 API；帳本照記一筆 NT$0。</span></li><li><b>退路</b><span>沒有資料庫異動。拿掉「筆電」來源那一行就回到今天的樣子；停掉筆電工人即可。</span></li><li><b>工人</b><span>工人只在自己的工作區改檔，不推送、不部署、不連主機；這些都由監工做。</span></li></ul></section>
 
-<section id="open"><h2>到時要你做的事</h2><p class="lead">只有這幾步需要你。做到那一步時才問，一次問一件。</p><ol class="open"><li><div class="n">1</div><div class="b"><p class="plain">主機設定三件：影片工作台的容器加筆電工人專用密鑰、加「你是擁有者」的帳號編號；網站轉址加一條，讓筆電交回的影片送到影片工作台。都走失敗會自動還原的工具。</p><ul class="opts"><li class="pick"><b>同意 ★</b><span>正式站可以派工作給筆電。</span></li><li class=""><b>先不要</b><span>筆電來源只在本機測試，正式站先不開。</span></li></ul><p class="meta"><a href="#L7" class="who">在 <span data-computed>L7</span> 之前</a><span class="who">出處：PLAN.md 第 2 節 L7</span></p></div></li></ol></section>
+<section id="open"><h2>到時要你做的事</h2><p class="lead">只有這幾步需要你。做到那一步時才問，一次問一件。</p><p class="lead">目前沒有需要你決定的事。</p></section>
 
-<section id="risks"><h2>風險與處置</h2><p class="lead">每批一張表。每條風險都要有處置：現在處理、實測驗證，或記下不處理的理由。</p><h3 class="sub-h">動工前</h3><ul class="yn rules"><li><b>L1</b><span>一段要 10 分鐘，網站那邊的等待時間可能先逾時，把還在生成的工作標成失敗。<small><b>處置：</b>已寫進 L1：筆電每 30 秒回報進度就延長租期；網站對筆電來源不設總時限，只看最後一次回報。</small></span></li><li><b>L2</b><span>筆電睡眠或關機時，工作卡在「生成中」。<small><b>處置：</b>已寫進 L1：3 分鐘沒回報就退回佇列一次，第二次標失敗並寫明「筆電離線」。</small></span></li><li><b>L3</b><span>WSL 記憶體不足會整個卡死（12-02 發生過）。<small><b>處置：</b>已處理：WSL 上限已調到 32 GB、每段開新的生成程式；接口用 exit 3 回報記憶體不足，工人不自動重試第二次。</small></span></li><li><b>L2</b><span>加速監工台和工人同時用顯示卡，兩邊都變慢或記憶體不足。<small><b>處置：</b>已寫進 L2：引擎和加速測試共用同一把顯示卡鎖；有人拿著，引擎就不跑，工作退回佇列、一分鐘後再領。</small></span></li><li><b>L7</b><span>筆電的內部網址在正式站會被送到別的服務，影片也可能超過那邊 50 MB 上限。<small><b>處置：</b>已寫進 L7：nginx 加一條專用轉址到影片工作台並設足夠的上傳上限（待決 1）；L7 實走時驗證。</small></span></li></ul><h3 class="sub-h">第一批（交回後整批審查）</h3><ul class="yn rules"><li><b>L3</b><span>程式被硬殺（筆電睡眠、session 重啟）時來不及放顯示卡鎖，殘鎖會讓加速測試和筆電工人一直等。12-02 發生兩次。<small><b>處置：</b>已處理：兩邊改用作業系統管的鎖（flock），程式一結束就自動放開。L3 已改（88f8a48b0），監工實測：被占用時不跑、放開後可再拿。</small></span></li><li><b>L2</b><span>你在網站按取消時，筆電這邊停不下來：工人只殺掉 Windows 端的程式，WSL 裡的生成照跑，顯示卡也一直占著。<small><b>處置：</b>監工實測確認（殺掉後 8 秒，三支程式都還在、鎖還被拿著）。已處理：引擎加了「取消」指令（L3 6905f2fdf），工人取消時先呼叫它（L2 3d1ab5179）。監工照工人的做法實測：取消 1 秒完成，WSL 裡三支程式全停、鎖放開。</small></span></li><li><b>L3</b><span>引擎在等生成時收不到停止訊號，要等這段跑完（約 10 分鐘）才停得下來。<small><b>處置：</b>監工實測確認。已處理（6905f2fdf）：生成改在背景跑，引擎邊等邊聽停止訊號；上面那次實測 1 秒停乾淨。</small></span></li><li><b>L3</b><span>生成程式非記憶體原因當掉時，也會被報成「記憶體不足」，你看到的原因會是錯的。<small><b>處置：</b>已處理（6905f2fdf）：只有記錄裡真的寫了記憶體不足才這樣報；用假的生成程式測過：記憶體不足報 3、其他錯誤報 1。</small></span></li><li><b>L1</b><span>Codex 審查：筆電逾時、工作被另一次領走後，舊的那次還能交回，結果會被記成成功，新的那次反而被拒。<small><b>處置：</b>監工核對屬實。現在處理：每次領工作發一個租約編號，心跳和交回都要帶，對不上一律拒絕；L1、L2 照同一份契約改（briefs/B1-fix2.md）。</small></span></li><li><b>L7</b><span>Codex 審查：正式站的網站轉址還沒把筆電的請求送到影片工作台，容器也還沒有筆電的密鑰和擁有者編號。<small><b>處置：</b>本來就排在 L7（待決 1）：網站轉址加一條、容器加兩個環境變數，都走失敗會自動還原的工具；部署後實走驗證。</small></span></li><li><b>L2</b><span>取消時工人最多停 45 秒等引擎結束，這段時間不送心跳。<small><b>處置：</b>不處理：主機那邊 3 分鐘沒心跳才判定筆電離線，45 秒在範圍內；實測取消只花 1 秒。</small></span></li><li><b>L2</b><span>筆電工人的專用密鑰還沒放進筆電的設定檔。<small><b>處置：</b>L7 處理：產生一把密鑰，筆電設定檔和主機容器各放一份（待決 1 一起做）。</small></span></li><li><b>L3</b><span>首尾幀這段跑了 741 秒，比早上的測試（取樣 276 秒）慢很多。<small><b>處置：</b>記錄不處理：當時加速那邊正在下載模型、讀寫 D 槽；速度歸加速監工台量，L8 換引擎時再比一次。</small></span></li><li><b>L3</b><span>工人的工作區留了一筆未提交的每日記事。<small><b>處置：</b>不處理：只在工人自己的工作區，整合時只挑程式的 commit，不帶這個檔。</small></span></li><li><b>L1</b><span>正式站每個組織各有一份工作台資料，筆電佇列若跟著拆開，筆電就領不到工作。<small><b>處置：</b>現在處理：工人回報後監工核對同意，佇列改放整個服務共用的一份，內部網址在分組織之前處理。</small></span></li></ul><h3 class="sub-h">第二批（交回後整批審查）</h3><p class="lead">這一批的工人尚未交回。</p></section>
+<section id="risks"><h2>風險與處置</h2><p class="lead">每批一張表。每條風險都要有處置：現在處理、實測驗證，或記下不處理的理由。</p><h3 class="sub-h">動工前</h3><ul class="yn rules"><li><b>L1</b><span>一段要 10 分鐘，網站那邊的等待時間可能先逾時，把還在生成的工作標成失敗。<small><b>處置：</b>已寫進 L1：筆電每 30 秒回報進度就延長租期；網站對筆電來源不設總時限，只看最後一次回報。</small></span></li><li><b>L2</b><span>筆電睡眠或關機時，工作卡在「生成中」。<small><b>處置：</b>已寫進 L1：3 分鐘沒回報就退回佇列一次，第二次標失敗並寫明「筆電離線」。</small></span></li><li><b>L3</b><span>WSL 記憶體不足會整個卡死（12-02 發生過）。<small><b>處置：</b>已處理：WSL 上限已調到 32 GB、每段開新的生成程式；接口用 exit 3 回報記憶體不足，工人不自動重試第二次。</small></span></li><li><b>L2</b><span>加速監工台和工人同時用顯示卡，兩邊都變慢或記憶體不足。<small><b>處置：</b>已寫進 L2：引擎和加速測試共用同一把顯示卡鎖；有人拿著，引擎就不跑，工作退回佇列、一分鐘後再領。</small></span></li><li><b>L7</b><span>筆電的內部網址在正式站會被送到別的服務，影片也可能超過那邊 50 MB 上限。<small><b>處置：</b>已寫進 L7：nginx 加一條專用轉址到影片工作台並設足夠的上傳上限（待決 1）；L7 實走時驗證。</small></span></li></ul><h3 class="sub-h">第一批（交回後整批審查）</h3><ul class="yn rules"><li><b>L3</b><span>程式被硬殺（筆電睡眠、session 重啟）時來不及放顯示卡鎖，殘鎖會讓加速測試和筆電工人一直等。12-02 發生兩次。<small><b>處置：</b>已處理：兩邊改用作業系統管的鎖（flock），程式一結束就自動放開。L3 已改（88f8a48b0），監工實測：被占用時不跑、放開後可再拿。</small></span></li><li><b>L2</b><span>你在網站按取消時，筆電這邊停不下來：工人只殺掉 Windows 端的程式，WSL 裡的生成照跑，顯示卡也一直占著。<small><b>處置：</b>監工實測確認（殺掉後 8 秒，三支程式都還在、鎖還被拿著）。已處理：引擎加了「取消」指令（L3 6905f2fdf），工人取消時先呼叫它（L2 3d1ab5179）。監工照工人的做法實測：取消 1 秒完成，WSL 裡三支程式全停、鎖放開。</small></span></li><li><b>L3</b><span>引擎在等生成時收不到停止訊號，要等這段跑完（約 10 分鐘）才停得下來。<small><b>處置：</b>監工實測確認。已處理（6905f2fdf）：生成改在背景跑，引擎邊等邊聽停止訊號；上面那次實測 1 秒停乾淨。</small></span></li><li><b>L3</b><span>生成程式非記憶體原因當掉時，也會被報成「記憶體不足」，你看到的原因會是錯的。<small><b>處置：</b>已處理（6905f2fdf）：只有記錄裡真的寫了記憶體不足才這樣報；用假的生成程式測過：記憶體不足報 3、其他錯誤報 1。</small></span></li><li><b>L1</b><span>Codex 審查：筆電逾時、工作被另一次領走後，舊的那次還能交回，結果會被記成成功，新的那次反而被拒。<small><b>處置：</b>監工核對屬實。現在處理：每次領工作發一個租約編號，心跳和交回都要帶，對不上一律拒絕；L1、L2 照同一份契約改（briefs/B1-fix2.md）。</small></span></li><li><b>L7</b><span>Codex 審查：正式站的網站轉址還沒把筆電的請求送到影片工作台，容器也還沒有筆電的密鑰和擁有者編號。<small><b>處置：</b>本來就排在 L7（待決 1）：網站轉址加一條、容器加兩個環境變數，都走失敗會自動還原的工具；部署後實走驗證。</small></span></li><li><b>L2</b><span>取消時工人最多停 45 秒等引擎結束，這段時間不送心跳。<small><b>處置：</b>不處理：主機那邊 3 分鐘沒心跳才判定筆電離線，45 秒在範圍內；實測取消只花 1 秒。</small></span></li><li><b>L2</b><span>筆電工人的專用密鑰還沒放進筆電的設定檔。<small><b>處置：</b>L7 處理：產生一把密鑰，筆電設定檔和主機容器各放一份（待決 1 一起做）。</small></span></li><li><b>L3</b><span>首尾幀這段跑了 741 秒，比早上的測試（取樣 276 秒）慢很多。<small><b>處置：</b>記錄不處理：當時加速那邊正在下載模型、讀寫 D 槽；速度歸加速監工台量，L8 換引擎時再比一次。</small></span></li><li><b>L3</b><span>工人的工作區留了一筆未提交的每日記事。<small><b>處置：</b>不處理：只在工人自己的工作區，整合時只挑程式的 commit，不帶這個檔。</small></span></li><li><b>L1</b><span>正式站每個組織各有一份工作台資料，筆電佇列若跟著拆開，筆電就領不到工作。<small><b>處置：</b>現在處理：工人回報後監工核對同意，佇列改放整個服務共用的一份，內部網址在分組織之前處理。</small></span></li></ul><h3 class="sub-h">第二批（交回後整批審查）</h3><ul class="yn rules"><li><b>L4</b><span>筆電離線的提示只在開頁時讀一次；筆電開機後舊頁面仍顯示離線。<small><b>處置：</b>接受：離線時一樣能送出，工作會排隊等筆電；重新整理就更新。</small></span></li><li><b>L4</b><span>只有「從這張畫面開始」能帶尾幀；下一鏡之後換了圖，尾幀不會自動跟著換。<small><b>處置：</b>接受：卡片會提示「那一鏡的畫面換過了」，由你決定要不要重帶。</small></span></li><li><b>L5</b><span>Codex 分鏡圖的擁有者只靠帳號編號判斷，沒有另外檢查「是員工」。<small><b>處置：</b>接受：你的帳號編號只屬於你一人；判斷仍是主系統那一條規則。</small></span></li><li><b>L5</b><span>工作台只等 4 分鐘就判筆電沒開；執行中的 Codex 圖不能取消；別人也看得到 Codex 按鈕。<small><b>處置：</b>已修（992c57649）：等到主系統的總上限 8 分半、逾時取消那邊的工作；Codex 圖可取消；按鈕只給你看。</small></span></li><li><b>L5</b><span>Codex 審查：取消時若通知主系統失敗，那邊的生圖會繼續跑。<small><b>處置：</b>不改：主系統自己最多跑 8 分半就停、結果 10 分鐘後丟掉，只耗 Codex 額度、不花錢。</small></span></li><li><b>L6</b><span>若快速輸出那邊也去掉接縫那一格，會多掉一格。<small><b>處置：</b>已確認：只在引擎端去掉，快速輸出不處理。</small></span></li></ul></section>
 
 <section id="paths"><h2>檔案</h2><div class="paths"><div><b>完整計畫</b><code>agency-os/handoffs/2026-12-02-local-video-workbench/PLAN.md</code></div><div><b>派工與驗收</b><code>agency-os/handoffs/2026-12-02-local-video-workbench/DISPATCH.md</code></div><div><b>本頁來源</b><span><code>agency-os/handoffs/2026-12-02-local-video-workbench/</code><br>修改 data.mjs 後，執行 node build.mjs 和 node check.mjs，再重新發布到同一個網址。</span></div></div></section>
 </main>
