@@ -27,3 +27,4 @@
 - 顯示卡鎖：改 flock `/run/lock/gpu.lock`（與加速監工台對齊；殘鎖整類消失）。舊 `/mnt/d/AI/gpu.lock` 目錄不再用。
 - L1 停於 9b021204b（未 push，自測 9/9、突變一次）。明天：補 `npm ci` 後跑既有 test:backend/flows/generate/modes＋gate。監工決定：heartbeat `progress` = L2 送的已跑秒數，L1 改存 `elapsedSec`（不換算百分比；L4 顯示「生成中 m 分」）。
 - L3 停於 d10f87a29；實跑驗收監工補跑：FLF K04→K05 過（exit 0、81 格 832×480 16fps、鎖已放、seconds_total 741／sampling 725，比 12-02 早上 276 慢 2.6 倍，疑同時有下載讀寫 D 槽，待查）；I2V 被硬殺中斷（殘鎖 pid 1177，監工已清），明天重跑。殘鎖規則待與加速監工台對齊後回 L3 改。README 誤寫 `.wslconfig memory=21GB`，實為 32GB → 回 L3 修。
+- 12-02 晚更新：L2 停於 81c02782b（5/5＋codex 8/8，不自查鎖、exit 4→gpu_busy）；L3 停於 88f8a48b0（flock、README 32GB；鎖兩項驗收工人已跑，監工 S2 後再跑一次＋I2V 實跑）；L1 停於 9b021204b（操作者叫停；剩既有測試＋elapsedSec）。S2（Ubuntu 搬 D 槽）進行中，搬完前任何 wsl -d Ubuntu 都禁止。
