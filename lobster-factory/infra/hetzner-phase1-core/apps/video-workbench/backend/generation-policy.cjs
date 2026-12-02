@@ -8,6 +8,7 @@ const provider = "OpenAI";
 const { TOOL_RATES, VIDEO_MOTION_RATES, GEMINI_VIDEO_RATES, TWD_RATE } = require(require("node:path").join(require("./appearance.cjs").resolveSource(require("node:path").join(__dirname, ".."), process.env), "lib/ai/cost-model.ts"));
 const replicateVideo = require("./replicate-video.cjs");
 const geminiVideo = require("./gemini-video.cjs");
+const laptopVideo = require("./laptop-video.cjs");
 const providers = require("./providers.cjs");
 const { videoUsd } = require("./provider-cost.cjs");
 const speech = require("./speech.cjs");
@@ -30,6 +31,8 @@ const VIDEO_NOTES = Object.freeze({
   "gemini-omni-1.2-flash": "預設。真人風最好，影片自帶現場聲音（關不掉），有聲音的模型裡最便宜。剪紙等插畫風會變得比較柔和。會自己分成幾個鏡頭；要一個鏡頭拍到底，請在描述寫「一鏡到底，不要切鏡頭」。",
   "seedance-2-0-mini": "有聲音，也可以把聲音選「靜音」關掉（要配自己的旁白或音樂時用）。插畫風（例如剪紙）最照角色圖的畫風，人物前後一致。最多放 9 張角色圖。不接受看起來像真人的角色圖；真人請用 Gemini Omni 或 Kling。",
   "kling-v4-flash": "有聲音（關不掉）。人物前後一致、動作最自然；畫風偏一般動畫，不照剪紙。最多放 10 張角色圖。真人可以，但開頭會照抄角色圖的姿勢。",
+  "laptop-wan22-i2v": "免費（NT$0），只限本人。筆電要開著，一段 5 秒約 9 分鐘。照片當第一格動起來，無聲。",
+  "laptop-wan22-flf": "免費（NT$0），只限本人。筆電要開著，一段 5 秒約 9 分鐘。給第一格和最後一格，中間補動作，無聲。",
 });
 // One line per model under its 破框貼文動畫 button (operator 2026-11-30: 破框要說明特色). From the 2026-11-15/30 breakout runs
 // (next-admin MeasuredRuns.tsx breakout-video). Shown instead of VIDEO_NOTES on that page only.
@@ -43,7 +46,7 @@ const BREAKOUT_NOTES = Object.freeze({
 // it is false. Which models may run 破框 is each model's own breakout flag (shared/breakout-rules.js eligible), not this.
 const FIRST_FRAME_MODELS = Object.freeze(new Set(["seedance-2-0-mini", "kling-v4-flash"]));
 // Video vendor modules by job.video.provider (each: token, create, status, download, cancel); null = none (an old Sora job).
-const VIDEO_VENDORS = Object.freeze({ Google: geminiVideo, Replicate: replicateVideo });
+const VIDEO_VENDORS = Object.freeze({ Google: geminiVideo, Replicate: replicateVideo, Laptop: laptopVideo });
 const videoVendor = (provider) => (Object.hasOwn(VIDEO_VENDORS, provider) ? VIDEO_VENDORS[provider] : null);
 // Video models a job can pick (card RV): Gemini (cheapest per second with audio, vendor-alternatives-20261110.md), then
 // next-admin's Replicate models (lib/ai/video-motion-models.ts) in that file's order, so providers.choose falls back to the
@@ -53,13 +56,16 @@ const videoVendor = (provider) => (Object.hasOwn(VIDEO_VENDORS, provider) ? VIDE
 // finished run's token usage (GEMINI_VIDEO_RATES), so the button price is only an estimate: pages put 約 before it.
 // A row with onlyFor (Seedance 2.0 Fast: 破框) is in no list but its tool's: videoModels = every other tool's list,
 // toolVideoModels(env, tool) = that list plus the tool's own rows.
-function videoModels(env) {
-  return allVideoModels(env).filter((m) => !m.onlyFor);
+// who = the signed identity of the person asking (req.vwIdentity): the 筆電（免費）rows (laptop-video.cjs) are in the
+// list only for the owner (laptopVideo.allowed) on a server with LAPTOP_VIDEO_SECRET; no who = not in it. lastFrame: true
+// = the model takes a last frame (only those rows; any other row has no such field).
+function videoModels(env, who) {
+  return allVideoModels(env, who).filter((m) => !m.onlyFor);
 }
-function toolVideoModels(env, tool) {
-  return allVideoModels(env).filter((m) => !m.onlyFor || m.onlyFor === tool);
+function toolVideoModels(env, tool, who) {
+  return allVideoModels(env, who).filter((m) => !m.onlyFor || m.onlyFor === tool);
 }
-function allVideoModels(env) {
+function allVideoModels(env, who) {
   // maxImages = the most pictures one run of this model takes (the vendor's own limit, next-admin video-motion-models.ts
   // and gemini-video.cjs MODELS); multiImageDurations = the lengths allowed with more than one (null = any of durations).
   const row = (id, m, extra) => ({ id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: m.multiImageDurations ? [...m.multiImageDurations] : null, firstFrame: FIRST_FRAME_MODELS.has(id), audio: m.audio, canMute: !!m.canMute, breakout: !!m.breakout, onlyFor: m.onlyFor || null, note: VIDEO_NOTES[id] || "", breakoutNote: BREAKOUT_NOTES[id] || "", usdPerSec: videoUsd(id, 1), estimate: Object.hasOwn(GEMINI_VIDEO_RATES, id), free: false, ...extra });
@@ -67,14 +73,19 @@ function allVideoModels(env) {
     ...Object.entries(geminiVideo.MODELS).map(([id, m]) => row(id, m, { label: GEMINI_VIDEO_RATES[id].label, vendor: "Google", provider: "Google", model: id, keyName: "GEMINI_API_KEY", available: !!env.GEMINI_API_KEY })),
     ...Object.entries(replicateVideo.MOTION_MODELS).map(([id, m]) =>
       row(id, m, { label: VIDEO_MOTION_RATES[id].label, vendor: VIDEO_MOTION_RATES[id].vendor, provider: "Replicate", model: m.slug, keyName: "REPLICATE_API_TOKEN", available: !!env.REPLICATE_API_TOKEN })),
+    // Not row(): no vendor price (NT$0 on our own hardware). available = the laptop asked for work in the last 60 s.
+    ...(laptopVideo.configured(env) && laptopVideo.allowed(who, env) ? Object.entries(laptopVideo.MODELS).map(([id, m]) => ({
+      id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: null,
+      firstFrame: true, ...(m.lastFrame ? { lastFrame: true } : {}), audio: m.audio, canMute: m.canMute, breakout: false, onlyFor: null, note: VIDEO_NOTES[id] || "", breakoutNote: "", usdPerSec: 0, estimate: false, free: false,
+      label: m.label, vendor: "筆電", provider: "Laptop", model: id, keyName: "LAPTOP_VIDEO_SECRET", available: laptopVideo.alive() })) : []),
   ];
   const first = providers.choose(rows.filter((r) => !r.onlyFor), vwEnv(env, "VIDEO_MODEL"));
   return [first, ...rows.filter((r) => r !== first)].map(({ free, ...m }) => m);
 }
 // The model a video job runs: a known id, else the default (an old project's "VideoWorkbench V3", no value). A retired id
 // is swapped before this by start() (replaceRetired).
-function videoModelOf(input, env) {
-  const list = input?.operation === "breakout" ? toolVideoModels(env, "breakout") : videoModels(env), id = input?.settings?.model ?? input?.model;
+function videoModelOf(input, env, who) {
+  const list = input?.operation === "breakout" ? toolVideoModels(env, "breakout", who) : videoModels(env, who), id = input?.settings?.model ?? input?.model;
   return list.find((m) => m.id === id) || list[0];
 }
 // 靜音 on a model that always makes sound: the sentence names the models that can switch it off (from the list, not by name).
@@ -116,7 +127,7 @@ function checkVideoImages(vm, count, seconds, referenceMode) {
   if (count > vm.maxImages) throw Error(vm.maxImages === 1 ? vm.label + " 只能放 1 張參考圖；請移除其他圖片，或換成能放多張的模型。" : vm.label + " 最多放 " + vm.maxImages + " 張參考圖；請移除多餘圖片。");
   if (count > 1 && vm.multiImageDurations && !vm.multiImageDurations.includes(seconds)) throw Error(vm.label + " 放 2 張以上參考圖時只能做 " + vm.multiImageDurations.join("、") + " 秒；請調整影片長度。");
 }
-function capabilities(env, localTools) {
+function capabilities(env, localTools, who) {
   return {
     image: !!env.OPENAI_API_KEY, text: !!env.OPENAI_API_KEY,
     audio: speech.capability(env).models.some((m) => m.available), video: videoModels(env).some((m) => m.available),
@@ -126,9 +137,9 @@ function capabilities(env, localTools) {
     music: music.capability(env),
     provider,
     models: models(env),
-    videoModels: videoModels(env), retiredVideoModels: RETIRED_VIDEO_MODELS,
+    videoModels: videoModels(env, who), retiredVideoModels: RETIRED_VIDEO_MODELS,
     // Per tool: its list including the rows only it may run (toolVideoModels); pages read it through shared/models.js list.
-    toolVideoModels: { breakout: toolVideoModels(env, "breakout") },
+    toolVideoModels: { breakout: toolVideoModels(env, "breakout", who) },
     // The model id each kind of rerun of a retired model runs (replaceRetired): shared/models.js prices and names it.
     retiredReplacements: Object.fromEntries(Object.entries(retiredReplacements(env)).map(([k, m]) => [k, m?.id ?? null])),
     // Top-level video limits = the default model; per-model limits are in videoModels.
@@ -146,7 +157,11 @@ function capabilities(env, localTools) {
 // The pictures and clips a job carries: the one list validate counts and the run sends.
 const allReferences = (input) => (Array.isArray(input.references) ? input.references : Object.values(input.references || {}).flat());
 const referenceList = (input) => allReferences(input).filter((v) => v && typeof v === "object" && v.url);
-function validate(input, type, env = process.env) {
+// The pictures a video run sends as frame / references: on a model that takes a last frame (lastFrame) the last frame is
+// sent apart (create's endImageUrl), so it is neither counted nor sent here.
+const sentReferences = (input, vm) =>
+  vm?.lastFrame && !Array.isArray(input.references) ? referenceList({ references: { ...input.references, lastFrame: [] } }) : referenceList(input);
+function validate(input, type, env = process.env, who) {
   const settings = input.settings || {};
   const refs = referenceList(input);
   if (refs.length !== allReferences(input).length) throw Error("有參考素材沒有檔案；請移除後重新加入。");
@@ -158,16 +173,20 @@ function validate(input, type, env = process.env) {
   if (type !== "video") return;
   if (input.referenceMode === "first" && !input.references?.firstFrame?.length) throw Error("首尾幀參考必須先選擇首幀。");
   if (input.referenceMode === "motion") throw Error("動作參考需要專用服務，尚未接入。");
-  if (input.references?.lastFrame?.length) throw Error("尾幀控制需要專用服務，尚未接入。");
+  // A 筆電 id from anyone else (or with no laptop source here) is refused, never run as the default model.
+  const asked = settings.model ?? input.model;
+  if (typeof asked === "string" && Object.hasOwn(laptopVideo.MODELS, asked) && !videoModels(env, who).some((m) => m.id === asked))
+    throw Object.assign(Error("筆電（免費）只限擁有者使用，且這台伺服器要已設定筆電來源。"), { status: 403 });
+  const vm = videoModelOf(input, env, who), seconds = Number(input.duration || settings.duration || 8), ratio = settings.ratio || input.ratio || "16:9";
+  if (input.references?.lastFrame?.length && !vm.lastFrame) throw Error("尾幀控制需要專用服務，尚未接入。");
   if (refs.some((r) => /^(audio|video)\//.test(r?.type || "") || ["audio", "video"].includes(r?.kind))) throw Error("目前影片服務僅支援圖片參考，影片／音訊參考需要專用服務。");
-  const vm = videoModelOf(input, env), seconds = Number(input.duration || settings.duration || 8), ratio = settings.ratio || input.ratio || "16:9";
-  checkVideoImages(vm, refs.length, seconds, input.referenceMode);
+  checkVideoImages(vm, sentReferences(input, vm).length, seconds, input.referenceMode);
   if (!vm.durations.includes(seconds)) throw Error(vm.label + " 支援 " + vm.durations.join("、") + " 秒；請調整影片長度後送出。");
   if (!vm.ratios.includes(ratio)) throw Error("目前影片服務支援 16:9 或 9:16");
   if (vm.requiresImage && !refs.length) throw Error(vm.label + " 需要一張參考圖當第一格畫面；請先加入圖片。");
   if (settings.quality && settings.quality !== "720p") throw Error("目前影片服務只支援 720p");
   if (settings.subtitle === "開") throw Error("字幕燒錄服務尚未接入，請先關閉自動字幕。");
-  if (settings.audio === "靜音" && vm.audio && !vm.canMute) throw muteError(vm, videoModels(env));
+  if (settings.audio === "靜音" && vm.audio && !vm.canMute) throw muteError(vm, videoModels(env, who));
   if (settings.watermark && settings.watermark !== "不套用") throw Error("生成服務尚未支援浮水印；請在影片完成後使用浮水印工具。");
 }
 function imageDimensions(settings) {
@@ -179,4 +198,4 @@ function imageDimensions(settings) {
   const dimensions = imageOutputs[settings.quality]?.[settings.ratio];
   if (settings.imageLayout !== 'center-crop' || !Array.isArray(dimensions)) throw Error('圖片輸出設定無效'); return dimensions;
 }
-module.exports = { provider, models, IMAGE_QUALITY, videoModels, toolVideoModels, videoVendor, checkVideoImages, referenceList, RETIRED_VIDEO_MODELS, replaceRetired, videoModelOf, toolCosts, capabilities, validate, imageOutputs, imageDimensions };
+module.exports = { provider, models, IMAGE_QUALITY, videoModels, toolVideoModels, videoVendor, checkVideoImages, referenceList, sentReferences, RETIRED_VIDEO_MODELS, replaceRetired, videoModelOf, toolCosts, capabilities, validate, imageOutputs, imageDimensions };

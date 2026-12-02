@@ -71,7 +71,9 @@ function fillUsd(value, { size = "1K", geminiModel, openaiModel, usage, inputMp,
 // for a job sent before the removal that finishes now (priceOf refuses it for a new run). Gemini video
 // (GEMINI_VIDEO_RATES): the finished interaction's usage (cost-model.ts geminiMediaUsd); no usage = seconds x the 720p
 // video tokens per second.
+// 筆電（免費）rows (laptop-video.cjs MODELS) run on the operator's own laptop: no vendor bill, so 0 (the ledger records 0).
 function videoUsd(model, seconds, usage = null) {
+  if (Object.hasOwn(require("./laptop-video.cjs").MODELS, model)) return 0;
   if (Object.hasOwn(rates.VIDEO_MOTION_RATES, model)) return round(rates.VIDEO_MOTION_RATES[model].usdPerSec * tok(seconds));
   if (Object.hasOwn(rates.RETIRED_VIDEO_MOTION_RATES, model)) return round(rates.RETIRED_VIDEO_MOTION_RATES[model].usdPerSec * tok(seconds));
   const rate = rates.GEMINI_VIDEO_RATES[model];

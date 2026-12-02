@@ -28,6 +28,7 @@
     "test:modes": "node tests/generate-mode-audit.cjs",
     "test:privacy": "node tests/privacy.cjs",
     "test:depth": "node tests/depth.cjs",
-    "test:sfx": "node tests/sfx-billing.cjs"
+    "test:sfx": "node tests/sfx-billing.cjs",
+    "test:laptop": "node tests/laptop-video.cjs"
   }
 }

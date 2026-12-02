@@ -8,7 +8,9 @@ const fs = require("node:fs"),
 // The one owner of that number: the request below slices by it, /capabilities publishes it, the character page and
 // the pose export (shared/rig.js poseReferences) place and label references by it.
 const MAX_SENT_REFERENCES = 4;
-function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgId }) {
+// laptopDir = the 筆電（免費）queue (backend/laptop-video.cjs), one per server: server.cjs passes its root folder so every
+// org's api shares it; unset = <dataDir>/laptop-video (local mode, where dataDir is the root).
+function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgId, laptopDir }) {
   const mediaTools = require("./media.cjs");
   const remotion = require("./remotion.cjs");
   appDir ||= require("./appearance.cjs").resolveSource(path.join(__dirname, ".."), env);
@@ -45,6 +47,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   const storyBible = require("./story-bible.cjs").createStoryBible({ main, appDir, urlImport: require("./url-import.cjs"),
     store: (bytes, ext) => output(bytes, ext), exists: (url) => { const f = localFile(url); return !!f && fs.existsSync(f); } });
   fs.mkdirSync(dataDir, { recursive: true });
+  require("./laptop-video.cjs").configure(laptopDir || path.join(dataDir, "laptop-video"));
   const outputs = path.join(dataDir, "generated");
   fs.mkdirSync(outputs, { recursive: true });
   const mediaStore = require("./media-store.cjs").createMediaStore({ dataDir });
@@ -343,7 +346,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       );
     return env.OPENAI_API_KEY;
   };
-  const secrets = [env.OPENAI_API_KEY, env.GEMINI_API_KEY, vwEnv(env, "TRANSCRIBE_WORKER_TOKEN"), vwEnv(env, "TTS_SERVICE_TOKEN"), env.REPLICATE_API_TOKEN, env.ELEVENLABS_API_KEY, env.MEDIA_RENDER_AUTH_TOKEN, env.REMOTION_AUTH_TOKEN].filter((v) => typeof v === "string" && v.trim());
+  const secrets = [env.OPENAI_API_KEY, env.GEMINI_API_KEY, vwEnv(env, "TRANSCRIBE_WORKER_TOKEN"), vwEnv(env, "TTS_SERVICE_TOKEN"), env.REPLICATE_API_TOKEN, env.ELEVENLABS_API_KEY, env.MEDIA_RENDER_AUTH_TOKEN, env.REMOTION_AUTH_TOKEN, env.LAPTOP_VIDEO_SECRET].filter((v) => typeof v === "string" && v.trim());
   const publicError = (message) =>
     secrets.reduce((text, secret) => text.replaceAll(secret.trim(), "[redacted]"), String(message)).slice(0, 800);
   // Card ED.13 剪輯 Agent: one text() call per message (the one text model, priced and charged like every PAID_ROUTES route).
@@ -496,7 +499,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     "breakout", // 破框貼文動畫: a video job whose first frame is the rendered post (backend/breakout.cjs)
     ...mediaTools.supported,
   ];
-  function jobInput(input) {
+  function jobInput(input, who) {
     const operation = input.operation || "",
       type =
         input.type === "spoken"
@@ -533,7 +536,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       const settings = input.settings || {};
       if (settings.voiceSpeed !== undefined && (!Number.isFinite(Number(settings.voiceSpeed)) || Number(settings.voiceSpeed) < .25 || Number(settings.voiceSpeed) > 4) || settings.voicePitch !== undefined && (!Number.isFinite(Number(settings.voicePitch)) || Math.abs(Number(settings.voicePitch)) > 12) || settings.voiceGain !== undefined && (!Number.isFinite(Number(settings.voiceGain)) || Number(settings.voiceGain) < -30 || Number(settings.voiceGain) > 12)) throw Error("語音參數超出範圍");
     }
-    generationPolicy.validate(input, type, env);
+    generationPolicy.validate(input, type, env, who);
     if (operation === "breakout") prompt = breakout.prepare(input, env);
     if (input.cartoonStyle) prompt += "\n風格：" + String(input.cartoonStyle);
     return { type, prompt };
@@ -559,7 +562,8 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     if (seconds > videoEnhance.MAX_SOURCE_SECONDS) throw bad("AI 畫質增強一次最長 5 分鐘");
     return { file, seconds };
   }
-  async function finish(job, signal) {
+  // who = the identity that sent the job (req.vwIdentity): picks the video model it may run (owner-only rows).
+  async function finish(job, signal, who) {
     try {
       if (blender3d().operations.includes(job.input.operation)) {
         job.status = "running";
@@ -878,7 +882,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         return;
       }
       const input = job.input,
-        { type, prompt } = jobInput(input);
+        { type, prompt } = jobInput(input, who);
       job.type = type;
       job.status = "running";
       persist();
@@ -1002,7 +1006,9 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           job.result = { url: "/generated/" + filename, sourceUrl, width, height, layout: input.settings.imageLayout };
         }
       } else {
-        const refs = flatten(input);
+        const vm = generationPolicy.videoModelOf(input, env, who),
+          refs = generationPolicy.sentReferences(input, vm),
+          last = vm.lastFrame ? input.references?.lastFrame?.[0] : null;
         if (
           refs.some(
             (r) => r.type?.startsWith("video/") || r.type?.startsWith("audio/"),
@@ -1014,8 +1020,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         const ratio = input.settings?.ratio || input.ratio || "16:9";
         if (!["16:9", "9:16"].includes(ratio))
           throw Error("目前影片服務支援 16:9 或 9:16");
-        const vm = generationPolicy.videoModelOf(input, env),
-          seconds = Number(input.duration || input.settings?.duration || 8);
+        const seconds = Number(input.duration || input.settings?.duration || 8);
         generationPolicy.checkVideoImages(vm, refs.length, seconds, input.referenceMode);
         // Recorded before the call: refresh prices, labels and polls by what was sent, not by later settings.
         job.video = { id: vm.id, provider: vm.provider, model: vm.model, seconds };
@@ -1025,6 +1030,8 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           audio: input.settings?.audio !== "靜音",
           // One picture = imageUrl (the first frame where the model has one); more = subject references, all of them.
           ...(refs.length > 1 ? { referenceImageUrls: refs.map((r) => imageReference(r.url)) } : refs.length ? { imageUrl: imageReference(refs[0].url) } : {}),
+          // The last frame, only to a model that takes one (generation-policy validate refuses it elsewhere).
+          ...(last?.url ? { endImageUrl: imageReference(last.url) } : {}),
         });
         job.status = "queued";
         job.progress = 0;
@@ -1131,6 +1138,12 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (job.status === "cancelled") return job; // cancelled while this poll was in flight: the cancel wins
       job.status = result.status === "succeeded" ? "running" : result.status;
       if (result.error) job.error = publicError(result.error);
+      // A vendor whose clip lives by a lease, not a total time (筆電: laptop-video.cjs status) says how far to keep watching,
+      // its progress and its queue place; the others return none of these, so nothing changes for them.
+      if (result.watchUntil) job.deadlineAt = new Date(Math.max(Date.parse(job.deadlineAt) || 0, result.watchUntil)).toISOString();
+      if (Number.isFinite(result.progress)) job.progress = result.progress;
+      if (result.detail) job.vendorDetail = result.detail;
+      else delete job.vendorDetail;
       if (result.status === "succeeded") {
         const { video, usage } = await vendor.download({ output: result.output, fetchImpl });
         if (job.status === "cancelled") return job;
@@ -1272,12 +1285,12 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
                 ? (quickRender.request(input, main, localSize), { type: "video" })
                 : isScene
                   ? (sceneImage.request(input, main), { type: "image" })
-                  : jobInput(input);
+                  : jobInput(input, req?.vwIdentity);
     if (videoEnhance.isAi(input)) {
       await aiEnhanceSource(input);
       videoEnhance.token(env);
     }
-    const videoModel = !isMedia && !isRemotion && !isReburn && !isQuick && !isBlender && !isImageTo3d && !isTranscribe && parsed.type === "video" ? generationPolicy.videoModelOf(input, env) : null;
+    const videoModel = !isMedia && !isRemotion && !isReburn && !isQuick && !isBlender && !isImageTo3d && !isTranscribe && parsed.type === "video" ? generationPolicy.videoModelOf(input, env, req?.vwIdentity) : null;
     if (videoModel) generationPolicy.videoVendor(videoModel.provider).token(env);
     else if (isMusic) music.key(music.pick(input.musicModel, env), env);
     else if (parsed.type === "audio" && !isMedia) speech.key(speech.pick(input.speechModel, env), env);
@@ -1332,7 +1345,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       throw error;
     }
     setImmediate(() =>
-      finish(job, controller.signal).finally(() => {
+      finish(job, controller.signal, req?.vwIdentity).finally(() => {
         clearTimeout(timeout);
         release?.();
         return settle(job);
@@ -1568,7 +1581,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (req.method === "GET" && route === "/capabilities") {
         await elevenlabs.account(env, fetchImpl); // the plan + credits the ElevenLabs rows price by (cached 10 min)
         const soundOut = await soundPolicy.allowed(); // plan U7: rows that send sound out are off for a client who keeps it here
-        json(res, 200, { ...generationPolicy.capabilities(env, mediaTools.supported), blender: { ...require("./blender.cjs").capability(env), motions: blender3d().motions }, imageTo3d: imageTo3d.capability(env, { priced: !!main }), prices: costs.displayPrices({ ...providerModels, imageQuality: generationPolicy.IMAGE_QUALITY, text: textModel, transcribe: transcribe.defaultEngine(env).model }), editorAgent: { ready: !!env.OPENAI_API_KEY }, transcribe: transcribe.capability(env, undefined, { soundOut }), audioTools: audioTools.capability(env, { soundOut }), imageEdit: imageEdit.capability(env), maxSentReferences: MAX_SENT_REFERENCES, remotion: await remotion.configured(env, appDir), remotionTemplates: remotion.catalog, introStyles: remotion.introStyles, sceneImage: sceneImage.capability(main), visualStyles: require("./visual-styles.cjs").catalog,
+        json(res, 200, { ...generationPolicy.capabilities(env, mediaTools.supported, req.vwIdentity), blender: { ...require("./blender.cjs").capability(env), motions: blender3d().motions }, imageTo3d: imageTo3d.capability(env, { priced: !!main }), prices: costs.displayPrices({ ...providerModels, imageQuality: generationPolicy.IMAGE_QUALITY, text: textModel, transcribe: transcribe.defaultEngine(env).model }), editorAgent: { ready: !!env.OPENAI_API_KEY }, transcribe: transcribe.capability(env, undefined, { soundOut }), audioTools: audioTools.capability(env, { soundOut }), imageEdit: imageEdit.capability(env), maxSentReferences: MAX_SENT_REFERENCES, remotion: await remotion.configured(env, appDir), remotionTemplates: remotion.catalog, introStyles: remotion.introStyles, sceneImage: sceneImage.capability(main), visualStyles: require("./visual-styles.cjs").catalog,
           reference: require("./reference.cjs").allowed(env, req) && require("./reference.cjs").present(env),
           // P6 L3: connected = finished videos open next-admin /release (same origin) for review and delivery.
           // Plan X3: storageBases = our own storage (next-admin r2.ts publicBucketBases); [] when it cannot be read now.
@@ -1669,7 +1682,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           json(res, 200, { quoteId: crypto.randomUUID(), costUsd: audioTools.usdOf(input.operation + ":" + row.id, seconds), estimate: !!row.estimate });
           return true;
         }
-        if (jobInput(input).type === "audio") speech.key(speech.pick(input.speechModel, env), env);
+        if (jobInput(input, req.vwIdentity).type === "audio") speech.key(speech.pick(input.speechModel, env), env);
         else key();
         json(res, 200, {
           credits: null,
