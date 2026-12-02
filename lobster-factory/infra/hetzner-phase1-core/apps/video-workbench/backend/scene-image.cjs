@@ -10,6 +10,7 @@
 // before anything local can fail, and a retry of that job takes the kept picture instead of drawing (and paying) again.
 const path = require("node:path");
 const { fail, refusal, sleep, download } = require("./main-route-vendor.cjs");
+const laptopVideo = require("./laptop-video.cjs");
 const source = require("./appearance.cjs").resolveSource(path.join(__dirname, ".."), process.env);
 const catalog = require(path.join(source, "public/editor-shared/image-models.js"));
 
@@ -17,7 +18,7 @@ const ROUTE = "/api/internal/video/workbench/scene-image",
   TIMEOUT_MS = 290000, // buildSceneAsset waits on the vendor (Replicate / OpenAI / Google) up to ~280 s
   MAX_DOWNLOAD = 20 * 1024 * 1024,
   CODEX_POLL_MS = 3000, // next-admin answers a Codex (owner-only, laptop) picture 202 {codexJob}; we poll scene-image/jobs/<id>
-  CODEX_WAIT_MS = 4 * 60000; // = next-admin lib/tarot/codex-bridge.ts RUN_LEASE_MS
+  CODEX_WAIT_MS = 8.5 * 60000; // = next-admin lib/tarot/codex-bridge.ts CODEX_JOB_MS (queue 4 min + run 4 min + 30 s)
 const LAPTOP_OFF = "筆電沒開，Codex 免費生圖無法使用";
 const LAPTOP_CODES = new Set(["codex_worker_offline", "codex_worker_timeout", "codex_timeout", "codex_worker_busy"]);
 const RATIOS = { "16:9": "16x9", "9:16": "9x16", "4:5": "4x5" };
@@ -25,14 +26,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The buttons: catalog rows of each group, priced from the catalog (usd per picture; token- or megapixel-billed rows are
 // an estimate). Pages read this from /capabilities sceneImage and never keep a list of their own.
-function capability(main) {
+// who = the signed identity asking (req.vwIdentity): an operatorOnly row (Codex 免費生圖) is listed only when
+// laptopVideo.allowed(who, env) -- the owner rule next-admin codexAllowed has, shared with the 筆電 video rows.
+function capability(main, who, env = process.env) {
   const rows = new Map(catalog.IMAGE_MODELS.map((m) => [m.value, m]));
+  const owner = laptopVideo.allowed(who, env);
   return {
     available: !!main,
     ratios: Object.keys(RATIOS),
     groups: Object.entries(catalog.VIDEO_SCENE_MODELS).map(([group, ids]) => ({
       group,
-      models: ids.filter((id) => rows.has(id)).map((id) => {
+      models: ids.filter((id) => rows.has(id) && (owner || !rows.get(id).operatorOnly)).map((id) => {
         const m = rows.get(id);
         return { id, label: m.label, note: m.note || "", usd: m.usd, ...(m.operatorOnly ? { operatorOnly: true } : {}), estimate: m.vendor === "OpenAI" || !!(m.usdPerInputMp || m.usdPerOutputMp) };
       }),
@@ -41,6 +45,9 @@ function capability(main) {
 }
 
 const modelOf = (input) => input?.operation === "project-shot" && typeof input?.settings?.imageModel === "string" && input.settings.imageModel ? input.settings.imageModel : null;
+// A running picture can be stopped when next-admin defers it (operatorOnly = Codex, free, cancelled by DELETE); a paid one is
+// drawn and billed to the end there, so api.cjs refuses its cancel.
+const cancellable = (input) => !!catalog.IMAGE_MODELS.find((m) => m.value === modelOf(input))?.operatorOnly;
 const known = (id) => Object.values(catalog.VIDEO_SCENE_MODELS).some((ids) => ids.includes(id));
 
 // The answer of a Codex picture next-admin deferred (202): poll every CODEX_POLL_MS up to CODEX_WAIT_MS, as next-admin built it
@@ -58,7 +65,7 @@ async function pollCodex(main, id, userId, signal) {
       if (r && r.status !== 202 && (r.value?.ok !== undefined || r.value?.code !== undefined)) return r; // else a proxy's own 5xx: ask again
     }
   } catch (e) {
-    if (signal.aborted) await main.call(route, { method: "DELETE", timeoutMs: 10000 }).catch(() => {});
+    await main.call(route, { method: "DELETE", timeoutMs: 10000 }).catch(() => {});
     throw e;
   }
 }
@@ -120,4 +127,4 @@ async function run(job, { main, fetchImpl, mediaStore, signal, onPaid = () => {}
   };
 }
 
-module.exports = { capability, modelOf, kept, request, run, ROUTE };
+module.exports = { capability, cancellable, modelOf, kept, request, run, ROUTE };

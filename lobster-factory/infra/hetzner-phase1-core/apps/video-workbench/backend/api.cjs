@@ -1581,7 +1581,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (req.method === "GET" && route === "/capabilities") {
         await elevenlabs.account(env, fetchImpl); // the plan + credits the ElevenLabs rows price by (cached 10 min)
         const soundOut = await soundPolicy.allowed(); // plan U7: rows that send sound out are off for a client who keeps it here
-        json(res, 200, { ...generationPolicy.capabilities(env, mediaTools.supported, req.vwIdentity), blender: { ...require("./blender.cjs").capability(env), motions: blender3d().motions }, imageTo3d: imageTo3d.capability(env, { priced: !!main }), prices: costs.displayPrices({ ...providerModels, imageQuality: generationPolicy.IMAGE_QUALITY, text: textModel, transcribe: transcribe.defaultEngine(env).model }), editorAgent: { ready: !!env.OPENAI_API_KEY }, transcribe: transcribe.capability(env, undefined, { soundOut }), audioTools: audioTools.capability(env, { soundOut }), imageEdit: imageEdit.capability(env), maxSentReferences: MAX_SENT_REFERENCES, remotion: await remotion.configured(env, appDir), remotionTemplates: remotion.catalog, introStyles: remotion.introStyles, sceneImage: sceneImage.capability(main), visualStyles: require("./visual-styles.cjs").catalog,
+        json(res, 200, { ...generationPolicy.capabilities(env, mediaTools.supported, req.vwIdentity), blender: { ...require("./blender.cjs").capability(env), motions: blender3d().motions }, imageTo3d: imageTo3d.capability(env, { priced: !!main }), prices: costs.displayPrices({ ...providerModels, imageQuality: generationPolicy.IMAGE_QUALITY, text: textModel, transcribe: transcribe.defaultEngine(env).model }), editorAgent: { ready: !!env.OPENAI_API_KEY }, transcribe: transcribe.capability(env, undefined, { soundOut }), audioTools: audioTools.capability(env, { soundOut }), imageEdit: imageEdit.capability(env), maxSentReferences: MAX_SENT_REFERENCES, remotion: await remotion.configured(env, appDir), remotionTemplates: remotion.catalog, introStyles: remotion.introStyles, sceneImage: sceneImage.capability(main, req.vwIdentity, env), visualStyles: require("./visual-styles.cjs").catalog,
           reference: require("./reference.cjs").allowed(env, req) && require("./reference.cjs").present(env),
           // P6 L3: connected = finished videos open next-admin /release (same origin) for review and delivery.
           // Plan X3: storageBases = our own storage (next-admin r2.ts publicBucketBases); [] when it cannot be read now.
@@ -1839,7 +1839,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           if (!["queued", "running"].includes(job.status))
             throw Object.assign(Error("任務已結束"), { status: 409 });
           // Card U4.4: next-admin draws and bills a scene picture to the end once asked; it lands in the library instead.
-          if (job.status === "running" && sceneImage.modelOf(job.input))
+          if (job.status === "running" && sceneImage.modelOf(job.input) && !sceneImage.cancellable(job.input))
             throw Object.assign(Error("主系統正在生成這張圖並已計費，無法取消；完成後會放進素材庫。"), { status: 409 });
           if (job.stage === "finishing") {
             // The vendor run is done and paid: stop our finishing only (no vendor call); the job ends with the model's file.

@@ -9,11 +9,17 @@ const source = require("../backend/appearance.cjs").resolveSource(path.join(__di
 const catalog = require(path.join(source, "public/editor-shared/image-models.js"));
 
 (async () => {
-  const cap = sceneImage.capability({});
+  const OWNER = "123e4567-e89b-42d3-a456-426614174099", env = { CODEX_IMAGE_OWNER_USER_ID: OWNER };
+  const cap = sceneImage.capability({}, { userKind: "staff", userId: OWNER }, env);
   assert.deepEqual(cap.groups.map((g) => g.group), Object.keys(catalog.VIDEO_SCENE_MODELS));
   assert.deepEqual(cap.groups.flatMap((g) => g.models.map((m) => m.id)), Object.values(catalog.VIDEO_SCENE_MODELS).flat());
   assert.ok(cap.groups.flatMap((g) => g.models).every((m) => Number.isFinite(m.usd) && (m.usd > 0 || m.operatorOnly) && m.label));
   assert.equal(sceneImage.capability(null).available, false);
+  const ids = (c) => c.groups.flatMap((g) => g.models.map((m) => m.id));
+  for (const who of [undefined, { userKind: "staff", userId: "123e4567-e89b-42d3-a456-426614174077" }, { userKind: "client", userId: OWNER }])
+    assert.ok(!ids(sceneImage.capability({}, who, env)).includes("codex-image"), "只有本人看得到 Codex 免費生圖");
+  assert.ok(!ids(sceneImage.capability({}, { userKind: "staff", userId: OWNER }, {})).includes("codex-image"), "沒設擁有者＝沒人");
+  assert.ok(ids(cap).includes("codex-image"));
   console.log("PASS 1 按鈕清單＝主系統 image-models.js 的影片生圖模型，每顆有單價");
 
   const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(32)]);
@@ -77,10 +83,14 @@ const catalog = require(path.join(source, "public/editor-shared/image-models.js"
   assert.equal(calls2.length, 4, "POST，輪詢 3 次（代理 502、排隊中、完成）");
   console.log("PASS 5 Codex 生圖：202 → 輪詢 → 取回圖");
 
-  const offline = { organizationId: main.organizationId, call: async (route) => route === sceneImage.ROUTE ? { ok: true, status: 202, value: { codexJob: "cj-2" } } : { ok: true, status: 202, value: { pending: true } } };
+  const deletes = [];
+  const offline = { organizationId: main.organizationId, call: async (route, o = {}) => (o.method === "DELETE" && deletes.push(route), route === sceneImage.ROUTE ? { ok: true, status: 202, value: { codexJob: "cj-2" } } : { ok: true, status: 202, value: { pending: true } }) };
   const realNow = Date.now; let t = realNow();
   Date.now = () => (t += 61000); // each poll step is one minute later: the 4-minute wait runs out
   try { await assert.rejects(sceneImage.run({ id: "job-d", input: codexInput, createdBy: owner }, { main: offline, fetchImpl, mediaStore, signal: new AbortController().signal }), /筆電沒開，Codex 免費生圖無法使用/); } finally { Date.now = realNow; }
+  assert.deepEqual(deletes, [`${sceneImage.ROUTE}/jobs/cj-2?userId=${owner}`], "逾時要取消主系統那邊的 Codex 工作");
+  assert.equal(sceneImage.cancellable(codexInput), true);
+  assert.equal(sceneImage.cancellable(input), false, "付費圖已計費，不可取消");
   const off2 = { organizationId: main.organizationId, call: async () => ({ ok: false, status: 502, value: { ok: false, code: "codex_worker_offline", error: "x" } }) };
   await assert.rejects(sceneImage.run({ id: "job-e", input: codexInput, createdBy: owner }, { main: off2, fetchImpl, mediaStore, signal: new AbortController().signal }), /筆電沒開，Codex 免費生圖無法使用/);
   const aborter = new AbortController(), seen = [];
