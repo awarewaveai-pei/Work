@@ -94,7 +94,12 @@
       "character-image": "角色圖片", "character-voice": "角色配音", "character-test": "角色試拍",
     },
     JOB_TYPE = { image: "圖片生成", video: "影片生成", audio: "音訊生成", text: "文字生成", model: "3D 模型", subtitle: "字幕" };
-  const jobStatusLabel = (status) => JOB_STATUS[status] || "處理中",
+  // detail = the vendor's own progress (job.vendorDetail; only 筆電: backend/laptop-video.cjs status): its queue place
+  // while queued, its whole minutes while running. No detail = the plain word, as before.
+  const jobStatusLabel = (status, detail) =>
+      status === "queued" && Number.isInteger(detail?.position) ? "排隊第 " + detail.position
+      : status === "running" && Number.isFinite(detail?.elapsedSec) ? "生成中 " + Math.floor(detail.elapsedSec / 60) + " 分"
+      : JOB_STATUS[status] || "處理中",
     jobTitle = (job) => JOB_OPERATION[job?.input?.operation] || JOB_TYPE[job?.type] || "生成任務",
     jobTime = (iso, timeZone) => {
       const d = new Date(iso || NaN);
@@ -419,7 +424,7 @@
     let timer,
       closed = false;
     const update = (v) => {
-      status.textContent = jobStatusLabel(v.status);
+      status.textContent = jobStatusLabel(v.status, v.vendorDetail);
       progress.value = Number(v.progress) || 0;
       cancel.hidden = !["queued", "running"].includes(v.status);
       result.replaceChildren();

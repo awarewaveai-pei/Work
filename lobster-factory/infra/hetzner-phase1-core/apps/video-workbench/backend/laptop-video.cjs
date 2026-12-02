@@ -22,6 +22,10 @@ const MODELS = Object.freeze({
   "laptop-wan22-i2v": Object.freeze({ label: "筆電（免費）照片動", defaultDurationSec: 5, durations: Object.freeze([5]), ratios: Object.freeze(["16:9", "9:16"]), requiresImage: true, maxReferenceImages: 1, audio: false, canMute: false, lastFrame: false }),
   "laptop-wan22-flf": Object.freeze({ label: "筆電（免費）首尾幀", defaultDurationSec: 5, durations: Object.freeze([5]), ratios: Object.freeze(["16:9", "9:16"]), requiresImage: true, maxReferenceImages: 1, audio: false, canMute: false, lastFrame: true }),
 });
+// How the page wakes a laptop that is off (generation-policy row `wake`): the same handler as next-admin
+// app/CodexLaptopButton.tsx CODEX_START_URL, whose launcher starts this worker too (L2). An offline row still takes work: it
+// waits in the queue.
+const WAKE = Object.freeze({ offline: "筆電離線", label: "啟動筆電", href: "awarewave-codex://start" });
 const LEASE_MS = 3 * 60 * 1000,
   ALIVE_MS = 60 * 1000,
   CLAIM_WAIT_MS = 25 * 1000,
@@ -282,4 +286,4 @@ async function handle(req, res, env) {
   return true;
 }
 
-module.exports = { MODELS, token, create, status, download, cancel, configure, configured, allowed, alive, handle, LEASE_MS };
+module.exports = { MODELS, WAKE, token, create, status, download, cancel, configure, configured, allowed, alive, handle, LEASE_MS };

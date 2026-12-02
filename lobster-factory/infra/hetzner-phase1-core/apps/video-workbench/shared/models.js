@@ -150,5 +150,17 @@ window.VideoWorkbenchProviders = {
     const rows = list(caps, tool);
     return tool === "breakout" && !rows.some((m) => m.id === id && m.breakout === true) ? rows.find((m) => m.id === id) || null : null;
   };
-  window.VideoWorkbenchVideoModels = { list, get, pick, usd, priceText, replaceRetired, rerunModel, leftTool };
+  // A row the page may pick and send: available, or one the server says can be woken (wake: 筆電（免費）, backend
+  // generation-policy.cjs) -- that one, while asleep, queues the work and the page says so (asleep) with a wake button.
+  const runnable = (m) => !!m && (m.available !== false || !!m.wake);
+  const asleep = (m) => !!m?.wake && m.available === false;
+  // The wake button's one look per page (cls) and its one click (any page): opens the laptop's registered handler. Only an
+  // awarewave-*:// link is followed; DOMPurify would drop it from an <a>, so it is a button.
+  const wakeButton = (m, cls, esc) => `<button type="button" class="${cls}" data-vw-wake="${esc(m.id)}">${esc(m.wake.label)}</button>`;
+  if (typeof document === "object") document.addEventListener("click", (event) => {
+    const b = event.target.closest?.("[data-vw-wake]");
+    const href = b && list(window.VideoWorkbench?.capabilities).find((m) => m.id === b.dataset.vwWake)?.wake?.href;
+    if (typeof href === "string" && /^awarewave-[a-z-]+:\/\/[a-z]*$/.test(href)) window.location.href = href;
+  });
+  window.VideoWorkbenchVideoModels = { list, get, pick, usd, priceText, replaceRetired, rerunModel, leftTool, runnable, asleep, wakeButton };
 })();

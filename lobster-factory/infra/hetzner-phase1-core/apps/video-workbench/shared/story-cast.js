@@ -169,8 +169,11 @@
   }
 
   // Card W2: each shot's newest picture job and video job (the job's link.target "shot:<id>", the same jobs the top page
-  // settles onto the shot): { [shotId]: { image, video } }, each { busy } while it runs or { error } when it failed.
+  // settles onto the shot): { [shotId]: { image, video } }, each { busy } while it runs or { error } when it failed. A job
+  // with the vendor's own progress (vendorDetail, 筆電) also carries { status, detail } for its 排隊第 n／生成中 m 分 line.
   const RUNNING_DONE = ["succeeded", "cancelled"], FAILED = ["failed", "blocked"];
+  // Only what the line shows (queue place, whole minutes): the 30 s heartbeat seconds never redraw the card.
+  const shown = (d) => ({ ...(Number.isInteger(d?.position) ? { position: d.position } : {}), ...(Number.isFinite(d?.elapsedSec) ? { elapsedSec: Math.floor(d.elapsedSec / 60) * 60 } : {}) });
   function shotJobs(jobs, shotIds) {
     const want = new Set(shotIds || []), newest = {};
     for (const j of Array.isArray(jobs) ? jobs : []) {
@@ -182,7 +185,7 @@
     const out = {};
     for (const [key, j] of Object.entries(newest)) {
       const [id, type] = key.split("|"),
-        state = FAILED.includes(j.status) ? { error: String(j.error?.message || j.error || "生成失敗") } : RUNNING_DONE.includes(j.status) ? null : { busy: true };
+        state = FAILED.includes(j.status) ? { error: String(j.error?.message || j.error || "生成失敗") } : RUNNING_DONE.includes(j.status) ? null : { busy: true, ...(j.vendorDetail ? { status: j.status, detail: shown(j.vendorDetail) } : {}) };
       if (state) (out[id] ||= {})[type] = state;
     }
     return out;
@@ -194,6 +197,12 @@
     const shots = Array.isArray(episode?.shots) ? episode.shots : [], before = index > 0 ? shots[index - 1] : null;
     return typeof before?.video === "string" && before.video ? { index: index - 1, video: before.video } : null;
   }
+  // L4 尾幀: shot `index` can take the next shot's storyboard picture as its last frame (a model with lastFrame):
+  // { index: <next shot's index>, image } | null when there is no next shot or it has no picture yet.
+  function nextFrame(episode, index) {
+    const next = (Array.isArray(episode?.shots) ? episode.shots : [])[index + 1];
+    return typeof next?.image === "string" && next.image ? { index: index + 1, image: next.image } : null;
+  }
   // Card W5: where the shot's current picture came from when it is a last frame taken by 接上一鏡 (the step setShot wrote,
   // tool "last-frame", from = [{ slot: "shot:<id>" }]): { index } of that shot now, -1 = that shot was deleted; else null.
   function frameSource(episode, shot) {
@@ -204,7 +213,7 @@
     return { index: (episode.shots || []).findIndex((s) => s?.id && s.id === slot) };
   }
 
-  const api = { SHOT_SIZES, MAX_REFS, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, frameSource };
+  const api = { SHOT_SIZES, MAX_REFS, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.StoryCast = api;
 })(typeof self === "undefined" ? globalThis : self);

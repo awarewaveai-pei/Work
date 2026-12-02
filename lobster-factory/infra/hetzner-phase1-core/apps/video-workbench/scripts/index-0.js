@@ -618,8 +618,9 @@ async function panel(p) {
           '<p class="small-note">按鈕上是這次設定的費用（' + (count > 1 ? count + " 種比例、" : "") + "長度不支援時改用該模型的預設長度）。</p>" +
           VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities).map((vm) => {
             const s = vm.durations.includes(seconds) ? seconds : vm.defaultDurationSec || vm.durations[0];
-            const off = vm.available === false ? "尚未設定服務金鑰" : "";
-            return `<button class="option ${vm.id === generatorVideoModel().id ? "on" : ""}" data-model="${safe(vm.id)}" aria-pressed="${vm.id === generatorVideoModel().id}" ${off ? `disabled title="${off}"` : ""}><b>${safe(vm.label)}</b> · ${VideoWorkbenchVideoModels.priceText(vm, s, count)}（${s} 秒）<small>${safe(vm.vendor || vm.provider)} · ${generatorImageLimitText(vm)}${off ? " · " + off : ""}</small>${vm.note ? `<small class="model-note">${safe(vm.note)}</small>` : ""}</button>`;
+            const off = VideoWorkbenchVideoModels.runnable(vm) ? "" : "尚未設定服務金鑰", asleep = VideoWorkbenchVideoModels.asleep(vm);
+            // An asleep source (筆電離線) stays pickable -- the work queues -- with its wake button beside it.
+            return `<button class="option ${vm.id === generatorVideoModel().id ? "on" : ""}" data-model="${safe(vm.id)}" aria-pressed="${vm.id === generatorVideoModel().id}" ${off ? `disabled title="${off}"` : ""}><b>${safe(vm.label)}</b> · ${VideoWorkbenchVideoModels.priceText(vm, s, count)}（${s} 秒）<small>${safe(vm.vendor || vm.provider)} · ${generatorImageLimitText(vm)}${off ? " · " + off : ""}${asleep ? " · " + safe(vm.wake.offline) : ""}</small>${vm.note ? `<small class="model-note">${safe(vm.note)}</small>` : ""}</button>${asleep ? `<p class="small-note">${safe(vm.wake.offline)}：送出後先排隊。${VideoWorkbenchVideoModels.wakeButton(vm, "minor", safe)}</p>` : ""}`;
           }).join(""),
       );
     }

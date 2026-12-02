@@ -533,12 +533,13 @@
         }
         continue;
       }
-      if (!v || v.status === j.status) {
+      // Same status and same vendor progress (vendorDetail: 筆電's queue place / minutes) = nothing new to store.
+      if (!v || (v.status === j.status && JSON.stringify(v.vendorDetail) === JSON.stringify(j.vendorDetail))) {
         if (watch(v)) again.add(j.id);
         running ||= watch(v);
         if (v?.status !== "succeeded") continue;
       }
-      for (const k of ["ledgerError", "releaseTextError", "coverRegisterError", "ledgerPending"]) if (!(k in v)) delete j[k];   // resolved since
+      for (const k of ["ledgerError", "releaseTextError", "coverRegisterError", "ledgerPending", "vendorDetail"]) if (!(k in v)) delete j[k];   // resolved since
       const justCompleted = ["queued", "running"].includes(j.status) && v.status === "succeeded";
       Object.assign(j, v);
       changed = true;

@@ -73,11 +73,12 @@ function allVideoModels(env, who) {
     ...Object.entries(geminiVideo.MODELS).map(([id, m]) => row(id, m, { label: GEMINI_VIDEO_RATES[id].label, vendor: "Google", provider: "Google", model: id, keyName: "GEMINI_API_KEY", available: !!env.GEMINI_API_KEY })),
     ...Object.entries(replicateVideo.MOTION_MODELS).map(([id, m]) =>
       row(id, m, { label: VIDEO_MOTION_RATES[id].label, vendor: VIDEO_MOTION_RATES[id].vendor, provider: "Replicate", model: m.slug, keyName: "REPLICATE_API_TOKEN", available: !!env.REPLICATE_API_TOKEN })),
-    // Not row(): no vendor price (NT$0 on our own hardware). available = the laptop asked for work in the last 60 s.
+    // Not row(): no vendor price (NT$0 on our own hardware). available = the laptop asked for work in the last 60 s;
+    // wake = how the page starts it (laptop-video.cjs WAKE): a row with wake stays pickable while unavailable (queued).
     ...(laptopVideo.configured(env) && laptopVideo.allowed(who, env) ? Object.entries(laptopVideo.MODELS).map(([id, m]) => ({
       id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: null,
       firstFrame: true, ...(m.lastFrame ? { lastFrame: true } : {}), audio: m.audio, canMute: m.canMute, breakout: false, onlyFor: null, note: VIDEO_NOTES[id] || "", breakoutNote: "", usdPerSec: 0, estimate: false, free: false,
-      label: m.label, vendor: "筆電", provider: "Laptop", model: id, keyName: "LAPTOP_VIDEO_SECRET", available: laptopVideo.alive() })) : []),
+      label: m.label, vendor: "筆電", provider: "Laptop", model: id, keyName: "LAPTOP_VIDEO_SECRET", available: laptopVideo.alive(), wake: { ...laptopVideo.WAKE } })) : []),
   ];
   const first = providers.choose(rows.filter((r) => !r.onlyFor), vwEnv(env, "VIDEO_MODEL"));
   return [first, ...rows.filter((r) => r !== first)].map(({ free, ...m }) => m);

@@ -39,8 +39,9 @@ const shotMedia = (s) =>
 // offers two rows of them (shared/story-cast.js): 「從這張畫面開始」 (first-frame models, need the shot's picture) and
 // 「用角色圖直接生」 (models taking several pictures, sent the bound cast's and scene's). One button each; nothing is
 // sent without a click.
+// An asleep 筆電（免費） row stays (VideoWorkbenchVideoModels.runnable): its clip queues until the laptop is on.
 function motionModels(p) {
-  const fits = (m) => m.available !== false && (m.ratios || []).includes(p.ratio);
+  const fits = (m) => VideoWorkbenchVideoModels.runnable(m) && (m.ratios || []).includes(p.ratio);
   return VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities).filter(fits);
 }
 // Card W2: each shot's running or failed picture / video job, read from the jobs list the top page broadcasts (no polling
@@ -74,7 +75,7 @@ document.addEventListener("focusout", () =>
     drawJobStates();
   }),
 );
-const jobNote = (state, what) => (state?.busy ? `<p class="tiny" role="status">${what}生成中…</p>` : state?.error ? `<p class="tiny" role="status">${what}生成失敗：${esc(state.error)}</p>` : "");
+const jobNote = (state, what) => (state?.busy ? `<p class="tiny" role="status">${what}${state.detail ? VideoWorkbench.jobStatusLabel(state.status, state.detail) : "生成中…"}</p>` : state?.error ? `<p class="tiny" role="status">${what}生成失敗：${esc(state.error)}</p>` : "");
 // Card U4: where else a shot's picture can come from. 圖庫素材 searches through the main system (same origin), so it is
 // offered only when the workbench is connected to it. Card W2: each motion button says its seconds (StoryCast.motionSeconds,
 // from the shot's 時長) and the price of those seconds; data-paid stays for the paid-feature declaration.
@@ -90,7 +91,7 @@ function shotSources(p, s, i) {
     ? ""
     : `<div class="row" role="group" aria-label="從這張畫面開始"><span class="tiny">從這張畫面開始</span>${
         frame.length ? frame.map((r) => go("frame", r)).join("") : '<span class="tiny">這個畫面比例沒有能從圖片開始的影片模型</span>'
-      }</div><p class="tiny">畫風照這張畫面，動作較少。</p>`;
+      }</div><p class="tiny">畫風照這張畫面，動作較少。</p>${wakeNotes(frame.map((r) => r.model))}${endFrameRow(ep(), s, i, frame)}`;
   const fromCast = `<div class="row" role="group" aria-label="用角色圖直接生"><span class="tiny">用角色圖直接生</span>${
     cast.rows.length ? cast.rows.map((r) => go("cast", r)).join("") : `<span class="tiny">${esc(cast.reason)}</span>`
   }</div>${cast.rows.length ? '<p class="tiny">送綁定的角色與場景參考圖，人物長相一致、動作較多；不需要鏡頭畫面。角色圖用乾淨背景的全身圖效果最好。</p>' : ""}`;
@@ -100,6 +101,26 @@ function shotSources(p, s, i) {
       ? `<div class="row">${button("prevFrameShot", "接上一鏡的最後一格")}</div><p class="tiny">把鏡頭 ${String(prev.index + 1).padStart(2, "0")} 影片的最後一格放成這一鏡的畫面${s.image ? "（換掉現在的畫面）" : ""}，再按「從這張畫面開始」，兩鏡就接得上。</p>`
       : "";
   return `<div class="row">${button("swapShot", "換圖")}${VideoWorkbench.capabilities?.mainSystem ? button("stockShot", "圖庫素材") : ""}</div>${fromPrev}<div class="tiny"><strong>讓這鏡動起來</strong></div>${fromFrame}${fromCast}${jobNote(video, "影片")}`;
+}
+// L4: a source that runs on the owner's laptop (row wake, 筆電（免費）): its note (generation-policy VIDEO_NOTES) under the
+// buttons, and while it is asleep 筆電離線 with the button that starts it (the clip is still sent and waits in the queue).
+function wakeNotes(models) {
+  const woken = models.filter((m) => m.wake), asleep = woken.find((m) => VideoWorkbenchVideoModels.asleep(m));
+  return woken.map((m) => `<p class="tiny"><b>${esc(m.label)}</b>：${esc(m.note)}</p>`).join("") + (asleep ? `<p class="tiny" role="status">${esc(asleep.wake.offline)}：按了一樣會送出，先排隊，筆電開著才開始。${VideoWorkbenchVideoModels.wakeButton(asleep, "btn small outline", esc)}</p>` : "");
+}
+// L4 首尾幀: on a host with a last-frame model in 「從這張畫面開始」, the shot's last frame (shot.endFrame { url, shotId }) is
+// the next shot's storyboard picture, taken with one click; the button shows only while the next shot has a picture. The
+// URL is kept as taken: a later new picture on the next shot is said, never swapped in silently.
+function endFrameRow(e, s, i, frame) {
+  if (!frame.some((r) => r.model.lastFrame)) return "";
+  const next = StoryCast.nextFrame(e, i), end = s.endFrame?.url ? s.endFrame : null,
+    from = end ? e.shots.findIndex((x) => x?.id && x.id === end.shotId) : -1,
+    name = (n) => "鏡頭 " + String(n + 1).padStart(2, "0");
+  const take = next ? `<button class="btn small outline" data-action="endFrameShot" data-index="${i}">用下一鏡的分鏡圖當尾幀</button>` : "";
+  const now = end
+    ? `<img src="${esc(end.url)}" alt="尾幀" style="width:96px;max-height:60px;object-fit:contain"><span class="tiny">尾幀：${from >= 0 ? name(from) + " 的分鏡圖" : "已刪除鏡頭的分鏡圖"}${next && from === next.index && next.image !== end.url ? "（那一鏡的畫面換過了，再按一次換成新的）" : ""}</span><button class="btn small outline" data-action="clearEndFrame" data-index="${i}">拿掉尾幀</button>`
+    : `<span class="tiny">首尾幀要有尾幀${next ? "" : "：下一鏡有分鏡圖後才能帶入"}</span>`;
+  return `<div class="row" role="group" aria-label="尾幀">${take}${now}</div>`;
 }
 // Card W5: a picture taken from a shot's last frame says so under the shot's picture (it was not generated).
 function frameNote(e, s) {
@@ -562,7 +583,7 @@ function renderDialog() {
     const s = p.settings || {};
     html = modal(
       "生成設定",
-      `<p class="quiet">本集的設定是「加在專案設定後面」，不是取代它。下方每一區最後一行就是生成時真正送出去的內容。</p><div class="settings-section"><h3>◉　風格錨點</h3><div class="settings-two"><span>專案</span><div><div class="note">${esc(styleText(p))}</div><button class="btn small outline" data-action="editStyle">✎　編輯風格</button></div><span>EP${state.episode + 1}</span><div><textarea data-settings="episodeStyle" placeholder="例：冬季雪景、冷色調">${esc(ep().styleOverride || "")}</textarea><p class="tiny">加在專案設定之後，不會取代它。</p></div></div><strong class="quiet">關鍵幀實際送出的內容</strong><div style="margin-top:7px" class="tiny">${esc(styleText(p))}</div></div><div class="settings-section"><h3>▣　影片模型與解析度</h3><div class="settings-two"><span>專案</span><div><div class="row">${VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities).map((v) => `<button class="chip ${VideoWorkbenchVideoModels.get(VideoWorkbench.capabilities, s.model).id === v.id ? "on" : ""}" data-action="projectModel" data-value="${esc(v.id)}" aria-pressed="${VideoWorkbenchVideoModels.get(VideoWorkbench.capabilities, s.model).id === v.id}" ${v.available === false ? 'disabled title="尚未設定服務金鑰"' : ""}>${esc(v.label)} · ${VideoWorkbenchVideoModels.priceText(v, v.defaultDurationSec || v.durations[0])}／${v.defaultDurationSec || v.durations[0]} 秒</button>`).join("")}</div><p class="tiny">所有鏡頭預設使用的模型（按鈕上是預設長度的費用）；解析度預設 720p，每一鏡仍可在鏡頭抽屜另外指定。</p></div><span>鎖定影片模型</span><div><label><input type="checkbox" id="lockModel" style="width:auto" ${s.lockModel ? "checked" : ""}> 鎖定影片模型　${s.lockModel ? "已鎖定" : "未鎖定"}</label><p class="tiny">不同模型對同一畫面的色彩與臉部詮釋差很多；鎖定時鏡頭抽屜只顯示專案預設。</p></div></div></div><div class="settings-section"><h3>☷　影片預設提示</h3><div class="settings-two"><span>專案</span><textarea data-settings="videoPrompt" placeholder="例：影片中不要有文字">${esc(s.videoPrompt || "")}</textarea><span>EP${state.episode + 1}</span><div><textarea data-settings="episodeVideoPrompt" placeholder="例：影片中不要有文字">${esc(ep().videoPrompt || "")}</textarea><p class="tiny">加在專案設定之後，不會取代它。</p></div></div></div>`,
+      `<p class="quiet">本集的設定是「加在專案設定後面」，不是取代它。下方每一區最後一行就是生成時真正送出去的內容。</p><div class="settings-section"><h3>◉　風格錨點</h3><div class="settings-two"><span>專案</span><div><div class="note">${esc(styleText(p))}</div><button class="btn small outline" data-action="editStyle">✎　編輯風格</button></div><span>EP${state.episode + 1}</span><div><textarea data-settings="episodeStyle" placeholder="例：冬季雪景、冷色調">${esc(ep().styleOverride || "")}</textarea><p class="tiny">加在專案設定之後，不會取代它。</p></div></div><strong class="quiet">關鍵幀實際送出的內容</strong><div style="margin-top:7px" class="tiny">${esc(styleText(p))}</div></div><div class="settings-section"><h3>▣　影片模型與解析度</h3><div class="settings-two"><span>專案</span><div><div class="row">${VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities).map((v) => `<button class="chip ${VideoWorkbenchVideoModels.get(VideoWorkbench.capabilities, s.model).id === v.id ? "on" : ""}" data-action="projectModel" data-value="${esc(v.id)}" aria-pressed="${VideoWorkbenchVideoModels.get(VideoWorkbench.capabilities, s.model).id === v.id}" ${VideoWorkbenchVideoModels.runnable(v) ? "" : 'disabled title="尚未設定服務金鑰"'}>${esc(v.label)} · ${VideoWorkbenchVideoModels.priceText(v, v.defaultDurationSec || v.durations[0])}／${v.defaultDurationSec || v.durations[0]} 秒</button>`).join("")}</div><p class="tiny">所有鏡頭預設使用的模型（按鈕上是預設長度的費用）；解析度預設 720p，每一鏡仍可在鏡頭抽屜另外指定。</p></div><span>鎖定影片模型</span><div><label><input type="checkbox" id="lockModel" style="width:auto" ${s.lockModel ? "checked" : ""}> 鎖定影片模型　${s.lockModel ? "已鎖定" : "未鎖定"}</label><p class="tiny">不同模型對同一畫面的色彩與臉部詮釋差很多；鎖定時鏡頭抽屜只顯示專案預設。</p></div></div></div><div class="settings-section"><h3>☷　影片預設提示</h3><div class="settings-two"><span>專案</span><textarea data-settings="videoPrompt" placeholder="例：影片中不要有文字">${esc(s.videoPrompt || "")}</textarea><span>EP${state.episode + 1}</span><div><textarea data-settings="episodeVideoPrompt" placeholder="例：影片中不要有文字">${esc(ep().videoPrompt || "")}</textarea><p class="tiny">加在專案設定之後，不會取代它。</p></div></div></div>`,
       btnCancel +
         '<button class="btn primary" data-action="saveSettings">儲存</button>',
       "mid",
@@ -914,6 +935,8 @@ async function motionShot(index, modelId, route, shown) {
   if (!cast && !shot.image) throw Error("這個鏡頭還沒有畫面");
   if (!shot.text?.trim()) throw Error("請先填寫鏡頭畫面描述");
   if (!row) throw Error(cast ? "這個影片模型不能用這個鏡頭的角色圖，請換一個" : "這個影片模型不能從這張圖開始，請換一個");
+  // L4: a last-frame model draws from this picture to shot.endFrame (endFrameRow); without one it is refused here.
+  if (row.model.lastFrame && !cast && !shot.endFrame?.url) throw Error(row.model.label + " 要有尾幀：先按「用下一鏡的分鏡圖當尾幀」");
   // The button's seconds and price were drawn before the 時長 was edited (Codex W2 r1 F1): redraw and ask for a new click.
   if (Number.isFinite(shown) && shown !== row.seconds) {
     renderWorkbench();
@@ -933,7 +956,7 @@ async function motionShot(index, modelId, route, shown) {
     duration: seconds,
     ratio: p.ratio,
     settings: { model: m.id, ratio: p.ratio, duration: seconds },
-    references: { images: cast ? row.refs : [{ url: shot.image }] },
+    references: { images: cast ? row.refs : [{ url: shot.image }], ...(m.lastFrame && !cast ? { lastFrame: [{ url: shot.endFrame.url }] } : {}) },
     link: { projectId: p.id, episodeId: e.id, shotId: shot.id, tool: "generator", step: "shot", target: "shot:" + shot.id, ...(cast ? {} : { from: [{ slot: "shot:" + shot.id, key: shot.image }] }) },
   });
   VideoWorkbench.showJob(job);
@@ -1730,6 +1753,21 @@ async function action(a, button) {
         VideoWorkbench.reportError(e);
       }
       break;
+    case "endFrameShot":
+    case "clearEndFrame": {
+      const e = ep(), shot = e.shots[index], next = StoryCast.nextFrame(e, index);
+      if (!shot) break;
+      if (a === "clearEndFrame") delete shot.endFrame;
+      else {
+        if (!next) break;
+        const after = e.shots[next.index];
+        after.id ||= crypto.randomUUID();
+        shot.endFrame = { url: next.image, shotId: after.id };
+      }
+      save();
+      renderWorkbench();
+      break;
+    }
     case "prevFrameShot":
       button.disabled = true;
       try {
