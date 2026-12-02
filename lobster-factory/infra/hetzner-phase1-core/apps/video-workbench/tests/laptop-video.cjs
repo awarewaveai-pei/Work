@@ -100,9 +100,10 @@ async function created(call, input) {
   assert.deepEqual((await lap(c.body.start.slice("/api/laptop-video".length))).bytes, png(1));
   assert.deepEqual((await lap(c.body.end.slice("/api/laptop-video".length))).bytes, png(2), "the last frame reaches the laptop");
   assert.ok((await owner("/capabilities")).body.videoModels.filter((m) => m.provider === "Laptop").every((m) => m.available), "online after a claim");
-  assert.deepEqual((await lap("/heartbeat", { id: c.body.id, progress: 40 })).body, { cancel: false });
+  // progress = seconds the laptop has run (scripts/laptop-video-worker.mjs), shown as elapsedSec, never a percent.
+  assert.deepEqual((await lap("/heartbeat", { id: c.body.id, progress: 540 })).body, { cancel: false });
   g = (await owner("/generations/" + a.id)).body;
-  assert.deepEqual([g.status, g.progress], ["running", 40]);
+  assert.deepEqual([g.status, g.vendorDetail.elapsedSec, g.progress], ["running", 540, 0]);
   assert.ok(Date.parse(g.deadlineAt) > Date.now() + 9 * 60 * 1000, "the browser keeps watching while the lease holds");
   assert.equal((await lap("/complete?id=" + c.body.id, mp4, "video/mp4")).status, 200);
   g = (await owner("/generations/" + a.id)).body;

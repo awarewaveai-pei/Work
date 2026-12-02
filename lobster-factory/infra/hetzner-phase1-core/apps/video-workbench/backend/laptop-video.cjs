@@ -110,12 +110,12 @@ async function create({ model, prompt, imageUrl, endImageUrl, ratio, seconds }) 
   const id = crypto.randomUUID();
   const start = writeFrame(id, "start", imageUrl),
     end = endImageUrl && MODELS[model].lastFrame ? writeFrame(id, "end", endImageUrl) : null;
-  writeRecord({ id, model, prompt: String(prompt || ""), seconds, ratio, start, end, status: "queued", attempts: 0, leaseUntil: 0, progress: 0, createdAt: Date.now(), startedAt: null });
+  writeRecord({ id, model, prompt: String(prompt || ""), seconds, ratio, start, end, status: "queued", attempts: 0, leaseUntil: 0, elapsedSec: 0, createdAt: Date.now(), startedAt: null });
   wake.emit("queued");
   return id;
 }
 
-/** { status: queued|running|succeeded|failed, output?, error?, progress?, detail?, watchUntil? }. */
+/** { status: queued|running|succeeded|failed, output?, error?, detail?, watchUntil? }. */
 async function status({ id }) {
   const now = Date.now();
   sweep(now);
@@ -125,7 +125,8 @@ async function status({ id }) {
     const ahead = records().filter((r) => r.status === "queued" && (r.createdAt < rec.createdAt || (r.createdAt === rec.createdAt && r.id < rec.id))).length;
     return { status: "queued", detail: { position: ahead + 1, online: alive(now) }, watchUntil: now + WATCH_MS };
   }
-  if (rec.status === "running") return { status: "running", progress: rec.progress, detail: { startedAt: new Date(rec.startedAt).toISOString(), online: alive(now) }, watchUntil: now + WATCH_MS };
+  // elapsedSec = the laptop's own count of seconds on this clip (heartbeat `progress`, L2 worker): the page shows 生成中 m 分.
+  if (rec.status === "running") return { status: "running", detail: { startedAt: new Date(rec.startedAt).toISOString(), elapsedSec: rec.elapsedSec || 0, online: alive(now) }, watchUntil: now + WATCH_MS };
   if (rec.status === "succeeded") return { status: "succeeded", output: { id: rec.id } };
   return { status: "failed", error: rec.error || "已取消" };
 }
@@ -167,7 +168,7 @@ async function jsonBody(req) {
 function claimNext(now) {
   const next = records().filter((r) => r.status === "queued").sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))[0];
   if (!next) return null;
-  Object.assign(next, { status: "running", leaseUntil: now + LEASE_MS, startedAt: next.startedAt || now, progress: 0 });
+  Object.assign(next, { status: "running", leaseUntil: now + LEASE_MS, startedAt: next.startedAt || now, elapsedSec: 0 });
   writeRecord(next);
   return { id: next.id, model: next.model, prompt: next.prompt, seconds: next.seconds, ratio: next.ratio, start: "/api/laptop-video/frame/" + next.id + "/start", end: next.end ? "/api/laptop-video/frame/" + next.id + "/end" : null };
 }
@@ -221,7 +222,7 @@ async function complete(req, url, env) {
     const now = readRecord(id); // a cancel or lapse during the upload wins
     if (!now || now.status !== "running" || now.cancel) throw Object.assign(Error("not_running"), { status: 409 });
     fs.renameSync(tmp, file(id, ".mp4"));
-    writeRecord(finished(now, { status: "succeeded", progress: 100 }));
+    writeRecord(finished(now, { status: "succeeded" }));
     return { status: 200, value: { ok: true } };
   } catch (e) {
     out?.destroy();
@@ -253,7 +254,8 @@ async function handle(req, res, env) {
         writeRecord(finished(rec, { status: "canceled" }));
         return send(res, 200, { cancel: true }), true;
       }
-      Object.assign(rec, { leaseUntil: lastSeenAt + LEASE_MS, ...(Number.isFinite(Number(progress)) ? { progress: Math.max(0, Math.min(99, Math.round(Number(progress)))) } : {}) });
+      // progress = seconds the laptop has spent on this clip (scripts/laptop-video-worker.mjs), kept as elapsedSec.
+      Object.assign(rec, { leaseUntil: lastSeenAt + LEASE_MS, ...(Number.isFinite(Number(progress)) ? { elapsedSec: Math.max(0, Math.round(Number(progress))) } : {}) });
       writeRecord(rec);
       send(res, 200, { cancel: false });
     } else if (req.method === "POST" && route === "/complete") {
