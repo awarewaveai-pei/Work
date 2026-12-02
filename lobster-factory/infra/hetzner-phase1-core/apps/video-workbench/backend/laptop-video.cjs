@@ -9,6 +9,8 @@
 //   No secret = the source is not offered and every internal route is a 404.
 // - A lease (3 min from the last claim / heartbeat) decides a clip's life, never a total time limit: the first lapse puts
 //   it back in the queue, the second fails it as 筆電離線. Lapses are checked on claim and status (no timer).
+// - One live lease per clip: every claim makes a new `lease`, and only its holder may send heartbeats or return the result
+//   (a worker whose lease lapsed and was claimed again gets cancel / 409 stale_lease, never overwrites the new run).
 // - Only the owner (allowed: next-admin lib/tarot/codex-bridge.ts codexAllowed, the same rule as Codex 免費生圖).
 const fs = require("node:fs"),
   path = require("node:path"),
@@ -64,6 +66,8 @@ const removeFiles = (id) => {
   for (const ext of [".json", ".mp4", ...FRAME_EXTS.flatMap((e) => [".start." + e, ".end." + e])]) fs.rmSync(file(id, ext), { force: true });
 };
 const finished = (rec, fields) => Object.assign(rec, { finishedAt: Date.now(), ...fields });
+// The worker holds the clip's current lease (claimNext); anything else is a stale worker.
+const holds = (rec, lease) => !!rec && rec.status === "running" && typeof lease === "string" && !!lease && rec.lease === lease;
 
 // Lapsed leases go back (first time) or fail (second); a cancelled one just ends; finished clips older than KEEP_DONE_MS
 // are removed.
@@ -74,7 +78,7 @@ function sweep(now = Date.now()) {
       else {
         rec.attempts = (rec.attempts || 0) + 1;
         if (rec.attempts >= MAX_ATTEMPTS) finished(rec, { status: "failed", error: "筆電離線：連續兩次沒有回報進度，工作已停止；請開著筆電後重試。" });
-        else Object.assign(rec, { status: "queued", leaseUntil: 0 });
+        else Object.assign(rec, { status: "queued", leaseUntil: 0, lease: null });
       }
       writeRecord(rec);
     } else if (["succeeded", "failed", "canceled"].includes(rec.status) && now - (rec.finishedAt || rec.createdAt) > KEEP_DONE_MS) removeFiles(rec.id);
@@ -168,9 +172,9 @@ async function jsonBody(req) {
 function claimNext(now) {
   const next = records().filter((r) => r.status === "queued").sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))[0];
   if (!next) return null;
-  Object.assign(next, { status: "running", leaseUntil: now + LEASE_MS, startedAt: next.startedAt || now, elapsedSec: 0 });
+  Object.assign(next, { status: "running", lease: crypto.randomUUID(), leaseUntil: now + LEASE_MS, startedAt: next.startedAt || now, elapsedSec: 0 });
   writeRecord(next);
-  return { id: next.id, model: next.model, prompt: next.prompt, seconds: next.seconds, ratio: next.ratio, start: "/api/laptop-video/frame/" + next.id + "/start", end: next.end ? "/api/laptop-video/frame/" + next.id + "/end" : null };
+  return { id: next.id, lease: next.lease, model: next.model, prompt: next.prompt, seconds: next.seconds, ratio: next.ratio, start: "/api/laptop-video/frame/" + next.id + "/start", end: next.end ? "/api/laptop-video/frame/" + next.id + "/end" : null };
 }
 // Long poll: answers at once with a clip, else waits up to CLAIM_WAIT_MS for one (a create wakes it); none = null.
 async function claim(req, env) {
@@ -193,10 +197,10 @@ async function claim(req, env) {
 async function complete(req, url, env) {
   const type = String(req.headers["content-type"] || "");
   if (/^application\/json/.test(type)) {
-    const { id, error } = await jsonBody(req), rec = readRecord(id);
-    if (!rec || rec.status !== "running") return { status: 409, value: { error: "not_running" } };
+    const { id, lease, error } = await jsonBody(req), rec = readRecord(id);
+    if (!holds(rec, lease)) return { status: 409, value: { error: "stale_lease" } };
     if (rec.cancel) finished(rec, { status: "canceled" });
-    else if (error === "gpu_busy") Object.assign(rec, { status: "queued", leaseUntil: 0 }); // the GPU lock was taken: not an attempt
+    else if (error === "gpu_busy") Object.assign(rec, { status: "queued", leaseUntil: 0, lease: null }); // the GPU lock was taken: not an attempt
     else if (Object.hasOwn(ERRORS, error)) finished(rec, { status: "failed", error: ERRORS[error] });
     else return { status: 400, value: { error: "unknown_error_code" } };
     writeRecord(rec);
@@ -204,8 +208,9 @@ async function complete(req, url, env) {
     return { status: 200, value: { ok: true } };
   }
   if (!/^video\/mp4$/.test(type)) return { status: 415, value: { error: "need_mp4_or_json" } };
-  const id = url.searchParams.get("id"), rec = readRecord(id);
-  if (!rec || rec.status !== "running" || rec.cancel) return { status: 409, value: { error: "not_running" } };
+  const id = url.searchParams.get("id"), lease = url.searchParams.get("lease"), rec = readRecord(id);
+  if (!holds(rec, lease)) return { status: 409, value: { error: "stale_lease" } };
+  if (rec.cancel) return { status: 409, value: { error: "not_running" } };
   const limit = Number(vwEnv(env, "UPLOAD_BYTES")) || 500 * 1024 * 1024; // = chunked-upload.cjs LIMITS.fileBytes
   const tmp = file(id, ".mp4." + crypto.randomUUID() + ".tmp");
   let size = 0, head = Buffer.alloc(0), out = null;
@@ -219,8 +224,9 @@ async function complete(req, url, env) {
     }
     await new Promise((resolve, reject) => out.end((e) => (e ? reject(e) : resolve())));
     if (head.length < 12 || head.subarray(4, 8).toString("latin1") !== "ftyp") throw Object.assign(Error("not_mp4"), { status: 400 });
-    const now = readRecord(id); // a cancel or lapse during the upload wins
-    if (!now || now.status !== "running" || now.cancel) throw Object.assign(Error("not_running"), { status: 409 });
+    const now = readRecord(id); // a cancel, lapse or new claim during the upload wins
+    if (!holds(now, lease)) throw Object.assign(Error("stale_lease"), { status: 409 });
+    if (now.cancel) throw Object.assign(Error("not_running"), { status: 409 });
     fs.renameSync(tmp, file(id, ".mp4"));
     writeRecord(finished(now, { status: "succeeded" }));
     return { status: 200, value: { ok: true } };
@@ -247,9 +253,9 @@ async function handle(req, res, env) {
       if (job) send(res, 200, job);
       else { res.writeHead(204, { "Cache-Control": "no-store" }); res.end(); }
     } else if (req.method === "POST" && route === "/heartbeat") {
-      const { id, progress } = await jsonBody(req), rec = readRecord(id);
+      const { id, lease, progress } = await jsonBody(req), rec = readRecord(id);
       lastSeenAt = Date.now();
-      if (!rec || rec.status !== "running") return send(res, 200, { cancel: true }), true;
+      if (!holds(rec, lease)) return send(res, 200, { cancel: true }), true; // a stale worker stops; the lease is not extended
       if (rec.cancel) {
         writeRecord(finished(rec, { status: "canceled" }));
         return send(res, 200, { cancel: true }), true;

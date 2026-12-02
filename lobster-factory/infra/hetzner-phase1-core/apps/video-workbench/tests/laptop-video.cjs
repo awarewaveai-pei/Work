@@ -101,11 +101,11 @@ async function created(call, input) {
   assert.deepEqual((await lap(c.body.end.slice("/api/laptop-video".length))).bytes, png(2), "the last frame reaches the laptop");
   assert.ok((await owner("/capabilities")).body.videoModels.filter((m) => m.provider === "Laptop").every((m) => m.available), "online after a claim");
   // progress = seconds the laptop has run (scripts/laptop-video-worker.mjs), shown as elapsedSec, never a percent.
-  assert.deepEqual((await lap("/heartbeat", { id: c.body.id, progress: 540 })).body, { cancel: false });
+  assert.deepEqual((await lap("/heartbeat", { id: c.body.id, lease: c.body.lease, progress: 540 })).body, { cancel: false });
   g = (await owner("/generations/" + a.id)).body;
   assert.deepEqual([g.status, g.vendorDetail.elapsedSec, g.progress], ["running", 540, 0]);
   assert.ok(Date.parse(g.deadlineAt) > Date.now() + 9 * 60 * 1000, "the browser keeps watching while the lease holds");
-  assert.equal((await lap("/complete?id=" + c.body.id, mp4, "video/mp4")).status, 200);
+  assert.equal((await lap("/complete?id=" + c.body.id + "&lease=" + c.body.lease, mp4, "video/mp4")).status, 200);
   g = (await owner("/generations/" + a.id)).body;
   assert.equal(g.status, "succeeded", JSON.stringify(g));
   assert.deepEqual(fs.readFileSync(path.join(dataDir, "orgs", ORG, g.result.url.slice(1))), mp4);
@@ -131,12 +131,12 @@ async function created(call, input) {
   // 6. gpu_busy goes back without counting; engine_oom fails with a plain sentence.
   const d = await created(owner, job(I2V));
   let cd = await lap("/claim");
-  assert.equal((await lap("/complete", { id: cd.body.id, error: "gpu_busy" })).status, 200);
+  assert.equal((await lap("/complete", { id: cd.body.id, lease: cd.body.lease, error: "gpu_busy" })).status, 200);
   const busy = JSON.parse(fs.readFileSync(record(dataDir, cd.body.id), "utf8"));
-  assert.deepEqual([busy.status, busy.attempts], ["queued", 0]);
+  assert.deepEqual([busy.status, busy.attempts, busy.lease], ["queued", 0, null], "requeued: no attempt, lease cleared");
   cd = await lap("/claim");
   assert.equal(cd.body.id, d.providerId);
-  await lap("/complete", { id: cd.body.id, error: "engine_oom" });
+  await lap("/complete", { id: cd.body.id, lease: cd.body.lease, error: "engine_oom" });
   g = (await owner("/generations/" + d.id)).body;
   assert.equal(g.status, "failed");
   assert.match(g.error, /記憶體不足/);
@@ -146,21 +146,36 @@ async function created(call, input) {
   const e = await created(owner, job(I2V));
   const ce = await lap("/claim");
   assert.equal((await owner("/generations/" + e.id + "/cancel", {})).body.status, "cancelled");
-  assert.deepEqual((await lap("/heartbeat", { id: ce.body.id, progress: 50 })).body, { cancel: true });
-  assert.equal((await lap("/complete?id=" + ce.body.id, mp4, "video/mp4")).status, 409);
+  assert.deepEqual((await lap("/heartbeat", { id: ce.body.id, lease: ce.body.lease, progress: 50 })).body, { cancel: true });
+  assert.equal((await lap("/complete?id=" + ce.body.id + "&lease=" + ce.body.lease, mp4, "video/mp4")).status, 409);
   console.log("PASS cancel -> heartbeat answers cancel: true");
 
-  // 8. One queue for the server: a clip queued from another org is claimed the same way; a restart keeps it.
+  // 8. One live lease (B1-fix2): worker A's lease lapses, worker B claims the same clip; A's return is refused (409
+  // stale_lease, nothing written) and A's heartbeat says stop without extending; after a restart B still returns it.
+  // The clip comes from another org: one queue for the server.
   const f = await created(vw(base, identity(OWNER, { org: ORG2 })), job(I2V));
+  const ca = await lap("/claim");
+  assert.equal(ca.body.id, f.providerId);
+  lapse(dataDir, ca.body.id);
+  const cB = await lap("/claim");
+  assert.equal(cB.body.id, f.providerId);
+  assert.notEqual(cB.body.lease, ca.body.lease, "every claim makes a new lease");
+  const held = () => JSON.parse(fs.readFileSync(record(dataDir, f.providerId), "utf8"));
+  const before = held();
+  const stale = await lap("/complete?id=" + ca.body.id + "&lease=" + ca.body.lease, mp4, "video/mp4");
+  assert.deepEqual([stale.status, stale.body], [409, { error: "stale_lease" }]);
+  assert.equal((await lap("/complete", { id: ca.body.id, lease: ca.body.lease, error: "engine_failed" })).status, 409, "a stale error report is refused too");
+  assert.deepEqual((await lap("/heartbeat", { id: ca.body.id, lease: ca.body.lease, progress: 99 })).body, { cancel: true });
+  assert.deepEqual(held(), before, "nothing written for the stale worker: still B's run, lease not extended");
+  assert.equal((await lap("/complete?id=" + cB.body.id, mp4, "video/mp4")).status, 409, "no lease at all = stale");
+  assert.ok(!fs.existsSync(path.join(dataDir, "laptop-video", f.providerId + ".mp4")), "no file kept from a stale return");
   await new Promise((r) => server.close(r));
   ({ server, base } = await start(dataDir));
-  const cf = await laptop(base)("/claim");
-  assert.equal(cf.body.id, f.providerId, "queue survived the restart");
-  assert.equal((await laptop(base)("/complete?id=" + cf.body.id, mp4, "video/mp4")).status, 200);
+  assert.equal((await laptop(base)("/complete?id=" + cB.body.id + "&lease=" + cB.body.lease, mp4, "video/mp4")).status, 200, "B's lease survives the restart");
   g = (await vw(base, identity(OWNER, { org: ORG2 }))("/generations/" + f.id)).body;
   assert.equal(g.status, "succeeded");
   assert.equal((await laptop(base)("/claim")).status, 204, "empty queue: 204 after the wait");
-  console.log("PASS restart keeps the queue; another org's clip uses the same queue");
+  console.log("PASS stale lease: old worker refused (409 stale_lease, heartbeat cancel), new holder returns it after a restart");
 
   // 9. No LAPTOP_VIDEO_SECRET: every laptop route is a 404 and no row is offered.
   await new Promise((r) => server.close(r));
