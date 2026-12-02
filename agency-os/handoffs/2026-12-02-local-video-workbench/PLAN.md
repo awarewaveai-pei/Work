@@ -1,0 +1,63 @@
+# 影片工作台接筆電免費生成 — 計畫（監工用）
+
+建議模型：監工 Fable 5.2；各卡見下。回報操作者一律繁體中文，金額 NT$。
+
+## 0. 目標與不變量
+目標：video.aware-wave.com 的「動起來」多一個「筆電（免費）」來源，跟 Gemini／Replicate 並排；可做照片動（只給首幀）與首尾幀（首幀＋尾幀）。分鏡圖可選 Codex 免費生圖。操作仍在網站，生成在筆電顯示卡（WSL ComfyUI，見記憶 project-local-video-wsl-comfyui）。
+
+不變量：
+- I1 一個供應商介面：筆電＝`VIDEO_VENDORS` 的第三個成員，實作同一組 `{ MODELS, token, create, status, download, cancel }`（`backend/generation-policy.cjs:34`，介面範例 `backend/gemini-video.cjs:80`）。工作建立、輪詢、下載、取消都走既有路徑（`backend/api.cjs:1009`、`:1112-1120`、`:1795`、重啟接手 `:346`），不另開一條影片流程。
+- I2 佇列要能撐 10 分鐘以上的工作、可排很多段、重開不丟：**不重用** next-admin 的記憶體佇列（`next-admin/lib/tarot/codex-bridge.ts:36` 租期 4 分鐘、存在記憶體）。筆電佇列存在 video-workbench 的資料目錄（跟 jobs 同一處持久化）。
+- I3 筆電只往外連：工人向 video.aware-wave.com 的內部端點領工作、回報心跳、上傳 mp4；主機從不連筆電。密鑰獨立一把（`LAPTOP_VIDEO_SECRET`），不跟 Codex 生圖共用。
+- I4 引擎可換：工人只呼叫一個「生成一段」接口（契約見 §2 L3）；加速監工台（`local_8df374a3…`）定案後只換接口內部，不動工人與網站。
+- I5 只限本人：筆電來源只對擁有者顯示與接受（同 Codex 生圖 `image-models.js:66` operatorOnly 的規則）。
+- I6 費用 NT$0：價格列 `usdPerSec: 0`、帳本照記一筆 0；「available」＝工人 60 秒內有心跳。
+- I7 顯示卡一次一個：工人一次只跑一段；加速監工台在跑 GPU 測試時，工人不接工作（判準沿用加速測試的同一條：ComfyUI 埠 8188 已被占用＝顯示卡忙，`D:\AI\bench\bench.py:4`；忙就不領，回 `gpu_busy` 不算失敗）。
+
+## 1. 已有、直接沿用
+- 首尾幀畫面：`scripts/generator-controls.js:120`（firstFrame／lastFrame 欄位）、`:253`。後端目前在 `backend/generation-policy.cjs:103` 擋「尾幀控制需要專用服務，尚未接入」→ 筆電來源要讓這條只對不支援尾幀的模型成立。
+- 接上一鏡（上一鏡最後一格當第一格）、角色參考、一致性比對、轉場、快速輸出：都已上線（`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`）。
+- 接片：video-service `pipeline.py:660-671`（bookends／xfade；`none` = 直接切）。
+
+## 2. 卡
+### L1 工作台：筆電佇列＋供應商（Opus 5.5）
+- 新檔 `backend/laptop-video.cjs`：實作 I1 介面；`create` 把工作寫進持久佇列（id、首幀、尾幀、描述、秒數、比例、建立時間），回 providerId；`status` 讀佇列（queued／running＋已跑秒數／succeeded／failed）；`download` 讀上傳的 mp4；`cancel` 標記取消（工人下次心跳收到就停）。
+- `api.cjs` 加三個內部端點（只收 `LAPTOP_VIDEO_SECRET`）：`claim`（長輪詢 25 秒）、`heartbeat`（帶 jobId、進度）、`complete`（multipart 上傳 mp4 或錯誤碼）。工作租期＝最後心跳後 3 分鐘，逾時退回佇列一次，第二次標失敗。
+- `generation-policy.cjs`：`VIDEO_VENDORS` 加 `Laptop`；`videoModels` 加兩列 `laptop-wan22-i2v`（只首幀）、`laptop-wan22-flf`（首＋尾幀），`usdPerSec 0`、`firstFrame true`、`audio false`、`available` 依心跳、只給擁有者（I5）；`:103` 尾幀檢查改成「模型不支援尾幀才擋」。
+- 驗收：單元測試涵蓋 claim／heartbeat 逾時退回／complete／cancel／重啟後佇列還在；擁有者以外看不到兩列；既有 Gemini／Replicate 測試不改全過；`node tests/gate.cjs`。
+
+### L2 筆電工人（Opus 5.5）
+- 新檔 `scripts/laptop-video-worker.mjs`（不塞進 `codex-image-worker.mjs`：不同主機、不同密鑰、工作長度差 10 倍）。只往外連 `VW_BASE`（預設 https://video.aware-wave.com）；單一實例鎖；30 分鐘沒工作自己停；每 30 秒心跳；收到取消就停掉引擎。
+- 下載首尾幀 → 呼叫 L3 接口 → 上傳 mp4。錯誤碼：`engine_failed`、`engine_oom`、`gpu_busy`（I7）。
+- 跟 Codex 生圖同一個「啟動筆電」：改 `scripts/codex-image-worker-install.ps1` 的啟動器，同時拉起兩支工人（各自有鎖，已在跑就不重開）。
+- 驗收：`scripts/__tests__/laptop-video-worker.test.mjs`（假伺服器＋假引擎：領工作→心跳→上傳；取消中途停；引擎失敗回錯誤碼；GPU 鎖存在時不領）；筆電實跑一次對本機假端點。
+
+### L3 引擎接口 v1（Sonnet 5.5）
+- 進 repo：`scripts/local-video-engine/`：`clip.sh`（WSL 內執行）＋`flf.py`（自 `D:\AI\flf.py` 搬入，加 I2V 分支：沒有尾幀時用 `WanImageToVideo`）＋`run-seg.sh` 的「每段一個新 ComfyUI」做法。
+- 契約（給加速監工台的唯一介面）：`clip.sh --start A.png [--end B.png] --prompt-file P.txt --seconds 5 --out OUT.mp4` → exit 0＋OUT.mp4；exit 3＝記憶體不足；其他＝失敗；stdout 最後一行 JSON `{seconds_total, seconds_sampling}`。
+- 驗收：同一段 K04→K05（`D:\AI\full3min`）跑出 81 格 mp4；無尾幀跑一次照片動。
+
+### L4 工作台畫面（Opus 5.5）
+- 「動起來」模型按鈕多「筆電（免費）」兩顆，標 NT$0、標「筆電要開著，一段約 9 分鐘」；離線時可選但顯示「筆電離線」＋「啟動筆電」鈕（沿用 Codex 生圖的 awarewave-codex:// 連結）。
+- 首尾幀模式：選了筆電首尾幀時，尾幀可「用下一鏡的分鏡圖」一鍵帶入（專案頁鏡頭卡）。
+- 進度：卡片顯示「排隊第 n／生成中 m 分」。
+- 驗收：本機 4178 實看；其他帳號看不到；無下拉（`check-mocks.py`）。
+
+### L5 分鏡圖可選 Codex 免費生圖（Sonnet 5.5）
+- `next-admin/public/editor-shared/image-models.js:73` `VIDEO_SCENE_MODELS` 的 OpenAI 組加 `codex-image`（operatorOnly）；`api/internal/video/workbench/scene-image` 對 codex-image 走 `deferIfCodex`（`codex-bridge.ts:362`）回 202，`video-workbench/backend/scene-image.cjs` 收到 202 就輪詢結果。
+- 驗收：既有付費模型路徑不變；codex-image 筆電離線時回明確錯誤；scene-image 測試加一條 202 輪詢。
+
+### L6 一鏡到底接片（Sonnet 5.5）
+- 首尾幀接起來的鏡頭，相鄰兩段的接縫格重複（前段最後一格＝後段第一格）。快速輸出在「轉場＝無」且兩段都是筆電首尾幀、尾幀＝下一段首幀時，去掉後段第一格（`video-service/pipeline.py` 接片處）。
+- 驗收：兩段 81 格 → 161 格；其他轉場不變。
+
+### L7 部署＋線上實走（監工）
+- 一批一次部署：`sg-deploy.sh video-workbench`＋`next-admin`；`LAPTOP_VIDEO_SECRET` 經 `safe-infra-patch.sh` 放進 video-workbench 容器（待決 1）。
+- 線上實走：開專案 → Codex 生 4 張分鏡圖 → 每鏡選「筆電（免費）首尾幀」→ 快速輸出 15 秒 → 對照 `D:\AI\test15\一鏡到底_15秒.mp4`。
+
+### L8 換成加速版引擎（Sonnet 5.5）
+- 等加速監工台定案（它的 S 系列結果）。只改 `scripts/local-video-engine/` 內部；契約不變；同一段回歸並記秒數。
+
+## 3. 順序
+B1：L1、L2、L3 同時（檔案不重疊）。B2：L4、L5、L6 同時。B3：L7。L8 等加速監工台。
+GPU：L3、L2 實跑、L7 實走都要顯示卡 → 先在加速監工台登記空檔（I7）。
