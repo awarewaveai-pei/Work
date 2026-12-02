@@ -52,7 +52,8 @@
 - 驗收：兩段 81 格 → 161 格；其他轉場不變。
 
 ### L7 部署＋線上實走（監工）
-- 一批一次部署：`sg-deploy.sh video-workbench`＋`next-admin`；`LAPTOP_VIDEO_SECRET` 經 `safe-infra-patch.sh` 放進 video-workbench 容器（待決 1）。
+- 一批一次部署：`sg-deploy.sh video-workbench`＋`next-admin`。主機設定（待決 1，皆經 `safe-infra-patch.sh`）：video-workbench 容器加 `LAPTOP_VIDEO_SECRET`、`CODEX_IMAGE_OWNER_USER_ID`（擁有者規則同 `next-admin/lib/tarot/codex-bridge.ts:124` codexAllowed）；nginx `video.aware-wave.com` 加 `location /api/laptop-video/` → video_workbench、`client_max_body_size` 夠 mp4（否則落到 `nginx/default.conf:715` 的 next-admin，上限 50M）。
+- L1 合約修正（2026-12-02 工人回報、監工核對 `server.cjs:62-66,153`）：正式環境每 org 一個 createApi，`/api/laptop-video/*` 不經 tenant 解析 → 佇列放 server 根 `dataDir/laptop-video`（全程序一份），端點由 `laptop-video.cjs handle()` 在 `server.cjs` tenant 判斷前處理。
 - 線上實走：開專案 → Codex 生 4 張分鏡圖 → 每鏡選「筆電（免費）首尾幀」→ 快速輸出 15 秒 → 對照 `D:\AI\test15\一鏡到底_15秒.mp4`。
 
 ### L8 換成加速版引擎（Sonnet 5.5）
