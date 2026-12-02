@@ -1,7 +1,8 @@
 # local-video-engine
 
 WSL 內執行：`bash clip.sh --start A.png [--end B.png] --prompt-file P.txt --seconds 5 --out OUT.mp4`（有尾幀＝首尾幀 `WanFirstLastFrameToVideo`，沒有＝`WanImageToVideo`；832×480、81 格、16 fps）。
-- exit：0＝成功（stdout 最後一行 `{"seconds_total":N,"seconds_sampling":N}`）／1＝失敗／2＝參數錯（`--seconds` 只收 5）／3＝記憶體不足／4＝GPU 忙。
+- exit：0＝成功（stdout 最後一行 `{"seconds_total":N,"seconds_sampling":N}`）／1＝失敗／2＝參數錯（`--seconds` 只收 5）／3＝記憶體不足（ComfyUI log 有 `out of memory`／`OutOfMemoryError`，或伺服器死了且 dmesg 有新的 oom-kill）／4＝GPU 忙。
+- 取消：`clip.sh --cancel --out OUT.mp4` 讀 `OUT.mp4.pid`（跑的時候存在，結束即刪）送 TERM，最多等 30 秒；沒有 pid 檔或已結束也 exit 0。收到 INT/TERM/HUP 會連 ComfyUI 一起關、exit 130。
 - L2 把 exit 4 當 `gpu_busy`、3 當 `engine_oom`、其餘非 0 當 `engine_failed`。
 - GPU 鎖 `/run/lock/gpu.lock`（`GPU_LOCK` 可改）：`flock -n` fd 9，拿不到 exit 4（stderr 印 `/run/lock/gpu.owner`，只供顯示）；不用 trap／rm，程序被殺 kernel 自動放鎖，ComfyUI 繼承 fd 9。
 - 每段開新 ComfyUI（`~/ComfyUI`、`~/venv-comfy`，可用 `COMFY_DIR`／`COMFY_VENV`／`COMFY_PORT` 覆蓋），同一程序連跑會在 WSL 32 GB 上限被 OOM 殺掉。
