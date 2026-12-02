@@ -1,4 +1,22 @@
 # Worklog
+## 2026-12-03（續1）— 筆電免費影片接上 video.aware-wave.com：L7 部署＋正式站 15 秒實走
+
+- 範圍：監工台 `agency-os/handoffs/2026-12-02-local-video-workbench/`（L1–L7 done，L8 等加速監工台）。
+- 主機設定（safe-infra-patch，可自動還原）：video-workbench 加 `LAPTOP_VIDEO_SECRET`、`CODEX_IMAGE_OWNER_USER_ID`；nginx `location ^~ /api/laptop-video/` → video_workbench（repo 鏡像 54e31b1e0）。密鑰同步放筆電 `mcp/user-env.ps1`＋使用者環境變數＋主機 `.env`（備份 `.env.bak.laptop-video-20261203`）。
+- C1 CI 閘：`check-ci-green.sh` 問 `runs?branch=main`，GitHub 篩選清單（branch=／event=／head_sha=）落後 40+ 分鐘仍缺已綠的 f13c23fc0 → sg-deploy 等 900 s 被拒。修：讀不篩選清單、以 head_branch 挑 main、per_page=100（96dcbfc62）。
+- C2 工人引擎路徑：`DEFAULT_ENGINE` 寫死 `/mnt/d/Work/...clip.sh` → 從 lv-int 啟動的工人跑 D:\Work 舊版／不存在 → 正式站第一次實走 exit 127。修：引擎 = 工人檔案旁的 `local-video-engine/clip.sh`（`fileURLToPath(import.meta.url)`），工人與引擎同一版（767219017）。
+- C3 Codex 生圖 `codex_exec_failed`：`~/.codex/config.toml` model=gpt-6.2-sol 被此帳號拒絕 → 改 gpt-6-sol（備份 `config.toml.bak-20261203-gpt62sol`，機器本地檔不進 git）。訂閱 AI 通道文字預設同為 gpt-6.2-sol → 風險已記入監工台，歸該通道處理。
+- m1 部署後 smoke vector-pro 逾時 = 筆電網路被下載占滿（189 KB/s），主機回應 0.46 s，非回歸。
+- 正式站實走（瀏覽器以本人帳號經工作台 API）：Codex（免費）分鏡圖 4 張皆 succeeded（75–94 s，origin model codex-image、costUsd 0，1672×941）；筆電首尾幀 3 段 f2e28df2／0afa43c8／1345e307 succeeded（406／470／406 s，paid.feature video.motion、cost 0）；租約過期重排在 373dc0ef 實見（attempts=1）。
+- REALTEST_EVIDENCE: tool=SSH | cmd=docker exec lobster-video-workbench ffprobe -count_frames 三段 + ffmpeg concat -c copy → c1/c2/c3 各 832x480 16fps 80 格，合併 240 格 duration 15.000000；接縫 SSIM 79-80=0.865、159-160=0.818（段內 0.82–0.99，無重複格 ≈1.0），抽格目視兩接縫姿勢連續 | exit=0 | ms=8581
+- REALTEST_EVIDENCE: tool=Bash | cmd=node --test scripts/__tests__/laptop-video-worker.test.mjs | exit=0 | ms=2529（7/7）
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/2m/0n
+  - Codex oracle：`agency-os/reports/oracle/2026-12-03-partialreview-cb2ad9d8.md`（CI 閘，per_page 30 被 PR 擠掉 → 已改 100）、`2026-12-03-partialreview-672b51d2.md`（工人，測試用 URL.pathname → 改 fileURLToPath）、B2 `2026-12-03-partialreview-7f41024c.md`。
+- 突變：DEFAULT_ENGINE 改回舊路徑 → 新測試「default engine = clip.sh beside the worker file」紅（1 fail），還原 7/7。
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory/infra/hetzner-phase1-core | grep=DEFAULT_ENGINE|/mnt/d/Work/scripts/local-video-engine|runs?branch= | hits=3
+  - 命中：worker＋測試＋L2 brief 歷史描述（舊檔不回改）；check-ci-green.sh 已無 branch= 篩選。
+- 未做：15 秒以 ffmpeg 直接接三段驗證，未按工作台「快速輸出」（既有功能、本線未改；接縫在引擎端 L6 處理）。
+- 避免再發生：CI 閘只信不篩選清單（註解寫明落後實例）；工人與引擎同 checkout 由測試釘住。
 ## 2026-12-02（續1）— Codex 免費生圖：Codex 回相對路徑時圖被當成「沒有產出」
 
 - 根因：Codex image_gen 有時回 `generated_images\<thread>\exec-….png`（相對 `~/.codex`，2026-12-02 本機影片試做第 8 張實見）；`scripts/codex-image-worker.mjs` draw() 用 `path.resolve(last)` 以工人暫存 cwd 解析 → 不在 generated_images 下 → 回 `codex_empty_output`。圖已畫、額度已扣，app（Banner／文章配圖／塔羅 Codex 免費生圖）卻顯示失敗。
