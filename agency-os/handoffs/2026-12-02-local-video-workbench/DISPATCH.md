@@ -19,3 +19,9 @@
 
 ## 工人
 同時最多 4 個；同條線下一張卡 SendMessage 給同一個閒置 session（先 clear）。整合工作區 `D:\Worktrees\Work\lv-int`（detached）：cherry-pick → 測試 → `git push origin HEAD:main`。文件也從 lv-int 提交（D:\Work 共用 index 不乾淨）。
+
+## 現況快照（2026-12-02 操作者下班暫停；以此為準）
+- 工人：lv-l1 `local_f1f95d3a…`（Opus，做到一半，收尾 commit 後停）、lv-l2 `local_58041d3c…`（Opus，已交回 c68657317 未 push，測試 6/6）、lv-l3 `local_b091acee…`（Sonnet，實跑最後一段後 commit 停）。
+- L1 合約修正已入 PLAN §2 L7（60a6b0250）。L2 上傳格式 `complete?id=<id>`＋mp4 body；L1 須一致，交回時核對。
+- 開工續做：讀三個工人的 progress-L*.md／最後回報 → 第一批全交回 → lv-int cherry-pick＋測試 → 一起判 RISKS → 推 main → 派第二批（L4 前問待決 2）。
+- 中斷殘鎖：`/mnt/d/AI/gpu.lock/owner` 是 clip.sh 且 pid 不在才可刪；加速監工台也用此鎖。
