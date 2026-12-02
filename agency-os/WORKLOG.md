@@ -1,4 +1,17 @@
 # Worklog
+## 2026-12-02（續1）— Codex 免費生圖：Codex 回相對路徑時圖被當成「沒有產出」
+
+- 根因：Codex image_gen 有時回 `generated_images\<thread>\exec-….png`（相對 `~/.codex`，2026-12-02 本機影片試做第 8 張實見）；`scripts/codex-image-worker.mjs` draw() 用 `path.resolve(last)` 以工人暫存 cwd 解析 → 不在 generated_images 下 → 回 `codex_empty_output`。圖已畫、額度已扣，app（Banner／文章配圖／塔羅 Codex 免費生圖）卻顯示失敗。
+- 修法：抽出 `generatedFile(reply)`（`scripts/codex-image-worker.mjs`）：絕對路徑照舊，相對路徑以 `~/.codex` 解析；保留「只收 generated_images 底下的圖檔」守衛（模型文字不可讓工人上傳任意檔）。下游 `lib/tarot/image-gen.ts:739` 錯誤碼不變，不需改。
+- 避免再發生：測試釘住兩種回覆格式＋`..` 跳出、非圖檔、空回覆皆拒收。
+- REALTEST_EVIDENCE: tool=Bash | cmd=node --test scripts/__tests__/codex-image-worker.test.mjs | exit=0 | ms=99
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n
+  - external oracle = Codex CLI（`scripts/codex-oracle.ps1 -Path` 兩檔，NO FINDINGS），artifact `agency-os/reports/oracle/2026-12-02-partialreview-4cd8d4d0.md`
+- ORACLE_WAIVED: 共用工作區有其他 session 未提交的 source 改動，全樹審查會審到別人的工作；改用 -Path 限定本次兩檔的 Codex 審查（NO FINDINGS，artifact 同上，標記 PARTIAL）。
+- 突變：scratchpad 副本拔掉 `startsWith(generated + path.sep)` 守衛 → 指名測試 `generatedFile: …` 變紅（pass 7／fail 1）；原檔 8/8 綠。
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib,lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app | grep=codex_empty_output|generated_images | hits=12
+- BUGHUNT_SCOPE_NARROW: 不涉 .claude/；next-admin 只掃 lib／app（node_modules 排除），錯誤碼唯一下游 image-gen.ts:739 已讀。
+
 ## 2026-11-29（續10）— AW-WP-05 原生圖片 MCP 草稿工具
 
 - 根因：既有 Image Probe 0.1.2 只在 ks-aw-01 `/root/aw-image-probe`，未納 Work；只有接收／記錄測試，缺少原生圖片到 WordPress 草稿的可重送邊界。

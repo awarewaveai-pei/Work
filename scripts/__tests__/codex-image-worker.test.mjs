@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { claimBody, leaks, parseArgs, textCommand, textError, write } from "../codex-image-worker.mjs";
+import { claimBody, generatedFile, leaks, parseArgs, textCommand, textError, write } from "../codex-image-worker.mjs";
 
 const FAKE_TOKEN = "fake-oauth-token-0123456789abcdefXYZ";
 
@@ -70,4 +70,16 @@ test("claude text job: no ANTHROPIC_API_KEY in the child, tools off, nothing of 
   assert.equal(c.args[c.args.indexOf("--tools") + 1], "");
   assert.equal(c.args.some((a) => a.includes("SYSTEM-TEXT") || a.includes("PROMPT-TEXT")), false);
   assert.equal(c.input, "PROMPT-TEXT");
+});
+
+test("generatedFile: absolute and ~/.codex-relative replies both find the picture; anything outside generated_images is refused", () => {
+  const gen = path.join(tmpdir(), "fake-home", ".codex", "generated_images");
+  const pic = path.join(gen, "thread-1", "exec-a.png");
+  assert.equal(generatedFile(`saved\n${pic}`, gen), pic);
+  // seen live 2026-12-02: the picture was drawn, the reply named it relative to ~/.codex
+  assert.equal(generatedFile(path.join("generated_images", "thread-1", "exec-a.png"), gen), pic);
+  assert.equal(generatedFile(path.join("generated_images", "..", "auth.json"), gen), null);
+  assert.equal(generatedFile(path.join("generated_images", "..", "evil.png"), gen), null);
+  assert.equal(generatedFile(path.join(gen, "thread-1", "notes.txt"), gen), null);
+  assert.equal(generatedFile("", gen), null);
 });

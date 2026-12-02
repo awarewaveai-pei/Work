@@ -170,6 +170,16 @@ export async function usageOf(jsonl, sessions = SESSIONS) {
   return usage;
 }
 
+/** Codex's reply (last line) → the picture file, or null. Only a file Codex itself saved under ~/.codex/generated_images
+ *  is accepted: the reply is text from a model. Codex answers either an absolute path or one relative to ~/.codex
+ *  ("generated_images\<thread>\exec-….png", seen 2026-12-02 — the picture was drawn and the allowance spent). */
+export function generatedFile(reply, generated = GENERATED) {
+  const last = (reply.split(/\r?\n/).pop() ?? "").trim();
+  if (!last) return null;
+  const file = path.isAbsolute(last) ? path.resolve(last) : path.resolve(path.dirname(generated), last);
+  return file.startsWith(generated + path.sep) && /\.(png|jpe?g|webp)$/i.test(file) ? file : null;
+}
+
 async function draw(job) {
   const dir = await mkdtemp(path.join(tmpdir(), "codex-img-"));
   try {
@@ -185,9 +195,8 @@ async function draw(job) {
     const { code, out } = await runCodex(buildPrompt(job), files, dir, timeoutMs);
     const last = (await readFile(path.join(dir, "last.txt"), "utf8").catch(() => "")).trim();
     if (code !== 0) return { error: errorCode(out) };
-    // Only a picture Codex itself saved under ~/.codex/generated_images is sent: the reply is text from a model.
-    const file = path.resolve(last.split(/\r?\n/).pop() ?? "");
-    if (!file.startsWith(GENERATED + path.sep) || !/\.(png|jpe?g|webp)$/i.test(file)) return { error: "codex_empty_output" };
+    const file = generatedFile(last);
+    if (!file) return { error: "codex_empty_output" };
     const mime = /\.png$/i.test(file) ? "image/png" : /\.webp$/i.test(file) ? "image/webp" : "image/jpeg";
     return { image: `data:${mime};base64,${(await readFile(file)).toString("base64")}`, usage: await usageOf(out) };
   } finally {
