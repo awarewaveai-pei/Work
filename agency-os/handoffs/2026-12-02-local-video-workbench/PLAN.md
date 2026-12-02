@@ -12,7 +12,7 @@
 - I4 引擎可換：工人只呼叫一個「生成一段」接口（契約見 §2 L3）；加速監工台（`local_8df374a3…`）定案後只換接口內部，不動工人與網站。
 - I5 只限本人：筆電來源只對擁有者顯示與接受（同 Codex 生圖 `image-models.js:66` operatorOnly 的規則）。
 - I6 費用 NT$0：價格列 `usdPerSec: 0`、帳本照記一筆 0；「available」＝工人 60 秒內有心跳。
-- I7 顯示卡一次一個：工人一次只跑一段；加速監工台在跑 GPU 測試時，工人不接工作（判準＝與加速監工台共用的鎖 `/mnt/d/AI/gpu.lock`（＝`D:\AI\gpu.lock`）：`mkdir` 成功才算拿到（原子），寫一行 `owner`（誰＋時間），用完刪；`mkdir` 失敗＝有人在用。加速測試 `D:\AI\bench\run-bench.sh` 與關 WSL 前都拿同一把。只看埠 8188 不夠：測試兩輪之間埠會空幾秒。鎖由引擎 `clip.sh` 拿與放；工人看到鎖存在就不領，回 `gpu_busy` 不算失敗）。
+- I7 顯示卡一次一個：工人一次只跑一段；加速監工台在跑 GPU 測試時，工人不接工作（判準＝與加速監工台共用的flock 鎖 `/run/lock/gpu.lock`（WSL 內；`exec 9>/run/lock/gpu.lock; flock -n 9` 拿不到＝忙；拿到後寫 `/run/lock/gpu.owner`「pid 工作 時間」只供顯示；不用 trap、不用 rm：程序被硬殺／睡眠／重啟時 kernel 自動放鎖，ComfyUI 子程序繼承 fd 9 故顯示卡真在用時鎖還在；加速監工台 run-bench.sh 同一把，2026-12-02 與其對齊）。鎖只由引擎 `clip.sh` 拿；工人跑在 Windows，不自己檢查，引擎 exit 4 → 回 `gpu_busy`（退回佇列不算次數）並等 60 秒再領）。
 
 ## 1. 已有、直接沿用
 - 首尾幀畫面：`scripts/generator-controls.js:120`（firstFrame／lastFrame 欄位）、`:253`。後端目前在 `backend/generation-policy.cjs:103` 擋「尾幀控制需要專用服務，尚未接入」→ 筆電來源要讓這條只對不支援尾幀的模型成立。

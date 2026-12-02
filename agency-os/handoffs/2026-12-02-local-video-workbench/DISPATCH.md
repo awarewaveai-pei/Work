@@ -24,6 +24,6 @@
 - 工人：lv-l1 `local_f1f95d3a…`（Opus，做到一半，收尾 commit 後停）、lv-l2 `local_58041d3c…`（Opus，已交回 c68657317 未 push，測試 6/6）、lv-l3 `local_b091acee…`（Sonnet，實跑最後一段後 commit 停）。
 - L1 合約修正已入 PLAN §2 L7（60a6b0250）。L2 上傳格式 `complete?id=<id>`＋mp4 body；L1 須一致，交回時核對。
 - 開工續做：讀三個工人的 progress-L*.md／最後回報 → 第一批全交回 → lv-int cherry-pick＋測試 → 一起判 RISKS → 推 main → 派第二批（L4 前問待決 2）。
-- 中斷殘鎖：`/mnt/d/AI/gpu.lock/owner` 是 clip.sh 且 pid 不在才可刪；加速監工台也用此鎖。
+- 顯示卡鎖：改 flock `/run/lock/gpu.lock`（與加速監工台對齊；殘鎖整類消失）。舊 `/mnt/d/AI/gpu.lock` 目錄不再用。
 - L1 停於 9b021204b（未 push，自測 9/9、突變一次）。明天：補 `npm ci` 後跑既有 test:backend/flows/generate/modes＋gate。監工決定：heartbeat `progress` = L2 送的已跑秒數，L1 改存 `elapsedSec`（不換算百分比；L4 顯示「生成中 m 分」）。
 - L3 停於 d10f87a29；實跑驗收監工補跑：FLF K04→K05 過（exit 0、81 格 832×480 16fps、鎖已放、seconds_total 741／sampling 725，比 12-02 早上 276 慢 2.6 倍，疑同時有下載讀寫 D 槽，待查）；I2V 被硬殺中斷（殘鎖 pid 1177，監工已清），明天重跑。殘鎖規則待與加速監工台對齊後回 L3 改。README 誤寫 `.wslconfig memory=21GB`，實為 32GB → 回 L3 修。
