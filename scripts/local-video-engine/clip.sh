@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Local video engine contract v1 (run inside WSL):
 #   clip.sh --start A.png [--end B.png] --prompt-file P.txt --seconds 5 --out OUT.mp4
+# frames: with --end 80 (last frame dropped, it is the next clip's first), without 81
 # exit 0 ok (stdout last line {"seconds_total":N,"seconds_sampling":N}) | 1 failed | 2 bad args
 #      3 out of memory | 4 GPU busy (lock held, nothing started)
 #   clip.sh --cancel --out OUT.mp4   TERM the run that wrote OUT.mp4.pid, wait <=30 s; exit 0 (also when nothing runs)

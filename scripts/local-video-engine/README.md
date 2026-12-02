@@ -1,6 +1,6 @@
 # local-video-engine
 
-WSL 內執行：`bash clip.sh --start A.png [--end B.png] --prompt-file P.txt --seconds 5 --out OUT.mp4`（有尾幀＝首尾幀 `WanFirstLastFrameToVideo`，沒有＝`WanImageToVideo`；832×480、81 格、16 fps）。
+WSL 內執行：`bash clip.sh --start A.png [--end B.png] --prompt-file P.txt --seconds 5 --out OUT.mp4`（有尾幀＝首尾幀 `WanFirstLastFrameToVideo`，沒有＝`WanImageToVideo`；832×480、16 fps；首尾幀輸出 80 格＝5.0 秒（去掉最後一格，因為它就是下一段的第一格，接起來才不重複），照片動 81 格）。
 - exit：0＝成功（stdout 最後一行 `{"seconds_total":N,"seconds_sampling":N}`）／1＝失敗／2＝參數錯（`--seconds` 只收 5）／3＝記憶體不足（ComfyUI log 有 `out of memory`／`OutOfMemoryError`，或伺服器死了且 dmesg 有新的 oom-kill）／4＝GPU 忙。
 - 取消：`clip.sh --cancel --out OUT.mp4` 讀 `OUT.mp4.pid`（跑的時候存在，結束即刪）送 TERM，最多等 30 秒；沒有 pid 檔或已結束也 exit 0。收到 INT/TERM/HUP 會連 ComfyUI 一起關、exit 130。
 - L2 把 exit 4 當 `gpu_busy`、3 當 `engine_oom`、其餘非 0 當 `engine_failed`。

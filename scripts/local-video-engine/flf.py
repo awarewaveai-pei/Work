@@ -1,7 +1,7 @@
 """Wan 2.2 clip via a running ComfyUI (API at $COMFY_BASE, default 127.0.0.1:8188).
 
 python flf.py --start A.png [--end B.png] --prompt-file P.txt --out-dir DIR [--w 832 --h 480 --len 81]
-With --end: first-last-frame (WanFirstLastFrameToVideo). Without: image-to-video (WanImageToVideo).
+With --end: first-last-frame (WanFirstLastFrameToVideo), output len-1 = 80 frames. Without: image-to-video (WanImageToVideo).
 Prints one JSON line {status, seconds_sampling, file}; exit 0 ok, 3 out of memory / server gone, 1 other.
 """
 import argparse, json, time, urllib.request, urllib.error, uuid, mimetypes, os, sys
@@ -54,6 +54,9 @@ def graph(a, start, end):
         "18": {"class_type": "SaveVideo", "inputs": {"video": ["17", 0], "filename_prefix": a.prefix, "format": "mp4", "codec": "h264"}},
     }
     if end:
+        # the last frame equals the next clip's first frame: drop it before encoding (80 frames = 5.0 s at 16 fps)
+        g["19"] = {"class_type": "ImageFromBatch", "inputs": {"image": ["16", 0], "batch_index": 0, "length": a.len - 1}}
+        g["17"]["inputs"]["images"] = ["19", 0]
         g["12"] = {"class_type": "LoadImage", "inputs": {"image": end}}
     return g
 
