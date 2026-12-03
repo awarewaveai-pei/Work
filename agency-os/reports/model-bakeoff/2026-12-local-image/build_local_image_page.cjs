@@ -28,6 +28,9 @@ async function img(key, src, width = 720) {
 
 const MARK = { good: ["通過", "ok"], warn: ["有缺點", "warn"], bad: ["出錯", "bad"] };
 const secs = (s) => `${Math.round(s)} 秒`;
+// The exact text Codex received: same lines and order as ask() in D:\AI\bench\U1\codex.mjs.
+const S = data.sent;
+const codexAsk = (text, hasRef) => [...S.codexHead, (hasRef ? S.codexRefLine + "\n" : "") + S.codexTail[0], ...S.codexTail.slice(1), text].join("\n");
 
 (async () => {
   const scenes = data.scenes;
@@ -35,7 +38,7 @@ const secs = (s) => `${Math.round(s)} 秒`;
   for (const [mk, m] of Object.entries(data.modes)) {
     const given = m.given ? data.given[m.given] : null;
     const givenHtml = given
-      ? `<figure class="given"><img src="${await img(m.given, given.src, 520)}" alt="${esc(given.label)}"><figcaption><b>每個模型拿到的同一張圖</b><span>${esc(given.label)}</span></figcaption></figure>`
+      ? `<figure class="given"><img src="${await img(m.given, given.src, 520)}" alt="${esc(given.label)}"><figcaption><b>每個模型拿到的同一張圖</b><span>${esc(given.label)}</span>${given.prompt ? `<span>畫這張圖的完整 prompt：</span><pre>${esc(given.prompt)}</pre>` : ""}</figcaption></figure>`
       : `<div class="given none"><b>不給圖</b><span>只有文字提示。</span></div>`;
     let rows = "";
     for (const mo of m.models) {
@@ -54,7 +57,9 @@ const secs = (s) => `${Math.round(s)} 秒`;
     modes += `<section id="${mk}"><h2>${esc(m.label)}</h2><p class="about">${esc(m.about)}</p>
 <div class="pick"><span>建議</span>${esc(m.pick)}</div>
 <div class="givenrow">${givenHtml}<div class="added"><b>三種模式只差這一句</b>${m.add ? `<code>${esc(m.add.trim())}</code><span>接在每句場景提示的最後。</span>` : "<span>文字生圖不加句子。</span>"}</div></div>
-${rows}</section>`;
+${rows}
+<div class="full"><h3>完整 prompt（逐字，實際送出的內容）</h3><p>${esc(S.local)}<br>${esc(S.codex)}</p>
+${scenes.map((sc) => { const t = sc.text + m.add; return `<div class="fp"><b>${esc(sc.label)}</b><span>本機模型</span><pre>${esc(t)}</pre>${m.models.includes("codex") ? `<span>Codex</span><pre>${esc(codexAsk(t, !!m.given))}</pre>` : ""}</div>`; }).join("")}</div></section>`;
   }
 
   const avg = (mk, mo) => {
@@ -65,11 +70,13 @@ ${rows}</section>`;
   };
   const table = Object.entries(data.models).map(([mo, md]) => `<tr><td class="mn"><b>${esc(md.label)}</b></td><td data-l="在哪裡跑">${esc(md.where)}</td>${Object.keys(data.modes).map((mk) => `<td data-l="${esc(data.modes[mk].label)}">${data.modes[mk].models.includes(mo) ? avg(mk, mo) : "不適用"}</td>`).join("")}<td data-l="檔案大小">${esc(md.size)}</td><td data-l="授權">${esc(md.license)}</td><td data-l="備註">${esc(md.note)}</td></tr>`).join("");
 
+  const cover = Object.entries(data.models).map(([mo, md]) => `<tr><td class="mn"><b>${esc(md.label)}</b></td>${Object.values(data.modes).map((m) => `<td data-l="${esc(m.label)}">${m.models.includes(mo) ? "✓ 有測" : "✗ 不做"}</td>`).join("")}<td data-l="原因">${esc(md.skip ?? "三種都能做。")}</td></tr>`).join("");
+
   let earlier = "";
   for (const e of data.earlier) earlier += `<figure class="cell bad"><img src="${await img(e.key, e.src)}" alt="${esc(e.caption)}" loading="lazy"><figcaption><span class="mk bad">出錯</span><span class="nt">${esc(e.caption)}</span></figcaption></figure>`;
 
   const prompts = scenes.map((s) => `<li><b>${esc(s.label)}</b><code>${esc(s.text)}</code></li>`).join("");
-  const nav = Object.entries(data.modes).map(([k, m]) => `<a href="#${k}">${esc(m.label)}</a>`).join("") + `<a href="#table">總表</a><a href="#earlier">之前的錯誤</a><a href="#prompts">提示原文</a>`;
+  const nav = Object.entries(data.modes).map(([k, m]) => `<a href="#${k}">${esc(m.label)}</a>`).join("") + `<a href="#table">總表</a><a href="#earlier">之前的錯誤</a><a href="#prompts">場景原句</a>`;
 
   const html = `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>筆電免費生圖實測</title>
 <style>
@@ -91,7 +98,10 @@ nav.jump{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}nav.jump a{font-siz
 .given figcaption,.given.none{padding:8px 12px;display:flex;flex-direction:column;gap:2px}.given span,.added span{font-size:13px;color:var(--mute)}
 .given.none{border:1px dashed var(--line);border-radius:12px}
 .added{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:4px}
-code{font:13px/1.5 ui-monospace,Consolas,monospace;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;display:block;white-space:pre-wrap;word-break:break-word}
+table.cv td:last-child{white-space:normal}.tw+.sum{margin-top:14px}
+.full{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin-top:14px}.full h3{margin:0 0 4px;font-size:16px}.full p{margin:0 0 10px;font-size:13px;color:var(--mute)}
+.fp{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}.fp span{font-size:13px;color:var(--mute)}
+code,pre{font:13px/1.5 ui-monospace,Consolas,monospace;margin:0;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:6px 8px;display:block;white-space:pre-wrap;word-break:break-word}
 .mrow{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;padding:14px 0;border-top:1px solid var(--line)}
 .mhead b{font-size:17px;display:block}.mhead span{font-size:13px;color:var(--mute)}.mhead p{font-size:14px;margin:6px 0 0}
 .cells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
@@ -112,12 +122,14 @@ ul.pr{padding-left:0;list-style:none}ul.pr li{margin:0 0 10px}ul.pr b{display:bl
 <p class="lead">${esc(data.lead)}</p>
 <nav class="jump">${nav}</nav>
 <div class="how"><b>怎麼測</b><ul>${data.method.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
+<h2 id="cover">四個模型各做哪幾種</h2><p class="about">${esc(data.coverageAbout)}</p>
+<div class="tw"><table class="cv"><tr><th>模型</th>${Object.values(data.modes).map((m) => `<th>${esc(m.label)}</th>`).join("")}<th>原因</th></tr>${cover}</table></div>
 <div class="sum">${Object.values(data.modes).map((m) => `<div><b>${esc(m.label)}</b><span>${esc(m.pick)}</span></div>`).join("")}</div>
 ${modes}
 <h2 id="table">總表</h2><p class="about">平均每張秒數不含第一張（第一張要多花時間載入模型）。花費全部 NT$0。</p>
 <div class="tw"><table><tr><th>模型</th><th>在哪裡跑</th>${Object.values(data.modes).map((m) => `<th>${esc(m.label)}</th>`).join("")}<th>檔案大小</th><th>授權</th><th>備註</th></tr>${table}</table></div>
 <h2 id="earlier">之前測到的錯誤</h2><p class="about">${esc(data.earlierAbout)}</p><div class="earlier">${earlier}</div>
-<h2 id="prompts">提示原文（英文，三種模式、四個模型逐字相同）</h2><ul class="pr">${prompts}</ul>
+<h2 id="prompts">場景原句（三種模式、四個模型共用；每種模式的完整 prompt 在該區最後）</h2><ul class="pr">${prompts}</ul>
 <p class="note">${esc(data.footnote)}</p>
 </main></body></html>`;
   if (CHECK) {

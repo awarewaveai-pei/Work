@@ -92,3 +92,12 @@ describe.skipIf(!existsSync(path.join(REPO, "agency-os/reports/model-bakeoff")))
     execFileSync(process.execPath, [path.join(REPO, "agency-os/reports/model-bakeoff/2026-12-local-image/build_local_image_page.cjs"), "--check"], { stdio: "pipe" });
   });
 });
+
+describe("local-image full prompts", () => {
+  it("the 實測紀錄 sub-tab lists exactly the prompts the full page shows (both verbatim from the run scripts)", () => {
+    const pres = (html: string) => [...html.matchAll(/<pre>([\s\S]*?)<\/pre>/g)].map((m) => m[1].replace(/&#x27;/g, "'").replace(/&quot;/g, '"')).sort();
+    const page = pres(readFileSync(path.join(APP, "content/model-bakeoff/local-image/index.html"), "utf8"));
+    expect(page).toHaveLength(20);
+    expect(pres(renderToStaticMarkup(MeasuredRuns({ test: "local-image" })))).toEqual(page);
+  });
+});

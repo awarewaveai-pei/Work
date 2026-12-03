@@ -28,11 +28,13 @@
  "given": {
   "style_ref": {
    "src": "D:/AI/output/U1/style_ref.png",
-   "label": "水彩港口插畫（Z-Image 先生成，16 秒）"
+   "label": "水彩港口插畫（Z-Image 先生成，16 秒）",
+   "prompt": "A watercolor and ink illustration of a quiet harbor town at dusk, loose soft washes, visible paper texture, muted teal and orange palette, hand-drawn lines."
   },
   "face": {
    "src": "D:/AI/output/bench/I4/face_00001_.png",
-   "label": "虛構人物正臉（Z-Image 生成，不是真人）"
+   "label": "虛構人物正臉（Z-Image 生成，不是真人）",
+   "prompt": "Studio portrait photo of a fictional woman in her early 30s, East Asian, shoulder-length black hair with a side part, small mole under the left eye, light freckles, neutral expression, looking at the camera, plain light-grey background, soft even light, sharp focus, photographic."
   }
  },
  "modes": {
@@ -94,7 +96,8 @@
    "where": "筆電本機",
    "size": "4.5 GB（另需文字編碼器 8.0 GB）",
    "license": "Apache-2.0",
-   "note": "寫實質感最好；只能文字生圖。"
+   "note": "寫實質感最好；只能文字生圖。",
+   "skip": "不能吃圖，只能文字生圖，所以不做參考圖和人像。"
   },
   "klein": {
    "label": "FLUX.2 klein 4B",
@@ -108,7 +111,8 @@
    "where": "筆電本機",
    "size": "12.8 GB（另需文字編碼器 9.4 GB）",
    "license": "Apache-2.0",
-   "note": "最慢；照「同一個角色、同一個場景」的參考圖較準（稍早單項測試），照畫風較差。"
+   "note": "最慢；照「同一個角色、同一個場景」的參考圖較準（稍早單項測試），照畫風較差。",
+   "skip": "是改圖模型，一定要給一張圖，所以不做文字生圖。"
   },
   "codex": {
    "label": "Codex 生圖（ChatGPT 訂閱）",
@@ -430,5 +434,21 @@
    "caption": "參考圖生圖（客廳）：參考圖只有一隻貓，畫出兩隻。"
   }
  ],
- "footnote": "原始檔在筆電 D:\\AI\\bench\\U1（prompts.json、run.py、codex.mjs、results.json），輸出在 D:\\AI\\output\\U1。稍早的單項測試（文字生圖 I1、參考圖 T3、人像 I4）結果在加速監工台。"
+ "footnote": "原始檔在筆電 D:\\AI\\bench\\U1（prompts.json、run.py、codex.mjs、results.json），輸出在 D:\\AI\\output\\U1。稍早的單項測試（文字生圖 I1、參考圖 T3、人像 I4）結果在加速監工台。",
+ "sent": {
+  "local": "本機三個模型：下面這句原文直接送進文字編碼器，沒有另外加字。Qwen-Image-Edit 的負面提示是空白；seed 42、1344×768。",
+  "codex": "Codex：下面整段原文從標準輸入送給 codex exec（ChatGPT 訂閱），有圖的模式另用 -i 附上同一張圖。",
+  "codexHead": [
+   "Use the built-in image_gen tool to generate exactly ONE image.",
+   "Aspect ratio 16:9 (landscape), highest available resolution."
+  ],
+  "codexRefLine": "The attached image is the reference image.",
+  "codexTail": [
+   "Do not run shell commands and do not call any MCP tools.",
+   "When it is generated, reply with only the saved file path.",
+   "",
+   "Image description:"
+  ]
+ },
+ "coverageAbout": "總共 4 個免費模型，但不是每個都能做三種模式，所以每種模式各比 3 個。"
 }

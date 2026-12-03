@@ -1,4 +1,21 @@
 # Worklog
+## 2026-12-03（續5）筆電免費生圖報告：附完整 prompt＋四個模型各做哪幾種
+
+**[任務]** 操作者：「測試要附上完整的prompt」；「所以有4個免費模型? 但每個測試只有3個」。
+
+**[做了]**
+- 報告頁每種模式最後加「完整 prompt（逐字，實際送出的內容）」：每個場景各列本機模型送出的原文和 Codex 收到的整段（`D:\AI\bench\U1\codex.mjs` ask() 的外包指示＋描述）；兩張給定圖（水彩參考圖、虛構人臉）也附上畫它們的 prompt（人臉出自 `D:\AI\bench\I4\run.py:22-24`）。來源欄位：runs.json `sent`、`given.*.prompt`。
+- 頁面頂端加「四個模型各做哪幾種」表：Z-Image 不能吃圖，只做文字生圖；Qwen-Image-Edit 一定要給圖，不做文字生圖；所以每種模式各比 3 個。MeasuredRuns intro 加同一句。
+- `MeasuredRuns.tsx` 的 prompt 區改成同樣 20 份全文（LI_SCENES／LI_MODES／liCodex 組出）；新測試要求頁面和分頁的 20 份 `<pre>` 完全相同。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run "app/(shell)/tools/ai-models"（9 tests；改 TSX 一字 → full prompts 測試紅，還原 → 綠） | exit=0 | ms=2220
+- REALTEST_EVIDENCE: tool=Bash | cmd=node scratchpad/cmpprompts.mjs（27 筆執行當下記錄的 prompt 對頁面逐字比對，0 筆不符） | exit=0 | ms=300
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit (next-admin) | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/0n（partialreview-1ee01ebb.md：測試只比頁面和分頁兩份，不比筆電上的執行腳本 → 不另加自動測試：原始檔只在筆電 D:\AI\bench\U1，CI 讀不到；改做一次性 27 筆逐字比對，0 筆不符）
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n（第二輪，partialreview-dbcaa151.md）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=LOCALIMG_PROMPTS|codexAsk|coverageAbout | hits=6
+- 部署與正式頁檢查：見本則補記。
 ## 2026-12-03（續3）本機影片加速 S3–S7 定案：一段 664 → 154–167 秒（bench `bb4bc93b7e`）
 
 - 結果（同段 K04→K05、seed 42、832×480×81；D:\AI\bench\results）：S3 常駐 ~357 秒採用；S4 輕量 VAE 319–325 秒不採用（變軟、第 81 格藍 +9）；S5 cu130 347–359 秒採用；S6 SageAttention 生成 −13% 採用；S7 NVFP4 154–167 秒採用，畫質同等級。L8 指令已交影片工作台（repo flf.py engine=fast 與量測流程等價，LoRA 0 被 nodes.py:741 跳過）。

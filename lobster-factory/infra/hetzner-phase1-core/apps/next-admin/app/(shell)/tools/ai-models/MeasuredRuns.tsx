@@ -50,6 +50,30 @@ const ART = "agency-os/reports/model-bakeoff/2026-11-article/（key.json、edito
 const ARTIMG = "agency-os/reports/model-bakeoff/2026-11-article-image/（runs.json、image-bakeoff.html）";
 
 const LOCALIMG = "agency-os/reports/model-bakeoff/2026-12-local-image/（runs.json、local-image-bakeoff.html）；原始檔筆電 D:\\AI\\bench\\U1";
+// Every prompt of the 2026-12-03 laptop image test, verbatim: D:\AI\bench\U1\prompts.json (local models get scene + mode
+// sentence as is; Qwen negative prompt empty) and ask() in D:\AI\bench\U1\codex.mjs (the text Codex received).
+const LI_SCENES = [
+  ["夜市", "A young East Asian woman with shoulder-length black hair, wearing a red raincoat, walks through a busy night market with paper lanterns and food stalls, warm lantern light, wide shot."],
+  ["辦公室", "A young East Asian woman with shoulder-length black hair, wearing a white blouse, works on a laptop at a desk in a bright modern office, morning window light, medium shot."],
+  ["海灘", "A young East Asian woman with shoulder-length black hair, wearing a blue sundress, laughs on a sandy beach at sunset, wind in her hair, medium shot."],
+] as const;
+const LI_MODES = [
+  ["文字生圖", "", false],
+  ["參考圖生圖", " Use the art style, colors and texture of the reference image.", true],
+  ["人像不變生圖", " She is the same person as in the reference photo: keep her face exactly.", true],
+] as const;
+const liCodex = (text: string, ref: boolean) => ["Use the built-in image_gen tool to generate exactly ONE image.",
+  "Aspect ratio 16:9 (landscape), highest available resolution.",
+  (ref ? "The attached image is the reference image.\n" : "") + "Do not run shell commands and do not call any MCP tools.",
+  "When it is generated, reply with only the saved file path.", "", "Image description:", text].join("\n");
+const LOCALIMG_PROMPTS = [
+  { label: "參考圖生圖給的圖：畫它的 prompt（Z-Image Turbo）", text: "A watercolor and ink illustration of a quiet harbor town at dusk, loose soft washes, visible paper texture, muted teal and orange palette, hand-drawn lines." },
+  { label: "人像不變生圖給的臉：畫它的 prompt（Z-Image Turbo，虛構人物）", text: "Studio portrait photo of a fictional woman in her early 30s, East Asian, shoulder-length black hair with a side part, small mole under the left eye, light freckles, neutral expression, looking at the camera, plain light-grey background, soft even light, sharp focus, photographic." },
+  ...LI_MODES.flatMap(([mode, add, ref]) => LI_SCENES.flatMap(([scene, text]) => [
+    { label: `${mode}・${scene}・本機模型（seed 42、1344×768）`, text: text + add },
+    { label: `${mode}・${scene}・Codex（從標準輸入送出${ref ? "，-i 附上同一張圖" : ""}）`, text: liCodex(text + add, ref) },
+  ])),
+];
 
 // Prompts of the 2026-11-30 story-video runs, verbatim from the run scripts (D:\tmp\video-story-test\prompts\run4.py, real2.py, real1.py).
 const PAPERCUT_STYLE = "Hand-cut paper art, single sheet scissored and knifed into flat silhouettes and hollowed lattice patterns, tiny fibers feathering the cut edges, layers casting faint shadow. Flat folk ornament built from interlocking solids and holes. Cinnabar red, paper white, black, gold, blue-green. Folk-inspired, flat, decorative.";
@@ -105,21 +129,14 @@ const GROUPS: Group[] = [
     question: "文字生圖、參考圖生圖、人像不變生圖，各用哪個免費模型？",
     conclusion: "本機三種模式都用 FLUX.2 klein 4B（每張 8–21 秒）；Z-Image Turbo 當文字生圖備用；要最像（參考圖風格、人臉）就用 Codex，但每張 41–355 秒。Qwen-Image-Edit 不採用。",
     page: "local-image",
-    intro: "2026-12-03 筆電實跑，27 張全部 NT$0。目的：影片工作台要加「筆電（免費）生圖」，先決定三種模式各用哪個模型。三句場景提示（夜市、辦公室、海灘）在三種模式、四個模型逐字相同；三種模式只差給不給圖、提示最後多不多一句。本機模型（RTX 5060 8 GB、WSL 裡的 ComfyUI）同一個 seed 42、1344×768；Codex 走同一台筆電登入的 ChatGPT 訂閱，雲端生成。參考圖是一張先生成的水彩插畫；人像的臉是 AI 生成的虛構人物。秒數＝送出到拿到圖，本機第一張含載入模型。每張圖的判斷與理由在下方完整頁面。",
+    intro: "2026-12-03 筆電實跑，27 張全部 NT$0。目的：影片工作台要加「筆電（免費）生圖」，先決定三種模式各用哪個模型。三句場景提示（夜市、辦公室、海灘）在三種模式、四個模型逐字相同；三種模式只差給不給圖、提示最後多不多一句。四個模型不是每個都能做三種：Z-Image 不能吃圖，只做文字生圖；Qwen-Image-Edit 是改圖模型，一定要給圖，不做文字生圖；所以每種模式各比 3 個。本機模型（RTX 5060 8 GB、WSL 裡的 ComfyUI）同一個 seed 42、1344×768；Codex 走同一台筆電登入的 ChatGPT 訂閱，雲端生成。參考圖是一張先生成的水彩插畫；人像的臉是 AI 生成的虛構人物。秒數＝送出到拿到圖，本機第一張含載入模型。每張圖的判斷與理由在下方完整頁面。",
     rows: [
       { date: "2026-12-03", model: "Z-Image Turbo（筆電本機）", asked: "文字生圖三張（只能文字生圖）", money: "NT$0", result: "三張都清楚、寫實，每張 8–11 秒。檔案 4.5 GB（另需文字編碼器 8.0 GB），Apache-2.0。留作文字生圖備用。", src: LOCALIMG, plain: true },
       { date: "2026-12-03", model: "FLUX.2 klein 4B（筆電本機，選定）", asked: "三種模式各三張", money: "NT$0", result: "文字生圖三張都照提示，8–17 秒（第一張含載入）。參考圖生圖 3 張有 2 張套上水彩風格，辦公室那張畫成照片，14–18 秒。人像不變三張都像同一人、臉型略圓，14–21 秒。一個模型三種模式都能做，換模式不用換模型。", src: LOCALIMG, plain: true, verdict: "good" },
       { date: "2026-12-03", model: "Qwen-Image-Edit 2511（Q4＋4 步加速，筆電本機）", asked: "參考圖生圖、人像不變各三張", money: "NT$0", result: "參考圖生圖三張都畫成漫畫風，海灘把參考圖的房子搬進來，63–102 秒。人像不變三張都像，但 82–136 秒；稍早單項測試曾把同一人畫兩次、一隻貓畫成兩隻。不採用。", src: LOCALIMG, plain: true, verdict: "bad" },
       { date: "2026-12-03", model: "Codex 生圖（ChatGPT 訂閱）", asked: "三種模式各三張", money: "NT$0（訂閱額度）", result: "文字生圖細節最多，82–118 秒。參考圖生圖水彩最像參考圖，但辦公室窗外搬進了參考圖的港口，41–355 秒。人像不變五官最像測試臉，49–57 秒。要筆電開著、本人登入；訂閱額度用完會停。", src: LOCALIMG, plain: true, verdict: "good" },
     ],
-    prompts: [
-      { label: "場景一：夜市（三種模式、四個模型共用）", text: "A young East Asian woman with shoulder-length black hair, wearing a red raincoat, walks through a busy night market with paper lanterns and food stalls, warm lantern light, wide shot." },
-      { label: "場景二：辦公室", text: "A young East Asian woman with shoulder-length black hair, wearing a white blouse, works on a laptop at a desk in a bright modern office, morning window light, medium shot." },
-      { label: "場景三：海灘", text: "A young East Asian woman with shoulder-length black hair, wearing a blue sundress, laughs on a sandy beach at sunset, wind in her hair, medium shot." },
-      { label: "參考圖生圖：接在每句場景最後", text: " Use the art style, colors and texture of the reference image." },
-      { label: "人像不變生圖：接在每句場景最後", text: " She is the same person as in the reference photo: keep her face exactly." },
-      { label: "參考圖本身（Z-Image Turbo 先畫）", text: "A watercolor and ink illustration of a quiet harbor town at dusk, loose soft washes, visible paper texture, muted teal and orange palette, hand-drawn lines." },
-    ],
+    prompts: LOCALIMG_PROMPTS,
   },
   {
     key: "article-text",
