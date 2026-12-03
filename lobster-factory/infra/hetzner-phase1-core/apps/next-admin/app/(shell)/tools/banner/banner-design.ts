@@ -286,18 +286,21 @@ export function compositePrompt(o: { scene: string; productArea: PicArea; textAr
     PRODUCT_UNCHANGED + keepClear;
 }
 
-/** A laptop EDIT model (Qwen-Image-Edit, FLUX.2 klein; image-models.js layoutGuide "base") is sent the layout guide ALONE
- *  as the picture to edit: the product already stands at its exact size and place, so the edit only repaints the grey
- *  around it. Sent beside the product photo instead, Qwen drew the product 56% tall at 73%/62% where the guide said 33% at
+/** A laptop EDIT model (Qwen-Image-Edit, FLUX.2 klein; image-models.js layoutGuide "base") is sent the layout guide as
+ *  image 1, the picture to edit: the product already stands at its exact size and place, so the edit only repaints the
+ *  grey around it. Image 2 is the original product photo: with the guide alone the label came out blurred (live run
+ *  2026-12-04, R4-N3), so the edit copies label, text and colours from it onto image 1's product. Sent beside the product photo instead, Qwen drew the product 56% tall at 73%/62% where the guide said 33% at
  *  75%/72% (banner live run 2026-12-04). The grey is named as a placeholder so it is not read as part of the scene. */
 export function guideBasePrompt(o: { scene: string; productArea: PicArea; textArea: PicArea | null; visible?: PicArea }): string {
   const scene = o.scene.trim() || "a clean professional studio background";
   const { keepClear } = zoning(o);
-  return `Edit this image. It shows one product on a plain flat grey background. The grey is NOT part of the scene and NOT a ` +
+  return `Edit image 1. It shows one product on a plain flat grey background. The grey is NOT part of the scene and NOT a ` +
     `wall or a backdrop: it is only an empty placeholder, replace ALL of it. ` +
     `Replace the entire grey background with this scene: ${scene}. ` +
     `Keep the product exactly as it is: the same size, the same position in the frame, the same shape, label, text and ` +
     `colors -- unchanged, not moved, not resized, not redrawn, not relabeled. ` +
+    `Image 2 is the same product photographed at full detail: copy its label, text and colors exactly onto the product ` +
+    `in image 1, without moving or resizing it. Image 2 is only that detail source -- draw nothing else from it. ` +
     `Make it stand on a real surface of the scene -- a table, counter or shelf -- with a soft contact shadow beneath it, ` +
     `and light it to match the scene's light direction and color temperature. ` +
     `Photorealistic advertising photo; add no text, letters or logos anywhere. ` + keepClear;

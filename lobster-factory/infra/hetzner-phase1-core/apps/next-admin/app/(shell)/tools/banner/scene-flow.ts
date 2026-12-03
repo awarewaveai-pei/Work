@@ -64,7 +64,7 @@ export const modelGroup = (m: StudioModel): string => (isSubscription(m) ? SUBSC
 /** The price on a model button: a free model's 「訂閱，0 元」/「筆電，0 元」, else NT$. */
 export const modelPrice = (m: StudioModel): string => (isFree(m) ? `${freeWord(m)}，0 元` : `NT$${rowOf(m)?.costNt ?? 0}`);
 /** How a product candidate of `m` takes the layout guide (image-models.js `layoutGuide`): "reference" = [product, guide]
- *  and the `guided` words (GPT); "base" = [guide] alone, edited into the scene (guideBasePrompt; the laptop edit models);
+ *  and the `guided` words (GPT); "base" = [guide, product], the guide edited into the scene (guideBasePrompt; the laptop edit models);
  *  null = no guide (paid rows: a percentage in the words, overDraw). */
 export const guideUse = (m: StudioModel): "reference" | "base" | null => rowOf(m)?.layoutGuide ?? null;
 /** Where a model that cannot run a job goes: the same kind (a laptop model to a laptop model, so free stays free), else
@@ -248,6 +248,9 @@ export interface PictureOps {
    *  (`target.cx`, `target.cy`), on plain grey. Sent to GPT as image 2 (banner-design GUIDED). */
   layoutGuide(product: string, target: { cx: number; cy: number; h: number }, aspect: ModelAspectRatio): Promise<string>;
 }
+/** Width of every layout guide (px; height from the aspect). The larger of 2048 and the widest picture a model draws
+ *  (laptop engine run.py SIZES: 1344 at 16:9), so the product pasted on it keeps as many pixels as the edit can use. */
+export const LAYOUT_GUIDE_W = 2048;
 /** "16:9" -> 16/9. */
 export const ratioOf = (aspect: string): number => { const [a, b] = aspect.split(":").map(Number); return a > 0 && b > 0 ? a / b : 16 / 9; };
 /** The centred 16:9 crop of a w x h picture, or null when it already is 16:9 (within 1%). */
@@ -299,7 +302,7 @@ export const browserPictures: PictureOps = {
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
     if (x1 < 0) { x0 = 0; y0 = 0; x1 = sw - 1; y1 = sh - 1; }
-    const W = 1600, H = Math.round(W / ratioOf(aspect)), bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    const W = LAYOUT_GUIDE_W, H = Math.round(W / ratioOf(aspect)), bw = x1 - x0 + 1, bh = y1 - y0 + 1;
     const dh = target.h * H, dw = dh * (bw / bh);
     const c = document.createElement("canvas"); c.width = W; c.height = H;
     const g = c.getContext("2d")!;
@@ -385,13 +388,13 @@ export function sceneFlow(deps: {
   const generate = deps.generate ?? generateBgPicture, areas = deps.areas ?? drawnAreas, pics = deps.pictures ?? browserPictures;
   /** A product candidate's references by guideUse: "reference" (GPT) = [product, its layout guide, ...style refs] up to
    *  its limit, a guide that cannot be drawn = the plain refs (the words still ask the place); "base" (laptop edit
-   *  models) = [guide] alone -- the picture its prompt edits, so no guide = null (nothing can be sent); none =
-   *  candidateRefs as before. */
+   *  models) = [guide, product]: image 1 is the picture its prompt edits (size and place), image 2 the full-detail
+   *  product whose label it copies; no guide = null (nothing can be sent); none = candidateRefs as before. */
   const candidateRefsFor = async (src: SceneSource, aspect: ModelAspectRatio): Promise<string[] | null> => {
     const use = src.product ? guideUse(src.model) : null;
     if (!src.product || !use) return candidateRefs(src);
     const guide = await pics.layoutGuide(src.product, MASTER_TARGET, aspect).catch(() => null);
-    if (use === "base") return guide ? [guide] : null;
+    if (use === "base") return guide ? [guide, src.product] : null;
     return guide ? [src.product, guide, ...src.styleRefs].slice(0, maxRefs(src.model)) : candidateRefs(src);
   };
   const lane = guardLane<State, GuardResult>({ same: sameDrawInputs, current: deps.current, apply: deps.apply });

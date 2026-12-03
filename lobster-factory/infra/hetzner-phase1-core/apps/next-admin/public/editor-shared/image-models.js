@@ -65,8 +65,9 @@ export const IMAGE_MODELS = Object.freeze([
   // (measured 2026-11-14/15, 47-115 s per picture). No mask, so no fill / remove / outpaint.
   // layoutGuide = how a product picture takes the banner's layout guide (the product at its exact size / place on grey,
   // app/(shell)/tools/banner/scene-flow.ts): "reference" = a second picture beside the product photo (GPT draws a new
-  // scene around it); "base" = THE picture to edit, alone (the laptop edit models repaint the grey and keep the product:
-  // sent beside the photo, Qwen drew it 56% tall where the guide said 33%, banner live run 2026-12-04).
+  // scene around it); "base" = THE picture to edit, image 1 (the laptop edit models repaint the grey and keep the product:
+  // with the photo as image 1, Qwen drew it 56% tall where the guide said 33%, banner live run 2026-12-04); the product
+  // photo follows as image 2, only for its label detail (guide alone blurred the label, R4-N3).
   { value: "codex-image", label: "Codex 免費生圖", group: "OpenAI", vendor: "Codex（訂閱）", usd: 0, maxRefs: 4, note: "優：免費；缺：限擁有者、要開筆電", uses: ["generate", "edit"], operatorOnly: true, layoutGuide: "reference" },
   { value: "openai-26-edit", label: "GPT-Image-2.6 修圖", group: "OpenAI", vendor: "OpenAI", usd: 0.06, maxRefs: 5, note: "優：條件多、描述長最準；缺：最貴之一", uses: ["generate", "edit", "fill", "outpaint"], zh: "ok", blank: "ok" },
   // The operator's laptop GPU (WSL ComfyUI), queued on the Codex bridge as tool "comfy" (lib/tarot/codex-bridge.ts): free,

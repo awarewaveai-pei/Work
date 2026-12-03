@@ -148,6 +148,23 @@ test("image.sh exit codes map to the laptop_* errors", async () => {
   assert.deepEqual(await drawComfy(job, { run: noPic, engine: ENGINE }), { error: "laptop_engine_failed" });
 });
 
+test("a failed comfy job keeps the engine's stderr tail as its detail: last 5 lines, paths cut to file names, credential lines dropped", async () => {
+  const SECRET_X = "sk-test-0123456789abcdefghij";
+  const stderr = ["old line 1", "old line 2",
+    'File "/home/u/ComfyUI/execution.py", line 316, in execute',
+    `token ${SECRET_X} refused`,
+    "RuntimeError: mat1 and mat2 shapes cannot be multiplied",
+    "  at C:\\Users\\someone\\AppData\\Local\\Temp\\comfy-img-x\\prompt.txt",
+    "Prompt executed in 3.1 seconds", "!!! Exception during processing !!!", ""].join("\n");
+  const failing = async () => ({ code: 1, stdout: "", stderr, out: stderr, timedOut: false });
+  const job = { id: "c3", kind: "image", tool: "comfy", engine: "zimage", prompt: "p", aspectRatio: "16:9", refs: [] };
+  const r = await drawComfy(job, { run: failing, engine: ENGINE, secrets: () => [SECRET_X] });
+  assert.equal(r.error, "laptop_engine_failed");
+  assert.equal(r.detail, ['File "execution.py", line 316, in execute', "RuntimeError: mat1 and mat2 shapes cannot be multiplied",
+    "at prompt.txt", "Prompt executed in 3.1 seconds", "!!! Exception during processing !!!"].join(" | "));
+  assert.equal(r.detail.includes(SECRET_X) || /Users|home\/u|\/mnt\//.test(r.detail), false);
+});
+
 test("wrong reference count → laptop_bad_refs before the engine starts", async () => {
   const calls = [];
   const ref = { mime: "image/png", b64: PNG_B64 };

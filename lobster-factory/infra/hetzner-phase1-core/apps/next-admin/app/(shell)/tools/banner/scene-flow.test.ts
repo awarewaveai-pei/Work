@@ -830,18 +830,18 @@ describe("R4-N 筆電本機生圖（操作者 2026-12-03：本機生圖的所有
     expect(canvas).toContain('{isFree(m.value) && <span data-testid="banner-model-note"');
     expect(canvas).toContain("{modelPrice(m.value)}");
   });
-  it("R4-N2 筆電改圖模型的商品候選：只送 [比例位置圖] 當底圖、prompt 是「換掉灰底、商品不動」、比例 16:9，只裁成 16:9", async () => {
+  it("R4-N3 筆電改圖模型的商品候選：送 [比例位置圖, 商品照]（位置圖當底圖、商品照補標籤細節）、prompt 是「換掉灰底、商品不動、照圖 2 抄標籤」、比例 16:9，只裁成 16:9", async () => {
     for (const model of ["laptop-klein", "laptop-qwen-edit"] as const) {
       const h = harness(design);
       await h.flow.draw(h.state(), 1, { ...src, model });
       const [[o]] = h.generate.mock.calls as unknown as [[{ model: string; refs: string[]; prompt: string; aspect: string }]];
-      expect(o).toMatchObject({ model, refs: [GUIDE], aspect: "16:9" });
-      expect(o.prompt).toMatch(/^Edit this image\. It shows one product on a plain flat grey background\. The grey is NOT part of the scene/);
+      expect(o).toMatchObject({ model, refs: [GUIDE, PRODUCT], aspect: "16:9" });
+      expect(o.prompt).toMatch(/^Edit image 1\. It shows one product on a plain flat grey background\. The grey is NOT part of the scene/);
       expect(o.prompt).toContain("Replace the entire grey background with this scene: spa counter.");
       expect(o.prompt).toContain("the same size, the same position in the frame, the same shape, label, text and colors -- unchanged");
       expect(o.prompt).toContain("soft contact shadow");
+      expect(o.prompt).toContain("Image 2 is the same product photographed at full detail: copy its label, text and colors exactly onto the product in image 1, without moving or resizing it.");
       expect(o.prompt).not.toContain("Image 2 is a LAYOUT GUIDE ONLY");
-      expect(o.prompt).not.toContain(PRODUCT);
       expect(h.pics.layoutGuide).toHaveBeenCalledWith(PRODUCT, MASTER_TARGET, "16:9");
       expect(h.pics.to169).toHaveBeenCalledTimes(1);
     }
@@ -852,13 +852,22 @@ describe("R4-N 筆電本機生圖（操作者 2026-12-03：本機生圖的所有
     const [[o]] = g.generate.mock.calls as unknown as [[{ refs: string[]; prompt: string; aspect: string }]];
     expect(o).toMatchObject({ refs: [PRODUCT, GUIDE], aspect: "16:9" });
     expect(o.prompt).toContain("Image 2 is a LAYOUT GUIDE ONLY");
-    expect(o.prompt).not.toContain("Edit this image");
+    expect(o.prompt).not.toContain("Edit image 1");
+    expect(o.prompt).not.toContain("photographed at full detail");
     const h = harness(design);
     h.pics.layoutGuide.mockRejectedValueOnce(new Error("canvas"));
     await h.flow.draw(h.state(), 1, { ...src, model: "laptop-qwen-edit" });
     expect(h.generate).not.toHaveBeenCalled();
     expect(h.view().cells[0]).toEqual({ state: "err", error: "比例位置圖畫不出來，未生成、未計費" });
     expect(h.state().generating).toBe(false);
+  });
+  it("R4-N3 比例位置圖的寬度只來自 LAYOUT_GUIDE_W（≥ 2048，大於筆電引擎 16:9 的 1344）", async () => {
+    const { LAYOUT_GUIDE_W } = await import("./scene-flow");
+    expect(LAYOUT_GUIDE_W).toBeGreaterThanOrEqual(2048);
+    const flowSrc = readFileSync(join(__dirname, "scene-flow.ts"), "utf8");
+    const guideFn = flowSrc.slice(flowSrc.indexOf("async layoutGuide("), flowSrc.indexOf("/** Paid part of one product candidate"));
+    expect(guideFn).toContain("const W = LAYOUT_GUIDE_W, H = Math.round(W / ratioOf(aspect))");
+    expect(guideFn).not.toMatch(/\b\d{4}\b/); // no second width hard-coded beside the constant
   });
   it("R4-N2 等待字說筆電與最多 8 分鐘（= codex-bridge COMFY_LEASE_MS）", async () => {
     const { LAPTOP_WAITING } = await import("./scene-flow");
