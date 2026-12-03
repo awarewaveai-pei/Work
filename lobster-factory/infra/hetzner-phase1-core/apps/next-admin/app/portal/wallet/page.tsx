@@ -3,10 +3,11 @@
 // canTopUp (aware-wave.com's seller_sites row is active).
 import { shopUrl } from "@/lib/portal/hosts";
 import { canTopUp } from "@/lib/portal/can-top-up";
+import { PRODUCTS } from "@/lib/portal/products";
 import { WalletView } from "./WalletView";
 
 export const dynamic = "force-dynamic";
 
 export default async function PortalWalletPage() {
-  return <WalletView topUpUrl={shopUrl()} canTopUp={await canTopUp()} />;
+  return <WalletView topUpUrl={shopUrl()} canTopUp={await canTopUp()} productNames={Object.fromEntries(PRODUCTS.map((p) => [p.key, p.name]))} />;
 }

@@ -5,7 +5,7 @@
 // ↑↓ move, Enter opens, Esc closes. Results are a visible list under the box (no select menu).
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { GROUP_NAMES, noResultHelp, searchCatalog, type SearchIndex, type SearchItem } from "@/lib/portal/search";
-import { normalizeGapQuery } from "@/lib/portal/search-gaps";
+import { normalizeGapQuery } from "@/lib/portal/search-gap-query";
 
 const typing = (el: Element | null) =>
   !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el as HTMLElement).isContentEditable);

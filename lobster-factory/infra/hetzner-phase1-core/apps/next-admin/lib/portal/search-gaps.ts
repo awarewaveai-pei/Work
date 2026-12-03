@@ -1,13 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { PRODUCTS } from "@/lib/portal/products";
 import type { Owner } from "@/lib/portal/favorites";
+import { normalizeGapQuery } from "@/lib/portal/search-gap-query";
 
-export function normalizeGapQuery(raw: unknown): string | null {
-  if (typeof raw !== "string") return null;
-  const query = raw.trim().replace(/\s+/g, " ").toLowerCase();
-  if (!query || /@|http|\d{6,}/i.test(query)) return null;
-  return query.slice(0, 60).trim() || null;
-}
+export { normalizeGapQuery };
 
 export function validProductKey(key: unknown): string | null {
   return typeof key === "string" && PRODUCTS.some((p) => p.key === key) ? key : null;
