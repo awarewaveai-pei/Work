@@ -69,8 +69,7 @@
         break;
       case 'oracle:navigate':
         if (typeof msg.slug === 'string' && cfg.pages && Object.prototype.hasOwnProperty.call(cfg.pages, msg.slug)) {
-          if (cfg.newTab) window.open(cfg.pages[msg.slug], '_blank', 'noopener');
-          else window.location.assign(cfg.pages[msg.slug]);
+          window.location.assign(cfg.pages[msg.slug]);
         }
         break;
       case 'oracle:save-chart':

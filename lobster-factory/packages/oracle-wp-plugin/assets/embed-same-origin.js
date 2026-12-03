@@ -259,8 +259,7 @@
         var m = url && url.origin === window.location.origin ? TOOL_PATH.exec(url.pathname) : null;
         if (m && Object.prototype.hasOwnProperty.call(cfg.pages, m[1])) {
           event.preventDefault();
-          if (cfg.newTab) window.open(cfg.pages[m[1]], '_blank', 'noopener');
-          else window.location.assign(cfg.pages[m[1]]);
+          window.location.assign(cfg.pages[m[1]]);
           return;
         }
       }

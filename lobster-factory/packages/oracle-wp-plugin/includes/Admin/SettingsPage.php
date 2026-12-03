@@ -224,7 +224,6 @@ final class SettingsPage {
 		$this->mailerRow( $name . '[mailer]', $s['mailer'] );
 		$this->textRow( $name . '[fluentform_id]', $s['fluentform_id'] ? (string) $s['fluentform_id'] : '', __( 'Signup form (Fluent Forms ID)', 'aware-wave-oracle' ), __( 'Optional: set by “wp aworacle daily-form”. Put that form’s shortcode on the signup page. Empty: the built-in form [aw_oracle_daily].', 'aware-wave-oracle' ) );
 		$this->keepEntriesRow( $name . '[fluentform_keep_entries]', ! empty( $s['fluentform_keep_entries'] ) );
-		$this->newTabRow( $name . '[links_new_tab]', ! empty( $s['links_new_tab'] ) );
 		$this->textRow( $name . '[turnstile_site_key]', $s['turnstile_site_key'], __( 'Turnstile site key', 'aware-wave-oracle' ), __( 'Optional: Cloudflare Turnstile human check on the daily-letter signup form. Site key here, secret key in the Human check section below.', 'aware-wave-oracle' ) );
 		echo '</table>';
 		submit_button();
@@ -487,12 +486,6 @@ final class SettingsPage {
 		echo '<tr><th scope="row">' . esc_html__( 'Keep signups in Fluent Forms', 'aware-wave-oracle' ) . '</th><td>';
 		echo '<label><input type="checkbox" name="' . esc_attr( $name ) . '" value="1"' . checked( $on, true, false ) . '> ' . esc_html__( 'Also store each signup in Fluent Forms', 'aware-wave-oracle' ) . '</label>';
 		echo '<p class="description">' . esc_html__( 'On: what the visitor sent, including birth date, birth time and birthplace, is stored in Fluent Forms without encryption. Site administrators can read it, and it is in database backups. Off: nothing more is stored; entries already stored stay until you delete them in Fluent Forms. Erasing personal data or unsubscribing removes that person’s entries either way.', 'aware-wave-oracle' ) . '</p></td></tr>';
-	}
-
-	private function newTabRow( string $name, bool $on ): void {
-		echo '<tr><th scope="row">' . esc_html__( 'Open links in a new tab', 'aware-wave-oracle' ) . '</th><td>';
-		echo '<label><input type="checkbox" name="' . esc_attr( $name ) . '" value="1"' . checked( $on, true, false ) . '> ' . esc_html__( 'Links to another page open in a new tab', 'aware-wave-oracle' ) . '</label>';
-		echo '<p class="description">' . esc_html__( 'Every page of the site: menus, buttons and text links that go to another page, and an embedded tool sending the visitor to another tool. Links within the same page (#…), email and phone links, downloads and forms are not changed.', 'aware-wave-oracle' ) . '</p></td></tr>';
 	}
 
 	private function textRow( string $name, string $value, string $label, string $help ): void {

@@ -1,4 +1,13 @@
 # Worklog
+## 2026-12-04（續3）算命站外掛 0.5.7：刪掉 0.5.6 的全站開新分頁
+- 根因：操作者要在 Kadence 裡自己開關「在新分頁開啟」，不要外掛另外處理（2026-12-04 原話「我要能在 kadence 上操作」「外掛裡那段開新分頁的程式刪掉」）。
+- 做法：oracle 站頁面的 Kadence 按鈕／資訊框／進階標題與頁首導覽（wp_navigation 106 `opensInNewTab`）改用原生欄位開新分頁（腳本 D:\tmp\oz-gen\kadence-newtab.php，備份 主機 /tmp/oz/kadence-newtab-backup.json、nav106.before.txt）；外掛還原成 0.5.5 程式碼＋版號 0.5.7，刪 new-tab.js／NewTabLinks.php／NewTabUnitTest.php，DB 刪 aworacle_settings.links_new_tab。
+- 驗證：首頁原始碼 new-tab.js 0 次、導覽與工具卡 a 標籤帶 target=_blank；站上 plugin list 0.5.7 active；/tools/ziwei/ 200。
+- REALTEST_EVIDENCE: tool=Bash | cmd=docker composer:2 vendor/bin/phpunit (oracle-wp-plugin) | exit=0 | ms=8134
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory/packages/oracle-wp-plugin | grep=links_new_tab | hits=1（只剩 0.5.6 舊審查紀錄，歷史不改）
+- ORACLE_WAIVED: 純還原到已審過的 0.5.5 程式碼（f545d738e），只改版號
+- 避免再發生：站上可用 Kadence／WordPress 原生設定做到的，不寫外掛程式。
 ## 2026-12-04（續2）影片工作台 G2：讀任務不再寫 state（「建立剪輯檔」停在工具清單）
 
 **[任務]** 監工線上重現：專案「實測｜深夜的塔羅牌」第 6 步「剪輯檔已刪除。」，按「建立剪輯檔」→ 停在應用工具清單／舊工具，重新整理後仍重現。
