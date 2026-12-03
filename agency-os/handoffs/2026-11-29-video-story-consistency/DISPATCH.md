@@ -115,6 +115,24 @@
 - R47 鏡頭文字本身的外觀字（例：鏡頭 3「米白毛衣」）仍會進影片提示詞 → 不自動刪（是使用者寫的劇情），列下一輪。
 - R48 偏離 brief：後製運鏡做在 VW（`backend/post-camera.cjs`，影片落地前），不是 VS；能力表放 VW `generation-policy.cjs`（模型清單本來就在這）。
 
+## 批 8（2026-12-03）價格、確認框、鏡頭長度（操作者核准，不做付費測試）
+
+| 卡 | 內容 | 狀態 |
+|---|---|---|
+| F4 | 生圖按鈕價＝實測每張成本：`backend/provider-cost.cjs` `IMAGE_RUN_ESTIMATE`（token 數：底 250 出圖 token＋每張參考圖 1550 圖片輸入 token）由計費用的 `imageUsd` 算價；`shared/paid-price.js` 依 `data-paid-refs` 加參考圖價，標「約」；批次、定裝照總價同一來源 | main `9378001a2`（合併 `a475d7caa`） |
+| F5 | 批次生成、一致性比對改頁內確認框 `VideoWorkbench.confirmSpend`（張數、NT$ 總價、「確定生成」「取消」，焦點在取消，主題 token）；花錢前不再有瀏覽器 `confirm()`（gate `tests/b8-spend-confirm.cjs` 擋） | main `9378001a2`（合併 `a475d7caa`） |
+| F3 | 快速輸出每顆鏡頭＝max(影片長, 旁白長)，影片上限 15 秒；字幕、轉場位置、總長檢查跟著走。VW 送 `shotLength: "longer"` → NA 驗 VS `/health` `shot_length` 才送 → VS `render_video_multiformat`；其他呼叫者（文章影片、舊單比例路徑）不變 | main `9378001a2`（合併 `a475d7caa`） |
+| — | 部署 | VS 13:09Z、VW 13:14Z（`a475d7caa`，皆 healthy、smoke OK）。線上（容器內免費走）：VS `/health` `shot_length=True`；VW 按鈕價 0 張參考圖約 NT$0.24、1 張約 NT$0.64、3 張約 NT$1.43；頁面拿得到 `spend-confirm.css` 與 `confirmSpend`。**NA 未部署**（見 R54）。瀏覽器實看未做（Chrome 擴充未連、內建瀏覽器未登入） |
+
+### 批 8 RISKS
+- R49 next-admin 目錄 `openai-medium` US$0.07 仍在兩處：NA 編輯器自己的按鈕，與 VW 回應沒附用量時的記帳退路（`provider-cost.cjs` `imageUsd` 無 usage → 目錄價，偏高＝安全側）→ 接受；VW 按鈕已不用它。
+- R50 實測估價只涵蓋 `gpt-image-2.5-flare` medium，由帳上 2 個點（1 張參考圖 US$0.0195–0.0225、3 張 US$0.04465）擬合；0 張參考圖（US$0.0075 ≈ NT$0.24）是外推、未實測。換模型或品質自動退回目錄價。
+- R51 影片長於 15 秒（Codex r2 指出頁面原寫「播完」→ 文案已加「最多 15 秒」）的鏡頭在快速輸出裁到 15 秒。
+- R52 舊專案重新快速輸出時，影片比旁白長的鏡頭會變長（照新規則播完）；素材補位的 stock 片也算在內（同樣上限 15 秒）。
+- R53 VS 先部署、NA 後部署之間的空窗，NA 舊版不送 `shot_length`＝舊行為；NA 新版遇到舊 VS 會拒絕並說明 → 依序 VS → NA → VW。
+- R54 NA 部署被擋：main 上 next-admin 全套測試紅一項 `app/__tests__/sidebar-coverage.test.ts`（`/ops/search-gaps` 不在側欄），來自平台會員線 `7c9a5fb5d`（20:47），非本批。sg-deploy 跑 npm test 會擋，今晚 03:00 自動部署也會擋。NA 未上線前：VW 送 `shotLength` 但舊 NA 不轉 → 快速輸出照舊（鏡頭跟旁白長），價格與確認框不受影響。該測試轉綠後部署 NA 即生效。
+- R55 Codex 3 輪：r1 音軌比畫面長時鏡頭取到音軌長（已修 `_picture_seconds`，加測試＋突變）；r2 15 秒上限頁面沒寫（已補文案）；r3 NO FINDINGS。
+
 ## RISKS 紀錄
 ### 批 5（2026-11-30）— W10＋W11，一起看過
 - R18 Kling 只收 PNG／JPEG：WebP 圖送出前就擋、白話說明（Codex 第 1 輪）→ 接受；角色圖多為 PNG。

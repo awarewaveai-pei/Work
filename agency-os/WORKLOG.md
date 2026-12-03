@@ -1,4 +1,28 @@
 # Worklog
+## 2026-12-03（續13）影片批 8：生圖按鈕價＝實際每張成本、花錢前頁內確認框、快速輸出影片播完
+
+**[任務]** 操作者核准（不做付費測試）：F4 按鈕寫 NT$2.24／張但實扣約 NT$0.64；F5 批次生成跳瀏覽器 confirm；F3 快速輸出把比旁白長的影片剪掉。
+
+**[根因]**
+- F4：按鈕讀 next-admin 目錄 `openai-medium` US$0.07；實際按每次回應的 token 用量計費，1 張參考圖約 US$0.02。
+- F5：批次生成、一致性比對用 `window.confirm`，沒有總價、不是頁面樣式。
+- F3：VS 每顆鏡頭長度只看旁白（`_scene_seconds`），影片長出的部分被裁。
+
+**[已修改]**（main `9378001a2`，合併 `a475d7caa`；細節與 RISKS R49–R55：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md` 批 8）
+- VW `backend/provider-cost.cjs` `IMAGE_RUN_ESTIMATE`（token 數）→ 計費用的 `imageUsd` 算價；`shared/paid-price.js` 依 `data-paid-refs` 加參考圖價；批次／定裝照總價同源。
+- VW `shared/assets-ui.js` `confirmSpend`＋`styles/spend-confirm.css`；`projects-0.js` 批次、`projects-bible.js` 比對改用它。
+- VS `pipeline.py` `_shot_seconds`／`_picture_seconds`（max(旁白, 畫面流長度 ≤15 秒)），字幕／轉場／總長跟著；`server.py` `shot_length`＋`/health` 能力；NA `render-client.ts`＋quick-render route 驗能力才送；VW `quick-render.cjs` 送 `shotLength: "longer"`。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh video-service && sudo /root/lobster-phase1/scripts/sg-deploy.sh video-workbench（a475d7caa，healthy、smoke OK）；容器內：VS /health shot_length=True，VW 按鈕價 0/1/3 張參考圖 約 NT$0.24/0.64/1.43 | exit=0 | ms=290000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/1n（Codex 3 輪：`agency-os/reports/oracle/2026-12-03-review-bbc30a86.md` 音軌比畫面長 → 已修＋測試＋突變；`2026-12-03-review-85c1b6dc.md` 15 秒上限頁面未寫 → 補文案；`2026-12-03-review-da334348.md` NO FINDINGS）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=confirmSpend|shot_length|shotLength|IMAGE_RUN_ESTIMATE|_picture_seconds|data-paid-refs | hits=82（全在本次改的檔＋oracle 報告；無文件列 render 聲音欄位）
+- 測試：VW `node tests/gate.cjs` exit 0（新 `tests/b8-spend-confirm.cjs`；`w4-image-price.cjs` 驗按鈕價＝imageUsd 0–4 張、對帳 1 張 US$0.0199／3 張 US$0.04465）；NA `npx tsc --noEmit` exit 0、vitest 17 passed；VS 容器內 88 tests OK（3 skipped）。
+- 突變紅→綠 4 次：paid-price 忽略 perRefUsd；批次改回 confirm；`_shot_seconds` 只看旁白；改回容器長度（10.0 != 6.0）。
+- CI：video-workbench deploy gate、TypeScript typecheck、Deploy scripts tests 綠；Shared asset gates 紅（之前 5 個 commit 就紅，down-migration）；next-admin full suite 紅一項 sidebar-coverage `/ops/search-gaps`（平台線 `7c9a5fb5d`，非本批）→ NA 未部署（R54）。
+- 瀏覽器實看未做：Chrome 擴充未連、內建瀏覽器未登入。
+
+**[避免再發生]** 按鈕價與扣款同一函式（gate w4 鎖住）；花錢前不得再用瀏覽器 confirm（gate b8 掃全部前端檔，只放行刪除／離開／存核准版）。
 ## 2026-12-03（續12）平台會員線 U30 搜尋缺口＋瀏覽器端不引用產品登記表
 
 **[任務]** 操作者「繼續做 直到完成」：U30（藍圖 §3.6 ④、§13 `search_no_result`）。Codex 寫、Claude 審。
