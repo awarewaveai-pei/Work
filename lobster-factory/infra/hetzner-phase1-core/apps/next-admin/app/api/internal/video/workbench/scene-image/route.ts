@@ -5,7 +5,7 @@ import { imageCostUsd } from "@/lib/ai/cost-calculator";
 import { workbenchAuthorized } from "@/lib/content/video/workbench-internal";
 import { VIDEO_SCENE_MODELS } from "@/public/editor-shared/image-models.js";
 import { isTarotModel } from "@/lib/tarot/image-gen";
-import { codexAllowed, deferIfCodex } from "@/lib/tarot/codex-bridge";
+import { codexAllowed, deferIfCodex, isBridgeImageModel } from "@/lib/tarot/codex-bridge";
 import { friendlyImageError } from "@/lib/studio/image-errors";
 
 export const runtime = "nodejs";
@@ -19,9 +19,10 @@ export const dynamic = "force-dynamic";
  * The picture's paid ask (video.image, buildSceneAsset grantFor) runs inside runForOrg for that org, as the staff route
  * regenerate-image's withFeature scopes it. origin is made here from the model that ran, never taken from the caller;
  * buildSceneAsset swaps an unknown model for flux-schnell, so a result naming another model is refused, not returned.
- * codex-image (Codex 免費生圖, owner only): the owner's actor is `ops:video:<userId>`, the shape codexAllowed (the one owner
- * rule, CODEX_IMAGE_OWNER_USER_ID) reads; anyone else is refused 403 codex_operator_only before anything runs. For the owner the
- * route answers 202 {pending, codexJob} at once and the picture is drawn detached (deferIfCodex); poll scene-image/jobs/<id>?userId=.
+ * Bridge models (codex-bridge.ts BRIDGE_IMAGE_MODELS: codex-image, the laptop-* local models; free, owner only): the owner's
+ * actor is `ops:video:<userId>`, the shape codexAllowed (the one owner rule, CODEX_IMAGE_OWNER_USER_ID) reads; anyone else is
+ * refused 403 codex_operator_only / laptop_operator_only before anything runs. For the owner the route answers 202
+ * {pending, codexJob} at once and the picture is drawn detached (deferIfCodex); poll scene-image/jobs/<id>?userId=.
  * No reference pictures: buildSceneAsset takes one Story Bible portrait only (the workbench says so on the card).
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -45,7 +46,7 @@ function parse(b: Body | null): Parsed | string {
   if (!RATIOS.has(ratio)) return "ratio must be 16x9, 9x16 or 4x5";
   if (b.userId !== undefined && (typeof b.userId !== "string" || !UUID.test(b.userId))) return "invalid userId";
   // The workbench keeps only the signed userId of the person (no role); codexAllowed alone decides whether that id is the owner.
-  const actor = imageModel === "codex-image" && b.userId ? "ops:video:" + b.userId : "video:" + (b.userId ?? "workbench");
+  const actor = isBridgeImageModel(imageModel) && b.userId ? "ops:video:" + b.userId : "video:" + (b.userId ?? "workbench");
   return { organizationId, prompt, imageModel, ratio, actor };
 }
 
@@ -53,7 +54,10 @@ export async function POST(req: Request): Promise<Response> {
   if (!workbenchAuthorized(req)) return fail(401, "unauthorized");
   const p = parse(obj(await req.json().catch(() => null)));
   if (typeof p === "string") return fail(400, p);
-  if (p.imageModel === "codex-image" && !codexAllowed(p.actor)) return fail(403, friendlyImageError("codex_operator_only"), "codex_operator_only");
+  if (isBridgeImageModel(p.imageModel) && !codexAllowed(p.actor)) {
+    const code = p.imageModel === "codex-image" ? "codex_operator_only" : "laptop_operator_only";
+    return fail(403, friendlyImageError(code), code);
+  }
   return deferIfCodex(p.imageModel, p.actor, async () => {
     const { buildSceneAsset, FORMAT_SPEC } = await import("@/lib/content/blocks/video-pipeline");
     const spec = FORMAT_SPEC[p.ratio];
@@ -70,8 +74,8 @@ export async function POST(req: Request): Promise<Response> {
       throw e;
     }
     if (r.ok === false) {
-      // buildSceneAsset words a failure as "場景 0 圖片生成失敗：<code>"; the Codex codes get their friendly line and stay machine-readable.
-      const code = p.imageModel === "codex-image" ? /codex_[a-z_]+/.exec(r.error)?.[0] : undefined;
+      // buildSceneAsset words a failure as "場景 0 圖片生成失敗：<code>"; the bridge codes get their friendly line and stay machine-readable.
+      const code = isBridgeImageModel(p.imageModel) ? /(?:codex|laptop)_[a-z_]+/.exec(r.error)?.[0] : undefined;
       return code ? fail(r.status, friendlyImageError(code), code) : fail(r.status, r.error);
     }
     if (r.origin?.kind !== "ai_generated" || r.origin.model !== p.imageModel || !/^https:\/\//.test(r.asset)) return fail(502, "scene image did not come from the asked model");

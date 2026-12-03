@@ -175,3 +175,80 @@ describe("worker stopping on its own", () => {
     await expect(pending).resolves.toEqual({ ok: false, error: "codex_worker_offline" });
   });
 });
+
+// PLAN §L9: the laptop's local ComfyUI models ride the same bridge as tool "comfy", owner only, NT$0.
+describe("comfy (laptop local image models)", () => {
+  const grant = (actor: string) => ({ actor, subject: { orgId: "org-1", kind: "internal" } }) as never;
+  const REF = { mime: "image/png", b64: "iVBORw0KGgo=" };
+
+  it("a claimed picture job carries every input field as given (refRole and engine included)", async () => {
+    await claimJob(0, "owner", ["codex", "comfy"]);
+    const input = { prompt: "a mug on a desk", aspectRatio: "16:9", refs: [REF], refRole: "subject" as const, engine: "klein" as const };
+    void runOnLaptop(input, new AbortController().signal);
+    const job = await claimJob(0, "owner", ["codex", "comfy"]);
+    const { id, kind, tool, timeLeftMs, ...carried } = job as Record<string, unknown>;
+    expect([typeof id, kind, tool, timeLeftMs]).toEqual(["string", "image", "comfy", RUN_LEASE_MS]);
+    expect(carried).toEqual(input);
+  });
+
+  it("only a worker whose claim lists comfy takes a comfy job; one that does not leaves it queued", async () => {
+    await claimJob(0, "owner", ["codex", "claude"]);
+    await expect(runOnLaptop({ prompt: "p", aspectRatio: "2:3", refs: [], engine: "zimage" }, new AbortController().signal))
+      .resolves.toEqual({ ok: false, error: "codex_worker_offline" }); // laptop on, local engine not offered
+    await claimJob(0, "owner", ["codex", "comfy"]);
+    void runOnLaptop({ prompt: "p", aspectRatio: "2:3", refs: [], engine: "zimage" }, new AbortController().signal);
+    expect(await claimJob(0)).toBeNull(); // an old picture-only worker
+    expect(await claimJob(0, "owner", ["codex", "claude"])).toBeNull();
+    expect(await claimJob(0, "schedule", ["codex", "claude", "comfy"])).toBeNull(); // never the host lane
+    expect(await claimJob(0, "owner", ["comfy"])).toMatchObject({ kind: "image", tool: "comfy", engine: "zimage" });
+  });
+
+  it("refuses anyone but the operator before anything is queued", async () => {
+    const { generateTarotImage } = await import("../image-gen");
+    await claimJob(0, "owner", ["comfy"]);
+    for (const model of ["laptop-zimage", "laptop-klein", "laptop-qwen-edit"] as const) {
+      const r = await generateTarotImage({ model, prompt: "p", referenceImages: [PNG] }, grant("ops:staff:someone-else"));
+      expect(r).toEqual({ ok: false, error: "laptop_operator_only" });
+    }
+    expect(await claimJob(0, "owner", ["comfy"])).toBeNull();
+  });
+
+  it("reference counts per engine (zimage none, klein ≤2, qwen-edit 1-2); a good call reaches the laptop and costs 0", async () => {
+    const { generateTarotImage } = await import("../image-gen");
+    const actor = `ops:owner:${OWNER}`;
+    await claimJob(0, "owner", ["comfy"]);
+    const run = (model: "laptop-zimage" | "laptop-klein" | "laptop-qwen-edit", refs: number) =>
+      deferCodexWork(actor, async () => Response.json(await generateTarotImage({ model, prompt: "p", aspectRatio: "16:9", referenceImages: Array(refs).fill(PNG) }, grant(actor))));
+    const result = async (res: Response) => {
+      const id = res.headers.get("X-Codex-Job")!;
+      return vi.waitFor(() => { const r = takeCodexResult(id, actor); if (r.state !== "done") throw new Error("pending"); return r.body; });
+    };
+    for (const [model, refs] of [["laptop-zimage", 1], ["laptop-klein", 3], ["laptop-qwen-edit", 0], ["laptop-qwen-edit", 3]] as const) {
+      expect(await result(run(model, refs)), `${model} ${refs}`).toEqual({ ok: false, error: "laptop_bad_refs" });
+    }
+    logged.length = 0;
+    const res = run("laptop-qwen-edit", 1);
+    const job = await vi.waitFor(async () => { const j = await claimJob(0, "owner", ["comfy"]); if (!j) throw new Error("none"); return j; });
+    expect(job).toMatchObject({ kind: "image", tool: "comfy", engine: "qwen-edit", aspectRatio: "16:9", refs: [{ mime: "image/png" }] });
+    expect(completeJob(job.id, { ok: true, image: PNG })).toBe(true);
+    expect(await result(res)).toMatchObject({ ok: true, image: PNG, costUsd: 0 });
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({ model: "laptop-qwen-edit", metadata: { free: true } });
+  });
+
+  it("the engine's own failure reaches the caller as its laptop_* code", async () => {
+    await claimJob(0, "owner", ["comfy"]);
+    const waiting = runOnLaptop({ prompt: "p", aspectRatio: "2:3", refs: [], engine: "klein" }, new AbortController().signal);
+    const job = await claimJob(0, "owner", ["comfy"]);
+    expect(completeJob(job!.id, { ok: false, error: "laptop_gpu_busy" })).toBe(true);
+    await expect(waiting).resolves.toEqual({ ok: false, error: "laptop_gpu_busy" });
+  });
+
+  it("the bridge models are exactly the catalog's operatorOnly rows and image-gen's codex / laptop providers", async () => {
+    const { TAROT_MODELS } = await import("../image-gen");
+    const { BRIDGE_IMAGE_MODELS } = await import("../codex-bridge");
+    const viaBridge = Object.entries(TAROT_MODELS).filter(([, c]) => c.provider === "codex" || c.provider === "laptop").map(([m]) => m);
+    expect([...BRIDGE_IMAGE_MODELS].sort()).toEqual(viaBridge.sort());
+    expect([...BRIDGE_IMAGE_MODELS].sort()).toEqual(["codex-image", "laptop-klein", "laptop-qwen-edit", "laptop-zimage"]);
+  });
+});

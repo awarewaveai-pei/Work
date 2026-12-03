@@ -65,6 +65,14 @@ export const IMAGE_MODELS = Object.freeze([
   // (measured 2026-11-14/15, 47-115 s per picture). No mask, so no fill / remove / outpaint.
   { value: "codex-image", label: "Codex 免費生圖", group: "OpenAI", vendor: "Codex（訂閱）", usd: 0, maxRefs: 4, note: "優：免費；缺：限擁有者、要開筆電", uses: ["generate", "edit"], operatorOnly: true },
   { value: "openai-26-edit", label: "GPT-Image-2.6 修圖", group: "OpenAI", vendor: "OpenAI", usd: 0.06, maxRefs: 5, note: "優：條件多、描述長最準；缺：最貴之一", uses: ["generate", "edit", "fill", "outpaint"], zh: "ok", blank: "ok" },
+  // The operator's laptop GPU (WSL ComfyUI), queued on the Codex bridge as tool "comfy" (lib/tarot/codex-bridge.ts): free,
+  // operator only, worker scripts/codex-image-worker.mjs with the local engine. Traits = operator's ranking of 27 measured
+  // pictures, 2026-12-03 (content/model-bakeoff/local-image). maxRefs / minRefs = the engine's own limits, the only copy
+  // (lib/tarot/image-gen.ts generateLaptop refuses other counts: laptop_bad_refs); Qwen needs one, so it is no button where
+  // no reference is sent.
+  { value: "laptop-zimage", label: "Z-Image Turbo（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 0, note: "寫實照片最好；只能文字生圖，不能放商品照", uses: ["generate"], operatorOnly: true },
+  { value: "laptop-klein", label: "FLUX.2 Klein 4B（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 2, note: "參考圖顏色最接近；可放商品照（≤2張）", uses: ["generate"], operatorOnly: true },
+  { value: "laptop-qwen-edit", label: "Qwen-Image-Edit（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 2, minRefs: 1, note: "人像保持好；一定要給參考圖（改圖用）", uses: ["generate"], operatorOnly: true },
 ]);
 
 /** The models a video scene / shot picture can be drawn with, by vendor group (the old 快速影片 picker's two levels; the
@@ -75,6 +83,8 @@ export const VIDEO_SCENE_MODELS = Object.freeze({
   Ideogram: Object.freeze(["ideogram-v2a-turbo", "ideogram-v3-balanced", "ideogram-v4-turbo", "ideogram-v4-quality", "ideogram-character"]),
   Google: Object.freeze(["nano-banana-2", "nano-banana-pro"]),
   OpenAI: Object.freeze(["openai-low", "openai-medium", "openai-high", "codex-image"]),
+  // Text only: the scene route sends no reference picture, so laptop-qwen-edit (needs one) is not offered here.
+  "筆電（免費）": Object.freeze(["laptop-zimage", "laptop-klein"]),
 });
 
 /** `zh` = does a 繁中 instruction work on this button, measured 2026-11-09 on one card with one sentence:

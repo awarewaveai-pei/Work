@@ -25,7 +25,10 @@ export type StudioModel =
   | "nano-banana-2"
   | "nano-banana-pro"
   | "flux-2-max"
-  | "codex-image";
+  | "codex-image"
+  | "laptop-zimage"
+  | "laptop-klein"
+  | "laptop-qwen-edit";
 
 /** Mask / canvas tools of the genfill and inpaint routes (image-models.js EDIT_TOOLS). */
 export type EditTool = "flux-fill-pro" | "ideogram-4-5-edit" | "ideogram-4-5-edit-low" | "bria-eraser" | "bria-expand";

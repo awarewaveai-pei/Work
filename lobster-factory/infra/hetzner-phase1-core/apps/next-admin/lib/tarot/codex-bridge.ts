@@ -19,11 +19,17 @@
  * online; a picture answer also keeps the original behaviour (the worker counts as gone; old workers exit on it).
  * A worker that claims without a `tools` list is an old picture-only worker: it never gets a text job.
  *
+ * Tool "comfy" = the laptop's free local image models (WSL ComfyUI, scripts/local-image-engine/): an image job whose
+ * input names an `engine` runs on "comfy", and only on the owner lane (the host has no GPU; never moved to "schedule").
+ * Only a worker whose claim lists "comfy" takes one. Its queue / lease / offline codes are the Codex picture ones (the
+ * same laptop worker); the engine's own failures come back as laptop_* codes (image-errors.ts words them).
+ *
  * Kept in process memory on purpose: a restart ends the job and its result together, and nothing was charged
  * (subscriptions cost 0); the poll then answers codex_job_gone. Held on globalThis so every route bundle sees it.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { friendlyImageError } from "@/lib/studio/image-errors";
+import { IMAGE_MODELS } from "../../public/editor-shared/image-models.js";
 
 /** A worker that has not asked for work for this long is treated as offline: callers fail fast instead of waiting. */
 export const WORKER_STALE_MS = 45_000;
@@ -45,18 +51,25 @@ export const QUOTA_BLOCK_DEFAULT_MS = 5 * 60 * 60_000;
 /** Worker errors that mean "this plan's allowance is spent". */
 const QUOTA_ERRORS = new Set(["codex_quota_exhausted", "sub_quota_exhausted"]);
 
-export type SubTool = "codex" | "claude";
+export type SubTool = "codex" | "claude" | "comfy";
+/** The tools that answer text jobs (comfy draws pictures only). */
+export type SubTextTool = Exclude<SubTool, "comfy">;
 export type SubLane = "owner" | "schedule";
-export const SUB_TOOLS: readonly SubTool[] = ["codex", "claude"];
+export const SUB_TOOLS: readonly SubTool[] = ["codex", "claude", "comfy"];
+/** The laptop's local image models (operator ranking 2026-12-03, content/model-bakeoff/local-image). */
+export type ComfyEngine = "zimage" | "klein" | "qwen-edit";
+export const COMFY_ENGINES: readonly ComfyEngine[] = ["zimage", "klein", "qwen-edit"];
 
 export interface CodexRef { mime: string; b64: string }
-/** refRole "subject": the refs are the subject / style of a NEW picture, never an edit target (the worker's wording). */
-export interface CodexJobInput { prompt: string; aspectRatio: string; refs: CodexRef[]; refRole?: "subject" }
+/** refRole "subject": the refs are the subject / style of a NEW picture, never an edit target (the worker's wording).
+ *  engine: set = a local ComfyUI picture (tool "comfy"); unset = a Codex picture. */
+export interface CodexJobInput { prompt: string; aspectRatio: string; refs: CodexRef[]; refRole?: "subject"; engine?: ComfyEngine }
 /** One text job: the CLI runs `system` + `prompt` with no tools and answers plain text. cliModel null = the CLI's own default. */
-export interface SubTextJobInput { tool: SubTool; lane: SubLane; cliModel: string | null; system: string; prompt: string }
-/** timeLeftMs: the lease; the worker stops after it (nobody would receive the answer). A job with no `kind` = image (old worker). */
-export type ClaimedCodexJob = CodexJobInput & { id: string; kind: "image"; timeLeftMs: number };
-export type ClaimedTextJob = { id: string; kind: "text"; tool: SubTool; cliModel: string | null; system: string; prompt: string; timeLeftMs: number };
+export interface SubTextJobInput { tool: SubTextTool; lane: SubLane; cliModel: string | null; system: string; prompt: string }
+/** timeLeftMs: the lease; the worker stops after it (nobody would receive the answer). A job with no `kind` = image (old worker).
+ *  Every CodexJobInput field is handed over as given (claimJob spreads the stored input), plus the tool that runs it. */
+export type ClaimedCodexJob = CodexJobInput & { id: string; kind: "image"; tool: "codex" | "comfy"; timeLeftMs: number };
+export type ClaimedTextJob = { id: string; kind: "text"; tool: SubTextTool; cliModel: string | null; system: string; prompt: string; timeLeftMs: number };
 export type ClaimedJob = ClaimedCodexJob | ClaimedTextJob;
 /** What one picture cost the plan, read by the worker from Codex's own session record (written to the AI Costs ledger). */
 export interface CodexUsage {
@@ -97,8 +110,9 @@ interface JobCore {
   /** Settle with { ok: false, error } (once; later calls are ignored). */
   fail: (error: string, quotaResetsAt?: number) => void;
 }
-interface ImageJob extends JobCore, CodexJobInput { kind: "image"; resolve: (r: CodexOutcome) => void }
-interface TextJob extends JobCore { kind: "text"; cliModel: string | null; system: string; prompt: string; resolve: (r: SubTextOutcome) => void }
+/** input: the caller's picture input, kept whole and handed to the worker as is (a field picked one by one was dropped once). */
+interface ImageJob extends JobCore { kind: "image"; tool: "codex" | "comfy"; input: CodexJobInput; resolve: (r: CodexOutcome) => void }
+interface TextJob extends JobCore { kind: "text"; tool: SubTextTool; cliModel: string | null; system: string; prompt: string; resolve: (r: SubTextOutcome) => void }
 type Job = ImageJob | TextJob;
 
 /** One lane's worker as last heard: tools it can run, whether it runs text jobs (false = an old picture-only worker),
@@ -225,14 +239,17 @@ export function ownerLane(tool: SubTool, kind: JobKind, now = Date.now()): SubLa
   return can("owner") || !can("schedule") ? "owner" : "schedule";
 }
 
-/** Queue one picture of the owner's (laptop, else host: ownerLane). Resolves at once with codex_worker_offline when no
- *  worker is polling, or codex_quota_exhausted while the plan's Codex allowance is spent. */
+/** Queue one picture of the owner's. Codex: laptop, else host (ownerLane). An `engine` (local ComfyUI): the laptop only.
+ *  Resolves at once with codex_worker_offline when no worker that runs the tool is polling, or codex_quota_exhausted
+ *  while the tool's allowance is spent. */
 export function runOnLaptop(input: CodexJobInput, signal: AbortSignal): Promise<CodexOutcome> {
-  const lane = ownerLane("codex", "image");
-  if (!workerOnline(lane, "codex")) return Promise.resolve({ ok: false, error: "codex_worker_offline" });
-  if (quotaBlocked(lane, "codex", Date.now()) !== null) return Promise.resolve({ ok: false, error: "codex_quota_exhausted" });
+  if (input.engine !== undefined && !COMFY_ENGINES.includes(input.engine)) return Promise.resolve({ ok: false, error: "laptop_engine_failed" });
+  const tool = input.engine ? "comfy" : "codex";
+  const lane = tool === "comfy" ? "owner" : ownerLane("codex", "image");
+  if (!workerOnline(lane, tool)) return Promise.resolve({ ok: false, error: "codex_worker_offline" });
+  if (quotaBlocked(lane, tool, Date.now()) !== null) return Promise.resolve({ ok: false, error: "codex_quota_exhausted" });
   return enqueue<CodexOutcome>(signal, (settle) => ({
-    ...input, kind: "image", lane, tool: "codex", codes: IMAGE_CODES,
+    input: { ...input }, kind: "image", lane, tool, codes: IMAGE_CODES,
     id: crypto.randomUUID(), claimedAt: null, timer: null,
     resolve: settle, fail: (error) => settle({ ok: false, error }),
   }));
@@ -277,8 +294,7 @@ export async function claimJob(waitMs: number, lane: SubLane = "owner", tools?: 
       job.fail(job.codes.lease);
     }, RUN_LEASE_MS);
     if (job.kind === "image") {
-      const { id, prompt, aspectRatio, refs } = job;
-      return { id, kind: "image", prompt, aspectRatio, refs, timeLeftMs: RUN_LEASE_MS };
+      return { ...job.input, id: job.id, kind: "image", tool: job.tool, timeLeftMs: RUN_LEASE_MS };
     }
     const { id, tool, cliModel, system, prompt } = job;
     return { id, kind: "text", tool, cliModel, system, prompt, timeLeftMs: RUN_LEASE_MS };
@@ -368,10 +384,19 @@ export function cancelCodexWork(id: string, actor: string): boolean {
   return true;
 }
 
-/** A route that can run Codex: defer its tail when it will (owner + codex-image), else run it in the request as before.
- *  A non-owner is not deferred, so generateCodex answers codex_operator_only at once. */
+/** The image models drawn through this bridge (Codex, the laptop's local models): the catalog's operatorOnly rows
+ *  (image-models.js). Each one runs only for the owner and only deferred; codex-bridge.test.ts holds the catalog,
+ *  image-gen.ts providers and this set equal. */
+export const BRIDGE_IMAGE_MODELS: ReadonlySet<string> = new Set(
+  (IMAGE_MODELS as readonly { value: string; operatorOnly?: boolean }[]).filter((m) => m.operatorOnly).map((m) => m.value));
+export function isBridgeImageModel(model: unknown): boolean {
+  return typeof model === "string" && BRIDGE_IMAGE_MODELS.has(model);
+}
+
+/** A route that can run a bridge model: defer its tail when it will (owner + a BRIDGE_IMAGE_MODELS id), else run it in the
+ *  request as before. A non-owner is not deferred, so image-gen answers codex_operator_only / laptop_operator_only at once. */
 export function deferIfCodex(model: unknown, actor: string, work: () => Promise<Response>): Promise<Response> {
-  return model === "codex-image" && codexAllowed(actor) ? Promise.resolve(deferCodexWork(actor, work)) : work();
+  return isBridgeImageModel(model) && codexAllowed(actor) ? Promise.resolve(deferCodexWork(actor, work)) : work();
 }
 
 export type CodexResult = { state: "unknown" } | { state: "running" } | { state: "done"; status: number; body: unknown };
