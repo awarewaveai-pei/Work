@@ -3,9 +3,9 @@
 // (lib/entitlements/right-label.ts); icon, category and blurb from the product's `catalog`. Colours are globals classes/tokens only.
 import { CATEGORY_NAMES, type CatalogIcon } from "@/lib/portal/catalog-vocab";
 import type { CatalogMeta } from "@/lib/portal/products";
-import type { RightLabel, RightTone } from "@/lib/entitlements/right-label";
+import { BLOCKED_CODES, type RightLabel, type RightTone } from "@/lib/entitlements/right-label";
 import { FavoriteStar } from "./FavoriteStar";
-import { BLOCKED_CODES, BlockedShown } from "./BlockedShown";
+import { BlockedShown } from "./BlockedShown";
 
 export type ToolDensity = "card" | "row" | "compact";
 export interface ToolCardProps {

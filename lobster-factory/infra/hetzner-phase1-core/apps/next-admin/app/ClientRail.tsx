@@ -11,7 +11,8 @@ import { OrgPicker } from "@/app/(shell)/ops/clients/OrgPicker";
 import { NAV_FIRST, type PickOrg } from "@/app/(shell)/ops/clients/nav-orgs";
 import type { OrgCategory, OrgTag, TaggedOrg } from "@/app/api/ops/org-search/route";
 import { roleHeader } from "@/lib/ops-role";
-import { STAFF_HOST_KEY, useClientContextState, type ClientContextValue } from "@/lib/client-context/use-client-context";
+import { STAFF_HOST_KEY } from "@/lib/client-context/contract";
+import { useClientContextState, type ClientContextValue } from "@/lib/client-context/use-client-context";
 
 export const ORG_SEARCH_PATH = "/api/ops/org-search";
 const SELF_NAME = "AwareWave 自己";
