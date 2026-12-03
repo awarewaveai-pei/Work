@@ -220,5 +220,18 @@ function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
     const api = require("node:fs").readFileSync(require("node:path").join(__dirname, "../backend/api.cjs"), "utf8");
     assert.match(api, /\.\.\.StoryCast\.directorPicks\(s, i\)/, "/director/shots maps every shot through directorPicks");
   }
+  // Live 2026-12-03: G1 moved the runner off the page and took STOP_STEP with it; a stopped run then blanked the whole
+  // projects page (ReferenceError in autoRunBanner). Every UPPER_CASE constant the page scripts index or call
+  // (NAME[ / NAME. / NAME( ) is declared in them or is a known global.
+  {
+    const fs = require("node:fs"), path = require("node:path");
+    const globals = ["JSON", "URL", "DOMPurify"];
+    for (const f of ["scripts/projects-0.js", "scripts/characters-0.js"]) {
+      const src = fs.readFileSync(path.join(__dirname, "..", f), "utf8").replace(/(^|[^:])\/\/.*$/gm, "$1"); // comments out
+      const used = new Set([...src.matchAll(/(?<![.\w$])([A-Z][A-Z0-9_]{2,})(?=\s*[[.(])/g)].map((m) => m[1]));
+      const missing = [...used].filter((n) => !globals.includes(n) && !new RegExp("(?:const|let|var|function)\\s+" + n + "\\b|(?:^|[{,\\s])" + n + "\\s*(?:[,}]|=(?!=))", "m").test(src));
+      assert.deepEqual(missing, [], f + ": undeclared constants");
+    }
+  }
   console.log("p0 auto-run ok");
 })().catch((e) => { console.error(e); process.exit(1); });

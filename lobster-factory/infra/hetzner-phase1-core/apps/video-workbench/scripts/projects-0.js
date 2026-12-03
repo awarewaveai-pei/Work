@@ -1209,6 +1209,7 @@ async function driveAutoRuns() {
   }
   if (any) driveLater = setTimeout(() => driveAutoRuns(), 4000);
 }
+const STOP_STEP = EpisodeSpine.AUTO_RUN_STEP; // the stopped run's step name (banner, announce)
 function autoRunBanner(e) {
   const r = e.autoRun;
   if (!r || r.status === "done") return "";
