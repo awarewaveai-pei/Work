@@ -1,4 +1,17 @@
 # Worklog
+## 2026-12-03（續8）影片 P0 四項付費驗證：A1／B1／B2 有效，C1 抓到角色描述與畫面不符會讓人物變裝
+
+**[任務]** 操作者核准四項付費驗證（上限 NT$120）。06:28Z 首送 Replicate 402 停下回報；操作者儲值後 07:56Z 重跑。
+
+**[結果]**（細節與 job id：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md` R40／R42）
+- A1 接上一鏡 ✓、B2 依畫風選模型 ✓、B1 三視圖／表情表 ✓、C1 運鏡 △（推有效；左右搖、環繞在 Seedance Mini 都變推近；兩支人物照角色描述變成黑髮米白毛衣）。
+- 實扣 US$2.54 ≈ NT$81（7 個成功 job；被拒 1 次未扣）。成品＋抽格 `D:\tmp\video-story-test\p0-paid\`，已傳給操作者。
+- 新發現 R42：角色描述的外觀與角色圖不符時，從畫面開始的影片會照文字改人 → 待操作者決定方向。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=jobs.json p0-paid-* 8 succeeded＋ffprobe 6 支皆有 aac＋A1 首格對上一鏡末格 SSIM 0.70 | exit=0 | ms=480000
+- REVIEW_WAIVED: DOC_ONLY -- 本則只記付費驗證結果，沒改程式
+- BUGHUNT_WAIVED: NA -- 沒改程式；R42 的根因已用 prompt 全文對照（角色描述在 motionPrompt 末段）
 ## 2026-12-03（續7）影片工作台路線圖 P0 六項上線：一鍵成片主機跑、接上一鏡、依畫風選模型、運鏡按鈕、配樂＋原聲、三視圖＋表情表
 
 **[任務]** 監工 session 派：`ROADMAP.md` P0 六項做完並部署；操作者「先做，但不花大錢測試」（整批 ≤ NT$100，實花約 NT$3）。派工表 `agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md` 批 7。
