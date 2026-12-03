@@ -8,7 +8,7 @@
 | B1 | L1、L2、L3 | 已併入 main（含租約修正 B1-fix2；測試：worker 6、codex-image 8、laptop-video 全 PASS） |
 | B2 | L4、L5、L6 | 已併入 main（Codex 審 1 條不改，理由在風險表；gate、vitest、tsc 全綠） |
 | B3 | L7 | 已併入 main（CI 閘修 96dcbfc62、工人引擎路徑 767219017；12-03 正式站實走 15 秒 240 格、NT$0） |
-| — | L8 | 等加速監工台定案 |
+| B4 | L8 | 已併入 main（5843a6283：預設 fast 引擎 NVFP4＋Sage，一段 174 秒、原約 660 秒；退回 VIDEO_ENGINE=gguf） |
 
 ## 驗收（每張卡）
 1. 讀 FILES／TESTS／RISKS → 讀 diff；回報裡的 `file:line` grep 驗真。

@@ -1,4 +1,20 @@
 # Worklog
+## 2026-12-03（續2）— 筆電免費影片 L8：引擎換成 NVFP4＋SageAttention，一段 174 秒（原約 660 秒）
+
+- 範圍：監工台 `agency-os/handoffs/2026-12-02-local-video-workbench/` L8；加速量測來自 `agency-os/handoffs/2026-12-02-local-video-speedup/`（S5 cu130、S6 Sage、S7 NVFP4 採用；S4 輕量 VAE 不採用）。
+- 改法：`flf.py` 新增 `models(engine)`，`--engine fast|gguf`（預設 fast）；`clip.sh` 讀 `VIDEO_ENGINE`，fast 用 `~/venv-comfy-cu130`、gguf 用 `~/venv-comfy`（退回）。
+- 不套量測用的 patch JSON：S6 patch 新增節點 19，與首尾幀去尾格的 `ImageFromBatch` 節點 19 撞號，套上會讓 CreateVideo 吃到模型。改成在 graph 內原生建節點；S7 的 LoRA 強度 0 等同不接 LoRA，故 fast 直接省略。
+- C1（Codex）：Windows 設 `VIDEO_ENGINE=gguf` 進不了 WSL（wsl.exe 只傳 `WSLENV` 列名）→ `laptop-video-worker.mjs` childEnv 有 VIDEO_ENGINE 時加進 WSLENV；新測試。
+- 工作台筆電兩個模型的說明「一段 5 秒約 9 分鐘」→「約 3 分鐘」（`video-workbench/backend/generation-policy.cjs`＋`tests/l4-laptop-ui.cjs` PASS）；需部署 video-workbench 才上線。
+- REALTEST_EVIDENCE: tool=Bash | cmd=wsl bash clip.sh --start K04.png --end K05.png（storyboard shot 4，fast）→ {"seconds_total":174,"seconds_sampling":164}；PyAV 80 格 832x480 16 fps 5.0 s；抽 0/40/79 格目視：麻雀飛入、鏡頭推近，符合提示 | exit=0 | ms=176550
+- REALTEST_EVIDENCE: tool=Bash | cmd=python l8graph.py（新 flf.py gguf graph 與 HEAD 版逐節點相等，FLF 與 I2V 皆是；fast 節點全可解析、去尾格保留）+ node --test scripts/__tests__/laptop-video-worker.test.mjs 8/8 + Windows 設 VIDEO_ENGINE=x、WSLENV=VIDEO_ENGINE 跑 clip.sh → 「bad VIDEO_ENGINE: x」exit 2（未列 WSLENV 時 WSL 內看不到） | exit=0 | ms=2409
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/1m/0n
+  - Codex oracle `agency-os/reports/oracle/2026-12-03-review-66441086.md`：WSLENV 1 條，已修。
+- 突變：childEnv 的 WSLENV 行改 `if (false)` → 新測試紅（pass 7 fail 1），還原 8/8。
+- BUGHUNT_DONE: scope=agency-os,scripts | grep=venv-comfy|COMFY_VENV|VIDEO_ENGINE|UnetLoaderGGUF | hits=6（clip.sh、flf.py、README、worker、測試、PLAN.md 歷史描述，舊檔不回改）
+- 未做：gguf 退回路徑沒有實跑整段（約 11 分鐘），以 graph 與 HEAD 逐節點相等代替；連續多段時 ComfyUI 常駐（S3）未採用，契約仍是每段新開 ComfyUI（32 GB WSL 連跑會 OOM）。
+- 工具：本 session Bash 工具啟動即報 `-c: line 83: syntax error`，改用 Desktop Commander 執行；commit 前手動跑 git log／測試，等同 hook。
+- 避免再發生：引擎變體寫進 graph（可測），不用編號會撞的外掛 patch。
 ## 2026-12-03（續1）— 筆電免費影片接上 video.aware-wave.com：L7 部署＋正式站 15 秒實走
 
 - 範圍：監工台 `agency-os/handoffs/2026-12-02-local-video-workbench/`（L1–L7 done，L8 等加速監工台）。
