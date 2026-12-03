@@ -1,6 +1,14 @@
-# 公開工具頁
-1. 在本站安裝啟用含 BlockLibrary 的 wp-bridge，使用 Kadence 佈景。
-2. 執行 `node build-specs.mjs`，確認 `pages.json` 的變更。
-3. 在本站的 WordPress 目錄，執行 `wp eval-file /path/to/public-pages/write-pages.php --user=<admin>`；新頁面是草稿。
-4. 在後台檢查 `/tools/`、分類及產品頁後，由操作者決定發佈。
-5. 還原：`wp eval-file /path/to/public-pages/write-pages.php rollback --user=<admin>`。
+# aware-wave.com public pages
+
+Sources: `copy.json` (every sentence, written by the copy model), next-admin `lib/portal/catalog.json` (tools),
+`build-specs.mjs` (layout) -> `pages.json`. Pictures and logo: `../brand-assets/` (`make_logo.py` redraws the logo).
+
+1. `node build-specs.mjs` then `node --test build-specs.test.mjs`.
+2. Copy `public-pages/` and `brand-assets/` side by side into the `lobster-wordpress` container, then in `public-pages/`:
+   `wp eval-file import-assets.php --user=<admin>` -> `wp eval-file apply-theme.php --user=<admin>` ->
+   `wp eval-file write-pages.php publish --user=<admin>` -> `wp eval-file apply-theme.php --user=<admin>`
+   (the second run fills the menus and sets the front page once the pages exist).
+3. Undo: `wp eval-file write-pages.php rollback --user=<admin>` and `wp eval-file apply-theme.php rollback --user=<admin>`.
+
+Needs wp-bridge >= 0.25.1 (bricks: new tab, section pictures, phone background). Every link opens in a new tab
+through Kadence's / WordPress' own switches; the site logo link is the one exception (Kadence has no switch for it).

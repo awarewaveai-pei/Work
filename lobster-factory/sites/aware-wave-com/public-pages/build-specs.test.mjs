@@ -4,12 +4,13 @@ import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildSpecs, generate } from './build-specs.mjs';
+import { buildSpecs, generate, linksWithoutNewTab } from './build-specs.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const catalog = JSON.parse(readFileSync(resolve(here, '../../../infra/hetzner-phase1-core/apps/next-admin/lib/portal/catalog.json'), 'utf8'));
+const copy = JSON.parse(readFileSync(resolve(here, 'copy.json'), 'utf8'));
 
-test('two runs produce identical bytes', () => {
+test('two runs produce identical bytes and match the committed pages.json', () => {
   const dir = mkdtempSync(join(tmpdir(), 'aw-pages-'));
   try {
     const out = join(dir, 'pages.json');
@@ -23,7 +24,7 @@ test('two runs produce identical bytes', () => {
 test('only exported public products are rendered', () => {
   const fixture = { ...catalog, products: catalog.products.filter(p => p.key !== 'content') };
   fixture.features = [...catalog.features, { key: 'private-only', product: 'private-only' }];
-  const text = JSON.stringify(buildSpecs(fixture));
+  const text = JSON.stringify(buildSpecs(fixture, copy));
   assert.doesNotMatch(text, /\/tools\/content\//);
   assert.doesNotMatch(text, /private-only/);
 });
@@ -33,6 +34,7 @@ test('all brick types exist in BlockLibrary manifest', () => {
   const manifest = source.slice(source.indexOf('public function manifest(): array'), source.indexOf('private function', source.indexOf('public function manifest(): array')));
   const names = new Set([...manifest.matchAll(/array\( 'type' => '([^']+)'/g)].map(m => m[1]));
   assert.ok(names.size > 5);
+  names.add('contact_form'); // placeholder: write-pages.php turns it into the form brick
   const walk = node => {
     if (Array.isArray(node)) return node.forEach(walk);
     if (node && typeof node === 'object') {
@@ -40,5 +42,19 @@ test('all brick types exist in BlockLibrary manifest', () => {
       Object.values(node).forEach(walk);
     }
   };
-  walk(buildSpecs(catalog));
+  walk(buildSpecs(catalog, copy).pages);
+});
+
+test('every link opens in a new tab; the checker catches one that does not', () => {
+  const specs = buildSpecs(catalog, copy);
+  assert.deepEqual(linksWithoutNewTab(specs.pages), []);
+  assert.deepEqual(linksWithoutNewTab([{ type: 'buttons', buttons: [{ text: 'x', link: '/a/' }] }]), ['/a/']);
+  assert.deepEqual(linksWithoutNewTab([{ type: 'card', link: '', static: true }]), []);
+});
+
+test('colours are palette tokens and every tool has its page', () => {
+  const specs = buildSpecs(catalog, copy);
+  assert.doesNotMatch(JSON.stringify(specs.pages), /#[0-9A-Fa-f]{6}\b/);
+  for (const p of catalog.products) assert.ok(specs.pages.some(x => x.path === `/tools/${p.key}/`), p.key);
+  for (const path of ['/', '/tools/', '/services/', '/pricing/', '/about/', '/contact/', '/en/']) assert.ok(specs.pages.some(x => x.path === path), path);
 });
