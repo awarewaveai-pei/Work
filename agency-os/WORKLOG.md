@@ -1,4 +1,24 @@
 # Worklog
+## 2026-12-03（續15）影片批 8 補：批次生成按鈕價＝確認框總價、快速輸出先關框並寫對名字
+
+**[任務]** 監工線上實走（13:30Z，專案「實測｜深夜的塔羅牌」）：F6 批次生成按鈕標約 NT$0.24／張，確認框總價約 NT$2.55；F7 快速輸出狀態寫「一鍵成片進行中」、送出後按鈕變灰數十秒。
+
+**[根因]**
+- F6：批次按鈕只宣告 `data-paid="video.image"`，用 0 張參考圖的單價；確認框按各鏡頭參考圖數加總 → 兩個算法。
+- F7：autoRun 沒記是哪顆按鈕開的；quickSend 等兩次整份存檔（共用存檔佇列）完成才關框。
+
+**[已修改]**（main `89481b168`；DISPATCH 批 8 F6／F7 列、R56–R58）
+- `scripts/projects-0.js` `batchShots`／`batchItems`／`batchAttrs`：兩顆按鈕與確認框同一份清單；輸入描述即更新；quickSend 先關框、`sendingEpisodes` 送出鎖、失敗只在同一集且沒別的框時開回；狀態列照 `kind` 寫。
+- `shared/paid-price.js` `batchUsd`／`data-paid-batch`（空清單不標價）；`shared/episode-spine.js` `normalizeAutoRun` 保留 `kind`。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh video-workbench（3e415c60b，smoke OK）；容器內 batchUsd 4 鏡×1 參考圖＝約 NT$2.55，頁面檔含 data-paid-batch／kind／sendingEpisodes | exit=0 | ms=300000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/4m/1n（Codex 5 輪 `agency-os/reports/oracle/2026-12-03-review-e298129d.md`、`-c64679b6.md`、`-87db013f.md`、`-94ea7aa4.md`、`-a3e3d170.md`；4 項已修，1 項不成立 `scripts/projects-boot.js:3`）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=batchUsd|paidBatch|data-paid-batch|sendingEpisodes|batchItems | hits=32（全在本次改的檔＋oracle 報告）
+- 測試：VW `node tests/gate.cjs` exit 0（`tests/b8-spend-confirm.cjs` 按鈕字＝確認框總價、空批次、打字更新、送出順序／鎖、kind、狀態列）；突變紅→綠 7 次。CI video-workbench 一次卡在 runner apt-get 17 分鐘 → 取消重跑綠。
+- 瀏覽器實看未做：Chrome 擴充未連、內建瀏覽器未登入。
+
+**[避免再發生]** 「按鈕價＝花錢前確認框總價」由 gate `tests/b8-spend-confirm.cjs` 以同一函式比字串鎖住。
 ## 2026-12-03（續14）U30 後 main CI 紅：/ops/search-gaps 缺側欄入口
 
 **[根因]** U30 `7c9a5fb5d` 新增 `/ops/search-gaps`，沒有在 `app/sidebar-sections.ts` 加入口，所以側欄覆蓋測試紅了。監工整合時只跑了相關資料夾的測試，沒跑 next-admin 全套，CI 紅後主線部署被擋。

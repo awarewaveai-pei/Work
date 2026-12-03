@@ -122,6 +122,8 @@
 | F4 | 生圖按鈕價＝實測每張成本：`backend/provider-cost.cjs` `IMAGE_RUN_ESTIMATE`（token 數：底 250 出圖 token＋每張參考圖 1550 圖片輸入 token）由計費用的 `imageUsd` 算價；`shared/paid-price.js` 依 `data-paid-refs` 加參考圖價，標「約」；批次、定裝照總價同一來源 | main `9378001a2`（合併 `a475d7caa`） |
 | F5 | 批次生成、一致性比對改頁內確認框 `VideoWorkbench.confirmSpend`（張數、NT$ 總價、「確定生成」「取消」，焦點在取消，主題 token）；花錢前不再有瀏覽器 `confirm()`（gate `tests/b8-spend-confirm.cjs` 擋） | main `9378001a2`（合併 `a475d7caa`） |
 | F3 | 快速輸出每顆鏡頭＝max(影片長, 旁白長)，影片上限 15 秒；字幕、轉場位置、總長檢查跟著走。VW 送 `shotLength: "longer"` → NA 驗 VS `/health` `shot_length` 才送 → VS `render_video_multiformat`；其他呼叫者（文章影片、舊單比例路徑）不變 | main `9378001a2`（合併 `a475d7caa`） |
+| F6 | 監工線上實走：「批次生成」兩顆按鈕標約 NT$0.24／張（0 張參考圖），確認框總價按各鏡頭算 → 按鈕與確認框改用同一份鏡頭清單＋`paid-price.js` `batchUsd`，按鈕顯示「約 NT$x（N 張）」；改描述即更新；沒有可生成的鏡頭不標價 | main `89481b168`，VW 14:29Z（`3e415c60b`）。線上：4 鏡×1 參考圖＝約 NT$2.55（＝確認框） |
+| F7 | 快速輸出狀態列寫「一鍵成片進行中」→ `autoRun.kind`（quick／oneClick）照按的那顆寫，舊的趟照舊；送出要等兩次整份存檔才關框（按鈕變灰）→ 先關框、同一集送出鎖、失敗只在同一集且沒別的框時開回 | 同上 |
 | — | 部署 | VS 13:09Z、VW 13:14Z（`a475d7caa`，皆 healthy、smoke OK）。線上（容器內免費走）：VS `/health` `shot_length=True`；VW 按鈕價 0 張參考圖約 NT$0.24、1 張約 NT$0.64、3 張約 NT$1.43；頁面拿得到 `spend-confirm.css` 與 `confirmSpend`。NA 13:28Z（`7a71fdb17`，smoke OK；build 內 quick-render route 含 `shotLength`）。瀏覽器實看未做（Chrome 擴充未連、內建瀏覽器未登入） |
 
 ### 批 8 RISKS
@@ -132,6 +134,9 @@
 - R53 VS 先部署、NA 後部署之間的空窗，NA 舊版不送 `shot_length`＝舊行為；NA 新版遇到舊 VS 會拒絕並說明 → 依序 VS → NA → VW。
 - R54 已解決：NA 部署一度被平台線 `7c9a5fb5d` 的 sidebar-coverage 紅測試擋住；該線 `e088db3c0` 修好後 13:28Z 部署。
 - R55 Codex 3 輪：r1 音軌比畫面長時鏡頭取到音軌長（已修 `_picture_seconds`，加測試＋突變）；r2 15 秒上限頁面沒寫（已補文案）；r3 NO FINDINGS。
+- R56 F7 送出後重載：頁面送出後主機推一步會升版本，頁面下次存檔撞 409 → 「另一個分頁已更新」整頁重載。P0-G1 起就有，不在本批範圍，記一行。
+- R57 F7 送出失敗時若已切到別集或開了別的框，只跳錯誤、不開回原框（要重新按快速輸出）。
+- R58 F6／F7 Codex 5 輪：r1 空批次標價（已修）＋失敗開回蓋掉新框（改設計）；r2 打字後價舊（已修）；r3 兩次送出交錯（加鎖）；r4 開回到別集（不變量）；r5 capabilities 晚到（不成立：`scripts/projects-boot.js:3` 先載 capabilities 才載 projects-0.js）。CI 一次卡在 runner `apt-get install ffmpeg` 17 分鐘 → 取消重跑綠。
 
 ## RISKS 紀錄
 ### 批 5（2026-11-30）— W10＋W11，一起看過
