@@ -34,7 +34,9 @@
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/2m/0n（agency-os/reports/oracle/2026-12-03-partialreview-7f7c51c4.md，兩項已修）
 - REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n（第二輪審修正，partialreview-48f473cb.md）
 - BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=BAKEOFF_SLUGS|sync-model-bakeoff-pages|ok: 3 pages | hits=17（6 檔；DISPATCH.md:100 為歷史記錄，不改）
-- 部署與正式頁桌機／手機檢查：見同日下一則或本則補記。
+- REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh next-admin（.deployed-commit=6c935413d，healthy 15 s，HTTP smoke 5/5） | exit=0 | ms=717316
+- REALTEST_EVIDENCE: tool=Bash | cmd=scripts/playwright-runner.ps1 -Mode smoke -SkipInstall（30 passed／0 failed／22 skipped） | exit=0 | ms=46400
+- 正式頁（操作者登入後）：`?tab=measured&test=local-image` 1280 寬 iframe 953×760、31/31 圖載入；375 寬 scrollWidth=375、iframe 343 寬、總表為卡片，無橫向捲動。
 
 **[避免再發生]** 新 bake-off 頁若由 runs.json 產生，build 腳本須帶 `--check` 並掛進 bakeoff-pages.test.ts，否則改資料不重建也會綠。
 ## 2026-12-03（續2）— 筆電免費影片 L8：引擎換成 NVFP4＋SageAttention，一段 174 秒（原約 660 秒）
