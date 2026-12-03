@@ -18,6 +18,27 @@
 - 測試：next-admin `npx vitest run lib/entitlements app/api/ops/clients/[slug]/buyouts app/api/ops/org-search app/portal` 37 檔全過（rebase 到 d4c8ebbaf 後重跑）。
 
 **[避免再發生]** 讀新表的程式：卡片驗收寫明「表先上正式庫，再推 main」；監工台先寫 RISKS 再推。
+## 2026-11-30（續8）— 影片快速輸出：接縫不回跳不閃黑、鏡頭之間轉場、短片放慢不凍結（補記）
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`（批 6 列「接縫／轉場／凍結」）。監工自做，2026-12-03 補記。
+
+- 症狀（操作者 2026-11-30 正式流程測試，專案「實測｜深夜的塔羅牌」快速輸出）：接縫處「很像又跑到上支片的頭」＋閃爍；選了溶解但只套在片頭片尾，鏡頭之間仍硬切（操作者：「轉場不是就片子之間嗎」）；審片技術檢查報「畫面凍結」擋核准。
+- 根因：
+  - C1 `video-service/pipeline.py` `_render_scene_ffmpeg` 影片鏡頭用 `-stream_loop -1` 補到旁白長度 → 4.10 s 片配 4.2 s 旁白跳回自己第一格；每鏡頭尾各有 fade 黑 → 接縫閃黑。
+  - C2 `_join_bookends` 的轉場只接片頭／片尾，鏡頭之間走 concat；且只選轉場、不選片頭片尾時，NA／VW 不送 bookends（`server.py _validate_bookends`、quick-render route、`backend/quick-render.cjs`）。
+  - C3 C1 修成「停最後一格」後，4.10 s 片配約 4.5 s 旁白 → 0.4–0.5 s 靜止，審片 `freezedetect=n=-60dB:d=0.5` 判凍結。
+- 修法：
+  - `49898bf03` 不 loop、不 fade：片放一次，`tpad=stop_mode=clone` 停最後一格。
+  - `7fff2b589` 新 `_xfade_scenes`：各鏡頭 fps／settb／format 正規化後 xfade，總長＝各鏡頭長度和（旁白不位移），聲音 `_concat_audio_exact`，轉場長 ≤ 最短鏡頭一半，結尾 `_check_joined_length`；`9eb76e62b` 只選轉場也送到渲染器（VW `quick-render.cjs`、NA route `transitionOnly`、VS `_validate_bookends`）。
+  - `7ef895a6c` 片比旁白短 ≤ 1.25 倍（`_MAX_SLOW`）→ `setpts` 放慢填滿，不留靜止；更長才停最後一格（真靜止，檢查該報）。
+- 避免再發生：鏡頭長度與接縫只在 `_render_scene_ffmpeg`／`_xfade_scenes` 兩處決定；凍結門檻與審片同一組 freezedetect 參數寫在測試裡。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=SSH | cmd=docker exec lobster-video-service python -m unittest tests.test_scene_video_hold tests.test_bookends（3/3＋bookends OK）；線上快速輸出 job 0b831ff9／3bd8a65c 鏡頭間溶解、freezedetect 0 | exit=0 | ms=60000
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n
+- ORACLE_WAIVED: Codex 額度鎖至 2026-12-01 05:51 → 書面自審＋突變（slow 強制 1.0 → test_clip_a_little_short_is_slowed_not_frozen 紅，還原綠）
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=stream_loop | hits=5
+- BUGHUNT_SCOPE_NARROW: 改動只在 video-service pipeline／server 與 VW quick-render、NA quick-render route；鏡頭影片的 `stream_loop` 已刪；pipeline.py:569 為配樂循環（應有）；test 註解述舊行為；NA 3 處過時註解同 commit 改正
 ## 2026-12-03（續10）影片 R42 上線：圖是人物外觀唯一來源、運鏡真的做得到（後製／建議模型）、每支自動人物檢查
 
 **[任務]** 操作者「都按最高規格」：R42 決定 1–3、5、7 照舊，4、6 升級為 A 人物檢查、B 運鏡能力表＋後製運鏡＋立體運鏡建議、C 付費清單（不跑）。
