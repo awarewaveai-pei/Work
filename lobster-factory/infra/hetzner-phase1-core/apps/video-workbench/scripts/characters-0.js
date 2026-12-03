@@ -809,6 +809,7 @@ async function requestCharacterAction(label, { kinds } = {}) {
                     .join("\n"),
           },
         }));
+    if (kinds) return await sheetRuns(runs, originalId);
     for (const run of runs) {
       // paid: video.image video.tts video.motion
       const job = await VideoWorkbench.generations.create(run.input);
@@ -855,6 +856,35 @@ async function requestCharacterAction(label, { kinds } = {}) {
   } catch (e) {
     VideoWorkbench.reportError(e);
   }
+}
+// Card W20 fix (live 2026-12-03): the two sheets are sent together and each lands on its own card in 三視圖＋表情 when
+// done -- one result window per job let the second hide the first, so 三視圖 could never be set. Saved with 儲存 as before.
+async function sheetRuns(runs, originalId) {
+  const L = CharacterSheets.LABELS;
+  toast(runs.map((r) => L[r.kind]).join("、") + "生成中，完成會直接放進卡片");
+  await Promise.all(
+    runs.map(async (run) => {
+      try {
+        // paid: video.image
+        let job = await VideoWorkbench.generations.create(run.input);
+        const until = Date.now() + 10 * 60 * 1000;
+        while (job.status !== "succeeded") {
+          if (["failed", "cancelled", "blocked"].includes(job.status)) throw Error(job.error?.message || job.error || job.status);
+          if (Date.now() > until) throw Error("仍在處理，稍後到素材庫找這張圖");
+          await new Promise((r) => setTimeout(r, 2000));
+          job = await VideoWorkbench.generations.get(job.id);
+        }
+        if (draft.id !== originalId) return toast(L[run.kind] + "已完成；請回到原角色後從素材庫套用");
+        const next = CharacterSheets.apply(draft.sheets, refs, run.kind, job.result.url);
+        if (next.error) return toast(next.error);
+        ({ sheets: draft.sheets, refs } = next);
+        if (document.getElementById("generateSheets")) anglesPanel(); // redrawn only while 三視圖＋表情 is the open window
+        toast(L[run.kind] + "已放上，請儲存角色");
+      } catch (e) {
+        toast(L[run.kind] + "失敗：" + e.message);
+      }
+    }),
+  );
 }
 async function pickSharedAsset(kind = "image") {
   try {

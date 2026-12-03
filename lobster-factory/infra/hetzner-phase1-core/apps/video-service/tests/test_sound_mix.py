@@ -77,6 +77,25 @@ class NativeSound(unittest.TestCase):
                                           native_sound=native)
         return out
 
+    def test_every_sound_chain_is_finite_and_the_call_is_bounded(self):
+        # live 2026-12-03: an endless apad under amix stalled ffmpeg at random (99% CPU, no end) -- the render job and the
+        # service's render lock held for good. Each scene's sound now ends at the shot length and the call has a timeout.
+        seen = []
+        real = subprocess.run
+
+        def spy(cmd, *a, **kw):
+            if cmd and cmd[0] == "ffmpeg" and "-filter_complex" in cmd:
+                seen.append((cmd[cmd.index("-filter_complex") + 1], kw.get("timeout")))
+            return real(cmd, *a, **kw)
+        for native in (False, True):
+            with mock.patch.object(pipeline.subprocess, "run", side_effect=spy):
+                self.render(native)
+        self.assertEqual(len(seen), 2)
+        for graph, timeout in seen:
+            self.assertNotRegex(graph, r"apad(\[|,|;|$)", "no endless pad")
+            self.assertIn("apad=whole_dur=2.500000", graph)
+            self.assertEqual(timeout, pipeline._FFMPEG_TIMEOUT_S)
+
     def test_off_is_the_narration_only(self):
         out = self.render(False)
         self.assertLess(_band_db(out, 1000, 0.2, 2.3), _band_db(out, 440, 0.2, 2.3) - 40)

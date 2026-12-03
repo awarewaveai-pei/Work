@@ -632,12 +632,15 @@ def _render_scene_ffmpeg(asset_path, narration, audio_path, duration, out_path, 
                             "caption", f"between(t,{start:.3f},{end:.3f})")
                   for i, (seg, (start, end)) in enumerate(zip(segments, times))] if burn_captions else []
 
-    achain = "[1:a]apad[aud]"
+    # Every sound chain ends at the shot's length (apad whole_dur), never an endless pad cut by -t: an endless pad under
+    # amix stalled ffmpeg at 99% CPU at random (live 2026-12-03, 3 of 9 runs of the same shot; finite 13 of 13 fine).
+    pad = f"apad=whole_dur={_ffmpeg_t(duration)}"
+    achain = f"[1:a]{pad}[aud]"
     if native_gain is not None:
         # the clip's sound past its (slowed) end is silence, as the held last frame is still; -t cuts both at the shot
         stereo = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"
         achain = (f"[0:a]atempo={1 / slow:.6f},volume={native_gain:.2f}dB,{stereo}[nat];[1:a]{stereo}[voi];"
-                  "[voi][nat]amix=inputs=2:duration=longest:normalize=0,apad[aud]")
+                  f"[voi][nat]amix=inputs=2:duration=longest:normalize=0,{pad}[aud]")
     if burn_captions:
         final_v_tag = f"[bg{n}]"
         filter_complex = f"{vchain};{';'.join(dt_filters)};{achain}"
@@ -654,10 +657,7 @@ def _render_scene_ffmpeg(asset_path, narration, audio_path, duration, out_path, 
         "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2",
         out_path,
     ]
-    res = subprocess.run(cmd, capture_output=True)
-    if res.returncode != 0:
-        raise RuntimeError(f"scene render failed ({os.path.basename(asset_path)}): "
-                           f"{res.stderr.decode('utf-8', 'ignore')[-500:]}")
+    _run_ffmpeg(cmd, f"scene render failed ({os.path.basename(asset_path)})")  # bounded: a stall fails the job, not the host
 
 
 def _render_intro_scene(title: str, duration: float, out_path: str, w: int, h: int, fps: int) -> None:
@@ -824,7 +824,7 @@ def _bookend_segment(seg: dict, name: str, w: int, h: int, fps: int) -> str:
     _run_ffmpeg([
         "ffmpeg", "-y", "-i", seg["asset"], *silent, "-map_metadata", "-1",
         "-filter_complex", f"[0:v]{_fit_bt709(seg['asset'], w, h, fps)},tpad=stop_mode=clone:stop_duration={d:.3f}[v];"
-                           f"[{0 if seg.get('has_audio') else 1}:a]apad[a]",
+                           f"[{0 if seg.get('has_audio') else 1}:a]apad=whole_dur={d:.3f}[a]",
         "-map", "[v]", "-map", "[a]",
         "-t", f"{d:.3f}", "-r", str(fps),
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "fast", "-crf", "21",
@@ -1255,7 +1255,7 @@ _FFMPEG_TIMEOUT_S = 300  # 單一 ffmpeg 呼叫上限；卡住會釋放 server._
 def _run_ffmpeg(cmd: list, on_fail_prefix: str) -> None:
     """統一的 subprocess.run 包裝：bound timeout，逾時/失敗都丟 RuntimeError（讓呼叫端 job 標記
     error 並釋放 _render_lock，而不是無限期卡住整個服務——這是唯一有 timeout 的路徑之一，
-    其餘既有 _render_scene_ffmpeg/_render_intro_scene/concat 呼叫沿用舊行為，不在本次改動範圍。"""
+    _render_scene_ffmpeg 也走這裡（2026-12-03：無限 apad 曾卡死整個服務）；_render_intro_scene/concat 沿用舊行為。"""
     try:
         res = subprocess.run(cmd, capture_output=True, timeout=_FFMPEG_TIMEOUT_S)
     except subprocess.TimeoutExpired:

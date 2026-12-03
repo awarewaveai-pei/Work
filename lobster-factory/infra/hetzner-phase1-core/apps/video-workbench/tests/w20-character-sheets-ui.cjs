@@ -1,5 +1,5 @@
 // Card W20 browser check (not in the gate: needs Edge): the 三視圖＋表情 panel sends 2 sheet jobs (main picture only), shows
-// both after 設為, deletes one, and the saved character keeps sheets ⊆ references. generations.create is stubbed: no paid call.
+// both on their cards when done, deletes one, and the saved character keeps sheets ⊆ references. generations.create is stubbed: no paid call.
 const assert = require('node:assert/strict');
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const { isolatedServer } = require('./isolated-server.cjs');
@@ -26,8 +26,10 @@ const { isolatedServer } = require('./isolated-server.cjs');
     await f.waitForFunction(() => window.__sent.length === 2);
     const sent = await f.evaluate(() => window.__sent.map((i) => ({ op: i.operation, ratio: i.ratio, refs: i.character.references.length, p: i.prompt })));
     console.log(JSON.stringify(sent, null, 1));
-    await f.evaluate(async () => { for (const [job, o] of window.__apply) await o.apply(job); });
+    // Live fix 2026-12-03: both land on their cards when done -- no result window (the second one hid the first).
+    await frame.locator('[data-sheet-regen]').nth(1).waitFor();
     assert.equal(await frame.locator('[data-sheet-regen]').count(), 2);
+    assert.equal(await f.evaluate(() => (window.__apply || []).length), 0, 'no result window per sheet');
     await frame.locator('[data-sheet-delete=expressions]').dispatchEvent('click');
     assert.equal(await frame.locator('[data-sheet-regen]').count(), 1);
     await frame.locator('#backEdit').dispatchEvent('click');
