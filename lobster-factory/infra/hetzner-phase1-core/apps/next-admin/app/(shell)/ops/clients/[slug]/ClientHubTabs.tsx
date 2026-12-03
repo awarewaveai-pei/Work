@@ -2565,7 +2565,7 @@ export function ClientHubTabs(props: ClientHubTabsProps) {
         {activeTab === "帳號" && <AccountsCard slug={org.slug} />}
         {activeTab === "帳務" && <BillingTab data={props.billing} slug={org.slug}
           operationsCard={props.billing.operations ? <OperationsCard slug={org.slug} data={props.billing.operations} /> : null}
-          buyoutsCard={props.billing.buyouts ? <BuyoutsCard slug={org.slug} initial={props.billing.buyouts.rows} readError={props.billing.buyouts.error} canEdit={props.billing.buyouts.canEdit} /> : null} />}
+          buyoutsCard={props.billing.buyouts ? <BuyoutsCard slug={org.slug} initial={props.billing.buyouts.rows} readError={props.billing.buyouts.error} canEdit={props.billing.buyouts.canEdit} products={props.billing.buyouts.products} /> : null} />}
         {activeTab === "憑證庫" && <CredentialsTab org={org} />}
         {activeTab === "冷開發" && <OutreachTab org={org} />}
       </div>

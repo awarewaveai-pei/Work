@@ -15,7 +15,7 @@ import type { Buyout } from "@/lib/entitlements/buyouts";
 export type BillingTabData = {
   account: BillingAccount | null; error: string | null; staff?: StaffGrantsData | null; notice?: StaffGrantNotice | null;
   operations?: OperationsData | null;
-  buyouts?: { rows: Buyout[] | null; error: string | null; canEdit: boolean } | null;
+  buyouts?: { rows: Buyout[] | null; error: string | null; canEdit: boolean; products: { key: string; name: string }[] } | null;
 };
 
 const th: React.CSSProperties = { textAlign: "left", padding: "6px 10px", fontSize: 11, fontWeight: 700, color: "var(--text-secondary)", borderBottom: "1px solid var(--border-subtle)", whiteSpace: "nowrap" };

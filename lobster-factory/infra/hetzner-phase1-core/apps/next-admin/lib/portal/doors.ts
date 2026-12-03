@@ -64,7 +64,8 @@ export function isAnonymousPath(pathname: string, product: NextAdminProduct): bo
 // events/upcoming: the shared holiday calendar, read-only (events/sync, which writes it, stays staff-only).
 // image/process: the export bar (components/tools/OutputTrackBar) every image studio shows -- WebP / print file from the
 // request image, no database, no paid model.
-export const PLATFORM_APIS: readonly string[] = ["/api/tools/designs", "/api/entitlements/features", "/api/tools/events/upcoming", "/api/tools/image/process"];
+// search-gaps: one member API must pass on every product door; its route checks the caller and derives the product from the host.
+export const PLATFORM_APIS: readonly string[] = ["/api/tools/designs", "/api/entitlements/features", "/api/tools/events/upcoming", "/api/tools/image/process", "/api/search-gaps"];
 /** Staff-only APIs every product door also serves, so staff on a product subdomain get the same client rail as on the
  *  staff host (ADR 020; card U4). Exact paths, never a prefix: nothing below them passes. Kept out of PLATFORM_APIS and
  *  isProductPath on purpose: a customer on the door is still refused by middleware (isClientOutsideDoor -> 403) and by

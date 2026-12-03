@@ -243,6 +243,23 @@
           "cmd": "npx tsc --noEmit"
         }
       ]
+    },
+    {
+      "id": "14-u30-search-gaps",
+      "file": "cards/14-u30-search-gaps.md",
+      "gate": null,
+      "depends": [],
+      "high_stop": false,
+      "check": [
+        {
+          "cwd": "lobster-factory/infra/hetzner-phase1-core/apps/next-admin",
+          "cmd": "npx vitest run lib/portal/__tests__/search-gaps.test.ts app/api/search-gaps/__tests__/route.test.ts lib/portal/__tests__/staff-tools.test.ts lib/portal/__tests__/registry-code.test.ts"
+        },
+        {
+          "cwd": "lobster-factory/infra/hetzner-phase1-core/apps/next-admin",
+          "cmd": "npx tsc --noEmit"
+        }
+      ]
     }
   ]
 }

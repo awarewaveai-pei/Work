@@ -1,4 +1,62 @@
 # Worklog
+## 2026-12-03（續12）平台會員線 U30 搜尋缺口＋瀏覽器端不引用產品登記表
+
+**[任務]** 操作者「繼續做 直到完成」：U30（藍圖 §3.6 ④、§13 `search_no_result`）。Codex 寫、Claude 審。
+
+**[已修改]**（RISKS：`agency-os/handoffs/2026-11-22-platform-membership-ux/data.mjs` U30 列）
+- `7c9a5fb5d`（Codex）：0188 `search_gaps`；`lib/portal/search-gaps.ts`；`app/api/search-gaps/route.ts`（PLATFORM_APIS，產品由網址）；SearchBox 需求表單＋1.5 秒記找不到的詞（只在產品頁、客人身分）；員工頁 `/ops/search-gaps` 按月列。
+- `af6a2a57e`（Claude）：瀏覽器端檔案不再引用 `lib/portal/products.ts`（SearchBox、U35 BuyoutsCard、WalletView 改由伺服器傳名稱）；新測試 `lib/portal/__tests__/client-registry-boundary.test.ts` 關掉整類。
+
+**[根因]** 卡片第一版把 API 放 `/portal/api/`，產品頁 `lib/portal/doors.ts:115` 一律 404（Codex 擋下，改卡）。審查抓到 `"use client"` 檔經 import 鏈帶入整份登記表，違反 `app/PlatformFrame.tsx:27`；U35 審查時漏看同一問題。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=node scripts/apply-db-migration.mjs 0188（APPLY_OK 1/1）＋ssh psql search_gaps → count 0、RLS t、request_limit 觸發器 1、no_result_once 索引 1 | exit=0 | ms=3940
+- REVIEW_DONE: critic=Standard | verdict=warn | findings=0c/1m/0n（m＝瀏覽器端帶入登記表，已修 af6a2a57e）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=lib/portal/products | hits=3（"use client" 檔閉包命中 3 個：SearchBox、BuyoutsCard、WalletView，皆已修；邊界測試守）
+- ORACLE_WAIVED: Codex 寫的 U30 由 Claude 審；Claude 的修正以突變驗證（WalletView 加回 PRODUCTS → 邊界測試紅，還原綠）。
+- 測試：next-admin `npx tsc --noEmit` 0；vitest lib/portal、app/api/search-gaps、lib/entitlements、app/portal、ops/clients、buyouts 65 檔全過。
+
+**[避免再發生]** 瀏覽器端引用登記表由 `client-registry-boundary.test.ts` 擋；卡片寫 API 路徑前先查 `doors.ts` 的 `routeOnProductDoor`。
+## 2026-12-03（續11）平台會員線：U20 收藏、U33 註冊禮點數試用、U29 公開工具頁＋主選單、U35 買斷安裝紀錄
+
+**[任務]** 監工派工（Codex 寫、Claude 審）：U20（0186）、U33、U29、U35；操作者「直接公開」「要加」「可以」。
+
+**[已修改]**（細節與 RISKS：`agency-os/handoffs/2026-11-22-platform-membership-ux/data.mjs` RISKS 的 U20／U29／U33／U35 列）
+- U20 `131df4e25`＋0186；U33 `84b12ce03`（正式站私人商品 127＝五個點數方案＋50 點）；U29 `78d59b01c`（aware-wave.com 16 頁公開）。
+- aware-wave.com 主選單 67 加「工具」→ 頁 129（item 161；退回 `wp menu item delete 161`）。
+- U35 `53c724dd2`：0187 `buyout_installs`＋員工「買斷安裝」卡＋客戶工作台「買斷產品」（S19）＋會員標籤「買斷」。
+
+**[根因／順序]** U35 會員標籤讀 `buyout_installs`，表不存在 → readExtras failed → 標籤整組讀失敗；03:00 自動部署前先套 0187，再推 main。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=node scripts/apply-db-migration.mjs 0187（APPLY_OK 1/1）＋ssh psql select count(*),relrowsecurity from buyout_installs → 0|t；trigger buyout_installs_account_check 存在 | exit=0 | ms=4219
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/1n（Codex 寫、Claude 讀全 diff；n＝0187 缺檔頭註解）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=buyout_installs|liveBuyouts | hits=13（檔案數，全在 U35 改的檔與卡片）
+- ORACLE_WAIVED: Codex 寫的改動由 Claude 讀 diff 審過；Codex 報告含突變（拔 client 403 守衛 → 測試紅，還原綠）。
+- 測試：next-admin `npx vitest run lib/entitlements app/api/ops/clients/[slug]/buyouts app/api/ops/org-search app/portal` 37 檔全過（rebase 到 d4c8ebbaf 後重跑）。
+
+**[避免再發生]** 讀新表的程式：卡片驗收寫明「表先上正式庫，再推 main」；監工台先寫 RISKS 再推。
+## 2026-11-30（續8）— 影片快速輸出：接縫不回跳不閃黑、鏡頭之間轉場、短片放慢不凍結（補記）
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`（批 6 列「接縫／轉場／凍結」）。監工自做，2026-12-03 補記。
+
+- 症狀（操作者 2026-11-30 正式流程測試，專案「實測｜深夜的塔羅牌」快速輸出）：接縫處「很像又跑到上支片的頭」＋閃爍；選了溶解但只套在片頭片尾，鏡頭之間仍硬切（操作者：「轉場不是就片子之間嗎」）；審片技術檢查報「畫面凍結」擋核准。
+- 根因：
+  - C1 `video-service/pipeline.py` `_render_scene_ffmpeg` 影片鏡頭用 `-stream_loop -1` 補到旁白長度 → 4.10 s 片配 4.2 s 旁白跳回自己第一格；每鏡頭尾各有 fade 黑 → 接縫閃黑。
+  - C2 `_join_bookends` 的轉場只接片頭／片尾，鏡頭之間走 concat；且只選轉場、不選片頭片尾時，NA／VW 不送 bookends（`server.py _validate_bookends`、quick-render route、`backend/quick-render.cjs`）。
+  - C3 C1 修成「停最後一格」後，4.10 s 片配約 4.5 s 旁白 → 0.4–0.5 s 靜止，審片 `freezedetect=n=-60dB:d=0.5` 判凍結。
+- 修法：
+  - `49898bf03` 不 loop、不 fade：片放一次，`tpad=stop_mode=clone` 停最後一格。
+  - `7fff2b589` 新 `_xfade_scenes`：各鏡頭 fps／settb／format 正規化後 xfade，總長＝各鏡頭長度和（旁白不位移），聲音 `_concat_audio_exact`，轉場長 ≤ 最短鏡頭一半，結尾 `_check_joined_length`；`9eb76e62b` 只選轉場也送到渲染器（VW `quick-render.cjs`、NA route `transitionOnly`、VS `_validate_bookends`）。
+  - `7ef895a6c` 片比旁白短 ≤ 1.25 倍（`_MAX_SLOW`）→ `setpts` 放慢填滿，不留靜止；更長才停最後一格（真靜止，檢查該報）。
+- 避免再發生：鏡頭長度與接縫只在 `_render_scene_ffmpeg`／`_xfade_scenes` 兩處決定；凍結門檻與審片同一組 freezedetect 參數寫在測試裡。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=SSH | cmd=docker exec lobster-video-service python -m unittest tests.test_scene_video_hold tests.test_bookends（3/3＋bookends OK）；線上快速輸出 job 0b831ff9／3bd8a65c 鏡頭間溶解、freezedetect 0 | exit=0 | ms=60000
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n
+- ORACLE_WAIVED: Codex 額度鎖至 2026-12-01 05:51 → 書面自審＋突變（slow 強制 1.0 → test_clip_a_little_short_is_slowed_not_frozen 紅，還原綠）
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=stream_loop | hits=5
+- BUGHUNT_SCOPE_NARROW: 改動只在 video-service pipeline／server 與 VW quick-render、NA quick-render route；鏡頭影片的 `stream_loop` 已刪；pipeline.py:569 為配樂循環（應有）；test 註解述舊行為；NA 3 處過時註解同 commit 改正
 ## 2026-12-03（續10）影片 R42 上線：圖是人物外觀唯一來源、運鏡真的做得到（後製／建議模型）、每支自動人物檢查
 
 **[任務]** 操作者「都按最高規格」：R42 決定 1–3、5、7 照舊，4、6 升級為 A 人物檢查、B 運鏡能力表＋後製運鏡＋立體運鏡建議、C 付費清單（不跑）。

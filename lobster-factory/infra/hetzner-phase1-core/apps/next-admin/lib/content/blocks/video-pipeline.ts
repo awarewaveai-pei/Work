@@ -409,7 +409,7 @@ export async function buildSceneAsset(
   // An explicit Pexels mode never becomes a paid AI picture -- also without the key (same rule as a failed search below).
   if ((forcePexels || forcePexelsVideo) && !pexelsKey) return { ok: false, status: 503, error: "PEXELS_API_KEY 未設定，無法搜尋圖庫" };
 
-  // pexels-video 模式：抓 Pexels 影片片段（MP4 URL → EU stream_loop）
+  // pexels-video 模式：抓 Pexels 影片片段（MP4 URL → video-service 放一次，短於旁白則放慢或停最後一格）
   if (forcePexelsVideo && pexelsKey) {
     const keyword = scene.broll_keyword || scene.image_prompt.split(" ").slice(0, 3).join(" ");
     const videoUrl = await fetchBrollVideoUrl(keyword, pexelsKey, undefined, orientation, opts.excludeAssets);
@@ -581,7 +581,7 @@ export async function prepareScenes(
     visualStyle?: string;
     /**
      * 生圖來源 / 模型。
-     * "pexels-video" → 全部場景用 Pexels 真實影片片段（$0，不需 R2，EU stream_loop）。
+     * "pexels-video" → 全部場景用 Pexels 真實影片片段（$0，不需 R2；video-service 放一次，短於旁白則放慢或停最後一格）。
      * "pexels-all"   → 全部場景用 Pexels 免費照片（$0，不需 R2）。
      * 其他字串       → 傳給 Flux 作為 model ID（如 "flux-schnell"、"flux-dev"）。
      * 省略           → 依 scene.visual 決定（broll=Pexels 照片，custom=flux-schnell）。

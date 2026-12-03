@@ -166,8 +166,8 @@ export function plainError(code: string): string {
 }
 
 /** How much taller than asked a model draws the product: Nano Banana / FLUX 2-2.4x (handoffs/2026-11-26-banner-pro-design/
- *  t2/run2/run.json); the subscription (GPT image) draws the asked size (live 2026-11-30: asked 20%, drawn small, so
- *  every size was zoomed ~2.25x and 3:1 cut the product). */
+ *  t2/run2/run.json). The subscription (GPT image) does not follow a percentage (banner-design DISTANT): it is asked the
+ *  target itself and told the camera distance. The measured box still decides every crop. */
 const overDraw = (model: StudioModel): number => (isSubscription(model) ? 1 : 2.2);
 /** R4-H: the product area a product candidate ASKS for -- MASTER_TARGET.h / overDraw tall around MASTER_TARGET's centre,
  *  the layout's column kept, so it lands near 45%. The shown band is told the same height x 2 (zoning asks half of it).
@@ -195,7 +195,7 @@ export const withComposition = (prompt: string, i: number): string =>
  *  pictures -- AI 一鍵設計, 畫面「AI 合成進場景」 and 對話調整 all send these; only `src.model` differs between models. */
 export function candidatePrompt(src: SceneSource, a: Awaited<ReturnType<DrawnAreas>>): string {
   return src.product
-    ? compositePrompt({ scene: src.scene, textArea: a.text, ...askedZone(a.product!, a.visible, src.model) })
+    ? compositePrompt({ scene: src.scene, textArea: a.text, ...askedZone(a.product!, a.visible, src.model), distant: isSubscription(src.model) })
     : scenePrompt({ subject: src.scene, vibe: "", textArea: a.text, productArea: null });
 }
 export const candidateRefs = (src: SceneSource): string[] => (src.product ? [src.product, ...src.styleRefs].slice(0, maxRefs(src.model)) : []);

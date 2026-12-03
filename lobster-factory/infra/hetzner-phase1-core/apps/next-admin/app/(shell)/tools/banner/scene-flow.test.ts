@@ -592,8 +592,8 @@ describe("R4-L GPT 訂閱生圖＋對話調整", () => {
     const a = harness(st), b = harness(st);
     await a.flow.draw(a.state(), 2, paidSrc);
     await b.flow.draw(b.state(), 2, subSrc);
-    // same refs, ratio and scene words; only the product height asked differs, so both DRAW it at MASTER_TARGET.h (overDraw)
-    const same = (o: { refs: string[]; aspect: string; prompt: string }) => ({ refs: o.refs, aspect: o.aspect, prompt: o.prompt.replace(/\d+(\.\d+)?%/g, "N%") });
+    // same refs, ratio and scene words; only how the product size is asked differs (percentage / GPT's camera-distance sentence)
+    const same = (o: { refs: string[]; aspect: string; prompt: string }) => ({ refs: o.refs, aspect: o.aspect, prompt: o.prompt.replace(/Shot from farther back:[^.]*\. /, "").replace(/\d+(\.\d+)?%/g, "N%") });
     expect(callsOf(b).map(same)).toEqual(callsOf(a).map(same));
     expect(callsOf(b).every((o) => o.model === "codex-image")).toBe(true);
     const read = (f: string) => readFileSync(join(__dirname, f), "utf8");
