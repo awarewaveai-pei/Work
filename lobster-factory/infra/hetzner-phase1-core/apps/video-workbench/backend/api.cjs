@@ -36,6 +36,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   const spend = (usd) => { const m = meters.getStore(); if (m) m.costUsd += usd; };
   // P6 L3: null in local mode (VW_INTERNAL_BASE / VW_INTERNAL_TOKEN unset); then nothing below changes behaviour.
   const mainSystemTools = require("./main-system.cjs");
+  const StoryCast = require("../shared/story-cast.js"); // card P0-A2: the chips AI 分鏡 may fill
   const { jobRatio } = require("../shared/jobs-view.js"); // the page's 送審與投遞 reads the same
   const main = mainSystemTools.createMainSystem({ env, fetchImpl, appDir, dataDir, orgId });
   // Plan U7: work that sends a client's sound out asks the client's setting first (backend/audio-policy.cjs).
@@ -2006,18 +2007,21 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         const result = await text(
           "你是影片分鏡師，依大綱及提供的角色、場景、道具、風格生成 " +
             count +
-            " 個鏡頭。僅輸出 JSON：shots 陣列，每個元素含 text（繁體中文，具體畫面與動作）、seconds（數字秒數）、line（繁體中文，這一鏡要念的旁白一句，可空）。不可宣稱已生成圖片。",
+            " 個鏡頭。僅輸出 JSON：shots 陣列，每個元素含 text（繁體中文，具體畫面與動作）、seconds（數字秒數）、line（繁體中文，這一鏡要念的旁白一句，可空）、shotSize（只能是 " +
+            Object.keys(StoryCast.SHOT_SIZES).join("、") + " 之一）、camera（運鏡，只能是 " + Object.keys(StoryCast.CAMERA).join("、") +
+            " 之一）、continuity（「接上一鏡」= 同一動作或同一地點連續、畫面直接接上一鏡最後一格；「新場景」= 換地點、換時間或換主體；第一鏡一定是新場景）。不可宣稱已生成圖片。",
           input,
           true,
         );
         if (!Array.isArray(result.shots) || !result.shots.length)
           throw Error("分鏡服務未回傳鏡頭");
         json(res, 200, {
-          shots: result.shots.slice(0, count).map((s) => ({
+          shots: result.shots.slice(0, count).map((s, i) => ({
             id: crypto.randomUUID(),
             text: String(s.text || ""),
             seconds: Math.max(1, Math.min(120, Number(s.seconds) || 5)),
             line: String(s.line || ""),
+            ...StoryCast.directorPicks(s, i), // card P0-A2: 景別／運鏡／接法 chips filled, only known values
           })),
         });
         return true;

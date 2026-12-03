@@ -700,6 +700,7 @@ function renderDialog() {
           `<label>讓鏡頭動起來（${motion.count} 個鏡頭）</label><div class="row" role="group" aria-label="讓鏡頭動起來">${chip("quickMotion", "off", "不要（用靜態畫面）", !d.motion)}${chip("quickMotion", "on", "要", !!d.motion, motion.count ? "" : "沒有可用的影片模型或鏡頭")}</div><p class="tiny">${styleKindOf(project()) === "photo" ? "真人／照片風：有角色圖的鏡頭用 Gemini Omni，其他從畫面開始。" : "插畫風：從畫面開始，用 Seedance 2.0 Mini（最照畫風）。"}標「接上一鏡」的鏡頭會等上一鏡做好，用上一鏡最後一格開始，不另外生圖。</p>`
         : `<p class="tiny">用每個鏡頭的畫面和旁白直接出片：主系統配音、燒字幕、接上片頭片尾，成片回到這一集。每個鏡頭都要有畫面和旁白，鏡頭長度跟著旁白的配音（時長欄不使用）；一集最多 30 個鏡頭，每個素材 200 MB 以內。</p>`) +
         `<label>比例（可複選，每個比例一個任務）</label><div class="row" role="group" aria-label="比例">${EpisodeSpine.QUICK_RATIOS.map((r) => chip("quickRatio", r, r, d.ratios.includes(r))).join("")}${chip("quickRatioAll", "all", "全選", n === EpisodeSpine.QUICK_RATIOS.length)}</div><label>聲線</label><div class="row" role="group" aria-label="聲線">${q ? q.voices.map((v, i) => chip("quickVoice", String(i), v.label, d.tts?.provider === v.provider && d.tts?.voice === v.voice, v.available === false ? "主機沒有設定 OpenAI 金鑰" : "")).join("") : '<span class="tiny">讀取中…</span>'}</div>` +
+        soundControls(d) +
         bookendControls(d) +
         `<label>做到哪裡停</label><div class="row" role="group" aria-label="做到哪裡停">${[["video", "成片"], ["drafts", "草稿"]].map(([k, label]) => chip("quickUntil", k, label, d.until === k)).join("")}</div><p class="tiny">${d.until === "drafts" ? "成片後由排程自動做品質檢查、核准、建立社群草稿；只到草稿，不會對外發布。" : "做到成片就停，審片與發布由你決定。"}</p>${d.until === "drafts" ? embedControls(d) : ""}` +
         `<div class="settings-section" data-quick-cost><h3>成本明細</h3>${
@@ -960,6 +961,35 @@ async function motionShot(index, modelId, route, shown) {
 }
 // Plan U5.3: the dialog's button groups (no dropdowns). off = a reason the button cannot be pressed.
 const chip = (act, value, label, on, off = "", extra = "") => `<button class="btn small ${on ? "primary" : "outline"}" data-action="${act}" data-value="${esc(value)}" aria-pressed="${on}"${off ? ` disabled title="${esc(off)}"` : ""}${extra}>${esc(label)}</button>`;
+// Card W19 配樂 + 原生音效: the built-in library's music tracks (/assets/audio-library.json, the editor's list), chosen
+// by genre then title; free (CC0). The render lays the track under the shots, ducked under the voice.
+let musicTracks = null;
+function loadMusicTracks() {
+  if (musicTracks) return;
+  fetch("/assets/audio-library.json", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : Promise.reject(Error("音樂庫讀取失敗 " + r.status))))
+    .then((c) => {
+      musicTracks = { genres: c.genres || {}, items: (c.items || []).filter((x) => x.usage === "music" && x.id && x.file) };
+      if (dialog?.type === "quickRender") renderDialog();
+    })
+    .catch(VideoWorkbench.reportError);
+}
+function soundControls(d) {
+  const lib = musicTracks,
+    chosen = d.music && lib?.items.find((x) => x.id === d.music.libraryId),
+    genres = lib ? [...new Set(lib.items.map((x) => x.genre || "other"))] : [],
+    genre = d.musicGenre || chosen?.genre || null,
+    label = (g) => (typeof lib?.genres[g] === "string" ? lib.genres[g] : lib?.genres[g]?.label) || g;
+  return (
+    `<label>配樂${chosen ? "：" + esc(chosen.title) : ""}</label>` +
+    (!lib
+      ? '<p class="tiny">音樂庫讀取中…</p>'
+      : `<div class="row" role="group" aria-label="配樂曲風">${chip("quickMusic", "none", "不加", !d.music)}${genres.map((g) => chip("quickMusicGenre", g, label(g), genre === g)).join("")}</div>` +
+        (genre ? `<div class="row" role="group" aria-label="配樂曲目">${lib.items.filter((x) => (x.genre || "other") === genre).map((x) => chip("quickMusic", x.id, x.title, d.music?.libraryId === x.id, "", x.use ? ` title="${esc(x.use)}"` : "")).join("")}</div>` : "")) +
+    `<p class="tiny">內建音樂庫（免費）。放在鏡頭底下，有旁白時自動壓低，結尾淡出；不放在片頭片尾。</p>` +
+    `<label>鏡頭原本的聲音</label><div class="row" role="group" aria-label="鏡頭原本的聲音">${chip("quickNative", "keep", "保留（壓在旁白底下）", d.nativeSound !== "off")}${chip("quickNative", "off", "不要", d.nativeSound === "off")}</div>`
+  );
+}
 const FILL_MODES = [["ai", "AI 生圖"], ["stock-video", "圖庫影片"], ["stock-photo", "圖庫照片"]],
   END_LABEL = { intro: "片頭", outro: "片尾" };
 // 片頭／片尾／轉場: the episode's one setting (EpisodeSpine.normalizeBookend), edited here as a draft and written on send.
@@ -1054,7 +1084,11 @@ function openQuickRender(oneClick) {
     embed: false,
     siteId: null,
     budgetTwd: null,
+    music: e.autoRun?.music || null, // card W19: { libraryId } of a library music track, or null = 不加
+    nativeSound: e.autoRun?.nativeSound || "keep",
+    musicGenre: null,
   });
+  loadMusicTracks();
   quickQuote();
 }
 let nextIntentSeen = null;
@@ -1612,6 +1646,18 @@ async function action(a, button) {
       dialog.transitionSeconds = Number(button.dataset.value);
       renderDialog();
       break;
+    case "quickMusicGenre":
+      dialog.musicGenre = button.dataset.value;
+      renderDialog();
+      break;
+    case "quickMusic":
+      dialog.music = button.dataset.value === "none" ? null : { libraryId: button.dataset.value };
+      renderDialog();
+      break;
+    case "quickNative":
+      dialog.nativeSound = button.dataset.value === "off" ? "off" : "keep";
+      renderDialog();
+      break;
     case "quickMotion":
       dialog.motion = button.dataset.value === "on";
       if (!dialog.budgetEdited && dialog.quote) dialog.budgetTwd = Math.ceil((Number(dialog.quote.totalTwd) || 0) + (dialog.motion ? motionEstimate(p, ep()).twd : 0));
@@ -1632,6 +1678,7 @@ async function action(a, button) {
           episodeId: e.id,
           autoRun: {
             until: d.until, budgetTwd: d.oneClick ? d.budgetTwd : Number(q.totalTwd), fill: d.fill, ratios: d.ratios, tts: d.tts, ...(d.oneClick && d.motion ? { motion: true } : {}),
+            ...(d.music ? { music: d.music } : {}), nativeSound: d.nativeSound,
             embedSiteId: d.until === "drafts" && d.embed ? d.siteId : null,
             prices: { perPictureTwd: q.fill?.perPictureTwd ?? 0, perRatioTwd: q.perRatioTwd, byShotTwd: q.fill?.byShotTwd || {} },
           },

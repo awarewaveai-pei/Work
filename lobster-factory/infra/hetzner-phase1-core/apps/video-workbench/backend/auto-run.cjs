@@ -129,7 +129,7 @@ function createAutoRun(deps) {
         }
         const costTwd = next.costTwd - run.prices.perRatioTwd * Object.keys(kept).length;
         patchRun(p, e, { spentTwd: Math.round((run.spentTwd + costTwd) * 100) / 100 });
-        for (const input of Spine.quickRenderJobs(p, e, { ratios: next.ratios, tts: run.tts, until: run.until, embedSiteId: run.embedSiteId, bookends: next.bookends, ...(run.audio ? { audio: run.audio } : {}) }))
+        for (const input of Spine.quickRenderJobs(p, e, { ratios: next.ratios, tts: run.tts, until: run.until, embedSiteId: run.embedSiteId, bookends: next.bookends, music: run.music, nativeSound: run.nativeSound }))
           await send(p, e, { ...input, ...submission(run, "render:" + input.settings.ratio), ...(kept[input.settings.ratio] ? { retryOf: kept[input.settings.ratio] } : {}),
             settings: { ...input.settings, autoBudget: { runId: run.runId, episodeId: e.id, budgetTwd: run.budgetTwd, spentTwd: run.spentTwd + costTwd, renderRatios: run.ratios.map((r) => r.replace(":", "x")) } } }, identity);
       }

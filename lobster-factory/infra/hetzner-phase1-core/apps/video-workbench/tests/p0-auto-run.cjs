@@ -183,5 +183,42 @@ function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
     assert.ok(v.indexOf("Art style") < v.indexOf("dolly in") && v.indexOf("dolly in") < v.indexOf("小夜走向窗"));
     assert.ok(!C.shotPrompt(p, {}, shot, "paper cut").includes("dolly"));
   }
+  // W19 wired: the run keeps 配樂 and 原生音效 and the server's cut carries them; a bad value is dropped, not sent.
+  {
+    const run = Spine.normalizeAutoRun({ until: "video", budgetTwd: 10, fill: "ai", ratios: ["16:9"], prices: { perPictureTwd: 0, perRatioTwd: 1 }, music: { libraryId: "m001" }, nativeSound: "keep" });
+    assert.deepEqual(run.music, { libraryId: "m001" });
+    assert.equal(run.nativeSound, "keep");
+    const bad = Spine.normalizeAutoRun({ until: "video", budgetTwd: 10, fill: "ai", ratios: ["16:9"], prices: { perPictureTwd: 0, perRatioTwd: 1 }, music: { libraryId: "../x" }, nativeSound: "loud" });
+    assert.equal(bad.music, undefined);
+    assert.equal(bad.nativeSound, undefined);
+    const w = world({ motion: false });
+    w.ep().autoRun.music = { libraryId: "m002" };
+    w.ep().autoRun.nativeSound = "off";
+    await w.api.tick();
+    w.finish((j) => j.type === "image");
+    await w.api.tick();
+    const r = w.sent.find((j) => j.operation === "quick-render");
+    assert.deepEqual(r.settings.music, { libraryId: "m002" });
+    assert.equal(r.settings.nativeSound, "off");
+    const plain = Spine.quickRenderJobs({ id: "p", title: "t" }, { id: "e", shots: [] }, { ratios: ["16:9"] })[0].settings;
+    assert.ok(!("music" in plain) && !("nativeSound" in plain), "an old run sends neither (server reads missing as off)");
+  }
+  // B1: 近景 puts the 表情表 right after the main picture, 遠景／中景 the 三視圖; other sizes keep the order.
+  {
+    const c = { id: "c1", refs: ["/main.png", "/turn.png", "/face.png", "/r1.png"], sheets: { turnaround: "/turn.png", expressions: "/face.png" } },
+      p = { assets: { character: [c] } }, refs = (size) => C.shotReferences(p, { characterIds: ["c1"], shotSize: size }).map((r) => r.url);
+    assert.deepEqual(refs("近景"), ["/main.png", "/face.png", "/turn.png", "/r1.png"]);
+    assert.deepEqual(refs("遠景"), ["/main.png", "/turn.png", "/face.png", "/r1.png"]);
+    assert.deepEqual(refs("中景"), ["/main.png", "/turn.png", "/face.png", "/r1.png"]);
+    assert.deepEqual(refs("俯角"), c.refs);
+    assert.deepEqual(C.shotReferences({ assets: { character: [{ id: "c1", refs: ["/m.png"] }] } }, { characterIds: ["c1"], shotSize: "近景" }).map((r) => r.url), ["/m.png"], "no sheets: unchanged");
+  }
+  // A2: AI 分鏡's 景別／運鏡／接法 are kept only when they are chips; the first shot never joins.
+  {
+    assert.deepEqual(C.directorPicks({ shotSize: "近景", camera: "推", continuity: "接上一鏡" }, 1), { shotSize: "近景", camera: "推", continuity: "接上一鏡" });
+    assert.deepEqual(C.directorPicks({ shotSize: "特寫", camera: "zoom", continuity: "接上一鏡" }, 0), {});
+    const api = require("node:fs").readFileSync(require("node:path").join(__dirname, "../backend/api.cjs"), "utf8");
+    assert.match(api, /\.\.\.StoryCast\.directorPicks\(s, i\)/, "/director/shots maps every shot through directorPicks");
+  }
   console.log("p0 auto-run ok");
 })().catch((e) => { console.error(e); process.exit(1); });

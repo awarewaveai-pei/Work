@@ -253,6 +253,7 @@
   // { kind: "title", title, seconds } or { kind: "template", url } (the finished remotion-template video of that ratio).
   const QUICK_RATIOS = ["16:9", "9:16", "4:5"];
   const quickScenes = (episode) => (episode?.shots || []).map((s) => ({ narration: String(s?.line ?? "").trim(), url: s?.video || s?.image || "" }));
+  const NATIVE_SOUND = ["keep", "off"]; // card W19: a shot clip's own sound kept under the voice, or dropped
   function quickRenderJobs(project, episode, choice) {
     const scenes = quickScenes(episode),
       from = (episode.shots || []).filter((s) => s?.id && (s.video || s.image)).map((s) => ({ slot: "shot:" + s.id, key: s.video || s.image }));
@@ -266,6 +267,8 @@
         settings: {
           ratio, title: project.title, scenes, ...(choice.tts ? { tts: choice.tts } : {}), ...(b ? { bookends: b } : {}), // (W17: a transition alone is sent too; autoRunNext leaves out 無 alone)
           until: choice.until === "drafts" ? "drafts" : "video", ...(choice.until === "drafts" && choice.embedSiteId ? { embedSiteId: choice.embedSiteId } : {}),
+          // Card W19: a library music bed and the shot clips' own sound (backend/quick-render.cjs checks both).
+          ...(choice.music?.libraryId ? { music: { libraryId: choice.music.libraryId } } : {}), ...(NATIVE_SOUND.includes(choice.nativeSound) ? { nativeSound: choice.nativeSound } : {}),
         },
         link: { projectId: project.id, episodeId: episode.id, tool: "quick-render", step: "export", target: "output", from: [...from, ...ends] },
       };
@@ -455,12 +458,15 @@
     if (!UNTIL.includes(v.until) || !FILL.includes(v.fill) || !Number.isFinite(budgetTwd) || !(budgetTwd >= 0) || !Number.isFinite(spentTwd) || !(spentTwd >= 0)) return null;
     if (v.until !== "script" && (!ratios.length || prices.perPictureTwd === null || prices.perRatioTwd === null)) return null;
     const tts = v.tts && typeof v.tts === "object" && ["edge", "openai"].includes(v.tts.provider) && typeof v.tts.voice === "string" ? { provider: v.tts.provider, voice: v.tts.voice } : null;
+    const music = typeof v.music?.libraryId === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(v.music.libraryId) ? { libraryId: v.music.libraryId } : null;
     return {
       runId: typeof v.runId === "string" && /^[A-Za-z0-9-]{1,64}$/.test(v.runId) ? v.runId : newId(),
       attempt: Number.isSafeInteger(v.attempt) && v.attempt >= 0 ? v.attempt : 0,
       until: v.until, budgetTwd, fill: v.fill, ratios, tts,
       // Card P0-G2/A1: true = shots without a video are made to move (model by style, joined shots in order) before the cut.
       ...(v.motion === true ? { motion: true } : {}),
+      // Card W19: the render's music bed and the shots' own sound, sent with the cut (quickRenderJobs).
+      ...(music ? { music } : {}), ...(NATIVE_SOUND.includes(v.nativeSound) ? { nativeSound: v.nativeSound } : {}),
       embedSiteId: v.until === "drafts" && typeof v.embedSiteId === "string" && v.embedSiteId ? v.embedSiteId : null,
       prices, status: ["running", "stopped", "done"].includes(v.status) ? v.status : "running",
       stop: readStop(v.stop),

@@ -51,6 +51,16 @@
 
   // Shots -> new shot objects bound by their words (program match, no AI): every cast member named joins characterIds
   // (kept ones stay, none twice); a shot without a scene gets the first scene named. Nothing named = the shot unchanged.
+  // Card P0-A2: AI 分鏡's own 景別／運鏡／接法 for shot i, each kept only when it is one of the chips (else left empty
+  // for the person). The first shot never joins a shot before it.
+  function directorPicks(s, i) {
+    const size = String(s?.shotSize ?? "").trim(), camera = String(s?.camera ?? "").trim(), cont = String(s?.continuity ?? "").trim();
+    return {
+      ...(Object.hasOwn(SHOT_SIZES, size) ? { shotSize: size } : {}),
+      ...(Object.hasOwn(CAMERA, camera) ? { camera } : {}),
+      ...(i > 0 && CONTINUITY.includes(cont) ? { continuity: cont } : {}),
+    };
+  }
   function bindShots(shots, assets) {
     const cast = assets?.character || [], scenes = assets?.scene || [];
     return (Array.isArray(shots) ? shots : []).map((s) => {
@@ -209,14 +219,23 @@
   // The reference pictures a shot's own picture uses, at most `max` (the workbench image model's limit): the bound
   // cast, then the chosen scene, taken in turns (each one's first picture, then each one's second ...): up to 4 bound
   // characters each always send one (the scene is also in the prompt); every project reference when nothing is chosen.
+  // Card P0-B1: which sheet follows a character's main picture for this shot -- 近景 the 表情表 (face and expression),
+  // 遠景／中景 the 三視圖 (whole figure); any other size keeps the character's own order. Main picture always first.
+  function bySize(a, size) {
+    const refs = Array.isArray(a?.refs) ? a.refs : [],
+      first = size === "近景" ? a?.sheets?.expressions : size === "遠景" || size === "中景" ? a?.sheets?.turnaround : null;
+    if (!first || refs.indexOf(first) < 1) return refs;
+    return [refs[0], first, ...refs.slice(1).filter((u) => u !== first)];
+  }
   function shotReferences(p, shot, max = 4) {
     const assets = p?.assets || {},
       scene = (assets.scene || []).find((a) => a.id === shot?.sceneId),
       ids = Array.isArray(shot?.characterIds) ? shot.characterIds : [],
       cast = (assets.character || []).filter((a) => ids.includes(a.id)),
       chosen = scene || cast.length ? [...cast, scene].filter(Boolean) : null,
+      refsOf = (a) => bySize(a, shot?.shotSize),
       urls = chosen
-        ? Array.from({ length: Math.max(0, ...chosen.map((a) => (a.refs || []).length)) }, (_, i) => chosen.map((a) => (a.refs || [])[i])).flat().filter(Boolean)
+        ? Array.from({ length: Math.max(0, ...chosen.map((a) => refsOf(a).length)) }, (_, i) => chosen.map((a) => refsOf(a)[i])).flat().filter(Boolean)
         : Object.values(assets).flat().flatMap((a) => a?.refs || []);
     return urls.slice(0, max).map((url) => ({ url }));
   }
@@ -316,7 +335,7 @@
     return { index: (episode.shots || []).findIndex((s) => s?.id && s.id === slot) };
   }
 
-  const api = { SHOT_SIZES, MAX_REFS, CAMERA, CONTINUITY, joinsPrev, shotImageJob, styleKind, recommendedMotion, autoMotion, motionJob, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource };
+  const api = { SHOT_SIZES, MAX_REFS, CAMERA, CONTINUITY, joinsPrev, directorPicks, shotImageJob, styleKind, recommendedMotion, autoMotion, motionJob, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.StoryCast = api;
 })(typeof self === "undefined" ? globalThis : self);
