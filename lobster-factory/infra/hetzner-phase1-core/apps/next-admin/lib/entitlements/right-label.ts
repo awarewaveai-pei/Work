@@ -68,7 +68,7 @@ function core(i: RightInput): RightLabel {
   if (!held) {
     if (e.reason === "no_credits") {
       return L("S7", "點數不足", hasNums ? `這次需要約 ${i.estimate} 點，你有 ${i.balance} 點。` : "點數不足。", "red",
-        i.viewer === "member" ? "請通知單位管理者儲值" : "儲值");
+        i.viewer === "member" ? "請通知單位管理者購買點數" : "購買點數");
     }
     if (e.reason === "no_entitlement") {
       if (i.contractStatus === "expired" && i.balance != null) {
@@ -114,7 +114,7 @@ export function outcomeLabel(o: RightOutcome): RightLabel {
   switch (o.kind) {
     case "refunded": return L("S16a", "已退回", "這次沒有產出，點數已退回。", "gray", "再試一次");
     case "partial": return L("S16b", "部分扣點", `已完成 ${o.done} 張，扣 ${o.charged} 點；${o.failed} 張失敗，已退回 ${o.refunded} 點。`, "yellow", `重試失敗的 ${o.failed} 張`);
-    case "depleted": return L("S16c", "點數用完", `結果已產出，但點數不夠付完整費用，已扣到 0（差 ${o.short} 點）。請儲值後再繼續。`, "red", "儲值");
+    case "depleted": return L("S16c", "點數用完", `結果已產出，但點數不夠付完整費用，已扣到 0（差 ${o.short} 點）。請購買點數後再繼續。`, "red", "購買點數");
     case "updated": return L("S18", "更新中", "已更新，最多 5 分鐘內全部功能生效。", "blue", "重新整理");
   }
 }

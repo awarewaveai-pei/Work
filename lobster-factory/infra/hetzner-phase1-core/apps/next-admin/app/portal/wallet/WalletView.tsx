@@ -51,6 +51,7 @@ export function WalletView({ topUpUrl, canTopUp, productNames }: { topUpUrl: str
 
   return (
     <div style={{ maxWidth: 720, margin: "0 auto", padding: "40px 16px" }}>
+      <a href="/launcher" className="btn-secondary" style={{ display: "inline-block", marginBottom: 12 }}>回我的工作台</a>
       <h1 style={{ fontSize: 22, fontWeight: 800, marginBottom: 16 }}>點數與合約</h1>
       {failed && (
         <div role="alert">
@@ -78,8 +79,8 @@ export function WalletView({ topUpUrl, canTopUp, productNames }: { topUpUrl: str
               <p style={{ fontSize: 12.5, color: "var(--text-muted)", margin: "4px 0 12px" }}>1 點＝NT$1，約 {nt(account.balance)}。每次依實際用量扣點。</p>
               <p style={{ fontSize: 12.5, marginBottom: manager ? 12 : 0 }}>本期到：{day(account.next_period_end)}</p>
               {manager && (canTopUp
-                ? <a href={topUpUrl} className="btn-primary">儲值（回 aware-wave.com）</a>
-                : <p style={{ fontSize: 12.5, color: "var(--text-muted)" }}>目前請聯絡我們儲值</p>)}
+                ? <a href={topUpUrl} className="btn-primary">購買點數</a>
+                : <p style={{ fontSize: 12.5, color: "var(--text-muted)" }}>目前請聯絡我們購買點數</p>)}
             </div>
           )}
           {manager && shown === "contracts" && (

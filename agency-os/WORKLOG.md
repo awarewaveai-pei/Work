@@ -20,6 +20,24 @@
 - 未驗：線上按「建立剪輯檔」帶入 4 個鏡頭要已登入的瀏覽器（本 session 沒有）；部署前開著的分頁仍每分鐘寫約 24 次，重新整理後才停。
 
 **[避免再發生]** 「讀不寫」由 gate `tests/g2-read-no-write.cjs` 擋；runtime 其餘 `persist()` 呼叫點都已確認是動作或有變才寫（`reconcileRound`、`adopt` 有條件）。
+## 2026-12-04（續1）W7 第 3 步：點數頁「購買點數」＋「回我的工作台」
+
+**[任務]** 操作者走查第 3 步：按鈕「儲值（回 aware-wave.com）」要寫「購買點數」、要到購買點數畫面；加「回我的工作台」。
+
+**[已修改]**
+- `app/portal/wallet/WalletView.tsx`：按鈕「購買點數」；關閉時「目前請聯絡我們購買點數」；頂端 `/launcher`「回我的工作台」（瀏覽器路徑不帶 /portal/，nginx 補，`PortalLoginForm.tsx:11`）。
+- `lib/entitlements/right-label.ts`：S7／S16c 動作與文字「儲值」→「購買點數」（同一類用語一起改）。
+- 藍圖 `PLATFORM-UX-BLUEPRINT-20261122.md` S7、S16c、管理者按鈕三行同步。
+
+**[根因]** 「購買點數畫面」不存在：aware-wave.com 商品只有 127、40 兩個 private 註冊禮，沒有點數包、沒有付款方式（`wp post list --post_type=product`）。按鈕仍連 `shopUrl()`（`lib/portal/hosts.ts:22`）；點數包＋購買頁併入藍新卡，之後改連點數包頁。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit && npx vitest run（next-admin 全套 768 files passed） | exit=0 | ms=74280
+- REVIEW_WAIVED: NA -- 文案與一個連結，讀回 diff；測試鎖住按鈕文字、連結目標與成員無購買連結
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=儲值 | hits=2（剩 Anthropic 帳戶與 402 來源訊息，非會員點數用語）
+- ORACLE_WAIVED: 只改文案與連結，無邏輯
+
+**[避免再發生]** 會員畫面一律用「購買點數」（藍圖已寫）。
 ## 2026-12-03（續18）影片工作台：教學片重做為 18 章、頁面與章節資料綁定
 
 **[任務]** 監工重做教學片（補「三視圖＋表情」兩段，233 秒、18 章）；頁面章數照 chapters.json，不寫死 16。
