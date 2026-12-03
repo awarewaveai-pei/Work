@@ -15,6 +15,7 @@
       "review-release",
       "script-forge",
       "schedule",
+      "guide",
     ];
   // Pages shown in a frame: name -> source. pages/*.html are the workbench's own; /works, /script-forge and
   // /review-release are next-admin's app/video/(wb) pages, same host (nginx sends every non-workbench path there), which
@@ -31,6 +32,8 @@
     "review-release": "/review-release",
     "script-forge": "/script-forge",
     schedule: "/schedule",
+    // 使用教學 (DISPATCH 批 9 G1): the workflow guide video with chapter buttons, a static page of its own.
+    guide: "pages/guide.html",
   };
   const $ = (id) => document.getElementById(id);
   let active = "generator";

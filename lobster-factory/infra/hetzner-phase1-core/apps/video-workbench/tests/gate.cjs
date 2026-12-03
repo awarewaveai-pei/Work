@@ -44,6 +44,7 @@ const tests = [
   "u10-usage-panel",
   "u5-quick-render",
   "b8-spend-confirm",
+  "g1-guide",
   "u5-one-click",
   "u5-editor-bookends",
   "u5-bookend-card",
