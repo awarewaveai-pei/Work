@@ -196,6 +196,53 @@
           "cmd": "npx tsc --noEmit"
         }
       ]
+    },
+    {
+      "id": "11-u20-member-favorites",
+      "file": "cards/11-u20-member-favorites.md",
+      "gate": null,
+      "depends": [],
+      "high_stop": false,
+      "check": [
+        {
+          "cwd": "lobster-factory/infra/hetzner-phase1-core/apps/next-admin",
+          "cmd": "npx vitest run app/portal/api/favorites/__tests__/route.test.ts"
+        },
+        {
+          "cwd": "lobster-factory/infra/hetzner-phase1-core/apps/next-admin",
+          "cmd": "npx tsc --noEmit"
+        }
+      ]
+    },
+    {
+      "id": "12-u29-aware-wave-public-pages",
+      "file": "cards/12-u29-aware-wave-public-pages.md",
+      "gate": null,
+      "depends": [],
+      "high_stop": false,
+      "check": [
+        {
+          "cwd": ".",
+          "cmd": "node --test lobster-factory/sites/aware-wave-com/public-pages/build-specs.test.mjs"
+        }
+      ]
+    },
+    {
+      "id": "13-u35-buyout-installs",
+      "file": "cards/13-u35-buyout-installs.md",
+      "gate": null,
+      "depends": [],
+      "high_stop": false,
+      "check": [
+        {
+          "cwd": "lobster-factory/infra/hetzner-phase1-core/apps/next-admin",
+          "cmd": "npx vitest run lib/entitlements/__tests__/buyouts.test.ts lib/entitlements/__tests__/right-label.test.ts lib/entitlements/__tests__/member-tags.test.ts"
+        },
+        {
+          "cwd": "lobster-factory/infra/hetzner-phase1-core/apps/next-admin",
+          "cmd": "npx tsc --noEmit"
+        }
+      ]
     }
   ]
 }

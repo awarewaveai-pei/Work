@@ -70,8 +70,10 @@ export const PROGRESS = {
   U20: 'done',
   U33: 'done',
   U29: 'done',
+  U35: 'done',
 };
 export const COMMITS = {
+  U35: '53c724dd2',
   U29: '78d59b01c',
   U33: '84b12ce03',
   U20: '131df4e25',
@@ -390,8 +392,11 @@ export const RISKS = [
   { card: 'U20', said: 'Codex 做（fb298449b，不吃 Claude 額度）：member_favorites（RLS 開、無 policy、只 service_role）、portal API、ToolCard ★、工作台收藏區；擁有權守衛突變紅→綠。上線前若沒套表，工作台會顯示「讀不到收藏」。', handling: '操作者 2026-11-30「可以」：0186 已套正式庫，同時併 main（03:00 上線）。' },
   { card: 'U34', said: 'U31（>30 卡才需要，現 11 產品）、U32（≥300 卡＋無結果率門檻）條件未達；U34 方案分級：操作者 2026-11-30「都用買點數的比較單純」。', handling: '不做：U31、U32 等條件成立；U34 取消，改做「通用點數＋註冊送 50 點」。' },
   { card: 'U33', said: '操作者 2026-11-30「所有工具加入會員可以給點數試用」「都用買點數的比較單純」。查到不用寫程式：點數包可帶多個方案（ProductFields.php:54-68，billing 收 1–20 個 plan_keys，0175:114-125），註冊禮走同一條付款路且不受付款名單限制（PaymentEvents.php:61-62）。', handling: '已設定正式站：私人商品 127「註冊禮：試用點數 50 點」＝五個點數方案（content／social／studio／tarot／video）＋50 點，aware_wave_welcome_product_id=127。TEST user 9 實測：錢包 0→50、五個產品都開通。只對之後確認信箱的會員生效（Soulful 已確認過，不會補送）。' },
-  { card: 'U29', said: 'Codex 做（1af2d7e6a）：catalog.json → pages.json → write-pages.php（BlockLibrary composePage＋KadenceValidator，只動帶 _aw_public_pages 的頁，新頁一律草稿，可 rollback）。分類頁放 /tools/category/<分類>/，避免與產品頁撞名。', handling: '2026-12-03 已在 aware-wave.com 寫入：全部工具、分類、產品介紹共 16 頁草稿。操作者 2026-12-03「直接公開」：16 頁已發佈，/tools/、產品頁、分類頁皆 200；首頁未動，主選單尚未加「工具」連結。' },
+  { card: 'U29', said: 'Codex 做（1af2d7e6a）：catalog.json → pages.json → write-pages.php（BlockLibrary composePage＋KadenceValidator，只動帶 _aw_public_pages 的頁，新頁一律草稿，可 rollback）。分類頁放 /tools/category/<分類>/，避免與產品頁撞名。', handling: '2026-12-03 已在 aware-wave.com 寫入：全部工具、分類、產品介紹共 16 頁草稿。操作者 2026-12-03「直接公開」：16 頁已發佈，/tools/、產品頁、分類頁皆 200；首頁未動。操作者 2026-12-03「要加」：主選單（menu 67）已加「工具」→ 頁 129，第 2 位（item 161；退回 wp menu item delete 161）。' },
   { card: 'M7', said: '邀請是伺服器端代做，紀錄上的身分是「管理員（監工代做）」，沒有員工帳號。', handling: '記下：這次是操作者同意後由監工代做。' },
+  { card: 'U35', said: 'Codex 做（53c724dd2）：買斷安裝紀錄表 0187＋員工帳務分頁「買斷安裝」卡＋客戶工作台「買斷產品」區（S19 標籤，連到客戶自己網域）＋會員標籤「買斷」。', handling: '監工讀過程式，相關測試全過。順序風險：會員標籤會讀新表，表不在就整組標籤讀失敗 → 操作者 2026-12-03「可以」後先在正式資料庫套用 0187（0 筆、RLS 開、帳號檢查觸發器在），再推 main。' },
+  { card: 'U35', said: '退回（down 檔）會刪掉整張表與裡面的買斷紀錄。', handling: '記下：目前 0 筆；有資料後要退回先匯出該表。' },
+  { card: 'U35', said: '只是員工記帳，不會真的安裝、簽授權檔或開機。', handling: '照決策文件 017 §5：真正安裝流程是之後的工作。' },
 ];
 
 // 已有預設、沒答就照做的題目（DISPATCH §8）。
