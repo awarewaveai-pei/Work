@@ -1,4 +1,14 @@
 # Worklog
+## 2026-12-04（續7）影片工作台 G4 生圖模型帶角色圖＋G5 場景時間與光線（已上線）
+- 根因 G4：鏡頭卡選了指定生圖模型時，只送文字、不送角色參考圖，人物就跑掉；按鈕也沒標哪些模型能帶圖。G5：場景沒有時間／光線欄位，每一鏡光線忽明忽暗。
+- 做法：正本 `next-admin/public/editor-shared/image-models.js` `VIDEO_SCENE_REFS`／`sceneRefLimit`（照 `lib/tarot/image-gen.ts` 實際接法）；scene-image route 驗張數／檔頭／8 MB → R2 → 畫完 finally 刪；工作台 `backend/scene-image.cjs` 送 data URL、標價加每張參考圖；鏡頭卡標「帶角色圖／不帶角色圖／要先選出場角色」＋紅框警告；`shared/story-cast.js` `timeLight` 多一行「時間與光線：…」。細節與 R73–R80 在 `agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md` 批 12。commit df78f848b（merge 34bed37fc）。
+- 部署：next-admin ec5cff756（19:06Z）、video-workbench b7b81fba8（17:33Z），CI 三個部署閘綠；「Shared asset gates」紅＝0186–0188 少 down 檔，非本批、非部署閘。
+- 線上驗（未付費）：鏡頭卡 5 組模型每顆都標、Ideogram Character 無角色時灰、有角色的鏡頭選 schnell → role=alert 紅框，改回預設後消失（重載確認）；新增場景對話框 7 時間＋6 光線按鈕＋自填、無 select；「開啟剪輯」開到該集剪輯檔；使用教學兩支片真人點擊會播、章節 75.7／63.9、features Content-Length 28219825、Range 206。
+- REALTEST_EVIDENCE: tool=curl | cmd=curl -sI https://video.aware-wave.com/assets/guides/features-2026-12-04.mp4（200 28219825）＋curl -r 1000-1999（206）＋curl scripts/projects-0.js grep 不帶角色圖=3、shared/story-cast.js grep timeLight=3 | exit=0 | ms=2500
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/3m/0n
+  - external oracle = Codex CLI 三輪（2026-12-04-partialreview-14fbb781、-776c12a2）：r1 R2 參考圖不刪→已修；r2 刪除失敗無 log、非圖片位元組→已修；r3 只有檔頭的壞圖→不修（R79，內部呼叫端、供應商拒收不扣錢）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=sceneRefLimit | hits=15
+- 避免再發生：新增生圖模型時同時填 `VIDEO_SCENE_REFS`（不填＝當不帶圖，按鈕會標「不帶角色圖」，不會誤送）。
 ## 2026-12-04（續5）aware-wave.com 安裝藍新官方外掛（付款方式關閉）
 
 **[任務]** 操作者：「可以安裝，但我還沒有要跟對方簽約」。
