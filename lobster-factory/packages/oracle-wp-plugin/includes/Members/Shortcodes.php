@@ -1,7 +1,9 @@
 <?php
 /**
- * [aw_oracle_my_charts] and [aw_oracle_persons]: the member's own list (view, add, edit, delete) on any
- * WordPress page. The page is rendered empty and assets/members.js fills it from REST aworacle/v1, so
+ * [aw_oracle_my_charts], [aw_oracle_persons], [aw_oracle_me] and [aw_oracle_my_readings]: the member's own lists
+ * (view, add, edit, delete) on any WordPress page. [aw_oracle_my_charts] is the whole account section, top to
+ * bottom: my birth data → my readings → my charts. Each part is also render( kind ) for any other host, e.g. a
+ * WooCommerce "My account" endpoint: echo Shortcodes::render( 'readings' ). The page is rendered empty and assets/members.js fills it from REST aworacle/v1, so
  * birth data never sits in cached page HTML.
  *  - not logged in: "Log in to save" with a login link (the tools themselves stay open to everyone)
  *  - saving off (no AWORACLE_DATA_KEY): a plain notice; administrators also see where to fix it
@@ -21,11 +23,12 @@ use AwareWave\Oracle\Settings\Options;
 final class Shortcodes {
 
 	const SCRIPT = 'aworacle-members';
-	// "me" is the member's own birth data alone, to place anywhere (an account page); "charts" shows it on top.
+	// "me" / "readings" are one part alone, to place anywhere (an account page); "charts" shows both above the charts.
 	const TAGS   = array(
-		'aw_oracle_me'        => 'me',
-		'aw_oracle_my_charts' => 'charts',
-		'aw_oracle_persons'   => 'persons',
+		'aw_oracle_me'          => 'me',
+		'aw_oracle_my_charts'   => 'charts',
+		'aw_oracle_persons'     => 'persons',
+		'aw_oracle_my_readings' => 'readings',
 	);
 
 	/** @var bool */
@@ -61,7 +64,8 @@ final class Shortcodes {
 		// The one-click subscription: only while the daily letter is on, with its human check when set up.
 		$daily     = Runner::offReason() === '';
 		$turnstile = $daily ? Turnstile::siteKey() : '';
-		$deps      = array( Birthplace::enqueue() );
+		$deps      = array( Birthplace::enqueue(), 'aworacle-reading-text' );
+		wp_enqueue_script( 'aworacle-reading-text', AWORACLE_URL . 'assets/reading-text.js', array(), AWORACLE_VERSION, true );
 		if ( $turnstile !== '' ) {
 			wp_enqueue_script( 'aworacle-turnstile', Turnstile::SCRIPT_URL, array(), null, true ); // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.MissingVersion
 			$deps[] = 'aworacle-turnstile';
@@ -124,8 +128,35 @@ final class Shortcodes {
 				'dayDivide'   => __( 'Births 23:00–24:00 count as', 'aware-wave-oracle' ),
 				'sameDay'     => __( 'the same day', 'aware-wave-oracle' ),
 				'nextDay'     => __( 'the next day', 'aware-wave-oracle' ),
+				'readings'     => __( 'My readings', 'aware-wave-oracle' ),
+				'readingsNote' => __( 'Readings you saved from a tool. Only you can see them.', 'aware-wave-oracle' ),
+				'readingsNone' => __( 'No saved readings yet. After a reading, press “Save to my account” under it.', 'aware-wave-oracle' ),
+				'open'         => __( 'Read', 'aware-wave-oracle' ),
+				'close'        => __( 'Close', 'aware-wave-oracle' ),
+				'confirmReading' => __( 'Delete this reading? It cannot be brought back.', 'aware-wave-oracle' ),
+				'paid'         => __( 'Paid report', 'aware-wave-oracle' ),
+				'lockedReading' => __( 'This reading cannot be opened with the site’s current key. You can delete it.', 'aware-wave-oracle' ),
 			),
+			'tools'  => self::toolNames(),
 		);
 		wp_add_inline_script( self::SCRIPT, 'window.AWORACLE_MEMBERS=' . wp_json_encode( $config ) . ';', 'before' );
+	}
+
+	/** @return array<string,string> engine tool slug (ziwei-doushu lib/site.ts PAGE_SLUGS) => its name; others show the slug */
+	private static function toolNames(): array {
+		return array(
+			'ziwei'     => __( 'Zi Wei Dou Shu', 'aware-wave-oracle' ),
+			'bazi'      => __( 'BaZi', 'aware-wave-oracle' ),
+			'hehun'     => __( 'Marriage compatibility', 'aware-wave-oracle' ),
+			'iching'    => __( 'I Ching', 'aware-wave-oracle' ),
+			'tarot'     => __( 'Tarot', 'aware-wave-oracle' ),
+			'qian'      => __( 'Fortune sticks', 'aware-wave-oracle' ),
+			'astrology' => __( 'Western astrology', 'aware-wave-oracle' ),
+			'vedic'     => __( 'Vedic astrology', 'aware-wave-oracle' ),
+			'fengshui'  => __( 'Feng Shui', 'aware-wave-oracle' ),
+			'qimen'     => __( 'Qimen Dunjia', 'aware-wave-oracle' ),
+			'zeri'      => __( 'Date selection', 'aware-wave-oracle' ),
+			'daily'     => __( 'Daily fortune', 'aware-wave-oracle' ),
+		);
 	}
 }

@@ -6,6 +6,7 @@
  *  - deleting a user (single site), removing a user from a site, deleting them from the network
  *    (wpmu_delete_user: every site, member or not): the same erase
  *  - anything those events miss (plugin inactive at the time): Store::purgeOrphans(), daily and on install
+ * Saved readings (P10, Members\Readings): exported as their own group, erased with the member's other rows.
  * Daily letter (P3): the profile(s) of this e-mail's FluentCRM contact and of the member's linked profiles are
  * exported (time zone, language, birth data) and erased with the same tools; deleting the member erases
  * the linked ones.
@@ -107,6 +108,8 @@ final class Privacy {
 		foreach ( $kinds as $kind ) {
 			$stored += count( Store::listFor( $kind, (int) $user->ID, '', true ) );
 		}
+		$readings = $user && Readings::tableExists() ? Readings::countFor( (int) $user->ID ) : 0;
+		$stored  += $readings;
 		if ( $stored === 0 ) {
 			return array(
 				'data' => $entries,
@@ -136,6 +139,14 @@ final class Privacy {
 					),
 				);
 			}
+		}
+		foreach ( $readings ? Readings::listFor( (int) $user->ID, $key, true ) : array() as $row ) {
+			$data[] = array(
+				'group_id'    => 'aworacle-readings',
+				'group_label' => __( 'Saved readings', 'aware-wave-oracle' ),
+				'item_id'     => 'aworacle-readings-' . $row['id'],
+				'data'        => self::readingFields( $row ),
+			);
 		}
 		foreach ( $daily as $profile ) {
 			$data[] = array(
@@ -289,6 +300,46 @@ final class Privacy {
 			);
 			$out = array_merge( $out, array_slice( self::fields( $row ), 1 ) );
 		}
+		return $out;
+	}
+
+	/**
+	 * One saved reading for the export file. WordPress only runs wp_kses on export values, so the text is escaped
+	 * here: it shows as the characters it is, never as markup.
+	 *
+	 * @param array{id:int,tier:string,data:array<string,mixed>|null,created_at:string} $row
+	 * @return array<int,array{name:string,value:string}>
+	 */
+	private static function readingFields( array $row ): array {
+		$out = array(
+			array(
+				'name'  => __( 'Saved at (UTC)', 'aware-wave-oracle' ),
+				'value' => $row['created_at'],
+			),
+			array(
+				'name'  => __( 'Kind', 'aware-wave-oracle' ),
+				'value' => $row['tier'] === Reading::TIER_DEEP ? __( 'Paid deep report', 'aware-wave-oracle' ) : __( 'Free reading', 'aware-wave-oracle' ),
+			),
+		);
+		if ( $row['data'] === null ) {
+			$out[] = array(
+				'name'  => __( 'Content', 'aware-wave-oracle' ),
+				'value' => __( 'Encrypted; this site’s current key cannot open it (it was saved under another key).', 'aware-wave-oracle' ),
+			);
+			return $out;
+		}
+		$out[] = array(
+			'name'  => __( 'Tool', 'aware-wave-oracle' ),
+			'value' => (string) ( $row['data']['tool'] ?? '' ),
+		);
+		$out[] = array(
+			'name'  => __( 'Language', 'aware-wave-oracle' ),
+			'value' => (string) ( $row['data']['locale'] ?? '' ),
+		);
+		$out[] = array(
+			'name'  => __( 'Reading', 'aware-wave-oracle' ),
+			'value' => esc_html( (string) ( $row['data']['text'] ?? '' ) ),
+		);
 		return $out;
 	}
 

@@ -167,7 +167,7 @@ describe("guard on what is drawn last", () => {
   const measure = { text: (_f: string, s: string) => Array.from(s).length * REF_PX, image: () => null };
   const design = (headline: string): State => ({
     ...INIT, headline, subtext: "", ctaText: "", badgeText: "", showPrice: false, trustType: "none",
-    textPos: "center", textAlignH: "left", typeAuto: false, headlineSize: 60, bgMode: "upload", textColor: "#ffffff",
+    textPos: 0.5, textAlignH: "left", typeAuto: false, headlineSize: 60, bgMode: "upload", textColor: "#ffffff",
     textScrim: false, dimOverlay: false, accentHighlight: false,
   });
   const drawnAt = (st: State) => {

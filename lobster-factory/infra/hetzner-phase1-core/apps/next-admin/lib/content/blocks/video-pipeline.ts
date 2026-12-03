@@ -477,9 +477,11 @@ export async function applyVideoMotionToPrimaryFormat(
   motionModel: string,
 ): Promise<{ motionAppliedCount: number; r2Keys: string[] }> {
   if (primaryAspectRatio !== "16:9" && primaryAspectRatio !== "9:16") {
-    console.warn(`[video-pipeline] motion requested but primary format ${primaryFormat} is 4:5 (unsupported by all 3 vendors) — all scenes stay static`);
+    console.warn(`[video-pipeline] motion requested but primary format ${primaryFormat} is 4:5 (unsupported by every motion model) — all scenes stay static`);
     return { motionAppliedCount: 0, r2Keys: [] };
   }
+  // An id no longer in MOTION_MODELS (Runway / Veo / Luma, removed 2026-11-30; an old topic's setting) = no motion, not
+  // another model: the scenes stay static and nothing is charged (video-cost.ts estimates the same $0).
   if (!isVideoMotionModel(motionModel)) return { motionAppliedCount: 0, r2Keys: [] };
   const assets = formatAssets[primaryFormat];
   if (!assets) return { motionAppliedCount: 0, r2Keys: [] };

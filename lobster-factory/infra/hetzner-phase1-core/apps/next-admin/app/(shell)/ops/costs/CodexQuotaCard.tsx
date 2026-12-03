@@ -31,7 +31,7 @@ const cell = { padding: "6px 8px", fontSize: 12.5, color: "var(--text-primary)",
 
 /** 訂閱用量 — pictures and text made on the ChatGPT / Claude plans (NT$0), how much of the plan is used, whether each lane is online,
  *  and per site this month: articles on 訂閱 vs API (API 花費 in NT$). A null count = the read failed. */
-export function CodexQuotaCard({ usage, workers, siteMonth }: { usage: SubscriptionUsage; workers: Workers; siteMonth: SiteMonthRow[] | null }) {
+export function CodexQuotaCard({ usage, workers, siteMonth, owner }: { usage: SubscriptionUsage; workers: Workers; siteMonth: SiteMonthRow[] | null; owner: boolean }) {
   const n = (v: number | null, unit: string) => (v === null ? "讀不到" : `${v} ${unit}`);
   const line = (label: string, c: { last24h: number | null; last7d: number | null }, unit: string) => (
     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13, color: "var(--text-primary)", marginTop: 6 }}>
@@ -62,7 +62,7 @@ export function CodexQuotaCard({ usage, workers, siteMonth }: { usage: Subscript
           );
         })}
       </div>
-      <CodexLaptopButton variant="page" />
+      <CodexLaptopButton owner={owner} variant="page" />
       {usage.latest ? (
         <>
           <Bar label="Codex 5 小時額度" pct={usage.latest.pct5h} resets={usage.latest.resets5h} />

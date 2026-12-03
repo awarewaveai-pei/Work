@@ -21,6 +21,9 @@
 // The same way every firing moves on the started content topics (a person's 「核准並開始」 or 「發布」) of every organization
 // whose content_pipeline schedule is off (K31, lib/content/topics/advance-started.ts): the press is the consent. Listed in
 // the answer (topicAdvance); an organization whose schedule is on is left to its own content_pipeline run.
+//
+// And every firing makes the next queued external topic when none is being made (S4: one at a time across the host,
+// advance-started.ts queuedExternalToMake), named in the answer (externalQueue) and made after it.
 
 import { after, NextResponse } from "next/server";
 import { timingSafeEqual } from "@/lib/security/timingSafeEqual";
@@ -32,7 +35,8 @@ import { asRegistered, clientJob, jobAppliesTo } from "@/lib/schedules/jobs";
 import { refreshClaimReviewIfDue } from "@/lib/collect/lookups/answer";
 import { raiseNotice, videoStopNotice, withTopicStopNotices } from "@/lib/schedules/stop-notice";
 import { advanceAutoProjects, autoAdvanceDeps, autoAdvanceOrganizations } from "@/lib/content/video/advance-auto-projects";
-import { advanceStartedOrganizations, startedTopicOrganizations, TOPIC_ADVANCE_ACTOR } from "@/lib/content/topics/advance-started";
+import { advanceStartedOrganizations, makeQueuedExternal, queuedExternalToMake, startedTopicOrganizations, TOPIC_ADVANCE_ACTOR, type ExternalQueueDeps } from "@/lib/content/topics/advance-started";
+import { externalMaking, nextQueuedExternal } from "@/lib/content/topics/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -141,6 +145,38 @@ async function startTopicAdvance(now: Date, skip: ReadonlySet<string>): Promise<
   }
 }
 
+/** The external topic queue (S4): the one this firing makes is read now (a read error = the 500 the host clock sees) and
+ *  made after the answer. A making that throws (not the topic's own failure, which is its row's) raises an incident. */
+async function startExternalQueue(now: Date): Promise<{ next: string | null } | { error: string }> {
+  const sb = getSupabaseWriteClient();
+  try {
+    if (!sb) throw new Error("no_supabase_client");
+    const deps: ExternalQueueDeps = {
+      making: () => externalMaking(sb),
+      next: () => nextQueuedExternal(sb),
+      async pipeline(t) {
+        const { topicDeps } = await import("@/lib/content/topics/make");
+        // as the one who handed it in (the actor its making ran as before S4), under the brand's per-topic cap
+        const capTwd = await storedPerTopicCap(t.organization_id, "content_pipeline");
+        return withTopicStopNotices(topicDeps(sb, t.organization_id, t.created_by, { capTwd }), (n) => raiseNotice(sb, t.organization_id, n));
+      },
+    };
+    const t = await queuedExternalToMake(deps);
+    if (t) {
+      const runKey = `content_external_queue:${now.toISOString()}`;
+      after(() => makeQueuedExternal(deps, t).then((r) => console.info(`[content_external_queue] ${r}`), (e) => {
+        console.error(`[content_external_queue] ${t.id}:`, e);
+        return raiseIncident({ jobKey: "content_external_queue", organizationId: t.organization_id }, runKey, String(e).slice(0, 200));
+      }));
+    }
+    return { next: t?.id ?? null };
+  } catch (e) {
+    const error = String(e).slice(0, 200);
+    console.error(`[schedules] content_external_queue not started: ${error}`);
+    return { error };
+  }
+}
+
 export async function POST(request: Request) {
   if (!verifyToken(request)) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
 
@@ -155,7 +191,7 @@ export async function POST(request: Request) {
     // client_schedules unreadable: the 做到草稿 projects and started topics need no row there, so they still move on (no
     // content_pipeline runs this firing, so no organization is left to it)
     return NextResponse.json({ ok: false, error: String(e).slice(0, 200), autoAdvance: await startAutoAdvance(now),
-      topicAdvance: await startTopicAdvance(now, new Set()) }, { status: 500 });
+      topicAdvance: await startTopicAdvance(now, new Set()), externalQueue: await startExternalQueue(now) }, { status: 500 });
   }
   const due = schedules.filter((s) => isDueNow(s, now));
 
@@ -173,11 +209,12 @@ export async function POST(request: Request) {
 
   const autoAdvance = await startAutoAdvance(now);
   const topicAdvance = await startTopicAdvance(now, new Set(schedules.filter((s) => s.jobKey === "content_pipeline").map((s) => s.organizationId)));
+  const externalQueue = await startExternalQueue(now);
 
   // A video or topic list that could not be read is a failure the host clock must see (500), though the claimed jobs still run.
-  const failed = claimErrors.length > 0 || "error" in autoAdvance || "error" in topicAdvance;
+  const failed = claimErrors.length > 0 || "error" in autoAdvance || "error" in topicAdvance || "error" in externalQueue;
   return NextResponse.json(
-    { ok: !failed, checked: schedules.length, due: due.length, started: claimed.map((c) => c.runKey), claimErrors, autoAdvance, topicAdvance },
+    { ok: !failed, checked: schedules.length, due: due.length, started: claimed.map((c) => c.runKey), claimErrors, autoAdvance, topicAdvance, externalQueue },
     { status: failed ? 500 : 200 },
   );
 }

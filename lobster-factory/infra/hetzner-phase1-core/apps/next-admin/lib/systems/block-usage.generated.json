@@ -317,6 +317,7 @@
       "ai-subscription-channel",
       "app-platform",
       "content",
+      "design",
       "ops-console",
       "studio",
       "tarot",
@@ -490,6 +491,25 @@
     }
   ],
   "pending": [
+    {
+      "kind": "shared",
+      "path": "lib/ai/codex-usage.ts",
+      "systems": [
+        "content",
+        "ops-console"
+      ]
+    },
+    {
+      "kind": "shared",
+      "path": "lib/org-list.ts",
+      "systems": [
+        "collect",
+        "ops-console",
+        "outbound-os",
+        "provisioning",
+        "video"
+      ]
+    },
     {
       "kind": "shared",
       "path": "lib/script-forge/modules.ts",

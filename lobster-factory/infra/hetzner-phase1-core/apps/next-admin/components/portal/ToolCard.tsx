@@ -4,6 +4,7 @@
 import { CATEGORY_NAMES, type CatalogIcon } from "@/lib/portal/catalog-vocab";
 import type { CatalogMeta } from "@/lib/portal/products";
 import type { RightLabel, RightTone } from "@/lib/entitlements/right-label";
+import { FavoriteStar } from "./FavoriteStar";
 import { BLOCKED_CODES, BlockedShown } from "./BlockedShown";
 
 export type ToolDensity = "card" | "row" | "compact";
@@ -17,6 +18,7 @@ export interface ToolCardProps {
   /** Caller says the button cannot be used (the reason is right.text, always shown as text, never only a tooltip). */
   disabled?: boolean;
   density?: ToolDensity;
+  favorite?: { itemKey: string; on: boolean };
   /** Caption of the main action when rightLabel has none of its own (an allowed tool: its action is the caller's). */
   primaryLabel?: string;
   /** For the 「新」 marker (addedAt within 60 days). */
@@ -46,7 +48,8 @@ const isNew = (addedAt: string, now: Date): boolean => {
   return Number.isFinite(t) && now.getTime() - t <= NEW_DAYS * 86_400_000;
 };
 
-export function ToolCard({ name, catalog, right, href, disabled = false, density = "card", primaryLabel = "開啟", now = new Date() }: ToolCardProps) {
+export function ToolCard({ name, catalog, right, href, disabled = false, density = "card", primaryLabel = "開啟", favorite, now = new Date() }: ToolCardProps) {
+  const star = favorite ? <FavoriteStar {...favorite} name={name} /> : null;
   const usable = !!href && !disabled;
   const badge = right.label
     ? <span className={`card-badge ${TONE_CLASS[right.tone]}`} data-tone={right.tone}>{right.label}</span>
@@ -75,7 +78,7 @@ export function ToolCard({ name, catalog, right, href, disabled = false, density
       <article className="tool-card" data-density="compact" style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px" }}>
         <span style={{ color: "var(--text-muted)" }}>{icon}</span>
         <span style={{ flex: 1, minWidth: 0 }}>{title}</span>
-        {fresh}{badge}{button}
+        {fresh}{badge}{star}{button}
       </article>
     );
   }
@@ -88,7 +91,7 @@ export function ToolCard({ name, catalog, right, href, disabled = false, density
           <p style={{ fontSize: 13, color: "var(--text-muted)", margin: 0 }}>{catalog.blurb}</p>
           {reason}{note}{blocked}
         </div>
-        {badge}{button}
+        {badge}{star}{button}
       </article>
     );
   }
@@ -97,7 +100,7 @@ export function ToolCard({ name, catalog, right, href, disabled = false, density
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
         <span style={{ color: "var(--text-muted)" }}>{icon}</span>
         <div style={{ flex: 1, minWidth: 0 }}>{title}{" "}{fresh}</div>
-        {badge}
+        {badge}{star}
       </div>
       <p style={{ fontSize: 13, color: "var(--text-muted)", margin: 0 }}>{catalog.blurb}</p>
       <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{CATEGORY_NAMES[catalog.category]}</span>

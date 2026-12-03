@@ -22,11 +22,14 @@ export interface BannerFields {
   productImage: string | null; productPos: "center" | "left" | "right" | "bottom-right"; productScale: number;
   headline: string; subtext: string; textColor: string; fontFamily: string; headlineFont: string;
   accentColor: string; accentHighlight: boolean; letterSpacing: number; headlineSize: number; subtextSize: number;
-  textPos: "top" | "center" | "bottom"; textAlignH: "left" | "center" | "right";
+  /** R4-J: 0 = top of the free band … 1 = bottom (composition.ts TextPos). */
+  textPos: number; textAlignH: "left" | "center" | "right";
   textScrim: boolean; textScrimOpacity: number; textOutline: boolean; brandBar: boolean; balanceTitle: boolean;
   ctaText: string; ctaBg: string; ctaTextColor: string;
   badgeText: string; badgeStyle: "ribbon" | "pill" | "burst"; badgeColor: string; badgePos: "tl" | "tr"; badgeScale: number;
   showPrice: boolean; priceNow: string; priceWas: string;
+  /** R4-K: the price row's / the CTA button's size x (absent = 1, the size before these fields). */
+  priceScale?: number; ctaScale?: number;
   trustType: "none" | "stars" | "reviews" | "guarantee"; trustStars: number; trustText: string;
   /** Background picture (upload / AI): size as a multiple of "cover" and centre offset as a share of the canvas. */
   bgImgScale: number; bgImgX: number; bgImgY: number;
@@ -103,7 +106,9 @@ export interface TextSpec {
 /** `shadow`: drawn by whoever stacks the layer (composite, PSD effect, SVG filter) -- not in the layer's pixels. */
 export interface BannerLayer { name: string; canvas: HTMLCanvasElement; text?: TextSpec; shadow?: LayerShadow }
 /** `type`: the title / subtitle px drawn (the engine's when typeAuto -- the 字級 sliders show these). */
-export interface BannerLayers { w: number; h: number; layers: BannerLayer[]; boxes: Partial<Record<ElemKey, ElemBox>>; type: TypeSizes }
+export interface BannerLayers { w: number; h: number; layers: BannerLayer[]; boxes: Partial<Record<ElemKey, ElemBox>>; type: TypeSizes;
+  /** R4-J: layoutBanner textTravel (the preview's text-group drag). */
+  textTravel: number }
 /** What the drawing really used, for the sliders: title / subtitle px, the logo's height as a share of the short side
  *  (null = no logo drawn) and belowMin (the automatic title shrunk under its range: the floor, else null). */
 export interface TypeSizes { headline: number; subtext: number; logo: number | null; belowMin: number | null }
@@ -588,7 +593,7 @@ export async function renderBannerLayers(state: BannerFields, size: LayoutSize, 
 
   flush();
   if (flat) (flat as CanvasRenderingContext2D).restore();
-  return { w: p.w, h: p.h, layers, boxes: L.boxes, type: { headline: L.headlineSize, subtext: L.subtextSize,
+  return { w: p.w, h: p.h, layers, boxes: L.boxes, textTravel: L.textTravel, type: { headline: L.headlineSize, subtext: L.subtextSize,
     logo: L.logo ? Math.round((L.logo.box.h / Math.min(p.w, p.h)) * 1000) / 1000 : null, belowMin: L.belowMin } };
 }
 

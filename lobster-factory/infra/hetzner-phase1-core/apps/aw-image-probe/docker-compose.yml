@@ -6,6 +6,8 @@ services:
     init: true
     ports:
       - "127.0.0.1:8787:8787"
+    networks:
+      - lobster-net    # submit_article -> http://next-admin:3000/api/internal/content/external-submission
     environment:
       PROBE_SECRET: ${PROBE_SECRET}
       PROBE_SITES_JSON: ${PROBE_SITES_JSON}
@@ -13,6 +15,7 @@ services:
       R2_ACCOUNT_ID: ${R2_ACCOUNT_ID}
       R2_DESIGNS_BUCKET: ${R2_DESIGNS_BUCKET}
       R2_DESIGNS_PUBLIC_BASE: ${R2_DESIGNS_PUBLIC_BASE}
+      CONTENT_INTAKE_SECRET: ${CONTENT_INTAKE_SECRET}
     volumes:
       - /root/aw-image-probe/inbox:/data/inbox
     mem_limit: 512m
@@ -30,3 +33,8 @@ services:
       timeout: 4s
       start_period: 5s
       retries: 6
+
+networks:
+  lobster-net:
+    external: true
+    name: lobster-net

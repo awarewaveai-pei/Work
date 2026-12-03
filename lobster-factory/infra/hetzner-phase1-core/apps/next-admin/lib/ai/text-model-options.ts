@@ -92,8 +92,10 @@ export function textModelOption(model: AiTextModel): (typeof AI_TEXT_MODELS)[num
 export const SUB_TEXT_MODELS = {
   "sub-codex-luna": { label: "Codex 訂閱 GPT-6 luna", tool: "codex", cliModel: "gpt-6-luna" },
   "sub-codex-terra": { label: "Codex 訂閱 GPT-6.1 terra", tool: "codex", cliModel: "gpt-6.1-terra" },
-  "sub-codex-sol": { label: "Codex 訂閱 GPT-6.2 sol", tool: "codex", cliModel: "gpt-6.2-sol" },
-  "sub-codex-astra": { label: "Codex 訂閱 GPT-6.2 astra", tool: "codex", cliModel: "gpt-6.2-astra" },
+  // cliModel = what a ChatGPT-plan login offers (codex models_cache.json, 2026-11-30): gpt-6.2-* answer "not supported
+  // when using Codex with a ChatGPT account"; the ids (ledger keys) stay
+  "sub-codex-sol": { label: "Codex 訂閱 GPT-6.1 sol", tool: "codex", cliModel: "gpt-6.1-sol" },
+  "sub-codex-astra": { label: "Codex 訂閱 GPT-6 astra", tool: "codex", cliModel: "gpt-6-astra" },
   "sub-claude-haiku": { label: "Claude 訂閱 Haiku", tool: "claude", cliModel: "haiku" },
   "sub-claude-sonnet": { label: "Claude 訂閱 Sonnet", tool: "claude", cliModel: "sonnet" },
   "sub-claude-opus": { label: "Claude 訂閱 Opus", tool: "claude", cliModel: "opus" },
@@ -123,7 +125,8 @@ export function subTextSpec(model: unknown): SubTextSpec | undefined {
 }
 
 /** Channel chain, tried in order; a failed segment hands over to the next. The last segment is always an API model. */
-export const TEXT_CHAINS = ["claude+codex+api", "claude+api", "codex+api", "api"] as const;
+/** "codex" = the Codex subscription only, no API segment (banner 「GPT 訂閱」, operator 2026-11-30: never the paid API). */
+export const TEXT_CHAINS = ["claude+codex+api", "claude+api", "codex+api", "codex", "api"] as const;
 export type TextChain = (typeof TEXT_CHAINS)[number];
 /** A page's chain buttons, handed in by a staff page only: a product door's page closure may not reach the subscription
  *  APIs (lib/portal/__tests__/registry-code.test.ts). Absent = no buttons, the page sends API only. */
@@ -142,6 +145,6 @@ export function resolveTextChain(a: { chain: TextChain; apiModel?: unknown; clau
   const out: ChannelModel[] = [];
   if (a.chain.startsWith("claude")) out.push(pick(a.claudeModel, "claude", DEFAULT_SUB_CLAUDE_MODEL));
   if (a.chain.includes("codex")) out.push(pick(a.codexModel, "codex", DEFAULT_SUB_CODEX_MODEL));
-  out.push(normalizeAiTextModel(a.apiModel));
+  if (a.chain.endsWith("api")) out.push(normalizeAiTextModel(a.apiModel));
   return out;
 }

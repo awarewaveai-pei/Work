@@ -124,7 +124,7 @@ final class MyAccountDoors {
 	 * the fixed words are the page's own frame and the table of refusals in the route header. Everything is escaped here.
 	 *
 	 * @param array{ok:bool,data?:array,view?:string,code?:string} $outcome
-	 * @param array{form:string,nonce:string,resend:string,back:string,workspace:bool} $ctx nonce = the nonce field's html
+	 * @param array{form:string,nonce:string,back:string,workspace:bool} $ctx nonce = the nonce field's html
 	 */
 	public static function html( array $outcome, array $ctx ): string {
 		$style = '<style>' . self::CSS . '</style>';
@@ -134,7 +134,9 @@ final class MyAccountDoors {
 				return '';
 			}
 			if ( $view === Summary::UNVERIFIED ) {
-				return '<p class="awbridge-doors">' . self::e( self::message( 'email_unverified' ) ) . ' <a href="' . self::e( $ctx['resend'] ) . '">重寄確認信</a></p>';
+				// WordPress still unverified: the page already shows EmailVerification::unverifiedNoticeHtml() -- one notice per page.
+				// WordPress verified but the app not yet synced: nothing else speaks, so say so (no resend link).
+				return ( $ctx['wp_verified'] ?? false ) ? '<p class="awbridge-doors">信箱確認處理中，請稍後重新整理。</p>' : '';
 			}
 			if ( $view === Summary::UNLINKED ) {
 				return '<p class="awbridge-doors">尚未連結，請聯絡我們</p>';
@@ -212,8 +214,9 @@ final class MyAccountDoors {
 		if ( $uid < 1 || ! $this->settings->handoffReady() ) {
 			return;
 		}
-		$reseller = $this->settings->isReseller();
-		if ( ! EmailVerification::isUserVerified( $uid ) ) {
+		$reseller   = $this->settings->isReseller();
+		$wpVerified = EmailVerification::isUserVerified( $uid );
+		if ( ! $wpVerified ) {
 			$outcome = array( 'ok' => false, 'view' => Summary::UNVERIFIED, 'code' => 'email_unverified' );
 		} elseif ( $reseller ) {
 			$rows = array();
@@ -229,9 +232,9 @@ final class MyAccountDoors {
 			array(
 				'form'      => admin_url( 'admin-post.php' ),
 				'nonce'     => wp_nonce_field( self::ACTION, '_wpnonce', true, false ),
-				'resend'    => EmailVerification::resendUrl(),
 				'back'      => function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'myaccount' ) : home_url( '/' ),
 				'workspace' => ! $reseller,
+				'wp_verified' => $wpVerified,
 			)
 		); // phpcs:ignore WordPress.Security.EscapeOutput -- html() escapes every value
 	}

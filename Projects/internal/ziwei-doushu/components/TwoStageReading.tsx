@@ -4,6 +4,7 @@ import { useState } from 'react';
 import type { Dictionary } from '@/lib/i18n/dictionaries';
 import { readParentTicket, requestBrief } from '@/lib/ai/memberRequest';
 import ReadingText from '@/components/ReadingText';
+import SaveReading from '@/components/SaveReading';
 
 /**
  * 兩段式 AI 解讀的免費段(卡 Z2):按鈕 → POST /api/reading(stage=brief)→ 簡批(ReadingText 排版)
@@ -60,6 +61,7 @@ export default function TwoStageReading({
       {shown ? (
         <div className="glass-card p-6 mt-4">
           <ReadingText text={shown.text} />
+          <SaveReading tool={systemId} text={shown.text} />
           {shown.paidList.length ? (
             <div className="ai-reading" style={{ marginTop: '1.5rem' }}>
               <h4>{ai.paidTitle}</h4>

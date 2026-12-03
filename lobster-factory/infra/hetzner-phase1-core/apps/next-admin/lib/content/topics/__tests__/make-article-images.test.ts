@@ -1,4 +1,4 @@
-// K10: an automatic article's images -- every body placeholder drawn from its scene on the site's model and style at 4:3,
+// K10: an automatic article's images -- every body placeholder drawn from its scene on the site's model and style at 3:2,
 // then a cover of its own from the meta block's scene at 16:9 (the cover layout's picture area); the cover (not the first body image) is the draft's featured
 // image, and its scene, short title and subtitle are kept on the topic. K25: the featured image is the cover layout
 // (renderCover, mocked) on that picture with the short title, subtitle and the site's cover settings.
@@ -71,7 +71,7 @@ describe("automatic article images (K10)", () => {
     expect(TOPIC_ARTICLE_IMAGES).toBe(4);
     expect(m.calls.map((c) => c.prompt)).toEqual([1, 2, 3, 4].map((n) => `Scene ${n}: hands resting on knees in soft light`)
       .concat("A quiet lake at sunrise with a woman sitting cross-legged on the shore"));
-    expect(m.calls.map((c) => c.aspectRatio)).toEqual(["4:3", "4:3", "4:3", "4:3", "16:9"]);
+    expect(m.calls.map((c) => c.aspectRatio)).toEqual(["3:2", "3:2", "3:2", "3:2", "16:9"]);
     expect(m.calls.every((c) => c.purpose === "article")).toBe(true);
     expect(m.published[0].featuredImageUrl).toBe("https://cdn/cover-1.webp");
     expect(String(m.published[0].markdown)).toContain("![第1段](https://cdn/1.webp)");

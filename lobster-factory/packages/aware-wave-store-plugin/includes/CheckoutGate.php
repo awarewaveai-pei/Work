@@ -145,6 +145,6 @@ final class CheckoutGate {
 		if ( $code === 'login_required' ) {
 			return '購買 AwareWave 訂閱或點數前，請先登入或註冊會員。';
 		}
-		return '請先到信箱按確認連結，完成帳號設定後再結帳。 <a href="' . esc_url( EmailVerification::resendUrl() ) . '">重寄確認信</a>';
+		return '請先到信箱按確認連結，完成帳號設定後再結帳。 ' . EmailVerification::resendLink( EmailVerification::resendUrl() );
 	}
 }

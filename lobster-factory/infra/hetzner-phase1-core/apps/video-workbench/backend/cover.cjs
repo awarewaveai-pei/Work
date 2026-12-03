@@ -150,8 +150,12 @@ async function templateJpeg({ input, seek, width, height, title, out, signal, un
 
 // Card VD.4: the AI cover's input -- the frame at `seek` WITHOUT a title (the model must not see or redraw text), as a PNG
 // of at most 1280 px on the long side (the models bill or cap by megapixels; ~0.9 MP for 16:9).
+// The size a frame for a model is scaled to: 1280 px on the long side, even sides (also backend/video-frames.cjs).
+function fitLong(width, height, long = 1280) {
+  return width >= height ? { width: long, height: Math.round((long * height) / width / 2) * 2 } : { width: Math.round((long * width) / height / 2) * 2, height: long };
+}
 async function framePng({ file, seek, width, height, out, signal }, { run }) {
-  const long = 1280, w = width >= height ? long : Math.round((long * width) / height / 2) * 2, h = width >= height ? Math.round((long * height) / width / 2) * 2 : long;
+  const { width: w, height: h } = fitLong(width, height);
   await run(["-y", "-hide_banner", "-ss", Number(seek || 0).toFixed(3), "-i", file, "-frames:v", "1", "-an", "-vf", `scale=${w}:${h}:force_original_aspect_ratio=decrease,pad=${w}:${h}:(ow-iw)/2:(oh-ih)/2,setsar=1`, out], signal);
   return { width: w, height: h };
 }
@@ -186,4 +190,4 @@ function coverBudget(deadlineAt, now) {
   return budget >= COVER_MIN_MS ? budget : 0;
 }
 
-module.exports = { autoCovers, titledJpeg, stillJpeg, framePng, coverFrame, pickTimes, parseStats, titleSize, coverBudget, MAX_BYTES };
+module.exports = { autoCovers, titledJpeg, stillJpeg, framePng, fitLong, coverFrame, pickTimes, parseStats, titleSize, coverBudget, MAX_BYTES };

@@ -1,6 +1,7 @@
 <?php
 /**
- * The two member tables (ORACLE-WP-SPEC §2-5) and every query on them.
+ * The two member tables (ORACLE-WP-SPEC §2-5) and every query on them. Saved readings (Members\Readings) have
+ * their own table and queries; install, drop, orphan purge and erasure here cover it too.
  *  - {prefix}aworacle_charts   a member's own charts
  *  - {prefix}aworacle_persons  people a member saved for private compatibility readings (D4): linked to no
  *                              account, nobody is notified
@@ -27,7 +28,7 @@ use AwareWave\Oracle\Crypto\Vault;
 
 final class Store {
 
-	const SCHEMA_VERSION = '2'; // 2 = P3 daily-letter tables (Daily\Store)
+	const SCHEMA_VERSION = '3'; // 2 = P3 daily-letter tables (Daily\Store); 3 = P10 saved readings (Readings)
 	const SCHEMA_OPTION  = 'aworacle_db_version';
 	const RETRY_FLAG     = 'aworacle_db_install_retry';
 	const RETRY_SECONDS  = 300;
@@ -96,11 +97,12 @@ final class Store {
 ) {$charset};"
 			);
 		}
-		$daily = \AwareWave\Oracle\Daily\Store::install( $charset );
+		$daily    = \AwareWave\Oracle\Daily\Store::install( $charset );
+		$readings = Readings::install( $charset );
 		self::purgeOrphans();
 		// Record the version only when every table is really there; otherwise retry after a pause.
 		foreach ( array_keys( self::KINDS ) as $kind ) {
-			if ( ! $daily || ! self::tableExists( $kind ) ) {
+			if ( ! $daily || ! $readings || ! self::tableExists( $kind ) ) {
 				set_transient( self::RETRY_FLAG, 1, self::RETRY_SECONDS );
 				return;
 			}
@@ -114,10 +116,11 @@ final class Store {
 		\AwareWave\Oracle\Daily\Hooks::unschedule();
 	}
 
-	/** Uninstall: the member tables (KINDS) and the daily-letter tables are dropped, with the schema markers. */
+	/** Uninstall: the member tables (KINDS), saved readings and the daily-letter tables are dropped, with the schema markers. */
 	public static function drop(): void {
 		global $wpdb;
 		\AwareWave\Oracle\Daily\Store::drop();
+		Readings::drop();
 		foreach ( array_keys( self::KINDS ) as $kind ) {
 			$wpdb->query( 'DROP TABLE IF EXISTS ' . self::table( $kind ) ); // phpcs:ignore WordPress.DB.PreparedSQL -- table names from KINDS
 		}
@@ -132,7 +135,7 @@ final class Store {
 	 */
 	public static function purgeOrphans(): int {
 		global $wpdb;
-		$removed = 0;
+		$removed = Readings::purgeOrphans();
 		foreach ( array_keys( self::KINDS ) as $kind ) {
 			if ( ! self::tableExists( $kind ) ) {
 				continue;
@@ -240,14 +243,14 @@ final class Store {
 		return is_int( $deleted ) && $deleted > 0;
 	}
 
-	/** Every row of the member in every existing table (privacy erasure, user deletion). Needs no key. */
+	/** Every row of the member in every existing table, saved readings included (privacy erasure, user deletion). Needs no key. */
 	public static function deleteAllFor( int $userId ): int {
 		global $wpdb;
 		if ( $userId <= 0 ) {
 			return 0;
 		}
 		Me::forget( $userId );
-		$removed = 0;
+		$removed = Readings::deleteAllFor( $userId );
 		foreach ( array_keys( self::KINDS ) as $kind ) {
 			if ( self::tableExists( $kind ) ) {
 				$removed += (int) $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::table( $kind ) . ' WHERE user_id = %d', $userId ) ); // phpcs:ignore WordPress.DB.PreparedSQL

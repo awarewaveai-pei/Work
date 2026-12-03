@@ -58,6 +58,8 @@ let GET: typeof import("./route").GET;
 import { NAV_FIRST, NAV_SEARCH_LIMIT } from "@/app/(shell)/ops/clients/nav-orgs";
 
 const staff = { "x-ops-user-kind": "staff", "x-ops-claims-role": "operator" };
+// the eq filters besides orgList's own status = active (lib/org-list.ts)
+const keyEqs = () => calls.eq.filter(([c]) => c !== "status");
 const get = async (qs: string) => (await GET(new Request(`https://app.aware-wave.com/api/ops/org-search${qs}`, { headers: staff }))).json();
 
 beforeEach(async () => {
@@ -88,7 +90,7 @@ describe("GET /api/ops/org-search", () => {
     calls.extra = { id: INC, slug: "far", name: "Far", color: null, brandColors: null };
     const body = await get(`?include=${INC}`);
     expect(body.orgs.map((o: { id: string }) => o.id)).toEqual([INC, "o1"]);
-    expect(calls.eq).toEqual([["id", INC]]);
+    expect(keyEqs()).toEqual([["id", INC]]);
     expect(calls.select[1]).toBe(calls.select[0]);
   });
 
@@ -116,7 +118,7 @@ describe("GET /api/ops/org-search", () => {
     try {
       const body = await get(`?include=${INC}`);
       expect(body.orgs).toHaveLength(1);
-      expect(calls.eq).toEqual([]);
+      expect(keyEqs()).toEqual([]);
     } finally { ROW.id = "o1"; }
   });
 
@@ -124,7 +126,7 @@ describe("GET /api/ops/org-search", () => {
     calls.extra = { id: "bad", slug: "b", name: "B", color: null, brandColors: null };
     const body = await get("?include=not-a-uuid");
     expect(body.orgs).toHaveLength(1);
-    expect(calls.eq).toEqual([]);
+    expect(keyEqs()).toEqual([]);
   });
 
   it("without ?category= the answer is as before: no tags, categories or internal id, no ledger read", async () => {

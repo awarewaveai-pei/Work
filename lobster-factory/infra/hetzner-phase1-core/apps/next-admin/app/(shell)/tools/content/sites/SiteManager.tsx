@@ -11,6 +11,7 @@ import CoverSettingsFields from "./CoverSettingsFields";
 import PublishModeButtons from "./PublishModeButtons";
 import TopicModeButtons from "./TopicModeButtons";
 import DailyTrendButtons from "./DailyTrendButtons";
+import ExternalIntakeButtons from "./ExternalIntakeButtons";
 import YoutubePrivacyButtons from "./YoutubePrivacyButtons";
 import IntroStyleButtons from "./IntroStyleButtons";
 import RequiredBlocksField from "./RequiredBlocksField";
@@ -821,6 +822,12 @@ export default function SiteManager({ textRoad, heading }: { textRoad?: TextRoad
               readOnly={onDoor}
             />
             <YoutubePrivacyButtons
+              site={sites.find(x => x.id === site.id) ?? site}
+              onSaved={updated => setSites(s => s.map(x => x.id === updated.id ? updated : x))}
+              readOnly={onDoor}
+            />
+            {/* S3: the MCP door's switch and daily count for this site */}
+            <ExternalIntakeButtons
               site={sites.find(x => x.id === site.id) ?? site}
               onSaved={updated => setSites(s => s.map(x => x.id === updated.id ? updated : x))}
               readOnly={onDoor}

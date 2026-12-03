@@ -24,6 +24,8 @@ interface GenerateBody {
   referenceImages?: unknown;
   seed?: number | null;
   aspectRatio?: string;
+  /** "subject": the references are what the new picture shows, not a picture to edit (TarotGenParams.refRole). */
+  refRole?: string;
   _jobId?: string;
 }
 
@@ -116,6 +118,7 @@ async function handlePost(request: Request, grant: Grant): Promise<Response> {
       referenceImages,
       seed: body.seed ?? null,
       aspectRatio: modelTakesRatio(model, body.aspectRatio) ? body.aspectRatio : undefined,
+      ...(body.refRole === "subject" ? { refRole: "subject" as const } : {}),
       costLog: { route: "tools/studio/generate", tool: "studio", jobId: typeof body._jobId === "string" ? body._jobId : null },
     }, grant);
 

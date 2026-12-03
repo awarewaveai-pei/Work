@@ -16,8 +16,8 @@ function prepare(input, env) {
   if (!Object.hasOwn(rules.LAYOUTS, s.layout)) throw Error("請選擇貼文版面");
   if (!rules.OUTPUT_RATIOS.includes(s.outputRatio)) throw Error("輸出比例只支援 " + rules.OUTPUT_RATIOS.join("、"));
   if (s.ratio !== rules.modelRatio(s.outputRatio)) throw Error("破框貼文動畫的 " + s.outputRatio + " 以 " + rules.modelRatio(s.outputRatio) + " 生成");
-  const vm = generationPolicy.videoModels(env).find((m) => m.id === s.model);
-  if (!vm || !rules.eligible([vm]).length) throw Error("這個影片模型不能保留貼文當第一格畫面，請換一個模型");
+  const vm = generationPolicy.toolVideoModels(env, "breakout").find((m) => m.id === s.model);
+  if (!vm || !rules.eligible([vm]).length) throw Error("這個影片模型不能用在破框貼文動畫，請換一個模型");
   // The length the job runs and is charged for is read like api.cjs does (top-level duration first), not settings alone.
   if (Number(input.duration || s.duration || 8) !== rules.seconds(vm)) throw Error(vm.label + " 的破框影片長度是 " + rules.seconds(vm) + " 秒");
   // Nothing may be appended after the stay-still instruction (api.cjs adds cartoonStyle after the prompt).
@@ -98,7 +98,7 @@ async function decodePng({ file, what, ffmpeg, signal }) {
 // margin from the photo, so a model redrawing the photo a pixel or two off never reaches a held pixel. The rows of a post
 // cover well under half the frame; a mask asking for more is refused, so the per-frame work stays bounded (LOCK_MAX_AREA).
 const LOCK_MAX_AREA = 0.6;
-const LOCK = Object.freeze({ changed: 60, touch: 4, margin: 2, tile: 32, sameFirstFrame: 60 });
+const LOCK = Object.freeze({ changed: 60, margin: 2, tile: 32, sameFirstFrame: 60 });
 function lockPixels(gray, w, h) {
   const r = LOCK.margin, row = new Uint8Array(w * h), held = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) // horizontal pass: white across [x - r, x + r]
@@ -119,26 +119,30 @@ function lockPixels(gray, w, h) {
 }
 
 // Held pixels are grouped into cells by LOCK.tile squares (a few characters). Everything is measured against the MODEL'S
-// OWN first frame as decoded, never the page's PNG: a model re-renders the post (Seedance shifts and rescales it a few
-// pixels, other sharpness), so the page's pixels do not line up with the video; held against them, every row would show
-// doubled edges and would open at frame 0. A pixel "changed" when its RGB distance (sum of |d|) from that frame passes
-// CHANGED. The subject arrives from outside the text: a cell opens when at least TOUCH of its own border pixels changed
-// where they face something the subject can come from (a pixel that is not held: the photo, the outside of the post, the
-// frame edge; or a cell already open), each pixel counted once; opening repeats within the frame until nothing more opens
-// (a fast subject crosses several rows in one frame). An open cell shows the video as made from then on. Every other cell
-// is put back to that first frame where it changed: drifting digits and letters sit inside their row with a margin, so
-// they never reach such a border, however compression softened them.
+// OWN first frame as decoded, never the page's PNG (a model re-renders the post: other sharpness, a few pixels off). Two
+// things a model does to the whole interface are not a subject, and are taken out before anything is judged:
+// - it re-frames the post (Seedance zooms 2%: 13 px at the top and bottom rows): mask and post are moved onto the video
+//   first (register), or the header and the app bar would be the photo's edge;
+// - it relights the flat layer (Seedance: white to grey, darker near the photo): each band of cells (one tile row) has a
+//   tone = the median change of its still-held pixels, per channel; "changed" = off by more than LOCK.changed after it.
+//   A median: it holds while the subject covers less than half of a band's held pixels in the frame it arrives (a cell
+//   once open leaves the count); what stays held is put back with the tone of the cells still held after opening.
+// A cell opens when the subject comes in across a border it can come from (not held: the photo, the outside of the post,
+// the frame edge; or a cell already open): the changed pixels on that border form one connected run of at least half a
+// tile. The interface is drawn in strokes far thinner (icons 3 px, text, a progress bar a model adds), so an icon or a
+// bar the model redraws does not open a cell; a body does. Opening repeats within the frame (a fast subject crosses rows).
+// An open cell shows the video as made from then on; every held cell is the first frame in its band's tone, whole.
 /**
  * cells: held pixel indices per cell; borders: per cell, flat [pixel, k, label1..labelk] for its border pixels, label =
- * the neighbouring cell or -1 (not held, or the frame edge).
+ * the neighbouring cell or -1 (not held, or the frame edge); band: per cell, its tile row.
  */
 function lockGrid(held, w, h, tile = LOCK.tile) {
-  const label = new Int32Array(w * h).fill(-1), ids = new Map(), lists = [], tilesX = Math.ceil(w / tile);
+  const label = new Int32Array(w * h).fill(-1), ids = new Map(), lists = [], band = [], tilesX = Math.ceil(w / tile);
   for (let p = 0; p < w * h; p++) {
     if (!held[p]) continue;
-    const t = Math.floor(p / w / tile) * tilesX + Math.floor((p % w) / tile);
+    const row = Math.floor(p / w / tile), t = row * tilesX + Math.floor((p % w) / tile);
     let c = ids.get(t);
-    if (c === undefined) ids.set(t, (c = lists.push([]) - 1));
+    if (c === undefined) ids.set(t, (c = lists.push([]) - 1)), band.push(row);
     label[p] = c;
     lists[c].push(p);
   }
@@ -154,12 +158,13 @@ function lockGrid(held, w, h, tile = LOCK.tile) {
     }
     return Int32Array.from(b);
   });
-  return { cells: lists.map((l) => Int32Array.from(l)), borders };
+  return { cells: lists.map((l) => Int32Array.from(l)), borders, band: Int32Array.from(band), bands: Math.ceil(h / tile), tile, w };
 }
 // The video's first frame is held only when it IS the post the page sent: compared on the held pixels (the mask's text
-// rows), mean RGB difference per channel. Measured (2026-11-15, real vendor clips): Grok 1.1, Luma 1.8, Seedance 16.0
-// (it returns the post zoomed 2.2%); a frame of another picture over white text rows is far off (black: 247). The bound,
-// 60, is almost 4x the worst real case and a quarter of a black frame: a fail-safe against a fade-in or a title card, not a
+// rows), mean RGB difference per channel. Measured on real vendor clips: Grok 1.1, Luma 1.8, Seedance 16.0 unregistered
+// (2026-11-15; registered 3.6, 2026-11-30), Gemini Omni given the post as a reference picture 2.1 (2026-11-30); a frame
+// of another picture over white text rows is far off (black: 247). The bound, 60, is almost 4x the worst real case and a
+// quarter of a black frame: a fail-safe against a fade-in, a title card or a model that did not start on the post, not a
 // knob. Over it, nothing is locked (finishing keeps the model's video and says why).
 function firstFrameError(first, post, held) {
   let sum = 0, n = 0;
@@ -171,39 +176,130 @@ function firstFrameError(first, post, held) {
   }
   return n ? sum / n / 3 : 0;
 }
+// Where the post sits in the model's first frame: a scale about the centre and an offset, the least mean grey difference
+// (coarse, then fine). The range covers a model re-framing the post a little (Seedance 1.021); a first frame that is not
+// the post fits nowhere well and firstFrameError refuses it. { s, dx, dy }: video (x, y) shows the post at
+// ((x - w/2 - dx) / s + w/2, (y - h/2 - dy) / s + h/2).
+const REGISTER = Object.freeze({ scale: 0.05, shift: 16 });
+const luma = (rgb, w, h) => {
+  const g = new Uint8Array(w * h);
+  for (let p = 0, i = 0; p < w * h; p++, i += 3) g[p] = (rgb[i] * 77 + rgb[i + 1] * 150 + rgb[i + 2] * 29) >> 8;
+  return g;
+};
+function register(first, post, w, h) {
+  const a = luma(first, w, h), b = luma(post, w, h);
+  const err = (s, dx, dy, step) => {
+    let e = 0, n = 0;
+    for (let y = 0; y < h; y += step)
+      for (let x = 0; x < w; x += step) {
+        const u = Math.round((x - w / 2 - dx) / s + w / 2), v = Math.round((y - h / 2 - dy) / s + h / 2);
+        if (u < 0 || v < 0 || u >= w || v >= h) continue;
+        e += Math.abs(a[y * w + x] - b[v * w + u]);
+        n++;
+      }
+    return n ? e / n : Infinity;
+  };
+  let best = { e: err(1, 0, 0, 4), s: 1, dx: 0, dy: 0 };
+  const fit = (s, dx, dy, step) => {
+    const e = err(s, dx, dy, step);
+    if (e < best.e) best = { e, s, dx, dy };
+  };
+  const steps = Math.round(REGISTER.scale / 0.004);
+  for (let i = -steps; i <= steps; i++)
+    for (let dx = -REGISTER.shift; dx <= REGISTER.shift; dx += 4) for (let dy = -REGISTER.shift; dy <= REGISTER.shift; dy += 4) fit(1 + i * 0.004, dx, dy, 4);
+  const c = best;
+  best = { ...c, e: err(c.s, c.dx, c.dy, 2) };
+  for (let i = -4; i <= 4; i++) for (let dx = -3; dx <= 3; dx++) for (let dy = -3; dy <= 3; dy++) fit(c.s + i * 0.001, c.dx + dx, c.dy + dy, 2);
+  return { s: best.s, dx: best.dx, dy: best.dy };
+}
+/** A w x h image of `channels` bytes a pixel moved by register's { s, dx, dy }, nearest pixel; outside the source = 0. */
+function warp(src, w, h, { s, dx, dy }, channels) {
+  if (s === 1 && !dx && !dy) return src;
+  const out = Buffer.alloc(w * h * channels);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const u = Math.round((x - w / 2 - dx) / s + w / 2), v = Math.round((y - h / 2 - dy) / s + h / 2);
+      if (u < 0 || v < 0 || u >= w || v >= h) continue;
+      out.set(src.subarray((v * w + u) * channels, (v * w + u + 1) * channels), (y * w + x) * channels);
+    }
+  return out;
+}
+/** Each band's tone: the median (frame - ref) per channel over its held cells, from a histogram of -255..255. */
+function lockTone(frame, ref, grid, open) {
+  const hist = new Uint32Array(grid.bands * 3 * 511), count = new Uint32Array(grid.bands), tone = new Int16Array(grid.bands * 3);
+  grid.cells.forEach((pixels, c) => {
+    if (open[c]) return;
+    const o = grid.band[c] * 3 * 511;
+    for (const p of pixels) {
+      const i = p * 3;
+      hist[o + frame[i] - ref[i] + 255]++;
+      hist[o + 511 + frame[i + 1] - ref[i + 1] + 255]++;
+      hist[o + 1022 + frame[i + 2] - ref[i + 2] + 255]++;
+    }
+    count[grid.band[c]] += pixels.length;
+  });
+  for (let band = 0; band < grid.bands; band++)
+    for (let ch = 0; ch < 3 && count[band]; ch++) {
+      const o = (band * 3 + ch) * 511;
+      for (let v = 0, seen = 0; v < 511; v++)
+        if ((seen += hist[o + v]) * 2 >= count[band]) {
+          tone[band * 3 + ch] = v - 255;
+          break;
+        }
+    }
+  return tone;
+}
 /**
  * Holds one decoded frame's text cells to the video's first frame, in place. frame/ref: rgb24 buffers of the same size,
  * ref = the model's own first frame as decoded (before any lock); grid: lockGrid; open: one flag per cell, kept across
- * frames. Returns the pixels put back.
+ * frames.
+ * Returns the pixels put back that were off by more than LOCK.changed.
  */
 function lockFrame(frame, ref, grid, open) {
-  const changed = (p) => {
-    const i = p * 3;
-    return Math.abs(frame[i] - ref[i]) + Math.abs(frame[i + 1] - ref[i + 1]) + Math.abs(frame[i + 2] - ref[i + 2]) > LOCK.changed;
-  };
+  const w = grid.w;
+  let tone = lockTone(frame, ref, grid, open);
+  const target = (p, ch) => Math.min(255, Math.max(0, ref[p * 3 + ch] + tone[Math.floor(p / w / grid.tile) * 3 + ch])),
+    changed = (p) => {
+      const i = p * 3;
+      return Math.abs(frame[i] - target(p, 0)) + Math.abs(frame[i + 1] - target(p, 1)) + Math.abs(frame[i + 2] - target(p, 2)) > LOCK.changed;
+    };
+  const body = grid.tile / 2, around = [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1];
   for (let again = true; again; ) {
     again = false;
     grid.borders.forEach((b, c) => {
       if (open[c]) return;
-      let touch = 0;
-      for (let k = 0; k < b.length && touch < LOCK.touch; k += 2 + b[k + 1]) {
+      const hit = new Set();
+      for (let k = 0; k < b.length; k += 2 + b[k + 1]) {
         let entry = false;
         for (let j = 0; j < b[k + 1] && !entry; j++) entry = b[k + 2 + j] === -1 || open[b[k + 2 + j]] === 1;
-        if (entry && changed(b[k])) touch++;
+        if (entry && changed(b[k])) hit.add(b[k]);
       }
-      if (touch >= LOCK.touch) open[c] = again = 1;
+      if (hit.size < body) return;
+      const seen = new Set(); // the largest 8-connected run of those pixels
+      for (const start of hit) {
+        if (seen.has(start)) continue;
+        let n = 0;
+        const stack = [start];
+        seen.add(start);
+        while (stack.length) {
+          const p = stack.pop();
+          n++;
+          for (const d of around) if (hit.has(p + d) && !seen.has(p + d)) seen.add(p + d), stack.push(p + d);
+        }
+        if (n >= body) return void (open[c] = again = 1);
+      }
     });
   }
+  tone = lockTone(frame, ref, grid, open);
   let restored = 0;
   grid.cells.forEach((pixels, c) => {
     if (open[c]) return;
     for (const p of pixels) {
-      if (!changed(p)) continue;
+      if (changed(p)) restored++;
       const i = p * 3;
-      frame[i] = ref[i];
-      frame[i + 1] = ref[i + 1];
-      frame[i + 2] = ref[i + 2];
-      restored++;
+      frame[i] = target(p, 0);
+      frame[i + 1] = target(p, 1);
+      frame[i + 2] = target(p, 2);
     }
   });
   return restored;
@@ -258,12 +354,17 @@ async function finishHere({ src, frameFile, maskFile, dst, settings, ffmpeg, sig
     return { ratio, restored: 0, opened: 0 };
   }
   // the reader submit used, now at the video's size: a video of another size than the first frame is not held
-  const held = await lockMaskPixels({ maskFile, width: W, height: H, ffmpeg, signal }),
+  const drawn = await decodePng({ file: maskFile, what: "鎖定遮罩", ffmpeg, signal }),
     size = W * H * 3;
+  if (drawn.width !== W || drawn.height !== H) throw Error(`鎖定遮罩 ${drawn.width}×${drawn.height} 和畫面 ${W}×${H} 不一樣大`);
   // the model's first frame (the reference every frame is held to) and the post the page sent, both at the video's size
   const ref = await run(ffmpeg, ["-v", "error", "-noautorotate", "-i", src, "-vf", TO_RGB, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], signal).done,
-    post = await run(ffmpeg, ["-v", "error", "-i", frameFile, "-vf", `scale=${W}:${H}:flags=area`, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], signal).done;
-  if (ref.length !== size || post.length !== size) throw Error("讀不到第一格畫面");
+    sent = await run(ffmpeg, ["-v", "error", "-i", frameFile, "-vf", `scale=${W}:${H}:flags=area`, "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], signal).done;
+  if (ref.length !== size || sent.length !== size) throw Error("讀不到第一格畫面");
+  // mask and post moved to where the model put the post (register), the mask then held as at submit (lockPixels)
+  const at = register(ref, sent, W, H),
+    held = lockPixels(warp(Buffer.from(drawn.gray), W, H, at, 1), W, H),
+    post = warp(sent, W, H, at, 3);
   const off = firstFrameError(ref, post, held);
   if (off > LOCK.sameFirstFrame) throw Error(`模型影片的第一格不是送出的貼文（差異 ${Math.round(off)}），未鎖定文字`);
   const grid = lockGrid(held, W, H),
@@ -359,4 +460,4 @@ if (!isMainThread && workerData?.breakoutFinish) {
     .finally(() => parentPort.close());
 }
 
-module.exports = { prepare, finish, finishHere, fileRatio, firstFrameError, lockFrame, lockGrid, lockPixels, lockMaskPixels, decodePng, readMask, pngSize, maskPath, LOCK, LOCK_MAX_AREA, MASK_MAX_BYTES, FINISH_TIMEOUT_MS };
+module.exports = { prepare, finish, finishHere, fileRatio, firstFrameError, register, warp, lockFrame, lockGrid, lockPixels, lockMaskPixels, decodePng, readMask, pngSize, maskPath, LOCK, LOCK_MAX_AREA, MASK_MAX_BYTES, FINISH_TIMEOUT_MS };

@@ -79,7 +79,9 @@ function parse(b: Body | null): Parsed | string {
   const provider = t?.provider ?? "edge", voice = t?.voice ?? "";
   if (!t || (provider !== "edge" && provider !== "openai") || typeof voice !== "string" || !VOICE.test(voice)) return "invalid tts";
   let intro: Parsed["intro"] = null, bookends: Parsed["bookends"] = null;
-  if (obj(b.intro)?.kind !== undefined || b.outro !== undefined) {
+  // A transition alone (no 片頭／片尾) still joins the shots (video-service _xfade_scenes; operator 2026-11-30).
+  const transitionOnly = b.intro === undefined && b.outro === undefined && typeof b.transition === "string" && Transitions.wire(b.transition) !== "none";
+  if (obj(b.intro)?.kind !== undefined || b.outro !== undefined || transitionOnly) {
     const i = b.intro === undefined ? null : bookend(b.intro), o = b.outro === undefined ? null : bookend(b.outro);
     if (typeof i === "string") return i;
     if (typeof o === "string") return o;

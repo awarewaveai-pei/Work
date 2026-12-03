@@ -2,7 +2,8 @@
 
 // Which road a text AI job takes (plan K6): four visible buttons, each a chain that always ends on the API. A subscription
 // segment that is offline or out of allowance is only reported, never greyed out: the chain skips it by itself.
-// The subscriptions are the owner's alone (I1): anyone else gets 403 from the state route and sees one fixed "API only" button.
+// The subscriptions are the owner's alone (I1): `owner` comes from the server page (lib/tarot/subscription-owner.ts); anyone
+// else sees one fixed "API only" button and the state route is never asked (it would answer 403 anyway).
 import { useEffect, useState } from "react";
 import { CodexLaptopButton } from "@/app/CodexLaptopButton";
 import { SUB_CLAUDE_MODEL_IDS, SUB_CODEX_MODEL_IDS, SUB_TEXT_COST_LABEL, SUB_TEXT_MODELS, isSubTextModel, type ChainChoice, type TextChain } from "@/lib/ai/text-model-options";
@@ -51,19 +52,21 @@ const btn = (on: boolean): React.CSSProperties => ({
 const row: React.CSSProperties = { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" };
 const note: React.CSSProperties = { color: "var(--text-muted)", fontSize: 12 };
 
-export default function TextChainButtons({ chain, claudeModel, codexModel, onChange, lane, disabled = false }: ChainChoice & {
+export default function TextChainButtons({ chain, claudeModel, codexModel, onChange, lane, owner, disabled = false }: ChainChoice & {
   onChange: (next: ChainChoice) => void;
   lane: "owner" | "schedule";
+  owner: boolean;
   disabled?: boolean;
 }) {
-  // Safe default = the fixed 只用 API screen. Only a 200 with ok swaps in the full buttons; 403 = not the owner (no
-  // subscription wording at all, no more polling). Any other failure (401, 5xx, network) keeps the last good state and
+  // Safe default = the fixed 只用 API screen. Only a 200 with ok swaps in the full buttons; 403 = the session is no longer
+  // the owner's (no subscription wording at all, no more polling). Any other failure (401, 5xx, network) keeps the last good state and
   // says it is unreadable; with no good state yet that is the API-only screen.
   const [state, setState] = useState<WorkerState | "denied" | null>(null);
   const [unreadable, setUnreadable] = useState(false);
 
   // The laptop worker can start after the page opened: re-read every POLL_MS while visible, at once when it turns visible.
   useEffect(() => {
+    if (!owner) return;
     let live = true;
     let denied = false;
     let ctl: AbortController | null = null;
@@ -92,9 +95,9 @@ export default function TextChainButtons({ chain, claudeModel, codexModel, onCha
       document.removeEventListener("visibilitychange", onVisible);
       ctl?.abort();
     };
-  }, [lane]);
+  }, [lane, owner]);
 
-  if (state === null || state === "denied") {
+  if (!owner || state === null || state === "denied") {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         <div style={row}>
@@ -157,7 +160,7 @@ export default function TextChainButtons({ chain, claudeModel, codexModel, onCha
         return (
           <div key={tool} style={note}>
             {name}：{text}
-            {text === COPY.offline.owner && <CodexLaptopButton variant="page" />}
+            {text === COPY.offline.owner && <CodexLaptopButton owner variant="page" />}
           </div>
         );
       })}

@@ -1,7 +1,7 @@
 // A site's publish mode (AUTO_CONTENT plan D1, I5) changes only through its own PATCH field, staff only: a whole-defaults
 // save from a page opened before the mode changed keeps the stored mode, and a save that races a mode switch is refused.
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { aiPicksTopics, autoPublishes } from "@/lib/content/brand-voice";
+import { aiPicksTopics, autoPublishes, externalDailyCount, externalIntakeOn } from "@/lib/content/brand-voice";
 
 const ORG = vi.hoisted(() => "11111111-1111-4111-8111-111111111111");
 const db = vi.hoisted(() => ({ stored: {} as Record<string, unknown>, updated: [] as Record<string, unknown>[], filters: [] as unknown[][], raced: false }));
@@ -107,5 +107,24 @@ describe("autoPublishes", () => {
       expect(autoPublishes({ publishMode: v as never })).toBe(false);
     }
     expect(autoPublishes(undefined)).toBe(false);
+  });
+});
+
+describe("GPT intake switch and daily count (S3)", () => {
+  it("old data reads as off and 1 a day", () => {
+    expect(externalIntakeOn({})).toBe(false);
+    expect(externalDailyCount({})).toBe(1);
+    expect(externalDailyCount({ externalDailyCount: 11 })).toBe(1);
+  });
+
+  it("each is its own staff field; a count outside 1-10 is refused and writes nothing", async () => {
+    expect((await edit({ externalIntake: true })).status).toBe(200);
+    expect(written()).toEqual({ tone: "Warm", publishMode: "human_review", externalIntake: true });
+    expect((await edit({ externalDailyCount: 4 })).status).toBe(200);
+    expect(written()).toMatchObject({ externalDailyCount: 4 });
+    db.updated = [];
+    for (const n of [0, 11, 2.5, "3"]) expect((await edit({ externalDailyCount: n })).status).toBe(400);
+    expect((await edit({ externalIntake: true }, client)).status).toBe(403);
+    expect(db.updated).toEqual([]);
   });
 });

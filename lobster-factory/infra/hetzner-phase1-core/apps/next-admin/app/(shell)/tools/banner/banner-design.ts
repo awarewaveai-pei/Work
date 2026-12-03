@@ -5,7 +5,7 @@ import { BANNER_COPY_VARIANTS, BANNER_DESIGN_COPY_VARIANTS } from "@/lib/script-
 import { AI_TEXT_MODELS, type AiTextModel } from "@/lib/ai/text-model-options";
 import { textCallCostUsd, toolCostUsd, usdToNtd } from "@/lib/ai/cost-calculator";
 import { PRESETS, type CopyVariant, type PresetKey, type State } from "./banner-state";
-import { COMPOSITION } from "./composition";
+import { COMPOSITION, textPosOf, type TextPos } from "./composition";
 
 /** The models offered on the banner's AI buttons (operator 2026-11-26). Defaults from the bake-off on production
  *  (ai_call_logs, same brief, 2026-11-26): 一鍵設計 stays Claude Opus 5.5. 生成文案 = Claude Sonnet 5.5 (operator 2026-11-26,
@@ -44,7 +44,7 @@ export function ntdLabel(v: number): string {
 /** What the AI decides for one size: intent only (where the words / product / badge / logo go). Sizes, positions and
  *  every pixel are the layout engine's (banner-layout.ts), so a position button always works on an AI design. */
 export interface LayoutPatch {
-  textPos?: "top" | "center" | "bottom";
+  textPos?: TextPos;
   textAlignH?: "left" | "center" | "right";
   productPos?: "center" | "left" | "right" | "bottom-right";
   badgePos?: "tl" | "tr";
@@ -60,7 +60,7 @@ export function sanitizeLayout(raw: unknown): LayoutPatch {
   if (!raw || typeof raw !== "object") return {};
   const r = raw as Record<string, unknown>;
   const out: LayoutPatch = {};
-  const tp = enumOf(r.textPos, ["top", "center", "bottom"] as const); if (tp) out.textPos = tp;
+  const tp = textPosOf(r.textPos); if (tp !== undefined) out.textPos = tp;
   const ta = enumOf(r.textAlignH, ["left", "center", "right"] as const); if (ta) out.textAlignH = ta;
   const pp = enumOf(r.productPos, ["center", "left", "right", "bottom-right"] as const); if (pp) out.productPos = pp;
   const bp = enumOf(r.badgePos, ["tl", "tr"] as const); if (bp) out.badgePos = bp;
@@ -161,7 +161,9 @@ function repairJson(s: string): string {
   }
   return out;
 }
-export type AiJson = { ok: true; value: unknown } | { ok: false; error: string };
+/** `refused` = the route's [ERROR] line came with no answer: the provider said no (balance, key, quota) -- asking again
+ *  only repeats it. */
+export type AiJson = { ok: true; value: unknown } | { ok: false; error: string; refused?: boolean };
 /** Parse the AI's answer: markers and code fences cut, the first complete object taken, common slips repaired. */
 export function parseAiJson(text: string): AiJson {
   let body = text;
@@ -172,7 +174,7 @@ export function parseAiJson(text: string): AiJson {
   }
   body = body.replace(/```(?:json)?/gi, "");
   const found = firstBalanced(body);
-  if (!found) return { ok: false, error: streamError || "no complete JSON object" };
+  if (!found) return streamError && !body.trim() ? { ok: false, error: streamError, refused: true } : { ok: false, error: streamError || "no complete JSON object" };
   for (const candidate of [found, repairJson(found)]) {
     try { return { ok: true, value: JSON.parse(candidate) }; } catch { /* try the repaired one */ }
   }
@@ -181,14 +183,16 @@ export function parseAiJson(text: string): AiJson {
 
 /** Ask, parse; an answer that does not parse is asked once more (same model, same fields). `raw` = the last answer text. */
 export async function askJsonWithRetry(call: () => Promise<string>, onRetry?: () => void):
-  Promise<{ ok: true; value: unknown; calls: number } | { ok: false; error: string; calls: number; raw: string }> {
+  Promise<{ ok: true; value: unknown; calls: number } | { ok: false; error: string; calls: number; raw: string; refused?: boolean }> {
   let raw = "";
   for (let calls = 1; calls <= 2; calls++) {
     if (calls === 2) onRetry?.();
     raw = await call();
     const parsed = parseAiJson(raw);
     if ("value" in parsed) return { ok: true, value: parsed.value, calls };
-    if (calls === 2) return { ok: false, error: "error" in parsed ? parsed.error : "JSON.parse failed", calls, raw };
+    const refused = "refused" in parsed && !!parsed.refused;
+    // a refusal (no answer, only the route's [ERROR]) is not asked again: the same call gets the same no
+    if (calls === 2 || refused) return { ok: false, error: "error" in parsed ? parsed.error : "JSON.parse failed", calls, raw, ...(refused ? { refused } : {}) };
   }
   return { ok: false, error: "unreachable", calls: 2, raw };
 }
@@ -208,7 +212,8 @@ export async function readAiStream(res: Response, onChunk?: (full: string) => vo
   return full + dec.decode();
 }
 /** The message after a retried answer still did not parse; the raw answer (first 2,000 characters) goes to the console. */
-export function aiFormatError(got: { error: string; calls: number; raw: string }, ntdPerCall: number): string {
+export function aiFormatError(got: { error: string; calls: number; raw: string; refused?: boolean }, ntdPerCall: number): string {
+  if (got.refused) return aiRefusal(got.error);
   console.error("[banner] AI answer did not parse:", got.error, got.raw.slice(0, 2000));
   return `AI 回傳格式錯誤（已重試一次），本次已計費${ntdLabel(ntdPerCall * got.calls)}`;
 }
@@ -316,6 +321,29 @@ export function extendPrompt(o: { scene: string; productArea: PicArea; textArea:
     PRODUCT_UNCHANGED + keepClear;
 }
 
+/** R4-L 對話調整: the candidate's own prompt (same scene, product and text areas) sent with the picked picture as the FIRST
+ *  reference (the product photo SECOND) and the operator's one sentence as the only change. */
+export function refinePrompt(o: { base: string; line: string; product: boolean }): string {
+  return `${o.base} The FIRST reference image is the approved picture of this scene${o.product ? "; the SECOND is the product photo" : ""}. ` +
+    `Redraw it as the same 16:9 picture with ONE change, as the client asked: "${o.line.trim()}". ` +
+    `Keep everything else the same -- the setting, surfaces, props, the product's position and size, the clear text area; no text, no letters, no logos.`;
+}
+
 /** AI 一鍵設計's scene choice: how many pictures it draws (operator 2026-11-27: pick one of several; default 3). */
 export const SCENE_COUNTS = [1, 2, 3] as const;
 export const DEFAULT_SCENE_COUNT = 3;
+
+/** The provider refused before answering (production 2026-11-30: Anthropic 「credit balance is too low」 shown as
+ *  「AI 回傳格式錯誤…已計費」): its reason in plain words. Nothing was generated, so nothing was billed -- except a
+ *  timeout, whose own message says what was kept. */
+export function aiRefusal(full: string): string {
+  // "<subscription skipped> || <API error>" (BannerStudioStaff): the subscription's reason first
+  const cut = full.indexOf(" || ");
+  if (cut >= 0) return `訂閱沒走成（${full.slice(0, cut)}），改走 API 也不行：${aiRefusal(full.slice(cut + 4))}`;
+  const msg = full;
+  if (/credit balance/i.test(msg)) return "Claude API 帳戶餘額不足（要到 Anthropic 儲值），這次未計費。可改用上面的訂閱走法。";
+  if (/insufficient_quota|billing_hard_limit/i.test(msg)) return "OpenAI API 帳戶額度用完（要到 OpenAI 加額度），這次未計費。可改用上面的訂閱走法。";
+  if (/超過 \d+ 秒/.test(msg)) return msg;
+  if (msg.startsWith("訂閱沒能完成")) return `${msg}，這次未計費。`;
+  return `AI 服務拒絕了這次請求（${msg.slice(0, 160)}），這次未計費。`;
+}

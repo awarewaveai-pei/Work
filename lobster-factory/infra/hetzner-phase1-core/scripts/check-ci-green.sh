@@ -63,13 +63,15 @@ verdict() {
       const list = (push.match(/^    paths:\n((?:^      .*\n|^\s*\n)*)/m) || [, ""])[1];
       for (const m of list.matchAll(/^      - \x27([^\x27]+)\x27\s*$/gm)) console.log(":(glob)" + m[1]);
     });' <<<"$wf_text")
-  body="$(curl -sS -m 20 -H "Accept: application/vnd.github+json" "$API/repos/$slug/actions/workflows/$wf/runs?branch=main&per_page=30")" \
+  # Unfiltered: every filtered list (branch=, event=, head_sha=) lagged a finished run by 30+ min (2026-12-03, f13c23fc0)
+  # while this one had it. main is kept by head_branch below; 100 (the API maximum) so PR runs cannot crowd main out.
+  body="$(curl -sS -m 20 -H "Accept: application/vnd.github+json" "$API/repos/$slug/actions/workflows/$wf/runs?per_page=100")" \
     || { echo "ci-gate: cannot reach GitHub for $wf" >&2; return 2; }
   runs="$(node -e '
     let s = ""; process.stdin.on("data", (d) => (s += d)).on("end", () => {
       let j; try { j = JSON.parse(s); } catch { j = {}; }
       if (!Array.isArray(j.workflow_runs)) { console.error(String(j.message || "not a run list").slice(0, 200)); process.exit(1); }
-      for (const r of j.workflow_runs) console.log([r.status, r.conclusion || "-", r.head_sha, r.html_url].join("\t"));
+      for (const r of j.workflow_runs) if (r.head_branch === "main") console.log([r.status, r.conclusion || "-", r.head_sha, r.html_url].join("\t"));
     });' <<<"$body" 2>&1)" || { echo "ci-gate: GitHub did not list runs of $wf: $runs" >&2; return 2; }
   while IFS=$'\t' read -r status conclusion sha url; do
     [[ -n "$sha" ]] || continue

@@ -1,5 +1,5 @@
-// 破框貼文動畫 (tool "breakout"): (1) its model list keeps only models whose image is the first frame and drops
-// Chinese-origin rows; (2) the prompt always carries the stay-still instruction; (3) the price the page shows is the amount
+// 破框貼文動畫 (tool "breakout"): (1) its model list keeps only models whose image is the first frame (Seedance 2.0 Mini
+// and Kling 4.0 Flash since W12; the Chinese-origin filter is gone with the rule); (2) the prompt always carries the stay-still instruction; (3) the price the page shows is the amount
 // the job is charged. Pure node, fake provider fetch only (no real call, no browser).
 const assert = require("node:assert/strict"), path = require("node:path"), vm = require("node:vm"), fs = require("node:fs");
 const { isolatedServer } = require("./isolated-server.cjs");
@@ -28,14 +28,23 @@ function greyPng(w, h, { fill = 0, method = 0 } = {}) {
 
 // 1. model list
 const env = { REPLICATE_API_TOKEN: "test-only", GEMINI_API_KEY: "test-only" };
-const real = generationPolicy.videoModels(env), kept = rules.eligible(real);
-assert(kept.length > 0, "no eligible model");
-assert(kept.every((m) => m.firstFrame === true), "a kept model does not take a first frame");
-assert(!kept.some((m) => m.id === "gemini-omni-1.2-flash"), "Gemini Omni (image = reference, not frame 1) kept");
-const fake = (id, extra = {}) => ({ id, label: id, vendor: "X/Replicate", provider: "Replicate", model: "x/" + id, durations: [5], firstFrame: true, ...extra });
-const chinese = [fake("kling-v2-1"), fake("a", { label: "Seedance 1 Pro", vendor: "ByteDance/Replicate" }), fake("hailuo-02"), fake("b", { model: "minimax/video-01" }), fake("wan-2.2-i2v"), fake("c", { label: "Vidu Q1" }), fake("d", { model: "tencent/hunyuan-video" })];
-assert.deepEqual(rules.eligible([...chinese, fake("runway-x"), fake("no-frame", { firstFrame: false })]).map((m) => m.id), ["runway-x"]);
-console.log("PASS 模型清單：只留首幀模型（" + kept.map((m) => m.id).join("、") + "），中國模型與非首幀模型排除");
+// W14 (operator 2026-11-30): 破框 = Gemini Omni, Seedance 2.0 Fast, Seedance 2.0 Mini; Kling 4.0 Flash left it. Each model
+// declares it (breakout); Seedance 2.0 Fast declares it is only for 破框 (onlyFor) and is in no other list.
+const general = generationPolicy.videoModels(env), kept = rules.eligible(generationPolicy.toolVideoModels(env, "breakout"));
+assert.deepEqual(kept.map((m) => m.id).sort(), ["gemini-omni-1.2-flash", "seedance-2-0-fast", "seedance-2-0-mini"], "breakout models: " + kept.map((m) => m.id));
+for (const m of kept) assert.ok(m.breakoutNote, "破框按鈕沒有特色說明：" + m.id); // operator 2026-11-30
+assert.deepEqual(general.map((m) => m.id).sort(), ["gemini-omni-1.2-flash", "kling-v4-flash", "seedance-2-0-mini"], "other tools' list changed: " + general.map((m) => m.id));
+assert.equal(generationPolicy.capabilities(env, {}).videoModels.some((m) => m.id === "seedance-2-0-fast"), false, "Seedance 2.0 Fast offered outside 破框");
+assert.notEqual(generationPolicy.videoModelOf({ type: "video", settings: { model: "seedance-2-0-fast" } }, env).id, "seedance-2-0-fast", "a non-破框 job ran Seedance 2.0 Fast");
+assert.equal(generationPolicy.videoModelOf({ type: "video", operation: "breakout", settings: { model: "seedance-2-0-fast" } }, env).id, "seedance-2-0-fast");
+const fake = (id, extra = {}) => ({ id, label: id, vendor: "X/Replicate", provider: "Replicate", model: "x/" + id, durations: [5], breakout: true, ...extra });
+assert.deepEqual(rules.eligible([fake("kling-v2-1"), fake("no", { breakout: false }), fake("frame-only", { breakout: undefined, firstFrame: true })]).map((m) => m.id), ["kling-v2-1"]);
+// an old 破框 job on Kling (a retry): runs the breakout replacement and says so
+const oldKling = generationPolicy.replaceRetired({ type: "video", operation: "breakout", settings: { model: "kling-v4-flash", duration: 5, audio: "有聲" } }, env);
+assert.equal(oldKling.input.settings.model, generationPolicy.capabilities(env, {}).retiredReplacements.breakout);
+assert.match(oldKling.notice, /^Kling 4\.0 Flash 不再用於破框，已改用 /);
+assert.equal(generationPolicy.replaceRetired({ type: "video", settings: { model: "kling-v4-flash", duration: 5 } }, env), null, "Kling replaced outside 破框");
+console.log("PASS 模型清單：破框＝" + kept.map((m) => m.id).join("、") + "（模型自己宣告）；Seedance 2.0 Fast 不出現在其他工具；舊 Kling 破框任務換成破框替代模型並提示");
 
 // 2. prompt
 for (const layout of Object.keys(rules.LAYOUTS))
@@ -46,7 +55,8 @@ for (const layout of Object.keys(rules.LAYOUTS))
   }
 assert.throws(() => rules.prompt("   ", { layout: "burst" }), /主角/);
 assert(rules.prompt("鯊".repeat(500), {}).includes("— " + "鯊".repeat(rules.SUBJECT_MAX) + " —"), "subject not capped at SUBJECT_MAX");
-// the whole prompt stays within the model's limit (Runway: 1000), counted in UTF-16 units, for any subject and layout
+// the whole prompt stays within the strictest model limit (Seedance: 4000), counted in UTF-16 units, for any subject and layout
+assert.equal(rules.PROMPT_MAX, 4000);
 for (const layout of Object.keys(rules.LAYOUTS))
   for (const subject of ["一".repeat(500), "👨‍👩‍👧".repeat(500), "a".repeat(500)])
     assert(rules.prompt(subject, { layout }).length <= rules.PROMPT_MAX, `${layout}: prompt over ${rules.PROMPT_MAX}`);
@@ -87,11 +97,12 @@ console.log("PASS 提示詞：兩種版面、任何主角文字都帶「貼文�
 }
 console.log("PASS 貼文文字：換行與「…」不切斷組合 emoji；跨行的 #標籤每一段都上色");
 
-// 2b. 鎖定貼文文字 (backend/breakout.cjs lockFrame on lockGrid): one 40x10 row (cells 16 | 16 | 8 wide), white post; the
-// row's edges are the frame edge (where a subject can come from), the edges between its cells are not.
+// 2b. 鎖定貼文文字 (backend/breakout.cjs lockFrame on lockGrid): one 72x10 row (cells 16 | 16 | 16 | 16 | 8 wide), white
+// post; the row's edges are the frame edge (where a subject can come from), the edges between its cells are not. The row
+// is one band: its tone is the median of its held pixels, so the subject covers under half of it, as in a real frame.
 const breakout = require("../backend/breakout.cjs");
 {
-  const W = 40, Hh = 10, BLACK = [0, 0, 0], GREY = [128, 128, 128], RED = [220, 40, 40];
+  const W = 72, Hh = 10, BLACK = [0, 0, 0], GREY = [128, 128, 128], RED = [220, 40, 40];
   const img = (paint) => {
     const b = Buffer.alloc(W * Hh * 3, 255);
     for (let y = 0; y < Hh; y++) for (let x = 0; x < W; x++) { const c = paint(x, y); if (c) b.set(c, (y * W + x) * 3); }
@@ -100,7 +111,7 @@ const breakout = require("../backend/breakout.cjs");
   const digits = (x0, c = BLACK) => (x, y) => (x >= x0 && x < x0 + 4 && y >= 3 && y < 7 ? c : null);
   const ref = img(digits(4)); // the first frame's "1,286"
   const grid = breakout.lockGrid(new Uint8Array(W * Hh).fill(1), W, Hh, 16), fresh = () => new Uint8Array(grid.cells.length);
-  assert.deepEqual(grid.cells.map((c) => c.length), [160, 160, 80]);
+  assert.deepEqual(grid.cells.map((c) => c.length), [160, 160, 160, 160, 80]);
   // drift: the model moved the digits (old spot blank, new spot black) -> both put back
   const drift = img(digits(10));
   assert(breakout.lockFrame(drift, ref, grid, fresh()) > 0);
@@ -110,14 +121,14 @@ const breakout = require("../backend/breakout.cjs");
   breakout.lockFrame(soft, ref, grid, fresh());
   assert.deepEqual(soft, ref, "softened drifting digits not restored");
   // the subject entering the row opens the cell it reaches; the digits' cell stays held
-  const edge = img((x, y) => (x >= 34 ? RED : digits(4)(x, y))), before = Buffer.from(edge), edgeOpen = fresh();
+  const edge = img((x, y) => (x >= 66 ? RED : digits(4)(x, y))), before = Buffer.from(edge), edgeOpen = fresh();
   breakout.lockFrame(edge, ref, grid, edgeOpen);
   assert.deepEqual(edge, before, "a subject entering the row was erased");
-  assert.deepEqual([...edgeOpen], [0, 0, 1]);
+  assert.deepEqual([...edgeOpen], [0, 0, 0, 0, 1]);
   // the subject over most of the row (the burst): those cells show the video from then on, even if text later drifts there
   const over = img((x) => (x < 30 ? RED : null)), opened = fresh(), copy = Buffer.from(over);
   breakout.lockFrame(over, ref, grid, opened);
-  assert.deepEqual([...opened], [1, 1, 0]);
+  assert.deepEqual([...opened], [1, 1, 0, 0, 0]);
   assert.deepEqual(over, copy, "the burst over the like bar was painted over");
   const later = img(digits(10));
   breakout.lockFrame(later, ref, grid, opened);
@@ -183,17 +194,19 @@ const fetchImpl = async (url, init = {}) => {
   }
   if (url.endsWith("/predictions/pred-b")) return Response.json({ id: "pred-b", status: "succeeded", output: "https://replicate.delivery/x/out.mp4" });
   if (url === "https://replicate.delivery/x/out.mp4") return new Response(Buffer.from("fake-mp4"));
+  if (url.startsWith("https://generativelanguage.googleapis.com/")) return Response.json(init.method === "POST" ? { id: "g-b" } : { id: "g-b", status: "in_progress" });
   throw Error("unexpected provider url " + url);
 };
 (async () => {
-  const { base } = await isolatedServer("vw-breakout-", { fetchImpl, env: { REPLICATE_API_TOKEN: "test-only" } });
+  const { base } = await isolatedServer("vw-breakout-", { fetchImpl, env: { REPLICATE_API_TOKEN: "test-only", GEMINI_API_KEY: "test-only" } });
   const call = async (route, body) => {
     const r = await fetch(base + "/api/vw" + route, { method: body ? "POST" : "GET", headers: { "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
     return { status: r.status, body: await r.json() };
   };
   const caps = (await call("/capabilities")).body, frame = "data:image/png;base64," + png.toString("base64");
   const job = (m, extra = {}) => ({ type: "video", operation: "breakout", prompt: "鯊魚衝出來", referenceMode: "first", references: { firstFrame: [{ url: frame, type: "image/png" }] }, settings: { model: m.id, duration: rules.seconds(m), ratio: "9:16", outputRatio: "9:16", quality: "720p", layout: "burst", ...extra } });
-  for (const m of rules.eligible(caps.videoModels).filter((m) => m.available)) {
+  // Gemini is billed by usage (its button says 約); its submit is checked below, the exact charge rule here
+  for (const m of rules.eligible(caps.toolVideoModels.breakout).filter((m) => m.available && !m.estimate)) {
     const seconds = rules.seconds(m), shown = Math.round(Models.usd(m, seconds) * 1e6) / 1e6; // the ledger's rounding
     assert.equal(shown, videoUsd(m.id, seconds), m.id + ": page price differs from the charge rule");
     const sent = await call("/generations", job(m));
@@ -208,7 +221,7 @@ const fetchImpl = async (url, init = {}) => {
     assert.equal(text, page.window.VideoWorkbenchMoney(done.result.origin.costUsd, caps), m.id + ": NT$ shown differs from NT$ of the charge");
   }
   // order: cheapest first by the server's published price; a price change reorders by itself
-  const ordered = rules.byPrice(rules.eligible(caps.videoModels));
+  const ordered = rules.byPrice(rules.eligible(caps.toolVideoModels.breakout));
   const prices = ordered.map((m) => videoUsd(m.id, rules.seconds(m)));
   assert.deepEqual(prices, [...prices].sort((a, b) => a - b), "models not cheapest first: " + ordered.map((m) => m.id));
   const cheapest = ordered[0], dearest = ordered.at(-1);
@@ -216,7 +229,14 @@ const fetchImpl = async (url, init = {}) => {
   assert.equal(repriced[0].id, dearest.id, "a price change did not reorder the list");
   console.log("PASS 模型順序：依伺服器公布價格由低到高（" + ordered.map((m) => m.id).join(" < ") + "）；改價後自動重排");
   // refused before any provider call: a length other than the model's breakout length, a non-9:16 model ratio
-  const runway = caps.videoModels.find((m) => m.id === "runway-gen4-turbo");
+  const runway = caps.videoModels.find((m) => m.id === "seedance-2-0-mini"), gemini = caps.toolVideoModels.breakout.find((m) => m.id === "gemini-omni-1.2-flash");
+  // Gemini Omni takes the post as its one picture (no first frame): accepted at its own breakout length (6 s); 靜音 on it is
+  // refused before any call (it always has sound)
+  assert.equal(rules.seconds(gemini), 6);
+  assert.equal((await call("/generations", job(gemini))).status, 202, "Gemini breakout refused");
+  assert.equal((await call("/generations", job(gemini, { audio: "靜音" }))).status, 400, "Gemini 靜音 accepted");
+  assert.match(Models.priceText(gemini, 6, 1, caps), /^約 NT\$/, "Gemini price not marked 約");
+  assert.equal((await call("/generations", job(runway, { audio: "靜音" }))).status, 202, "Seedance 靜音 refused");
   assert.equal((await call("/generations", job(runway, { duration: 10 }))).status, 400);
   assert.equal((await call("/generations", job(runway, { ratio: "16:9" }))).status, 400);
   // the top-level duration is what runs and is charged (critic M1); text after the stay-still instruction (m1)
@@ -227,6 +247,39 @@ const fetchImpl = async (url, init = {}) => {
   assert.equal((await call("/generations", job(runway, { outputRatio: "16:9", ratio: "16:9" }))).status, 202, "16:9 refused");
   assert.equal((await call("/generations", job(runway, { outputRatio: "16:9" }))).status, 400, "16:9 accepted at the 9:16 model ratio");
   console.log("PASS 價格：頁面顯示金額＝任務實際記帳金額（每個可用模型）；錯的長度／比例在送出前擋下；4:5 可送出");
+  // W12 (Codex 0c565700 F1): a draft saved on a removed model (all of them made no sound) opens 無聲 on the server's silent
+  // breakout replacement and says so once; the job it sends is 靜音. Run in a bare context with the page's helpers stubbed.
+  {
+    page.window.VideoWorkbench = { capabilities: caps };
+    const notes = [], ui = vm.createContext({ values: { breakoutModel: "luma-ray-3-2" }, files: {}, saveDraft() {}, esc: String, wfChoice: () => "", wfField: () => "", wfButton: () => "", btn: () => "", chooser: () => "", wfWrap: (t, h) => h,
+      VideoWorkbench: { capabilities: caps, notify: (s) => notes.push(s) }, VideoWorkbenchVideoModels: Models, VideoWorkbenchBreakout: rules });
+    ui.wfDefaults = (d) => { for (const [k, v] of Object.entries(d)) if (ui.values[k] === undefined) ui.values[k] = v; };
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "../scripts/tools-breakout.js"), "utf8"), ui);
+    const html = ui.toolBreakoutScreen({});
+    assert.equal(caps.retiredReplacements.breakoutMute, "seedance-2-0-mini");
+    assert.deepEqual([ui.values.breakoutModel, ui.values.breakoutMute], ["seedance-2-0-mini", true], "old silent draft did not stay 無聲 on Seedance");
+    assert.deepEqual(notes, ["Luma Ray 3.2 已停止服務，已改用 Seedance 2.0 Mini（無聲）"]);
+    assert.match(html, /class="btn small selected" data-flow-action="breakout-audio:0"/, "無聲 not shown as chosen");
+    assert.equal(vm.runInContext("toolBreakoutMuted(toolBreakoutModel())", ui), true);
+    ui.toolBreakoutScreen({});
+    assert.equal(notes.length, 1, "the replacement was said twice");
+  }
+  // W14: a draft saved on Kling 4.0 Flash (left 破框 2026-11-30, had sound) moves to the breakout replacement, keeps its
+  // sound, says so once; every model button carries this run's NT$ price
+  {
+    const notes = [], ui = vm.createContext({ values: { breakoutModel: "kling-v4-flash" }, files: {}, saveDraft() {}, esc: String, wfChoice: () => "", wfField: () => "", wfButton: () => "", btn: () => "", chooser: () => "", wfWrap: (t, h) => h,
+      VideoWorkbench: { capabilities: caps, notify: (s) => notes.push(s) }, VideoWorkbenchVideoModels: Models, VideoWorkbenchBreakout: rules });
+    ui.wfDefaults = (d) => { for (const [k, v] of Object.entries(d)) if (ui.values[k] === undefined) ui.values[k] = v; };
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "../scripts/tools-breakout.js"), "utf8"), ui);
+    const html = ui.toolBreakoutScreen({}), to = caps.toolVideoModels.breakout.find((m) => m.id === caps.retiredReplacements.breakout);
+    assert.deepEqual([ui.values.breakoutModel, !!ui.values.breakoutMute], [to.id, false], "old Kling draft not moved with its sound");
+    assert.deepEqual(notes, ["Kling 4.0 Flash 不再用於破框，已改用 " + to.label]);
+    const buttons = [...html.matchAll(/data-flow-choice="breakoutModel" data-flow-value="([^"]+)"[^>]*>([^<]*)</g)];
+    assert.deepEqual(buttons.map((b) => b[1]).sort(), ["gemini-omni-1.2-flash", "seedance-2-0-fast", "seedance-2-0-mini"]);
+    for (const [, id, text] of buttons) assert.match(text, id.startsWith("gemini") ? /· 約 NT\$[\d.]+$/ : /· NT\$[\d.]+$/, id + " button has no price: " + text);
+    assert.equal(Models.rerunModel(caps, { operation: "breakout", settings: { model: "kling-v4-flash" } }), to.id, "a Kling breakout retry is priced as Kling");
+  }
+  console.log("PASS 舊破框草稿（已移除的無聲模型）：換成 Seedance 並保持無聲、只提示一次；Kling 草稿換成破框替代模型、保留聲音、只提示一次；每顆模型按鈕都有價錢");
 
   // Finishing runs outside the status request (api.cjs finishBreakout). breakout.finish is swapped for one the test
   // releases (api.cjs calls it through the module object).
@@ -251,7 +304,7 @@ const fetchImpl = async (url, init = {}) => {
     try {
       const vendorUrls = [];
       const { base: b2 } = await isolatedServer("vw-breakout-stage-", { fetchImpl: (url, init) => (vendorUrls.push(url), fetchImpl(url, init)), env: { REPLICATE_API_TOKEN: "test-only" } });
-      const c2 = at(b2), runway2 = (await c2("/capabilities")).body.videoModels.find((m) => m.id === "runway-gen4-turbo");
+      const c2 = at(b2), runway2 = (await c2("/capabilities")).body.videoModels.find((m) => m.id === "seedance-2-0-mini");
       // 1. a status GET during a slow finish answers at once (stage finishing), and later shows the finished file
       // the lock mask travels as a data URL, is checked whole against the first frame before any vendor call, and is
       // kept as the job's own input file only while the job runs
@@ -294,7 +347,7 @@ const fetchImpl = async (url, init = {}) => {
       assert.equal(done.stage, undefined);
       assert.equal(done.finishing, undefined);
       assert.match(done.result.url, /^\/generated\/[a-f0-9-]+\.mp4$/);
-      assert.equal(done.result.origin.costUsd, 0.25, "the charge was lost on the way through finishing");
+      assert.equal(done.result.origin.costUsd, 0.45, "the charge was lost on the way through finishing");
       assert(fs.existsSync(runs[0].opts.maskFile), "the lock mask went before its job's record (a retry needs it)");
       // 2. cancel while finishing: no vendor call, the runner is stopped, the paid model file is delivered with a note
       const two = (await c2("/generations", job(runway2, { lock: { mask: mask1 } }))).body.id;
@@ -324,7 +377,7 @@ const fetchImpl = async (url, init = {}) => {
       const unlocked0 = await until(async () => (await c2("/generations/" + faded)).body, (v) => v.status === "succeeded");
       assert.match(unlocked0.result.note, /第一格不是送出的貼文.*未鎖定文字.*原始影片/);
       assert.equal(unlocked0.result.textLock, undefined);
-      assert.equal(unlocked0.result.origin.costUsd, 0.25, "the charge was lost when the lock was refused");
+      assert.equal(unlocked0.result.origin.costUsd, 0.45, "the charge was lost when the lock was refused");
       // 3. a restart resumes a finishing job; one whose model file is gone fails with a message
       const os = require("node:os"), dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "vw-breakout-restart-"));
       fs.mkdirSync(path.join(dataDir, "generated"));
@@ -333,7 +386,7 @@ const fetchImpl = async (url, init = {}) => {
         id, type: "video", status: "running", stage: "finishing", progress: 95, createdAt: new Date().toISOString(), providerId: "pred-b",
         video: { id: "runway-gen4-turbo", provider: "Replicate", model: "runwayml/gen4-turbo", seconds: 5 },
         input: { type: "video", operation: "breakout", prompt: "鯊魚", references: { firstFrame: [{ url: "/generated/f.png", type: "image/png" }] },
-          settings: { model: "runway-gen4-turbo", duration: 5, outputRatio: "9:16", ratio: "9:16", layout: "burst", lock: { stored: true } } },
+          settings: { model: "runway-gen4-turbo", duration: 5, outputRatio: "9:16", ratio: "9:16", layout: "burst", audio: "靜音", lock: { stored: true } } },
         finishing: { url: "/generated/" + file + ".mp4", origin: { kind: "ai_generated", costUsd: 0.25 } },
       });
       // a job's mask lives as long as its record: 101 finished records ahead of these two, the oldest one beyond the
@@ -359,8 +412,11 @@ const fetchImpl = async (url, init = {}) => {
       assert(!fs.existsSync(path.join(dataDir, "job-inputs", "done-0")), "a pruned job's mask stayed");
       assert(fs.existsSync(path.join(dataDir, "job-inputs", "done-100")), "a kept job's mask was removed");
       assert(fs.existsSync(path.join(dataDir, "job-inputs", "lost", "lock-mask.png")), "a failed job's mask went before its record");
+      // "lost" ran on Runway (removed in W12): its retry runs the cheapest breakout model, keeps its lock, and says so
       const rerun = await c3("/generations/lost/retry", {});
       assert.equal(rerun.status, 202, JSON.stringify(rerun.body));
+      assert.equal(rerun.body.notice, "Runway Gen-4 Turbo 已停止服務，已改用 Seedance 2.0 Mini");
+      assert.deepEqual([rerun.body.input.settings.model, rerun.body.input.settings.duration, rerun.body.input.settings.audio], ["seedance-2-0-mini", 5, "靜音"]);
       await until(async () => (await c3("/generations/" + rerun.body.id)).body, (v) => v.stage === "finishing");
       assert.equal(runs[5].opts.maskFile, path.join(dataDir, "job-inputs", rerun.body.id, "lock-mask.png"));
       assert.deepEqual(fs.readFileSync(runs[5].opts.maskFile), greyPng(1, 1), "the retry lost the lock");
@@ -525,6 +581,39 @@ const fetchImpl = async (url, init = {}) => {
     assert(!fs.existsSync(path.join(dir, "fade-out.mp4")), "a refused finish left a file");
     fs.rmSync(dir, { recursive: true, force: true });
   }
+  // A real vendor clip (tests/fixtures/breakout-seedance: job 159f9465, 2026-11-30, the breakout page, Seedance 2.0 Mini,
+  // the first 66 frames re-encoded; post.jpg = the first frame the page sent, mask.png = its lock mask). Seedance zooms the
+  // post 2%, greys the whole interface from frame 1 and redraws it: the avatar letter becomes a face, the heart turns red,
+  // the home icon is filled. None of that is a subject: every frame keeps the tool's avatar, heart and home icon, and the
+  // legs that come down over the action rows (frame 60) are shown as made.
+  {
+    const os = require("node:os"), { spawnSync } = require("node:child_process"), ffmpeg = require("ffmpeg-static");
+    const fx = path.join(__dirname, "fixtures", "breakout-seedance"), dir = fs.mkdtempSync(path.join(os.tmpdir(), "vw-breakout-seedance-"));
+    const done = await breakout.finish({ src: path.join(fx, "made.mp4"), frameFile: path.join(fx, "post.jpg"), maskFile: path.join(fx, "mask.png"),
+      dst: path.join(dir, "out.mp4"), settings: { outputRatio: "9:16" }, ffmpeg });
+    const decode = (file) => spawnSync(ffmpeg, ["-v", "error", "-i", file, "-vf", "scale=in_color_matrix=bt709:in_range=tv:out_range=pc", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], { maxBuffer: 512 << 20 }).stdout;
+    const W = 720, H = 1280, size = W * H * 3, made = decode(path.join(fx, "made.mp4")), out = decode(path.join(dir, "out.mp4"));
+    assert.equal(out.length, made.length, "frame count");
+    // mean colour of a (2r+1)^2 box at the video's own coordinates
+    const box = (buf, n, x, y, r) => {
+      const sum = [0, 0, 0];
+      for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) for (let c = 0; c < 3; c++) sum[c] += buf[n * size + ((y + j) * W + x + i) * 3 + c];
+      return sum.map((v) => v / (2 * r + 1) ** 2);
+    };
+    const red = ([r, g]) => r - g > 60, light = (p) => Math.min(...p) > 120, dark = (p) => Math.max(...p) < 110;
+    const AVATAR = [57, 44, 10], HEART = [42, 962, 4], HOME = [61, 1244, 4], LEGS = [360, 960, 6];
+    // the clip does what the test is about: the model redrew all three, and the legs are over the action row at frame 60
+    assert(!red(box(made, 30, ...AVATAR)) && red(box(made, 30, ...HEART)) && dark(box(made, 30, ...HOME)) && dark(box(made, 60, ...LEGS)), "fixture changed");
+    for (let n = 0; n < out.length / size; n++) {
+      assert(red(box(out, n, ...AVATAR)), `frame ${n}: the avatar is not the tool's letter`);
+      assert(light(box(out, n, ...HEART)) && !red(box(out, n, ...HEART)), `frame ${n}: the heart is not the tool's outline`);
+      assert(light(box(out, n, ...HOME)), `frame ${n}: the home icon is not the tool's outline`);
+    }
+    assert(dark(box(out, 60, ...LEGS)), "the legs over the action row were held back");
+    assert(done.opened > 0, "nothing opened");
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  console.log("PASS 實際 Seedance 影片：模型放大 2%、整層變灰、重畫頭像／愛心／首頁圖示都不算主角，成品每格是工具的版本；越過按讚列的腿照影片顯示");
   console.log("PASS 鎖定實片：真實編碼的影片裡，飄移在主角到之前還原；主角到哪一列，那一格當格就照影片顯示；沒碰到的格子一直鎖住；照片在動但沒有主角時，一格都不放行、照片也不被還原");
 })().catch((e) => {
   console.error(e);

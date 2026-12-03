@@ -39,6 +39,8 @@ function edFxCut(p, c) {
 function edFxModels(caps) {
   return VideoWorkbenchVideoModels.list(caps).filter((m) => m.available !== false);
 }
+// A model button: its name and the price of this regeneration on it (the length it would run for this cut).
+const edFxModelLabel = (m, cut, caps) => m.label + " · " + edFxPrice(m, edFxSeconds(m, cut?.need ?? 0), caps);
 function edFxModel(caps) {
   const rows = edFxModels(caps);
   return rows.find((m) => m.id === edFxUi.model) || rows[0] || null;
@@ -146,7 +148,7 @@ function edFxRegenHtml(p, c) {
   // Typing does not redraw the pane, so an empty prompt is refused on the click (fx-regen), not by disabling.
   const models = caps ? edFxModels(caps) : [],
     short = cut && seconds < cut.need - 0.01 ? `；${vm.label} 最長 ${seconds} 秒，後段會縮短` : "";
-  return `<p class="note">以播放頭這一格當首幀、照原提示詞重生，取代切點之後的部分。生成完成前時間軸不會改。</p><label class="ed-fx-field">提示詞<textarea class="text-input" rows="3" maxlength="2000" aria-label="重新生成提示詞" data-ed-fx="prompt" placeholder="沒有找到原提示詞，請輸入">${esc(prompt)}</textarea></label>${models.length > 1 ? `<h4>影片模型</h4>${edChoices("重新生成影片模型", "fx-model", vm.id, models.map((m) => m.id), (id) => models.find((m) => m.id === id).label)}` : ""}${vm ? `<h4>生成長度</h4>${edChoices("重新生成長度", "fx-seconds", String(seconds), vm.durations.map(String), (d) => d + " 秒")}` : ""}${cut ? `<p class="note" data-ed-fx-plan>首幀：素材第 ${cut.at.toFixed(2)} 秒；取代 ${edClockText(Timebase.toSeconds(cut.frame, p.timebase))} 到 ${edClockText(c.start + c.duration)}${short}。</p>` : ""}${block ? `<p class="note" data-ed-fx-block>${esc(block)}</p>` : ""}${edButton(`從這裡重新生成 · ${price || "價格未載入"}`, "fx-regen", !!block || edFxUi.busy, "video.motion")}`;
+  return `<p class="note">以播放頭這一格當首幀、照原提示詞重生，取代切點之後的部分。生成完成前時間軸不會改。</p><label class="ed-fx-field">提示詞<textarea class="text-input" rows="3" maxlength="2000" aria-label="重新生成提示詞" data-ed-fx="prompt" placeholder="沒有找到原提示詞，請輸入">${esc(prompt)}</textarea></label>${models.length > 1 ? `<h4>影片模型</h4>${edChoices("重新生成影片模型", "fx-model", vm.id, models.map((m) => m.id), (id) => edFxModelLabel(models.find((m) => m.id === id), cut, caps))}` : ""}${vm ? `<h4>生成長度</h4>${edChoices("重新生成長度", "fx-seconds", String(seconds), vm.durations.map(String), (d) => d + " 秒")}` : ""}${cut ? `<p class="note" data-ed-fx-plan>首幀：素材第 ${cut.at.toFixed(2)} 秒；取代 ${edClockText(Timebase.toSeconds(cut.frame, p.timebase))} 到 ${edClockText(c.start + c.duration)}${short}。</p>` : ""}${block ? `<p class="note" data-ed-fx-block>${esc(block)}</p>` : ""}${edButton(`從這裡重新生成 · ${price || "價格未載入"}`, "fx-regen", !!block || edFxUi.busy, "video.motion")}`;
 }
 // The frame under the playhead as a PNG in the library (free; the source's own picture, edits are applied on top
 // of the new clip as they were on the old one).

@@ -21,7 +21,7 @@ const BREAKOUT_ACCENT = "rgb(232,72,92)",
 
 // Cheapest first (shared/breakout-rules.js byPrice: the server's published rate x this tool's length).
 function toolBreakoutModels() {
-  return VideoWorkbenchBreakout.byPrice(VideoWorkbenchBreakout.eligible(VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities)));
+  return VideoWorkbenchBreakout.byPrice(VideoWorkbenchBreakout.eligible(VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities, "breakout")));
 }
 // The saved model while it can run, else the cheapest that can (price on every button, so cheapest is a safe default).
 function toolBreakoutModel() {
@@ -30,6 +30,8 @@ function toolBreakoutModel() {
   return runs.find((m) => m.id === values.breakoutModel) || runs[0] || rows[0] || null;
 }
 const toolBreakoutPrice = (m) => VideoWorkbenchVideoModels.priceText(m, VideoWorkbenchBreakout.seconds(m));
+// 無聲 = a model without sound, or the chosen model's sound switched off (canMute, values.breakoutMute); 靜音 is sent then.
+const toolBreakoutMuted = (vm) => !!vm && (!vm.audio || (!!values.breakoutMute && !!vm.canMute));
 
 // What each layout is, under its buttons, under the subject box and under the preview (one place for the wording).
 const BREAKOUT_LAYOUT_NOTES = {
@@ -83,9 +85,25 @@ function toolBreakoutScreen(t) {
   if (!VideoWorkbenchBreakout.OUTPUT_RATIOS.includes(values.breakoutRatio)) values.breakoutRatio = "9:16";
   const layout =BREAKOUT_LAYOUT[values.breakoutLayout] || "burst",
     notes = BREAKOUT_LAYOUT_NOTES[layout];
+  // A draft saved with a retired model (capabilities.retiredVideoModels): every removed model made no sound, so the draft
+  // stays 無聲 on the server's replacement for a silent breakout (retiredReplacements.breakoutMute), said once.
+  // A draft saved with a model that may no longer run 破框 (Kling 4.0 Flash, 2026-11-30; it had sound) keeps its 聲音 and
+  // moves to the server's breakout replacement, said once (generation-policy.cjs replaceRetired does the same for a job).
+  const caps = VideoWorkbench.capabilities, retired = caps?.retiredVideoModels?.[values.breakoutModel],
+    left = !retired && caps && VideoWorkbenchVideoModels.leftTool(caps, values.breakoutModel, "breakout");
+  if (retired) {
+    values.breakoutMute = true;
+    values.breakoutModel = caps.retiredReplacements?.breakoutMute ?? values.breakoutModel;
+    saveDraft();
+  } else if (left) {
+    values.breakoutModel = caps.retiredReplacements?.breakout ?? values.breakoutModel;
+    saveDraft();
+  }
   const rows = toolBreakoutModels(),
     vm = toolBreakoutModel(),
     seconds = vm ? VideoWorkbenchBreakout.seconds(vm) : 5;
+  if (retired && vm) VideoWorkbench.notify(retired + " 已停止服務，已改用 " + vm.label + (toolBreakoutMuted(vm) ? "（無聲）" : ""));
+  if (left && vm) VideoWorkbench.notify(left.label + " 不再用於破框，已改用 " + vm.label);
   const models = rows.length
     ? `<div class="flow-choices" role="group">${rows
         .map((m) => {
@@ -93,15 +111,16 @@ function toolBreakoutScreen(t) {
             s = VideoWorkbenchBreakout.seconds(m);
           return `<button type="button" class="btn small ${on ? "selected" : ""}" data-flow-choice="breakoutModel" data-flow-value="${esc(m.id)}" data-flow-multiple="false" aria-pressed="${on}"${m.available === false ? " disabled" : ""}>${esc(m.label)} · ${s} 秒 · ${esc(toolBreakoutPrice(m))}${m.available === false ? "（未啟用）" : ""}</button>`;
         })
-        .join("")}</div>${vm?.note ? `<p class="note">${esc(vm.note)}</p>` : ""}`
+        .join("")}</div>${vm?.breakoutNote || vm?.note ? `<p class="note">${esc(vm.breakoutNote || vm.note)}</p>` : ""}`
     : `<p class="note" role="status">${VideoWorkbench.capabilities ? "目前沒有能把貼文當第一格畫面的影片模型。" : "載入影片模型中…"}</p>`;
-  // 聲音: a choice only when the eligible models include both kinds; picking one picks a model of that kind.
-  const kinds = new Set(rows.filter((m) => m.available !== false).map((m) => !!m.audio));
+  // 聲音: a choice when the models that can run offer both (sound, and a model without it or that can switch it off).
+  const runs = rows.filter((m) => m.available !== false),
+    muted = toolBreakoutMuted(vm);
   const sound =
-    kinds.size > 1
-      ? `<label>聲音</label><div class="flow-choices" role="group">${[["生成音效", true], ["無聲", false]]
-          .map(([name, audio]) => `<button type="button" class="btn small ${!!vm?.audio === audio ? "selected" : ""}" data-flow-action="breakout-audio:${audio ? 1 : 0}" aria-pressed="${!!vm?.audio === audio}">${name}</button>`)
-          .join("")}</div>`
+    runs.some((m) => m.audio) && runs.some((m) => !m.audio || m.canMute)
+      ? `<label>聲音</label><div class="flow-choices" role="group">${[["生成音效", false], ["無聲", true]]
+          .map(([name, silent]) => `<button type="button" class="btn small ${muted === silent ? "selected" : ""}" data-flow-action="breakout-audio:${silent ? 0 : 1}" aria-pressed="${muted === silent}">${name}</button>`)
+          .join("")}</div>${vm?.audio && !vm.canMute ? `<p class="note">${esc(vm.label)} 的聲音關不掉；選「無聲」會換成可以關掉聲音的模型。</p>` : ""}`
       : `<label>聲音</label><p class="note">${vm?.audio ? "這個模型會生成音效。" : "無聲：目前能保留第一格畫面的模型都不產生聲音，要配樂可在完成後到剪輯加上。"}</p>`;
   const ready = files.image && vm && vm.available !== false && String(values.breakoutSubject || "").trim();
   const ratio = `<div class="flow-choices" role="group">${BREAKOUT_RATIOS.map(([v, name]) => {
@@ -210,14 +229,19 @@ function toolBreakoutCover(ctx, img, x, y, w, h) {
     sh = h / s;
   ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, w, h);
 }
-// Line icons, drawn at (x, y) top-left inside a box of size s.
+// The post's like heart is drawn liked (solid red), as a liked post looks.
+const BREAKOUT_LIKED = "rgb(255,48,64)";
+// Line icons, drawn at (x, y) top-left inside a box of size s; heart takes an optional fill colour.
 const toolBreakoutIcon = {
-  heart(ctx, x, y, s) {
+  heart(ctx, x, y, s, fill) {
     ctx.beginPath();
     ctx.moveTo(x + s / 2, y + s * 0.88);
     ctx.bezierCurveTo(x - s * 0.1, y + s * 0.45, x + s * 0.12, y - s * 0.02, x + s / 2, y + s * 0.25);
     ctx.bezierCurveTo(x + s * 0.88, y - s * 0.02, x + s * 1.1, y + s * 0.45, x + s / 2, y + s * 0.88);
-    ctx.stroke();
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    } else ctx.stroke();
   },
   bubble(ctx, x, y, s) {
     ctx.beginPath();
@@ -481,7 +505,7 @@ function toolBreakoutPostStacked(ctx, img, o, x, y, w, maxH, { measure = false, 
     mark(cy + 120 * k + captionH, 62 * k); // comments line
     const iy = cy + 22 * k,
       s = 40 * k;
-    toolBreakoutIcon.heart(ctx, x + pad, iy, s);
+    toolBreakoutIcon.heart(ctx, x + pad, iy, s, BREAKOUT_LIKED); // liked: solid red (operator 2026-11-30)
     toolBreakoutIcon.bubble(ctx, x + pad + 64 * k, iy, s);
     toolBreakoutIcon.send(ctx, x + pad + 128 * k, iy, s);
     toolBreakoutIcon.save(ctx, x + w - pad - s, iy, s);
@@ -576,7 +600,7 @@ function toolBreakoutPostColumn(ctx, img, o, x, y, w, maxH, { measure = false, p
     step = xStyle ? colW / 4 : 130 * k;
   order.forEach(([icon, count], i) => {
     const ix = colX + step * i;
-    toolBreakoutIcon[icon](ctx, ix, iy, s);
+    toolBreakoutIcon[icon](ctx, ix, iy, s, icon === "heart" ? BREAKOUT_LIKED : undefined);
     if (count !== null) {
       ctx.fillStyle = ink.sub;
       ctx.fillText(toolBreakoutCompact(count), ix + s + 10 * k, iy + s * 0.78);
@@ -775,7 +799,7 @@ async function toolBreakoutGenerate(button) {
         ratio: VideoWorkbenchBreakout.modelRatio(o.ratio),
         outputRatio: o.ratio,
         quality: "720p",
-        audio: vm.audio ? "有聲" : "靜音",
+        audio: toolBreakoutMuted(vm) ? "靜音" : "有聲",
         layout: o.layout,
         style: o.style,
         theme: o.theme,
@@ -800,8 +824,12 @@ async function toolBreakoutAction(action, button) {
     return;
   }
   if (action.startsWith("breakout-audio:")) {
+    // 生成音效 = sound on (a model with sound); 無聲 = the chosen model's sound off, else a model without sound or that can.
     const want = action.endsWith(":1"),
-      pick = toolBreakoutModels().find((m) => !!m.audio === want && m.available !== false);
+      vm = toolBreakoutModel(),
+      fits = (m) => m.available !== false && (want ? m.audio : !m.audio || m.canMute),
+      pick = vm && fits(vm) ? vm : toolBreakoutModels().find(fits);
+    values.breakoutMute = !want;
     if (pick) values.breakoutModel = pick.id;
     saveDraft();
     render();

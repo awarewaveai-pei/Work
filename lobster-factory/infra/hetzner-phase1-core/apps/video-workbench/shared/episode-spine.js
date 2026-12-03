@@ -8,7 +8,8 @@
   const Transitions = typeof module === "object" && module.exports ? require(require("node:path").join(require("../backend/appearance.cjs").resolveSource(require("node:path").join(__dirname, ".."), process.env), "public/editor-shared/transitions.js")) : root.Transitions;
   // Plan U5.3: intro / outro / autoRun are spine fields too (written only by the top page: spine-set-bookends,
   // spine-set-auto-run), so a child's stale whole-list write can never undo a choice or a run's progress.
-  const SPINE = ["edit", "steps", "outputs", "intro", "outro", "autoRun"],
+  // Card W17: join = the episode's one transition (between shots and to its 片頭／片尾), set with the bookends.
+  const SPINE = ["edit", "steps", "outputs", "intro", "outro", "join", "autoRun"],
     SHOT_SPINE = ["image", "video"];
   const newId = () => globalThis.crypto.randomUUID();
   // The editor's rows keep their id inside native (shared/project-envelope.js wrap); a Craft engine's row carries
@@ -199,14 +200,16 @@
   }
   // Card U4: a picture put on a shot without a job (換圖 from the library, 圖庫素材) -- one step without a job (spec §1.2
   // Step.id), landed like a job's. Same in-place contract as settle; false = no such shot.
-  function setShot(projects, { projectId, episodeId, shotId, url, assetId = null, kind, tool }) {
+  // Card W5: `from` = what the picture was taken from ([{ slot: "shot:<id>", key: <its video url> }], 接上一鏡), else none.
+  function setShot(projects, { projectId, episodeId, shotId, url, assetId = null, kind, tool, from }) {
     const episode = (projects || []).find((p) => p.id === projectId)?.episodes?.find((e) => e.id === episodeId),
       shot = (episode?.shots || []).find((s) => s?.id === shotId);
     if (!shot || typeof url !== "string" || !url || !["image", "video"].includes(kind)) return false;
-    const output = { url, assetId: assetId ?? null, kind };
+    const output = { url, assetId: assetId ?? null, kind },
+      sent = (Array.isArray(from) ? from : []).filter((f) => typeof f?.slot === "string" && typeof f?.key === "string").slice(0, 4).map((f) => ({ slot: f.slot, key: f.key }));
     episode.steps = [
       ...(episode.steps || []),
-      { id: newId(), step: "shot", tool: tool ?? null, jobId: null, from: [], sources: [...localUrls(url)], settings: {}, target: "shot:" + shotId, output, at: new Date().toISOString() },
+      { id: newId(), step: "shot", tool: tool ?? null, jobId: null, from: sent, sources: [...localUrls(url)], settings: {}, target: "shot:" + shotId, output, at: new Date().toISOString() },
     ];
     land(shot, output);
     return true;
@@ -259,7 +262,7 @@
         operation: "quick-render",
         prompt: "快速輸出 " + ratio,
         settings: {
-          ratio, title: project.title, scenes, ...(choice.tts ? { tts: choice.tts } : {}), ...(b && (b.intro || b.outro) ? { bookends: b } : {}),
+          ratio, title: project.title, scenes, ...(choice.tts ? { tts: choice.tts } : {}), ...(b ? { bookends: b } : {}), // (W17: a transition alone is sent too; autoRunNext leaves out 無 alone)
           until: choice.until === "drafts" ? "drafts" : "video", ...(choice.until === "drafts" && choice.embedSiteId ? { embedSiteId: choice.embedSiteId } : {}),
         },
         link: { projectId: project.id, episodeId: episode.id, tool: "quick-render", step: "export", target: "output", from: [...from, ...ends] },
@@ -299,7 +302,11 @@
   }
   // Card U5.3: the episode's bookends, set by the top page only. Same in-place contract as setShot; false = no such
   // episode or an invalid bookend. intro/outro undefined = left as it is; null or kind "none" = removed.
-  function setBookends(projects, { projectId, episodeId, intro, outro }, templates) {
+  // Card W17: the episode has ONE transition (episode.join = { transition, transitionSeconds }), read by
+  // episodeTransition; a bookend's own transition is a copy kept equal to it. `transition` given = that one; else a
+  // bookend written here brings its own (the editor's 片頭 pane and 編輯片頭 send one); else it stays.
+  // transitionSeconds (one of TRANSITION_SECONDS) goes with `transition`; absent = 0.5, as before it could be chosen.
+  function setBookends(projects, { projectId, episodeId, intro, outro, transition, transitionSeconds }, templates) {
     const episode = (projects || []).find((p) => p.id === projectId)?.episodes?.find((e) => e.id === episodeId);
     if (!episode) return false;
     const next = {};
@@ -309,9 +316,48 @@
       if (v && v.kind !== "none" && !b) return false;
       next[k] = b;
     }
+    let join = null;
+    if (transition !== undefined) {
+      const name = Transitions.name(transition);
+      if (name == null) return false;
+      const ts = transitionSeconds === undefined ? 0.5 : Number(transitionSeconds);
+      if (!(ts >= 0.2 && ts <= 2)) return false;
+      join = { transition: name, transitionSeconds: ts };
+    } else {
+      const b = next.intro || next.outro;
+      if (b) join = { transition: b.transition, transitionSeconds: b.transitionSeconds };
+    }
+    // W18: video-service refuses a transition as long as a 片頭／片尾 (pipeline.py _join_bookends), so it is never saved.
+    const after = { intro: "intro" in next ? next.intro : episode.intro, outro: "outro" in next ? next.outro : episode.outro },
+      j = join || episode.join || episodeTransition(episode);
+    if (joinProblem(after, j.transition, j.transitionSeconds)) return false;
     for (const [k, b] of Object.entries(next)) b ? (episode[k] = b) : delete episode[k];
+    if (join) {
+      episode.join = join;
+      for (const k of ["intro", "outro"]) if (episode[k]) Object.assign(episode[k], join);
+    }
     return true;
   }
+  // W18: why a transition of `seconds` cannot join these 片頭／片尾 (it must be shorter than each), else null.
+  function joinProblem({ intro, outro } = {}, transition, seconds) {
+    if (Transitions.name(transition) === "無") return null;
+    const short = [["片頭", intro], ["片尾", outro]].find(([, b]) => bookendOn(b) && Number(b.seconds) <= Number(seconds));
+    return short ? `轉場 ${seconds} 秒要比${short[0]}（${short[1].seconds} 秒）短，請選短一點的轉場或加長${short[0]}` : null;
+  }
+  // Card W17: the episode's transition. Old episodes (no join) keep what they had: their bookend's, else 無 (hard cuts;
+  // before W17 a transition chosen with no 片頭／片尾 was never kept, so nothing else was ever sent for them).
+  function episodeTransition(episode) {
+    const from = episode?.join || episode?.intro || episode?.outro;
+    const transition = from ? Transitions.name(from.transition) ?? Transitions.AUTO.id : "無";
+    return { transition, transitionSeconds: Number(from?.transitionSeconds) || 0.5 };
+  }
+  // What a new 片頭／片尾 starts with: the episode's transition once one is set (a 片頭 made from 編輯片頭 or the editor
+  // never overwrites the one chosen in step ⑤ -- Codex W17), else the default.
+  const bookendTransition = (episode) => (episode?.join || episode?.intro || episode?.outro ? episodeTransition(episode).transition : Transitions.AUTO.id);
+  // The transition lengths offered (backend/quick-render.cjs takes 0.2-2 s); a new setting starts at 1 s, an episode that
+  // has one keeps its own (old ones: 0.5).
+  const TRANSITION_SECONDS = [0.5, 1, 1.5, 2];
+  const bookendTransitionSeconds = (episode) => (episode?.join || episode?.intro || episode?.outro ? episodeTransition(episode).transitionSeconds : 1);
   // What a template bookend renders for one ratio: the remotion-template job input (scripts/editor-panes/text.js
   // title-generate shape). Fields left empty are filled from the episode: the first text field = the project title,
   // later ones = the shots' lines; image fields = the shots' pictures in order. { input } or { problem }.
@@ -465,7 +511,7 @@
     // 2. Template bookends, one per ratio, each rendered once (reused when one with the same key exists).
     const bookends = {};
     for (const ratio of run.ratios) {
-      const b = { transition: Transitions.name((episode.intro || episode.outro)?.transition), transitionSeconds: (episode.intro || episode.outro)?.transitionSeconds || 0.5 };
+      const b = episodeTransition(episode);
       for (const which of ["intro", "outro"]) {
         const end = episode[which];
         if (!bookendOn(end)) continue;
@@ -478,7 +524,8 @@
         if (st.state === "failed") return { do: "stop", ...autoRunFailure(which, { ratio }, st.error, st.jobId) };
         b[which] = { kind: "template", url: st.url };
       }
-      if (b.intro || b.outro) bookends[ratio] = b;
+      // W17: a transition alone joins the shots (backend/quick-render.cjs sends it); 無 alone = nothing, as before.
+      if (b.intro || b.outro || b.transition !== "無") bookends[ratio] = b;
     }
     // 3. The quick renders not sent yet in this run (a ratio already sent is never sent twice; its newest job failing
     // stops the run there).
@@ -635,7 +682,7 @@
   }
 
   const api = { editId, editTitle, newProject, newShot, castOf, castShots, setShots, adopt, keepSpine, findByEdit, TOOL_STEP, settle, setShot, QUICK_RATIOS, quickScenes, quickRenderJobs,
-    TEMPLATE_RATIOS, normalizeBookend, setBookends, bookendJob, bookendKey, bookendState, AUTO_RUN_STEP, autoRunFailure, readStop, normalizeAutoRun, setAutoRun, autoRunNext, current, isStale, shotsSwapped, cutOutdated, staleClip, outputStale, lineage, stepStates, nextAction };
+    TEMPLATE_RATIOS, normalizeBookend, setBookends, episodeTransition, bookendTransition, TRANSITION_SECONDS, bookendTransitionSeconds, joinProblem, bookendJob, bookendKey, bookendState, AUTO_RUN_STEP, autoRunFailure, readStop, normalizeAutoRun, setAutoRun, autoRunNext, current, isStale, shotsSwapped, cutOutdated, staleClip, outputStale, lineage, stepStates, nextAction };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.EpisodeSpine = api;
 })(typeof globalThis === "object" ? globalThis : this);

@@ -31,7 +31,7 @@ const { createServer } = require("../server.cjs");
         return new Response(Buffer.from("test-audio"));
       if (url.endsWith("/audio/transcriptions"))
         return Response.json({ language: "chinese", segments: [{ start: 0, end: 0.5, text: "你好", avg_logprob: -0.1 }], words: [{ word: "你好", start: 0, end: 0.5 }] });
-      // Video = the default Replicate model (Veo 3.1 Fast); the first download fails once.
+      // Video = the default Replicate model (Seedance 2.0 Mini); the first download fails once.
       if (/^https:\/\/api\.replicate\.com\/v1\/models\/.+\/predictions$/.test(url))
         return Response.json({ id: "video_fixture", status: "starting" });
       if (url === "https://replicate.delivery/x/video.mp4")

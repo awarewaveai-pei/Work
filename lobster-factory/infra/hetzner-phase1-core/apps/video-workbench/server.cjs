@@ -45,12 +45,16 @@ function createServer({
   awareWaveDir = require("./backend/appearance.cjs").resolveSource(root, env),
   staticBuild,
 } = {}) {
+  // The 筆電 queue exists from start: in proxy mode an org's api is made only on its first request, the laptop's never.
+  const laptopDir = path.join(dataDir, "laptop-video");
+  require("./backend/laptop-video.cjs").configure(laptopDir);
   const createApi = (orgDir, orgId) => require("./backend/api.cjs").createApi({
     dataDir: orgDir,
     orgId,
     env,
     fetchImpl,
     appDir: awareWaveDir,
+    laptopDir, // one 筆電 queue for the server, never one per org
   });
   // P6 L1 / D2+D4: behind nginx (VW_TRUST_PROXY_IDENTITY=1) every /api/vw, /media, /generated request carries the
   // X-VW-User-Id + X-VW-Org-Id that nginx auth_request set, and each org gets its own <dataDir>/orgs/<orgId>/.
@@ -128,6 +132,9 @@ function createServer({
         res.end(source.replace(/mode:\s*"local"/, mediaCacheOff() ? 'mode: "http", mediaCache: false' : 'mode: "http"'));
         return;
       }
+      // 筆電（免費）: the operator's laptop claims / reports / returns clips (backend/laptop-video.cjs; Bearer LAPTOP_VIDEO_SECRET,
+      // unset = 404). Before any org: the queue is the server's, the laptop carries no user identity.
+      if (pathname.startsWith("/api/laptop-video/") && (await require("./backend/laptop-video.cjs").handle(req, res, env))) return;
       if (pathname.startsWith("/reference/")) {
         // Unsigned, non-staff and non-whitelisted names are all the same 404 (existence is not revealed).
         if (trustProxy) identity(req);

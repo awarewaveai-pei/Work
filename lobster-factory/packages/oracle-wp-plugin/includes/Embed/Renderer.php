@@ -97,6 +97,16 @@ final class Renderer {
 					'nonce' => wp_create_nonce( 'wp_rest' ),
 				)
 				: null,
+			// Saving a reading to the account (Members\ReadingsRest): logged-in members get the address; anonymous
+			// visitors get the login link back to this page, so the frame can offer "log in to save".
+			// No data key on the site → no save button (it could only fail).
+			'readings'  => is_user_logged_in() && Options::dataKey() !== ''
+				? array(
+					'url'   => esc_url_raw( rest_url( \AwareWave\Oracle\Members\Rest::NS . '/readings' ) ),
+					'nonce' => wp_create_nonce( 'wp_rest' ),
+				)
+				: null,
+			'loginUrl'  => is_user_logged_in() ? null : wp_login_url( get_permalink() ?: home_url( '/' ) ),
 		);
 		wp_add_inline_script( self::SCRIPT_SAME, 'window.AWORACLE_SAME=' . wp_json_encode( $config ) . ';', 'before' );
 	}

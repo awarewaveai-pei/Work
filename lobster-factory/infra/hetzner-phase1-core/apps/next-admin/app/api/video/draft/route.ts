@@ -60,6 +60,7 @@ export async function POST(req: NextRequest): Promise<Response> {
   // 因為這欄位是選填加強，不該讓整個場景生成失敗）。
   const { isDesignsAsset } = await import("@/lib/storage/r2");
   const { isVideoMotionModel } = await import("@/lib/tarot/video-motion-gen");
+  // A removed id (Runway / Veo / Luma, 2026-11-30) = no motion (static scenes, $0), same as video-pipeline.ts.
   const videoMotionModel = isVideoMotionModel(body.videoMotionModel) ? body.videoMotionModel : undefined;
   // 場景數上限 20，跟 video-script-core.ts 的 Claude 生腳本路徑（前端滑桿 clamp 1-20）對齊——
   // 這條 providedScenes 深層接力路徑先前完全沒有上限，critic 2026-09-12 抓到：接上這次新的

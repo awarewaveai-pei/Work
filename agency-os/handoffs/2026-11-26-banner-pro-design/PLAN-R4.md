@@ -48,12 +48,55 @@
 點名測試：placementOf 畫出來的範圍＝裁切框（±1px）；每個尺寸的商品框完整在畫面內；9:16 商品與文字都在 14～65%；量不到商品／擴圖失敗＝不扣第二次、說明已計費；舊設計載入不變；付費中拒絕第二筆（沿用 R4-D 測試形狀）。
 實打驗收（併入 R4-C）：同 t2 素材從「AI 一鍵設計」與「AI 合成進場景」各走一次，12 尺寸截圖＋每尺寸事後拖一次背景確認可改；記花費。
 
+### R4-L banner 頁內「GPT 訂閱生圖」＋對話調整（操作者 2026-11-30）— SDK 工人 banner-r4l
+操作者原話：「目前我們新加一個用chatgp聊天模式(訂閱) 自設mcp 生文生圖, banner 是否也可以加一個這個? 如果可以用 SDK API」→「要」→ 改正：「應該要在 banner 工具頁 加一個用 gpt聊天生成 如果沒問題 用SDK」。（先前寫的 MCP 版已作廢：不在 ChatGPT App 裡做。）
+沿用：訂閱生圖通道 `codex-image`（`NA/public/editor-shared/image-models.js:63-66`：操作者專用、0 元、筆電工人、47–115 s、maxRefs 4）；`NA/lib/tarot/codex-bridge.ts`（202＋輪詢，`deferIfCodex` 擁有者判斷，離線／額度錯誤訊息）；banner 已用 `fetchAwaitingCodex`（`B/scene-flow.ts` generateBgPicture）。
+不變量：
+1. 只畫 16:9 底圖，不擴圖、不補邊（記憶 feedback-banner-no-outpaint；R4-H）。GPT 出的圖不是 16:9 → 置中裁成 16:9（只裁切）。
+2. 「GPT 訂閱生圖」只有操作者本人看得到、用得到（operatorOnly；伺服器端 `deferIfCodex` 已擋他人）。其他人照舊只有付費模型。
+3. 0 元：訂閱圖價錢顯示「訂閱，0 元」，不記成本；付費模型照舊標價。仍走 `scene-flow.ts` 的一次一筆（`paid()` 同一條，避免同時兩張蓋來蓋去）。
+4. 對話調整：選中的候選圖下方一個輸入框＋「送出」。一句話＝以「選中的圖＋商品照」為參考、照這句話重畫一張 16:9，成為新的候選格（舊的保留、可點回）；免費預覽、裁切、事後可改都和現在一樣，不開第二套流程。用付費模型時按鈕標價。
+5. 商品合成：banner 只在本工具把 `codex-image` 當成可合成商品的模型（不改全域 `PRODUCT_COMPOSITE_MODELS`，以免影響其他工具）。
+6. 筆電工人沒開／額度用完：立刻顯示原因（沿用 codex-bridge 的 friendly error），不扣錢、不卡住按鈕。
+7. 帶入條件和「AI 一鍵設計」相同（操作者 2026-11-30：「生圖帶入條件要和 【AI一鍵生成】相同」）：GPT 訂閱生圖的場景來源＝AI 一鍵設計畫候選時的同一個來源（`B/steps/StepAi.tsx:113-114`：`sceneTextOf(applied)`＋商品圖＋同一套 `compositePrompt`／16:9 版面與保留區），抽成一個共用函式，兩邊都呼叫它；只有模型不同。對話調整＝同一個來源＋使用者那一句＋參考圖[選中的圖, 商品照]。
+檔案：`B/scene-flow.ts`（模型選擇、對話重畫、置中裁 16:9）、`B/steps/SceneFlow.tsx`（對話框）、`B/steps/StepCanvas.tsx`／`B/steps/StepAi.tsx`（圖片模型列出現「GPT 訂閱生圖」給操作者）、`B/banner-design.ts`（對話重畫的 prompt：沿用場景、只改使用者說的、16:9、無字、商品位置不變）、對應測試。
+點名測試：GPT 訂閱生圖送出的 prompt／參考圖／比例和 AI 一鍵設計同一組輸入時完全相同（只差模型）；非操作者看不到這個模型；訂閱圖不扣錢、價錢寫 0 元；非 16:9 只被裁切（沒有 genfill／bria 呼叫）；對話一句＝一次生成、參考圖＝[選中的圖, 商品照]、結果成為新候選格且舊格保留；生成中再送出被拒（一次一筆）；工人離線＝訊息、不扣錢；舊流程（Nano Banana 候選、點選、裁切）測試照舊綠。
+實測（監工＋操作者）：部署後筆電工人開著，操作者用「GPT 訂閱生圖」出候選、用對話改一次；記解析度與時間，寫 `t2/r4l/`。
+邊界：不部署、不改 DEPLOY_HOLD、不合進 main（監工合併）；不改 codex-bridge 與其他工具的行為。
+
 ## 3. 狀態
 
 | 卡 | 狀態 | worker | commit |
 |---|---|---|---|
 | R4-A | 已合併 886160b54；Codex 修正中 | banner-r2a | b863443c4 |
 | R4-B | 已合併 5d6fd3407；Codex 修正 1058130aa 待合併 | banner-r2b1 | bc298e469 |
-| R4-E | 派工中（監工 2026-11-29） | banner-r4e | — |
-| R4-C | 等 R4-E；可開跑（R4-A、R4-B、R4-D 都已合併）；banner-r2b1 那個帳號額度用完，由監工接手 | 監工 | — |
+| R4-E | 已合併 5af149510（f7396e5ee：Codex 9 輪＋critic 3 Major/2 Minor 全修）；RISK 處理見 §4 | banner-r4e → 監工 | f7396e5ee |
+| R4-C | 實打 cc1915a91：合成進場景 12 尺寸全過、事後改只動該尺寸，約 NT$7.4（`t2/r4c/R4C-live.md`）；AI 一鍵設計本機缺金鑰未跑完（非 R4-E） | 監工 | cc1915a91 |
+| R4-F/G | 已推 main 8a25406fc、83e717c80（操作者 11-30 截圖 7 點：候選＝完成的 16:9 底圖、點選即成品；斷行；縮圖列；產品縮圖；尺寸背景互不連動） | SDK W1/W2/W3 → 監工 | 83e717c80 |
+| R4-H..K | 已推 main 729e7898d：H 不擴圖、只畫 16:9、場景帶主題；I 改一張只動那張；J 文字垂直連續；K 拖曳不改大小、逗號後換行、價格／按鈕大小、按鈕間距、拿掉已微調 | SDK W5–W8 → 監工 | 729e7898d |
+| R4-L | 已合併 33258f787（b4fbf22f3 工人＋1f555ba60 訂閱圖每條路只裁切＋86926ea16 critic 修正）；tsc 綠、banner／video／studio／entitlements 970 過。ORACLE_WAIVED：Codex 額度到 12-01 05:51，改由獨立 critic（0c/1M/4m，全修）。**下一步**：隨 12-01 03:00 部署上線後，操作者開筆電工人用「GPT 訂閱生圖」出候選＋對話改一句，記解析度與時間到 `t2/r4l/` | SDK banner-r4l → 監工 | 86926ea16 |
+| R4-C2 | **下一步**：12-01 03:00 部署後正式站實打（合成進場景＋AI 一鍵設計，約 NT$20，已核准）；看 16:9 候選、主題、拖曳只動那張、標題換行、按鈕間距；結果寫 `t2/r4c/` | 監工 | — |
+| R4-JK-review | Codex 額度到 12-01 05:51；之後 `codex-oracle -DiffRef 969a13e73..729e7898d` 補審 R4-J/K（現只有書面自審） | 監工 | — |
 | R4-D | 已合併 bf434bd19（ff368f78b＋Codex 7 輪修正：付費同一時間只一筆直到套用、AI 一鍵設計整段在同一筆、復原不動進行中旗標、復原紀錄以整張圖雜湊比對；最後一輪誤報） | banner-r2b1 → 監工 | d26ad5929 |
+
+## 4. R4-E 工人 RISKS 處理（監工 2026-11-29，部署前）
+
+| RISK | 處理 | 證據 |
+|---|---|---|
+| 卡片邊界外改了 genfill 路由、generative-fill.ts、route-features.ts | 接受：擴圖要能指定任意畫布、新路由要登記權限；三檔都在 critic 範圍內（M3 修在 generative-fill） | f7396e5ee |
+| Codex 第 9 輪（加尺寸後重套用丟掉付費補畫） | 已修：PaidWork 按圖保存 | `scene-flow.test.ts`「第九輪」「critic M1/m1」 |
+| 方案有 studio.image 沒 studio.fill：先扣量商品、擴圖才 403 | 已修：按鈕先查兩項權限，缺就停用並說明，不先扣錢 | `SceneFlow.tsx` blockedBy；`scene-flow.test.ts`「worker RISK」 |
+| genfill 需 POD_DESIGNS_ENABLED=true | 已驗：正式站容器 `printenv POD_DESIGNS_ENABLED` → true；locate-product 也加同一開關 | critic m2 |
+| bria 實際大小／畫質未實測 | 已驗：R4-C 正式程式擴圖 2 次 200、12 尺寸畫面正常 | `t2/r4c/` |
+| （R4-C 發現）GPT-6.2 sol 做 12 尺寸設計回傳格式錯誤兩次 | 非 R4-E；設計預設仍是 Opus（11-26 比較定案），sol 只在操作者手動選時用；文案預設 sol／Sonnet 仍待操作者決定 | `t2/r4c/R4C-live.md` |
+
+## 5. R4-L RISKS 與 critic 處理（監工 2026-11-30）
+- 工人：訂閱圖只在候選裁 16:9 → 修 1f555ba60（裁切放 generateBgPicture，所有路徑只裁到要的比例，無擴圖）。
+- 工人：非操作者打開含 codex-image 的舊設計 → 接受：伺服器 deferIfCodex 擋、卡片顯示原因、未計費。
+- 工人：對話重畫的新格不自動選中；有商品時再量一次（約 NT$0.1，按鈕標價）→ 接受。
+- critic M1：對話調整固定送 2 張參考圖，FLUX Kontext／dev／schnell 會被 400 擋又寫「已計費」→ 修：改用 otherSizesModel 規則（吃不下 2 張改 Nano Banana 2，按鈕價跟著換）；路由自己擋下（4xx 無供應商 code）標「未計費」。
+- critic m1：中文直通讓舊卡片露出供應商代碼 → 修：只翻 codex_/sub_ 代碼，其餘「生成失敗」。
+- critic m2：「畫面」入口帶風格參考圖、AI 一鍵設計沒帶 → 修：sceneSourceOf 從 state 讀（styleRefsOf），兩入口完全相同。
+- critic m3：筆電工人一次一張、排隊上限 4 分鐘 → 修：訂閱圖逐張送（eachPicture），付費模型照舊並行。
+- critic m4：失敗也清空輸入框、格子越加越窄 → 修：只有新格出來才清空；格線最多 3 欄換行。
+- critic m5：關掉訂閱一律切回 nano-banana-2 → 接受（按鈕顯示新價格，不會誤扣）。

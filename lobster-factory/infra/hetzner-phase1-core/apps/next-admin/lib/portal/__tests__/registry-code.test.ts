@@ -272,7 +272,8 @@ describe("registry claims match the code", () => {
     // no person calling; every paid ask names the org the work is for
     "app/api/webhooks/chatwoot/route.ts": "cs asks name the conversation's org (lib/cs/generate.ts, intent.ts, orchestrator.ts); retrieval embeds for it (lib/kb/rag.ts defaultEmbedder(ctx.viewer))",
     "app/api/webhooks/meta/route.ts": "auto-reply asks can() for the page asset's org (lib/social/meta-auto-reply.ts)",
-    "app/api/internal/video/workbench/usage/route.ts": "video-workbench reports work it delivered; the ask runs inside runForOrg for the billing account its permit named (lib/entitlements/service-usage.ts)",
+    "app/api/internal/content/external-submission/route.ts": "the probe hands in a finished article; acceptExternalSubmission asks the topic's features for the site's org (make.ts blocker) and the making runs inside runForOrg for it",
+    "app/api/internal/video/workbench/usage/route.ts":"video-workbench reports work it delivered; the ask runs inside runForOrg for the billing account its permit named (lib/entitlements/service-usage.ts)",
     "app/api/internal/video/workbench/caption-reburn/route.ts": "video-workbench re-burns edited captions onto a video its own org already owns; no paid ask (lib/content/video/caption-reburn.ts only submits to our render service) -- the closure reaches video.* through videoObjectKey's module",
     "app/api/internal/video/workbench/quick-render/route.ts": "video-workbench renders an episode from its own org's assets; the paid narration ask (video.tts in render-client.ts submitRender) runs inside runForOrg for that org, as the staff route's withFeature does",
     "app/api/internal/video/workbench/scene-image/route.ts": "video-workbench draws a shot picture for its own org; the paid ask (video.image, buildSceneAsset grantFor) runs inside runForOrg for that org, as regenerate-image's withFeature scopes it",

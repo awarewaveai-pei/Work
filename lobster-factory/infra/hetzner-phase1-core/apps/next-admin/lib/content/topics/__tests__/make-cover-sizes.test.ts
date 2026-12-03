@@ -93,7 +93,7 @@ describe("K29: the cover in each channel's size", () => {
   it("Facebook + Instagram + Bluesky: one portrait base drawn once; all three drafts get the 1080x1350 cover; the website keeps 1200x900", async () => {
     const made = await make();
     const a = made.artifacts as unknown as Art;
-    expect(m.calls.map((c) => c.aspectRatio)).toEqual(["4:3", "4:3", "4:3", "4:3", "16:9", "1:1"]);
+    expect(m.calls.map((c) => c.aspectRatio)).toEqual(["3:2", "3:2", "3:2", "3:2", "16:9", "1:1"]);
     expect(m.rendered.map((r) => [r.bg, r.size])).toEqual([["https://cdn/5.webp", { width: 1200, height: 900 }], ["https://cdn/6.webp", { width: 1080, height: 1350 }]]);
     expect(m.published[0].featuredImageUrl).toBe("https://cdn/cover-1.webp");
     expect(a.article.cover).toMatchObject({ image_url: "https://cdn/cover-1.webp", base_url: "https://cdn/5.webp",
@@ -108,7 +108,7 @@ describe("K29: the cover in each channel's size", () => {
       Object.assign(m, { calls: [], rendered: [], stored: 0 });
       m.accounts = accounts;
       const a = (await make()).artifacts as unknown as Art;
-      expect(m.calls.map((c) => c.aspectRatio)).toEqual(["4:3", "4:3", "4:3", "4:3", "16:9"]);
+      expect(m.calls.map((c) => c.aspectRatio)).toEqual(["3:2", "3:2", "3:2", "3:2", "16:9"]);
       expect(m.rendered.map((r) => r.size)).toEqual([{ width: 1200, height: 900 }]);
       expect(a.budget.spentTwd).toBe(stepUpperTwd.article(5));
     }

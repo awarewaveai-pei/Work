@@ -533,12 +533,13 @@
         }
         continue;
       }
-      if (!v || v.status === j.status) {
+      // Same status and same vendor progress (vendorDetail: 筆電's queue place / minutes) = nothing new to store.
+      if (!v || (v.status === j.status && JSON.stringify(v.vendorDetail) === JSON.stringify(j.vendorDetail))) {
         if (watch(v)) again.add(j.id);
         running ||= watch(v);
         if (v?.status !== "succeeded") continue;
       }
-      for (const k of ["ledgerError", "releaseTextError", "coverRegisterError", "ledgerPending"]) if (!(k in v)) delete j[k];   // resolved since
+      for (const k of ["ledgerError", "releaseTextError", "coverRegisterError", "ledgerPending", "vendorDetail"]) if (!(k in v)) delete j[k];   // resolved since
       const justCompleted = ["queued", "running"].includes(j.status) && v.status === "succeeded";
       Object.assign(j, v);
       changed = true;
@@ -683,6 +684,25 @@
     scenes3d: collection("scenes3d"),
     assets: {
       save: collection("assets").save,
+      // 加入素材庫 for a character. Invariant: one file = one library entry. When the character's picture is already an
+      // asset (same url, or same checksumSha256 when both carry one -- e.g. its generated job-<id> asset), that entry is
+      // named after the character instead of the character joining as a second entry. Answers the entry that holds it.
+      // Another character already in the library with this picture = that entry (nothing added).
+      addCharacter: async (c) => {
+        const sameFile = (x, file) => (c.image && file === c.image) || (c.checksumSha256 && x.checksumSha256 === c.checksumSha256);
+        const same = (await collection("assets").list()).find((a) => sameFile(a, a.url));
+        if (same) return collection("assets").save({ ...same, name: c.name || same.name, characterId: c.id });
+        const other = (await collection("characters").list()).find((x) => x.id !== c.id && x.inLibrary && sameFile(x, x.image));
+        if (other) return other;
+        return collection("characters").save({ ...c, inLibrary: true });
+      },
+      // A finished job's asset (jobs-view.js showJob, every time the panel shows it): the media fields come from the job,
+      // a name or character given since (addCharacter, a rename) stays.
+      saveJob: async (v) => {
+        const fresh = jobAsset(v),
+          old = (await collection("assets").list()).find((a) => a.id === fresh.id);
+        return collection("assets").save(old ? { ...fresh, name: old.name || fresh.name, ...(old.characterId ? { characterId: old.characterId } : {}) } : fresh);
+      },
       remove: async (id) => {
         const c = (await collection("characters").list()).find(
           (c) => c.id === id && c.inLibrary,

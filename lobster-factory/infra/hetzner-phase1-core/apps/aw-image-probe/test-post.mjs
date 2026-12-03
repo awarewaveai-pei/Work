@@ -5,9 +5,10 @@ import sharp from 'sharp';
 import { z } from 'zod';
 import { fetchImage } from './download.mjs';
 import { toWebUnder150KB, putDesignObject } from './existing-runtime.mjs';
+import { coreImageBlocks } from './post-content.mjs';
 
 export const TestPostInput = z.object({
-  site_id: z.string().min(1).max(200).describe('Configured test site ID. Currently: aware-wave (https://aware-wave.com). Arbitrary URLs are refused.'),
+  site_id: z.string().min(1).max(200).describe('Authorized test site ID from get_sites. Arbitrary URLs are refused.'),
   request_id: z.string().regex(/^[A-Za-z0-9_-]{8,100}$/).describe('Unique submission ID; reuse this exact ID when retrying. Never change it after an error.'),
   title: z.string().trim().min(1).max(300),
   html: z.string().min(1).max(400_000).describe('HTML article body. 3-9 image blocks are appended; image 1 is the featured image.'),
@@ -16,13 +17,13 @@ export const TestPostInput = z.object({
 }).strict();
 const hash = (v) => createHash('sha256').update(v).digest('hex');
 const MAX_WEB_BYTES = 200_000;
-const stateDir = () => process.env.PROBE_STATE || '/data/inbox/test-post-state';
+export const stateDir = () => process.env.PROBE_STATE || '/data/inbox/test-post-state';
 
 export function configuredSites() {
   const raw = JSON.parse(process.env.PROBE_SITES_JSON || '{}');
   return Object.fromEntries(Object.entries(raw).map(([id, s]) => {
     const u = new URL(s.base_url);
-    if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || !s.key_id || !s.private_key) throw new Error('site_config_invalid');
+    if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || !s.key_id || !s.private_key || (s.image_blocks && !['core', 'kadence'].includes(s.image_blocks))) throw new Error('site_config_invalid');
     const key = Buffer.from(s.private_key, 'base64');
     if (![32, 64].includes(key.length)) throw new Error('site_key_invalid');
     return [id, { ...s, base_url: u.href.replace(/\/$/, '') }];
@@ -42,7 +43,7 @@ export async function bridgeCall(site, route, payload) {
   if (!res.ok || !value || value.ok === false || ['refused', 'rolled_back'].includes(value.status)) throw new Error(`bridge_${res.status}_${value?.reason || value?.error || 'failed'}`);
   return value;
 }
-async function atomicJson(file, data) {
+export async function atomicJson(file, data) {
   const temp = file + '.' + randomUUID() + '.tmp';
   const f = await open(temp, 'wx', 0o600);
   try { await f.writeFile(JSON.stringify(data)); await f.sync(); } finally { await f.close(); }
@@ -51,7 +52,20 @@ async function atomicJson(file, data) {
 async function readJson(file) {
   try { return JSON.parse(await readFile(file, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return null; throw e; }
 }
-async function claim(file, value) {
+export const requestFile = (dir, siteId, requestId) => path.join(dir, 'request-' + hash(JSON.stringify([siteId, requestId])) + '.json');
+export async function loadRequestJob(dir, siteId, requestId) {
+  const scoped = await readJson(requestFile(dir, siteId, requestId));
+  const request = scoped || await readJson(path.join(dir, 'request-' + hash(requestId) + '.json'));
+  if (!request) return null;
+  if (!/^job-[a-f0-9]{64}$/.test(request.job || '')) throw Error('job_reference_invalid');
+  const job = await readJson(path.join(dir, request.job + '.json'));
+  if (job && job.site_id !== siteId) {
+    if (scoped) throw Error('job_site_mismatch');
+    return null; // a pre-0.3 request ID belonging to another site is not this site's submission
+  }
+  return { request, job };
+}
+export async function claim(file, value) {
   try {
     const f = await open(file, 'wx', 0o600);
     try { await f.writeFile(JSON.stringify(value)); await f.sync(); } finally { await f.close(); }
@@ -72,12 +86,15 @@ export async function resolveMedia(site, name) {
   return found[0];
 }
 
-// One operation at a time bounds native decoder memory AND serialises claims in this process.
+// One operation at a time (every image tool) bounds native decoder memory AND serialises claims in this process.
 let queue = Promise.resolve();
-export function createTestPost(input, overrides = {}) {
-  const run = queue.then(() => execute(input, overrides));
+export function serialized(task) {
+  const run = queue.then(task);
   queue = run.catch(() => {});
   return run;
+}
+export function createTestPost(input, overrides = {}) {
+  return serialized(() => execute(input, overrides));
 }
 async function execute(input, overrides) {
   const args = TestPostInput.parse(input);
@@ -89,12 +106,13 @@ async function execute(input, overrides) {
   const intent = hash(JSON.stringify([args.site_id, args.title, args.html, args.images.map(i => i.file_id)]));
   const dir = overrides.stateDir || stateDir();
   await mkdir(dir, { recursive: true, mode: 0o700 });
-  const reqFile = path.join(dir, 'request-' + hash(args.request_id) + '.json');
-  const previous = await readJson(reqFile);
+  const reqFile = requestFile(dir, args.site_id, args.request_id);
+  const stored = await loadRequestJob(dir, args.site_id, args.request_id);
+  const previous = stored?.request;
   if (previous) {
     if (previous.intent !== intent) return { ok: false, error: 'request_id_conflict' };
     if (previous.job) {
-      const job = await readJson(path.join(dir, previous.job + '.json'));
+      const job = stored.job;
       return job?.result ? { ...job.result, replayed: true } : { ok: false, error: 'submission_in_progress_or_unknown', request_id: args.request_id, retryable: false };
     }
   }
@@ -158,7 +176,8 @@ async function execute(input, overrides) {
     const read = await deps.bridge(site, '/post/read', { post_id: job.post_id });
     if (read.post_status !== 'draft') throw new Error('post_not_draft');
     for (const m of job.media.slice(1)) if (!read.content.includes(`wp-image-${m.media_id}`)) throw new Error('inline_media_missing');
-    const content = args.html + '\n\n' + read.content;
+    const imageContent = site.image_blocks === 'core' ? coreImageBlocks(job.media.slice(1), args.title) : read.content;
+    const content = args.html + '\n\n' + imageContent;
     const updated = await deps.bridge(site, '/draft/update', { post_id: job.post_id, content, expect_sha256: read.content_sha256 });
     if (updated.post_status !== 'draft' || updated.content !== content) throw new Error('content_readback_mismatch');
     const result = { ok: true, request_id: args.request_id, site_id: args.site_id, post_id: job.post_id, status: 'draft',

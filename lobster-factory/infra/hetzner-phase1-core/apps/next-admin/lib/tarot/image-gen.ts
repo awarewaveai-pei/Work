@@ -297,6 +297,9 @@ export interface TarotGenParams {
    * FLUX uses only the first; gpt-image-2 can consume several; nano-banana accepts up to 14.
    */
   referenceImages?: string[];
+  /** "subject": referenceImages are what a NEW picture shows (a product to place, a style), not a picture to edit. Codex
+   *  only (its worker words the references by it); other providers take references their own way. */
+  refRole?: "subject";
   /** Mask over referenceImages[0] (same pixel size), WHITE = change, as a PNG data URL. OpenAI /images/edits only (it wants
    *  transparent = edit: converted in generateOpenai); other providers ignore it. */
   mask?: string;
@@ -734,7 +737,7 @@ async function generateCodex(params: TarotGenParams, signal: AbortSignal, grant:
     if (!parsed) return { ok: false, error: "invalid_reference_image" };
     refs.push({ mime: parsed.mime, b64: parsed.buffer.toString("base64") });
   }
-  const r = await runOnLaptop({ prompt: params.prompt, aspectRatio: params.aspectRatio ?? "2:3", refs }, signal);
+  const r = await runOnLaptop({ prompt: params.prompt, aspectRatio: params.aspectRatio ?? "2:3", refs, ...(params.refRole ? { refRole: params.refRole } : {}) }, signal);
   if ("error" in r) return { ok: false, error: r.error };
   if (!parseDataUrl(r.image)) return { ok: false, error: "codex_empty_output" };
   return { ok: true, image: r.image, seed: null, costUsd: 0, logMeta: { ...r.usage, free: true } };

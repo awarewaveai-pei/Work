@@ -2,13 +2,10 @@
 // share, so the model list, the length and the prompt cannot drift between what the button shows and what runs.
 // Models come from /capabilities videoModels (backend/generation-policy.cjs), never a second list here.
 (function (root) {
-  // Operator rule: no Chinese-origin AI models anywhere. Matched on every name a row carries (id, label, vendor, slug),
-  // so a future row (e.g. a Replicate Kling slug) is dropped here even if it accepts a first frame.
-  const CHINESE_ORIGIN =
-    /seedance|bytedance|doubao|kling|kuaishou|hailuo|minimax|\bwan[-_ .]?\d|wanx|alibaba|qwen|tongyi|hunyuan|tencent|vidu|shengshu|pixverse|cogvideo|zhipu|baidu|ernie|stepfun|step-video|skyreels|kunlun/i;
-  const chineseOrigin = (m) => CHINESE_ORIGIN.test([m?.id, m?.label, m?.vendor, m?.provider, m?.model].join(" "));
-  // The post must stay the first frame: only rows whose image input IS the first frame (generation-policy firstFrame).
-  const eligible = (models) => (Array.isArray(models) ? models : []).filter((m) => m && m.firstFrame === true && !chineseOrigin(m));
+  // Only models that declare breakout (next-admin video-motion-models.ts / gemini-video.cjs MODELS: measured breaking out
+  // of the post). A model without a first frame (Gemini Omni) gets the post as its one picture; whether its video starts
+  // on the post is checked per job when finishing (backend/breakout.cjs firstFrameError: if not, nothing is locked).
+  const eligible = (models) => (Array.isArray(models) ? models : []).filter((m) => m && m.breakout === true);
   // 5 s like the reference; a model without 5 s runs its shortest length above 5 (the button says which).
   const seconds = (m) => {
     const d = (m?.durations || []).map(Number).filter(Number.isFinite).sort((a, b) => a - b);
@@ -49,11 +46,12 @@
   // says (tests/breakout.cjs). Written from the reference product's working prompt (2026-11-14): a locked screen
   // recording, a live 3D scene only in the photo, the interface as a flat printed layer hidden only where the subject
   // passes in front of it, a still first second then a sudden breakout. Generic words only: no platform is named.
-  // PROMPT_MAX: Runway's API takes at most 1000 characters of prompt. Counted in UTF-16 units (the strictest count an API
+  // PROMPT_MAX: the strictest prompt limit of the breakout models (schemas read 2026-11-30): Seedance 2.0 Mini and Fast
+  // 4000 characters; Gemini Omni names none lower. Counted in UTF-16 units (the strictest count an API
   // may use; one emoji can be several), the subject is cut by whole graphemes until the whole prompt fits.
-  const PROMPT_MAX = 1000;
+  const PROMPT_MAX = 4000;
   const SHOT = "Locked-off screen recording of one social media post, framed as the first frame throughout; no camera move, zoom, scroll or cut.";
-  const LOOK = "Realistic scale and perspective, lighting matching the photo; debris or motion blur only at the photo edge.";
+  const LOOK = "Realistic scale and perspective, lighting matching the photo; debris or motion blur only at the photo edge. The subject keeps everything it holds or wears in the photo for the whole video; nothing it carries is dropped or vanishes.";
   const STILL =
     "The interface (header, icons, likes, caption, navigation) is a flat printed layer frozen pixel for pixel from the first frame: same words, numbers and icons, no new text or logo, hidden only where the subject passes in front. Still for one second, then a sudden fast breakout, then a slow push toward the viewer.";
   const SCENE = {
@@ -68,7 +66,18 @@
     if (!parts.length) throw Error("請描述衝出畫面的主角");
     return text(parts.join(""));
   }
-  const api = { chineseOrigin, eligible, seconds, usd, byPrice, prompt, STILL, PROMPT_MAX, LAYOUTS, OUTPUT_RATIOS, modelRatio, outputHeight, outputSize, graphemes, SUBJECT_MAX };
+  // A finished breakout job's input as the tool's form (重新生成（先還原設定）): the page's own field names, read back from
+  // what toolBreakoutGenerate sent. The photo is settings.sourceImage (references.firstFrame is the drawn post).
+  const formValues = (input) => {
+    const s = input?.settings || {}, post = s.post || {};
+    return {
+      breakoutLayout: LAYOUTS[s.layout] || LAYOUTS.burst, breakoutStyle: s.style, breakoutRatio: s.outputRatio || s.ratio, breakoutTheme: s.theme,
+      breakoutAccount: post.account ?? "", breakoutPlace: post.place ?? "", breakoutCaption: post.caption ?? "",
+      breakoutLikes: post.likes, breakoutComments: post.comments, breakoutShares: post.shares,
+      breakoutSubject: String(input?.prompt || ""), breakoutModel: s.model, breakoutMute: s.audio === "靜音",
+    };
+  };
+  const api = { eligible, seconds, usd, byPrice, prompt, formValues, STILL, PROMPT_MAX, LAYOUTS, OUTPUT_RATIOS, modelRatio, outputHeight, outputSize, graphemes, SUBJECT_MAX };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.VideoWorkbenchBreakout = api;
 })(typeof window !== "undefined" ? window : globalThis);

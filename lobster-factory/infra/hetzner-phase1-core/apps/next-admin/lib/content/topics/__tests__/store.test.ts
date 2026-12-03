@@ -93,12 +93,50 @@ describe("reschedule", () => {
 });
 
 describe("startTopic", () => {
+  const auto = { ...t, source_ref: {} };
+  const from = (fakeSb({ count: 0 }).sb as { from: unknown }).from;   // no external topic started that day
   it("one call to content_topics_start with the organization, version, day and cap; null when refused", async () => {
     const rpc = vi.fn(async () => ({ data: [{ ...t, status: "generating", version: 4 }], error: null }));
-    expect((await startTopic({ rpc } as never, t, "2026-10-24", 2))?.version).toBe(4);
+    expect((await startTopic({ rpc, from } as never, auto, "2026-10-24", 2))?.version).toBe(4);
     expect(rpc).toHaveBeenCalledWith("content_topics_start", { p_org: "org", p_id: "t1", p_version: 3, p_day: "2026-10-24", p_cap: 2 });
-    expect(await startTopic({ rpc: async () => ({ data: [], error: null }) } as never, t, "d", 2)).toBeNull();
-    await expect(startTopic({ rpc: async () => ({ data: null, error: { message: "x" } }) } as never, t, "d", 2)).rejects.toThrow("content_topics:start:x");
+    expect(await startTopic({ rpc: async () => ({ data: [], error: null }), from } as never, auto, "d", 2)).toBeNull();
+    await expect(startTopic({ rpc: async () => ({ data: null, error: { message: "x" } }), from } as never, auto, "d", 2)).rejects.toThrow("content_topics:start:x");
+  });
+
+  // S5: the organization's day is full of automatic starts; an external topic still starts and takes none of it
+  it("S5: a full day still starts an external topic, and an automatic one is still held", async () => {
+    type Row = { id: string; organization_id: string; status: string; version: number; started_on: string | null; source_ref: Record<string, unknown> };
+    const rows: Row[] = [
+      ...[1, 2].map((n) => ({ id: `a${n}`, organization_id: "org", status: "drafted", version: 2, started_on: "2026-11-30", source_ref: {} })),
+      { id: "a3", organization_id: "org", status: "approved", version: 1, started_on: null, source_ref: {} },
+      ...[1, 2].map((n) => ({ id: `e${n}`, organization_id: "org", status: "approved", version: 1, started_on: null, source_ref: { via: "external" } })),
+    ];
+    // the database: counts with eq filters (a ->> path reads source_ref) and 0121 content_topics_start as written
+    const sb = {
+      from: () => {
+        const f: Array<[string, unknown]> = [];
+        const q = {
+          select: () => q,
+          eq: (k: string, v: unknown) => { f.push([k, v]); return q; },
+          then: (res: (v: unknown) => unknown) => Promise.resolve({ error: null, count: rows.filter((r) => f.every(([k, v]) =>
+            (k.startsWith("source_ref->>") ? r.source_ref[k.slice(13)] : (r as never)[k]) === v)).length }).then(res),
+        };
+        return q;
+      },
+      rpc: async (_fn: string, a: { p_org: string; p_id: string; p_version: number; p_day: string; p_cap: number }) => {
+        if (rows.filter((r) => r.organization_id === a.p_org && r.started_on === a.p_day).length >= a.p_cap) return { data: [], error: null };
+        const r = rows.find((x) => x.id === a.p_id && x.status === "approved" && x.version === a.p_version);
+        if (!r) return { data: [], error: null };
+        Object.assign(r, { status: "generating", version: r.version + 1, started_on: a.p_day });
+        return { data: [{ ...r }], error: null };
+      },
+    } as never;
+    const row = (id: string) => rows.find((r) => r.id === id)!;
+    expect(await startTopic(sb, row("a3"), "2026-11-30", 2)).toBeNull();                       // the cap of 2 is used up
+    expect((await startTopic(sb, row("e1"), "2026-11-30", 2))?.status).toBe("generating");     // external: starts anyway
+    expect((await startTopic(sb, row("e2"), "2026-11-30", 2))?.status).toBe("generating");
+    expect(await startTopic(sb, row("a3"), "2026-11-30", 2)).toBeNull();                       // and took no automatic slot
+    expect(await startTopic(sb, row("a3"), "2026-11-30", 3)).not.toBeNull();                   // a raised cap: one more automatic
   });
 });
 

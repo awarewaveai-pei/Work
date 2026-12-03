@@ -19,6 +19,7 @@ import type { OverviewData } from "@/lib/content/topics/overview-load";
 import { LANE_LABEL, LANE_ORDER, approvedStartText, draftUrl, inLane, laneCounts, nextStep, pendingYoutubePostId, publishConfirm, publishNote, publishTargets,
   socialDraftsUrl, topicLane, youtubePrivacyMismatch, type DraftPrivacy, type LaneFilter, type PublishConfirm } from "@/lib/content/topics/lanes";
 import { FlowCells } from "./AutoContentOverview";
+import { ExternalSubmitForm } from "./ExternalSubmitForm";
 import { useClientContext } from "@/lib/client-context/use-client-context";
 
 const T = {
@@ -521,6 +522,13 @@ export function TopicsBoard({ overview, scheduleFor, view = "topics" }: {
             )}
             </>}
           </div>
+
+          <ExternalSubmitForm siteId={siteId} month={month} statusText={(s) => STATUS[s][0]} onDone={(id) => {
+            // the topic is made in this (Taipei) month: open it there
+            wantTopic.current = id;
+            const current = taipeiParts(new Date().toISOString()).month;
+            if (current !== month) setMonth(current); else void load();
+          }} />
         </div>
 
         <aside style={{ ...card, flex: "1 1 320px", minWidth: 0, display: "grid", gap: 10 }}>

@@ -79,7 +79,8 @@ function request(input, main, sizeOf) {
     const b = s.bookends, transition = bookendTransition(b.transition), transitionSeconds = b.transitionSeconds === undefined ? 0.5 : Number(b.transitionSeconds);
     if (transition !== "none" && !(transitionSeconds >= 0.2 && transitionSeconds <= 2)) throw fail("轉場設定無效", 400);
     const intro = bookendPart(b.intro, main, "片頭"), outro = bookendPart(b.outro, main, "片尾");
-    if (intro || outro) ends = { ...(intro ? { intro } : {}), ...(outro ? { outro } : {}), transition, transitionSeconds };
+    // The transition joins the shots too, so it is sent with or without 片頭／片尾 (operator 2026-11-30).
+    if (intro || outro || transition !== "none") ends = { ...(intro ? { intro } : {}), ...(outro ? { outro } : {}), transition, transitionSeconds };
   }
   if (s.embedSiteId != null && (until !== "drafts" || !UUID.test(String(s.embedSiteId)))) throw fail("網站草稿文章只在「做到草稿」時能選", 400);
   const autoBudget = s.autoBudget;
