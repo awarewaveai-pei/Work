@@ -1,5 +1,5 @@
 // DISPATCH 批 9 G1 使用教學: the sidebar opens pages/guide.html (FRAMES), which holds the guide video and one chapter
-// button per entry of docs/guide-video/chapters.json (no fixed count; ascending seconds, inside the video); the server sends
+// button per entry of assets/guides/chapters.json (no fixed count; ascending seconds, inside the video); the server sends
 // the mp4 as video/mp4 with byte ranges (206), or phones and Safari cannot seek it. Pure node: the real server, no provider calls.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const { isolatedServer } = require("./isolated-server.cjs");
@@ -19,9 +19,9 @@ const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
   const html = await page.text();
   const src = /<video id="guideVideo" controls preload="metadata" playsinline src="\.\.\/(assets\/guides\/[\w-]+\.mp4)">/.exec(html);
   assert.ok(src, "no guide video");
-  // page == the video's chapter list (docs/guide-video/chapters.json from make.py; page by make-page.py), captions
+  // page == the video's chapter list (assets/guides/chapters.json; page by docs/guide-video/make-page.py), captions
   // reworded through the same page-captions.json and free of prices
-  const dir = "docs/guide-video/", chapters = JSON.parse(read(dir + "chapters.json")), pageCaption = JSON.parse(read(dir + "page-captions.json"));
+  const dir = "assets/guides/", chapters = JSON.parse(read(dir + "chapters.json")), pageCaption = JSON.parse(read(dir + "page-captions.json"));
   const unesc = (x) => x.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
   const onPage = [...html.matchAll(/class="guide-chapter" data-t="([\d.]+)"><span class="guide-time">[\d:]+<\/span>([^<]*)<\/button><span class="guide-caption">([^<]*)<\/span>/g)]
     .map((m) => [Number(m[1]), unesc(m[2]), unesc(m[3])]);

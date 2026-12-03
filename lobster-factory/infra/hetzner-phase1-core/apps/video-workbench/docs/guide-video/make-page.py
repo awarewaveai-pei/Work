@@ -1,20 +1,23 @@
-"""Writes pages/guide.html from chapters.json (written by make.py next to this file) and copies the rebuilt video in.
-Chapters are written into the HTML so the page lists them with no request; tests/g1-guide.cjs checks page == chapters.json.
+"""Copies the rebuilt video and make.py's chapters.json (next to this file) into assets/guides/, then writes
+pages/guide.html from them. Chapters are written into the HTML so the page lists them with no request;
+tests/g1-guide.cjs checks page == assets/guides/chapters.json (assets/, not docs/: the deploy gate image has no docs/).
 The video itself may show its recording day's prices; page captions may not (tests/paid-price.cjs), so captions that
 quote a price are reworded through page-captions.json. Usage: python make-page.py <path to the rebuilt guide mp4>"""
 import html, json, shutil, sys
 from pathlib import Path
 D = Path(__file__).parent
 vw = D.parent.parent
-chapters = json.load(open(D / "chapters.json", encoding="utf8"))
+G = vw / "assets" / "guides"
+shutil.copyfile(D / "chapters.json", G / "chapters.json")
+chapters = json.load(open(G / "chapters.json", encoding="utf8"))
 # Page captions may not quote prices (tests/paid-price.cjs). page-captions.json maps a chapters.json caption (by its
 # text, so re-timed narration still matches) to the page's wording; tests/g1-guide.cjs applies the same map.
-PAGE = json.load(open(D / "page-captions.json", encoding="utf8"))
+PAGE = json.load(open(G / "page-captions.json", encoding="utf8"))
 for c in chapters:
     c["caption"] = PAGE.get(c["caption"], c["caption"])
     assert "NT$" not in c["caption"] + c["label"], f"add this caption to page-captions.json: {c}"
 video = "workflow-2026-12-03"
-shutil.copyfile(sys.argv[1], vw / "assets" / "guides" / f"{video}.mp4")
+shutil.copyfile(sys.argv[1], G / f"{video}.mp4")
 fmt = lambda t: f"{int(t) // 60}:{int(t) % 60:02d}"
 items = "\n".join(
     f'        <li><button type="button" class="guide-chapter" data-t="{c["t"]}"><span class="guide-time">{fmt(c["t"])}</span>{html.escape(c["label"])}</button>'

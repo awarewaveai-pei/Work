@@ -1,8 +1,8 @@
 # Source of assets/guides/workflow-2026-12-03.mp4 (使用教學, pages/guide.html; DISPATCH 批 9 G1).
 # Screenshots: taken by the supervisor session on the live video.aware-wave.com, project 「實測｜深夜的塔羅牌」,
 #   2026-12-03; kept outside the repo (put them as shots/01.png ... next to this file to rebuild). Writes chapters.json
-#   here; then run make-page.py <guide mp4> to copy the video in and rewrite pages/guide.html (tests/g1-guide.cjs checks
-#   page == chapters.json). Prices spoken/shown in the video are that day's; the page captions point at the buttons.
+#   here (not committed); then run make-page.py <guide mp4> to copy both into assets/guides/ and rewrite pages/guide.html
+#   (tests/g1-guide.cjs checks page == assets/guides/chapters.json). Prices spoken/shown in the video are that day's; the page captions point at the buttons.
 # TODO: once 筆電本機生圖 (L9) is live, re-shoot sections 06 and 07 (生成畫面／讓這鏡動起來) -- their screenshots and
 #   prices show the cloud route only.
 # 影片工作台教學片：截圖 + 字幕條 + Edge 旁白 → guide.mp4（1920x1080）。python make.py
