@@ -1,6 +1,6 @@
 # aware-wave-oracle（WordPress 外掛）
 
-版本：0.5.5（與外掛檔頭 `Version:`、常數 `AWORACLE_VERSION` 同一個數字；`scripts/release-wp-bridge.sh --plugin oracle` 發佈前檢查三處一致）
+版本：0.5.6（與外掛檔頭 `Version:`、常數 `AWORACLE_VERSION` 同一個數字；`scripts/release-wp-bridge.sh --plugin oracle` 發佈前檢查三處一致）
 
 把 AwareWave 算命引擎的工具嵌進任何 WordPress 網站的頁面。oracle.aware-wave.com 只是第一個安裝的站；外掛內沒有任何網站專屬的網址或設定。設計正本：`agency-os/handoffs/2026-11-20-oracle-skills-supervisor/briefs/ORACLE-WP-SPEC.md`（§1、§2-1～§2-10、§2-13；本外掛卡 P1′、P2′、P3′）。
 
@@ -24,6 +24,7 @@
 | 工具頁對照 | `工具=頁面 ID`：框內連到另一個工具時，改開該 WordPress 頁 |
 | 每日運勢信 `mailer` | `none`（預設：不顯示訂閱表單、不寄）或 `fluentcrm`（見「每日運勢信」） |
 | Turnstile 網站金鑰 `turnstile_site_key` | 選填：訂閱表單的 Cloudflare 人機驗證（見「人機驗證」）。密鑰不在這個選項裡 |
+| 連結另開新分頁 `links_new_tab`（0.5.6） | 預設關。開：前台所有連到別頁的連結（選單、按鈕、內文、之後新增的內容）點下去開新分頁，框內工具跳到別的工具也開新分頁；同頁錨點 `#…`、mailto／tel、下載、已指定 target 的連結、表單、管理列不動。點擊當下判斷（`includes/Frontend/NewTabLinks.php` → `assets/new-tab.js`），不改存好的頁面內容 |
 
 - 存檔時（same-origin）檢查：有頁面網址或 TranslatePress 語言代稱落在引擎前綴 `/embed`、`/api`、`/_next`、`/tarot`、`/zh-TW`、`/en`，顯示警告並列出（不擋存檔；這些網址到不了 WordPress）。
 - 工具清單快取（transient `aworacle_tools_v2`；0.4 以前的 `aworacle_tools` 不再讀，成功 1 天、失敗 10 分鐘）記著它是向哪個引擎網址要的；讀取時與目前的 `Options::serverEngineUrl()` 不同就重新要。所以任何會改變伺服器用引擎網址的變更（伺服器用／瀏覽器用網址、嵌入方式、站台網址、建站流程用 `wp option patch` 直接寫的值）下一次讀清單都會重抓，不靠「存檔時記得清快取」。
