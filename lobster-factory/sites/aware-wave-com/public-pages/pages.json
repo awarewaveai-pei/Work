@@ -1,0 +1,564 @@
+{
+  "pages": [
+    {
+      "path": "/tools/",
+      "title": "工具",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "所有工具",
+                  "level": 1
+                },
+                {
+                  "type": "paragraph",
+                  "text": "選擇適合你的工具。"
+                },
+                {
+                  "type": "card",
+                  "title": "AI LEGO Cognitive Engineering OS",
+                  "text": "組合認知方法做研究與決策",
+                  "link": "/tools/cognitive/"
+                },
+                {
+                  "type": "card",
+                  "title": "內容行銷",
+                  "text": "寫 SEO 文章、排題目、發布到你的網站",
+                  "link": "/tools/content/"
+                },
+                {
+                  "type": "card",
+                  "title": "設計編輯器",
+                  "text": "畫布、橫幅、模型圖與向量設計",
+                  "link": "/tools/design/"
+                },
+                {
+                  "type": "card",
+                  "title": "行銷開發信",
+                  "text": "寫開發信、管名單與追蹤回信",
+                  "link": "/tools/outreach/"
+                },
+                {
+                  "type": "card",
+                  "title": "社群發文",
+                  "text": "改寫貼文、排程並派送到各社群",
+                  "link": "/tools/social/"
+                },
+                {
+                  "type": "card",
+                  "title": "商品設計工作室",
+                  "text": "做商品圖、寫商品文案、修圖",
+                  "link": "/tools/studio/"
+                },
+                {
+                  "type": "card",
+                  "title": "塔羅製圖",
+                  "text": "生成塔羅牌圖片與提示詞",
+                  "link": "/tools/tarot/"
+                },
+                {
+                  "type": "card",
+                  "title": "影片製作",
+                  "text": "寫腳本、做場景與動態、配旁白",
+                  "link": "/tools/video/"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/tools/category/",
+      "title": "工具分類",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "工具分類",
+                  "level": 1
+                },
+                {
+                  "type": "card",
+                  "title": "內容",
+                  "text": "查看內容工具",
+                  "link": "/tools/category/content/"
+                },
+                {
+                  "type": "card",
+                  "title": "設計",
+                  "text": "查看設計工具",
+                  "link": "/tools/category/design/"
+                },
+                {
+                  "type": "card",
+                  "title": "洞察",
+                  "text": "查看洞察工具",
+                  "link": "/tools/category/insight/"
+                },
+                {
+                  "type": "card",
+                  "title": "開發",
+                  "text": "查看開發工具",
+                  "link": "/tools/category/sales/"
+                },
+                {
+                  "type": "card",
+                  "title": "社群",
+                  "text": "查看社群工具",
+                  "link": "/tools/category/social/"
+                },
+                {
+                  "type": "card",
+                  "title": "影片",
+                  "text": "查看影片工具",
+                  "link": "/tools/category/video/"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/tools/category/content/",
+      "title": "內容",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "內容",
+                  "level": 1
+                },
+                {
+                  "type": "card",
+                  "title": "內容行銷",
+                  "text": "寫 SEO 文章、排題目、發布到你的網站",
+                  "link": "/tools/content/"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/tools/category/design/",
+      "title": "設計",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "設計",
+                  "level": 1
+                },
+                {
+                  "type": "card",
+                  "title": "設計編輯器",
+                  "text": "畫布、橫幅、模型圖與向量設計",
+                  "link": "/tools/design/"
+                },
+                {
+                  "type": "card",
+                  "title": "商品設計工作室",
+                  "text": "做商品圖、寫商品文案、修圖",
+                  "link": "/tools/studio/"
+                },
+                {
+                  "type": "card",
+                  "title": "塔羅製圖",
+                  "text": "生成塔羅牌圖片與提示詞",
+                  "link": "/tools/tarot/"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/tools/category/insight/",
+      "title": "洞察",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "洞察",
+                  "level": 1
+                },
+                {
+                  "type": "card",
+                  "title": "AI LEGO Cognitive Engineering OS",
+                  "text": "組合認知方法做研究與決策",
+                  "link": "/tools/cognitive/"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/tools/category/sales/",
+      "title": "開發",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "開發",
+                  "level": 1
+                },
+                {
+                  "type": "card",
+                  "title": "行銷開發信",
+                  "text": "寫開發信、管名單與追蹤回信",
+                  "link": "/tools/outreach/"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/tools/category/social/",
+      "title": "社群",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "社群",
+                  "level": 1
+                },
+                {
+                  "type": "card",
+                  "title": "社群發文",
+                  "text": "改寫貼文、排程並派送到各社群",
+                  "link": "/tools/social/"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/tools/category/video/",
+      "title": "影片",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "影片",
+                  "level": 1
+                },
+                {
+                  "type": "card",
+                  "title": "影片製作",
+                  "text": "寫腳本、做場景與動態、配旁白",
+                  "link": "/tools/video/"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/tools/cognitive/",
+      "title": "AI LEGO Cognitive Engineering OS",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "AI LEGO Cognitive Engineering OS",
+                  "level": 1
+                },
+                {
+                  "type": "paragraph",
+                  "text": "組合認知方法做研究與決策"
+                },
+                {
+                  "type": "buttons",
+                  "buttons": [
+                    {
+                      "text": "開始使用",
+                      "link": "/my-account/"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/tools/content/",
+      "title": "內容行銷",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "內容行銷",
+                  "level": 1
+                },
+                {
+                  "type": "paragraph",
+                  "text": "寫 SEO 文章、排題目、發布到你的網站"
+                },
+                {
+                  "type": "buttons",
+                  "buttons": [
+                    {
+                      "text": "開始使用",
+                      "link": "/my-account/"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/tools/design/",
+      "title": "設計編輯器",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "設計編輯器",
+                  "level": 1
+                },
+                {
+                  "type": "paragraph",
+                  "text": "畫布、橫幅、模型圖與向量設計"
+                },
+                {
+                  "type": "buttons",
+                  "buttons": [
+                    {
+                      "text": "開始使用",
+                      "link": "/my-account/"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/tools/outreach/",
+      "title": "行銷開發信",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "行銷開發信",
+                  "level": 1
+                },
+                {
+                  "type": "paragraph",
+                  "text": "寫開發信、管名單與追蹤回信"
+                },
+                {
+                  "type": "buttons",
+                  "buttons": [
+                    {
+                      "text": "開始使用",
+                      "link": "/my-account/"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/tools/social/",
+      "title": "社群發文",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "社群發文",
+                  "level": 1
+                },
+                {
+                  "type": "paragraph",
+                  "text": "改寫貼文、排程並派送到各社群"
+                },
+                {
+                  "type": "buttons",
+                  "buttons": [
+                    {
+                      "text": "開始使用",
+                      "link": "/my-account/"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/tools/studio/",
+      "title": "商品設計工作室",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "商品設計工作室",
+                  "level": 1
+                },
+                {
+                  "type": "paragraph",
+                  "text": "做商品圖、寫商品文案、修圖"
+                },
+                {
+                  "type": "buttons",
+                  "buttons": [
+                    {
+                      "text": "開始使用",
+                      "link": "/my-account/"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/tools/tarot/",
+      "title": "塔羅製圖",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "塔羅製圖",
+                  "level": 1
+                },
+                {
+                  "type": "paragraph",
+                  "text": "生成塔羅牌圖片與提示詞"
+                },
+                {
+                  "type": "buttons",
+                  "buttons": [
+                    {
+                      "text": "開始使用",
+                      "link": "/my-account/"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "/tools/video/",
+      "title": "影片製作",
+      "blocks": [
+        {
+          "type": "section",
+          "columns": [
+            {
+              "blocks": [
+                {
+                  "type": "heading",
+                  "text": "影片製作",
+                  "level": 1
+                },
+                {
+                  "type": "paragraph",
+                  "text": "寫腳本、做場景與動態、配旁白"
+                },
+                {
+                  "type": "buttons",
+                  "buttons": [
+                    {
+                      "text": "開始使用",
+                      "link": "/my-account/"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
