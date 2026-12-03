@@ -784,3 +784,15 @@ describe("GPT 跟著比例位置圖畫（操作者 2026-12-03：程式裡夾帶�
     expect((p.generate.mock.calls as unknown as [[{ prompt: string }]])[0][0].prompt).not.toContain("LAYOUT GUIDE");
   });
 });
+
+describe("畫面的單張背景也是一張 16:9、不含文字（操作者 2026-12-03）", () => {
+  it("StepCanvas 畫 MASTER_KEY 的 16:9，提示詞走 scenePrompt（no text, no product）", async () => {
+    const canvas = readFileSync(join(__dirname, "steps/StepCanvas.tsx"), "utf8");
+    expect(canvas).toContain("aspect: PRESETS[MASTER_KEY].aspect");
+    expect(canvas).toContain('scenePrompt({ subject: effectiveBgPrompt, vibe: "", textArea: null, productArea: null })');
+    expect(canvas).not.toContain("aspect: p.aspect");
+    const { scenePrompt } = await import("./banner-design");
+    expect(scenePrompt({ subject: "a studio", vibe: "", textArea: null, productArea: null })).toMatch(/no text, no letters/);
+    expect(PRESETS.r16x9.aspect).toBe("16:9");
+  });
+});

@@ -5,7 +5,8 @@ import { CANVAS_STAFF_HREF, openInCanvas } from "@/components/tools/canvas-hando
 import { useDoorHref } from "@/app/DoorContext";
 import { STYLE_CATALOG } from "../../tarot/tarotStyles";
 import { BANNER_RETURN_TOOL } from "../banner-canvas-return";
-import { ntdLabel, removeBgNtd } from "../banner-design";
+import { ntdLabel, removeBgNtd, scenePrompt } from "../banner-design";
+import { MASTER_KEY } from "../master-crop";
 import type { GroundingOpts } from "../product-grounding";
 import { FIELD_RANGES } from "../field-ranges";
 import {
@@ -154,7 +155,10 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
     setS((prev) => ({ ...prev, generating: true, error: null }));
     const maxRefs = bannerMaxRefs(s.aiBgModel);
     try {
-      const image = await generateBgPicture({ model: s.aiBgModel, prompt: effectiveBgPrompt, aspect: p.aspect, refs: styleRefsOf(s).slice(0, maxRefs) });
+      // one 16:9 picture every size is cut from (R4-E; operator 2026-12-03: 「不是所有的圖都是設定出 16:9 再裁切?」), worded as
+      // a banner background: no text, no product (it is drawn over afterwards)
+      const prompt = scenePrompt({ subject: effectiveBgPrompt, vibe: "", textArea: null, productArea: null });
+      const image = await generateBgPicture({ model: s.aiBgModel, prompt, aspect: PRESETS[MASTER_KEY].aspect, refs: styleRefsOf(s).slice(0, maxRefs) });
       // the product is drawn over this background (事後疊加): contact shadow, reflection, tone match on
       setS((prev) => ({
         ...withSharedBackground(prev, { bgImage: image, bgMode: "ai", bgImageHasProduct: false }), generating: false,
