@@ -59,6 +59,13 @@
 ### L8 換成加速版引擎（Sonnet 5.5）
 - 等加速監工台定案（它的 S 系列結果）。只改 `scripts/local-video-engine/` 內部；契約不變；同一段回歸並記秒數。
 
+### L9 分鏡圖可選筆電本機生圖（2026-12-03 操作者開；拆 L9a／L9b，檔案不重疊）
+依據：`agency-os/reports/model-bakeoff/2026-12-local-image/`（27 張實測＋操作者排名）。三個本機模型：`laptop-zimage`（只文字）、`laptop-klein`（文字＋參考圖 ≤2）、`laptop-qwen-edit`（一定要參考圖，1–2 張）。只限擁有者（I5）、NT$0（I6）、顯示卡鎖（I7）。
+- 合約（兩卡共用）：Codex 生圖橋（`NA/lib/tarot/codex-bridge.ts`）的 `SubTool` 加 `"comfy"`；圖片工作加 `engine: "zimage"|"klein"|"qwen-edit"`（tool＝comfy 時必有）。工人 claim 的 `tools` 列出 `comfy` 才領得到 comfy 工作；claim 回傳的圖片工作帶 `engine`、`refRole`（現況 `codex-bridge.ts:280` 漏傳 `refRole`，一併修：回傳由 `CodexJobInput` 全欄位組成，不再逐欄挑）。錯誤碼：`laptop_gpu_busy`（引擎 exit 4）、`laptop_oom`（exit 3）、`laptop_engine_failed`（其他）、`laptop_bad_refs`（張數不符）。
+- L9a（筆電端，Opus）：`scripts/local-image-engine/`（`image.sh`＋`run.py`＋`graphs/`，自 `D:\AI\bench\graphs` 與 `D:\AI\bench\U1\run.py` 收進 repo；鎖與 ComfyUI 起停照 `scripts/local-video-engine/clip.sh`）；`scripts/codex-image-worker.mjs` 偵測 WSL＋引擎在 → claim 帶 `comfy`，comfy 工作改呼叫 `image.sh`。
+- L9b（主系統端，Opus）：`codex-bridge.ts`（comfy 工具、engine、refRole）、`image-gen.ts`（三個模型）、`image-models.js`（三列＋`VIDEO_SCENE_MODELS` 新組「筆電（免費）」）、`scene-image/route.ts`（擁有者判斷與延後執行改用「訂閱／筆電生圖模型」集合，不再寫死 `"codex-image"`）。
+- L9c（監工）：整合、實跑三模型各一張（等加速監工台空出顯示卡）、部署 next-admin（＋影片工作台若有改）、正式站實走。
+
 ## 3. 順序
 B1：L1、L2、L3 同時（檔案不重疊）。B2：L4、L5、L6 同時。B3：L7。L8 等加速監工台。
 GPU：L3、L2 實跑、L7 實走都要顯示卡 → 先在加速監工台登記空檔（I7）。

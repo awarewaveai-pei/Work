@@ -55,7 +55,7 @@ const codexAsk = (text, hasRef) => [...S.codexHead, (hasRef ? S.codexRefLine + "
       rows += `<div class="mrow"><div class="mhead"><b>${esc(md.label)}</b><span>${esc(md.where)}</span>${v ? `<p>${esc(v)}</p>` : ""}</div><div class="cells">${cells}</div></div>`;
     }
     modes += `<section id="${mk}"><h2>${esc(m.label)}</h2><p class="about">${esc(m.about)}</p>
-<div class="pick"><span>建議</span>${esc(m.pick)}</div>
+<div class="pick"><span>${esc(data.pickLabel)}</span>${esc(m.pick)}</div>
 <div class="givenrow">${givenHtml}<div class="added"><b>三種模式只差這一句</b>${m.add ? `<code>${esc(m.add.trim())}</code><span>接在每句場景提示的最後。</span>` : "<span>文字生圖不加句子。</span>"}</div></div>
 ${rows}
 <div class="full"><h3>完整 prompt（逐字，實際送出的內容）</h3><p>${esc(S.local)}<br>${esc(S.codex)}</p>
@@ -124,6 +124,7 @@ ul.pr{padding-left:0;list-style:none}ul.pr li{margin:0 0 10px}ul.pr b{display:bl
 <div class="how"><b>怎麼測</b><ul>${data.method.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>
 <h2 id="cover">四個模型各做哪幾種</h2><p class="about">${esc(data.coverageAbout)}</p>
 <div class="tw"><table class="cv"><tr><th>模型</th>${Object.values(data.modes).map((m) => `<th>${esc(m.label)}</th>`).join("")}<th>原因</th></tr>${cover}</table></div>
+<h2 id="pick">${esc(data.pickLabel)}</h2>
 <div class="sum">${Object.values(data.modes).map((m) => `<div><b>${esc(m.label)}</b><span>${esc(m.pick)}</span></div>`).join("")}</div>
 ${modes}
 <h2 id="table">總表</h2><p class="about">平均每張秒數不含第一張（第一張要多花時間載入模型）。花費全部 NT$0。</p>

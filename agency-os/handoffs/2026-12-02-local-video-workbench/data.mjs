@@ -5,7 +5,7 @@
 const D = 'agency-os/handoffs/2026-12-02-local-video-workbench/';
 export const META = {
   title: '筆電免費影片 監工台',
-  updated: '2026-12-02',
+  updated: '2026-12-03',
   plan: `${D}PLAN.md`,
   dispatch: `${D}DISPATCH.md`,
   self: D,
@@ -31,6 +31,7 @@ export const NOW = [
   { what: '影片工作台能選筆電來源。', state: 'yes', ev: '2026-12-03 正式站實走：Codex 畫分鏡圖（每張 75 到 94 秒）→ 筆電首尾幀 3 段（每段 406 到 470 秒）→ 接成 15.000 秒、240 格；帳本每段 NT$0。' },
   { what: '工作台能用尾幀。', state: 'yes', ev: '筆電（免費）首尾幀是第一個能用尾幀的來源；兩個接縫的前後格姿勢連續、沒有重複格（12-03 實測）。' },
   { what: '能沿用生圖的筆電佇列。', state: 'no', ev: '不能：那個佇列存在記憶體、工作只租 4 分鐘，影片一段要 10 分鐘。影片另做一個存在硬碟、能排很多段的佇列。' },
+  { what: '分鏡圖能用筆電本機模型免費畫。', state: 'no', ev: '還不行：L9 進行中。三個本機模型已實測（報告在「AI 模型與成本 → 實測紀錄 → 筆電免費生圖」），你看圖排過名。' },
   { what: '生成速度已定案。', state: 'yes', ev: '2026-12-03 換成加速版引擎：同一段（K04 → K05）一段 174 秒，原本約 660 秒；80 格、5.0 秒，畫面照提示動。' },
 ];
 
@@ -56,6 +57,13 @@ export const STEPS = [
   // 之後
   { n: 8, code: 'L8', group: 'B4', title: '換成加速版引擎', plain: '加速監工台定案後，把 L3 的引擎內部換成加速版。網站和筆電工人都不動。',
     gate: '同一段重跑，畫面不變差，記下新舊秒數。', risk: 'Low', model: 'Sonnet 5.5', status: 'done', depends: ['L3'], card: C, commit: '5843a6283' },
+  // 第五批
+  { n: 9, code: 'L9a', group: 'B5', title: '筆電本機生圖：筆電端', plain: '把實測用的三個本機生圖模型（Z-Image、FLUX.2 klein、Qwen 改圖）包成一個固定指令，讓筆電上原本畫 Codex 圖的工人也能接這種工作。跟影片共用顯示卡鎖，一次只跑一件。',
+    gate: '三個模型各畫一張 16:9；顯示卡被占時回「忙」；Codex 生圖照舊。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: [], card: 'briefs/L9a.md' },
+  { n: 10, code: 'L9b', group: 'B5', title: '筆電本機生圖：網站端', plain: '工作台畫分鏡圖的模型清單多一組「筆電（免費）」三顆，只給你本人，NT$0。順便修一個舊問題：筆電領工作時，「參考圖是主體、不是要改的圖」這個標記沒傳到筆電。',
+    gate: '別人看不到也用不了這三顆；需要參考圖的模型沒給圖會先擋下；原本的 Codex 生圖與付費模型不變。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: [], card: 'briefs/L9b.md', decided: '你 2026-12-03 的排名當預設順序與說明：寫實照片 Z-Image 第一；參考圖顏色 klein 第一；人像本機 Qwen 優先於 klein。' },
+  { n: 11, code: 'L9c', group: 'B6', title: '整合、實跑與部署（監工）', plain: '兩張卡交回後合併、三個模型在筆電各實畫一張、部署，然後在正式站工作台用筆電模型畫一張分鏡圖。',
+    gate: '正式站工作台用筆電模型畫出分鏡圖，帳本記 NT$0。', risk: 'High', model: 'Opus 5.5', status: 'not_started', depends: ['L9a', 'L9b'], card: C },
 ];
 
 const ASK = (yes, no) => [{ k: '同意', t: yes, pick: true }, { k: '先不要', t: no }];

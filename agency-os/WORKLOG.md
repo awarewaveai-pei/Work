@@ -1,4 +1,20 @@
 # Worklog
+## 2026-12-03（續6）筆電生圖報告改成操作者排名＋開 L9（分鏡圖可選筆電本機生圖）
+
+**[任務]** 操作者給五項排名（寫實／打光／參考圖顏色／參考圖細節／人像）並說「開 L9」。
+
+**[做了]**
+- 報告 `agency-os/reports/model-bakeoff/2026-12-local-image/`：各模式「建議」改成「操作者判定」（runs.json `pickLabel`、`modes.*.pick`）；`MeasuredRuns.tsx` conclusion 與四列說明改成操作者排名，Qwen 列拿掉「不採用」與 bad 標記。
+- L9 卡：PLAN §2 L9（合約：`SubTool` 加 comfy、圖片工作加 engine、claim 回傳帶全欄位）、`briefs/L9a.md`（筆電引擎＋工人）、`briefs/L9b.md`（主系統佇列＋模型表＋工作台路由）、DISPATCH B5、data.mjs L9a/L9b/L9c。
+- 查到既有 bug 併入 L9b：`NA/lib/tarot/codex-bridge.ts:280` claim 回傳只挑 `id,prompt,aspectRatio,refs`，漏傳 `refRole`（`image-gen.ts:740` 有送、`scripts/codex-image-worker.mjs:86` 有讀）→ Banner 的商品參考圖在筆電被當成要改的圖。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run "app/(shell)/tools/ai-models"（9 tests）＋ build --check ＋ sync --check | exit=0 | ms=761
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit (next-admin) | exit=0 | ms=60000
+- REALTEST_EVIDENCE: tool=Bash | cmd=node build.mjs && node check.mjs（監工台 11 卡、32 風險列） | exit=0 | ms=500
+- REVIEW_WAIVED: DOC_ONLY -- 本則只改報告文字、MeasuredRuns 字串與計畫文件，沒有程式邏輯
+- ORACLE_WAIVED: MeasuredRuns.tsx 只改字串常值（排名文字），無邏輯；L9 程式由工人做、監工整合時送審
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=refRole | hits=9（漏傳點只有 codex-bridge.ts:280）
 ## 2026-12-03（續5）筆電免費生圖報告：附完整 prompt＋四個模型各做哪幾種
 
 **[任務]** 操作者：「測試要附上完整的prompt」；「所以有4個免費模型? 但每個測試只有3個」。

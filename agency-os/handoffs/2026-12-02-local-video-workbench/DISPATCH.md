@@ -9,6 +9,7 @@
 | B2 | L4、L5、L6 | 已併入 main（Codex 審 1 條不改，理由在風險表；gate、vitest、tsc 全綠） |
 | B3 | L7 | 已併入 main（CI 閘修 96dcbfc62、工人引擎路徑 767219017；12-03 正式站實走 15 秒 240 格、NT$0） |
 | B4 | L8 | 已併入 main（5843a6283：預設 fast 引擎 NVFP4＋Sage，一段 174 秒、原約 660 秒；退回 VIDEO_ENGINE=gguf） |
+| B5 | L9a（lv-l2）、L9b（lv-l1） | 2026-12-03 派出：分鏡圖可選筆電本機生圖（三模型、只限本人、NT$0）；L9c 監工整合＋實跑＋部署 |
 
 ## 驗收（每張卡）
 1. 讀 FILES／TESTS／RISKS → 讀 diff；回報裡的 `file:line` grep 驗真。
