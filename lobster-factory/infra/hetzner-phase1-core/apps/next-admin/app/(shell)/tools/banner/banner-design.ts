@@ -268,10 +268,14 @@ export function scenePrompt(o: { subject: string; vibe: string; textArea: PicAre
  *  - otherwise (stacked, or no text): the product inside its area at that area's height (portrait sizes came out
  *    0.94-1.24x the asked height); the text band kept clear across the whole width, on its side of the product.
  *  `visible` = the band of the picture the canvas shows (3:1 cuts the rest). */
-export function compositePrompt(o: { scene: string; productArea: PicArea; textArea: PicArea | null; visible?: PicArea }): string {
+/** GPT image draws the product at ~50-65% of the height whatever percentage it is told (live 2026-12-03: told 33% and 18%,
+ *  drew 61% and 57% on average): size it with camera distance instead (compositePrompt `distant`). */
+const DISTANT = `Shot from farther back: the product is SMALL in the frame, its height only about one third of the picture height, ` +
+  `with plenty of the scene visible around and above it. `;
+export function compositePrompt(o: { scene: string; productArea: PicArea; textArea: PicArea | null; visible?: PicArea; distant?: boolean }): string {
   const scene = o.scene.trim() || "a clean professional studio background";
   const { placement, keepClear } = zoning(o);
-  return `Scene: ${scene}. Composite the provided product photo INTO this scene as the hero subject. ` + placement +
+  return `Scene: ${scene}. Composite the provided product photo INTO this scene as the hero subject. ` + placement + (o.distant ? DISTANT : "") +
     `Physically PLACE it resting on a real surface that belongs to the scene -- a table, counter or shelf -- ` +
     `standing upright with its base actually touching the surface (a grounded contact shadow beneath it), ` +
     `NOT floating, NOT pasted flat over the background. ` +
