@@ -26,7 +26,7 @@ describe("點數與合約", () => {
     render(<WalletView topUpUrl={SHOP} canTopUp productNames={{ content: "內容行銷" }} />);
     await screen.findByText("點數餘額");
     expect(screen.getByText(/NT\$1,240/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /儲值/ }).getAttribute("href")).toBe(SHOP);
+    expect(screen.getByRole("link", { name: "購買點數" }).getAttribute("href")).toBe(SHOP);
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["點數", "合約", "紀錄"]);
     expect(screen.queryByRole("combobox")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "合約" }));
@@ -37,11 +37,11 @@ describe("點數與合約", () => {
     expect(screen.getByText("+500")).toBeTruthy();
   });
 
-  it("manager, shop closed: no top-up link, one line 目前請聯絡我們儲值", async () => {
+  it("manager, shop closed: no top-up link, one line 目前請聯絡我們購買點數", async () => {
     const { container } = render(<WalletView topUpUrl={SHOP} canTopUp={false} productNames={{}} />);
     await screen.findByText("點數餘額");
-    expect(screen.getByText("目前請聯絡我們儲值")).toBeTruthy();
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText("目前請聯絡我們購買點數")).toBeTruthy();
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/launcher"]);
     expect(container.innerHTML).not.toContain(SHOP);
   });
 
@@ -50,13 +50,18 @@ describe("點數與合約", () => {
     const { container } = render(<WalletView topUpUrl={SHOP} canTopUp productNames={{}} />);
     await screen.findByText("點數餘額");
     expect(screen.getByText(/本期到：/)).toBeTruthy();
-    expect(screen.queryByRole("link")).toBeNull();
-    expect(screen.queryByText(/儲值/)).toBeNull();
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/launcher"]);
+    expect(screen.queryByText(/購買點數/)).toBeNull();
     expect(screen.queryAllByRole("tab")).toHaveLength(0);
     expect(container.querySelector("table")).toBeNull();
     expect(container.innerHTML).not.toContain(SHOP);
     expect(screen.queryByText("合約")).toBeNull();
     expect(screen.queryByText("紀錄")).toBeNull();
+  });
+
+  it("回我的工作台 goes to the launcher (unprefixed path, nginx adds /portal/)", () => {
+    render(<WalletView topUpUrl={SHOP} canTopUp productNames={{}} />);
+    expect(screen.getByRole("link", { name: "回我的工作台" }).getAttribute("href")).toBe("/launcher");
   });
 
   it("a failed read says so and the 重新整理 button reads again", async () => {
