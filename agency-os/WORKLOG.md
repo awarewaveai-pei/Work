@@ -1,4 +1,23 @@
 # Worklog
+## 2026-12-03（續11）平台會員線：U20 收藏、U33 註冊禮點數試用、U29 公開工具頁＋主選單、U35 買斷安裝紀錄
+
+**[任務]** 監工派工（Codex 寫、Claude 審）：U20（0186）、U33、U29、U35；操作者「直接公開」「要加」「可以」。
+
+**[已修改]**（細節與 RISKS：`agency-os/handoffs/2026-11-22-platform-membership-ux/data.mjs` RISKS 的 U20／U29／U33／U35 列）
+- U20 `131df4e25`＋0186；U33 `84b12ce03`（正式站私人商品 127＝五個點數方案＋50 點）；U29 `78d59b01c`（aware-wave.com 16 頁公開）。
+- aware-wave.com 主選單 67 加「工具」→ 頁 129（item 161；退回 `wp menu item delete 161`）。
+- U35 `53c724dd2`：0187 `buyout_installs`＋員工「買斷安裝」卡＋客戶工作台「買斷產品」（S19）＋會員標籤「買斷」。
+
+**[根因／順序]** U35 會員標籤讀 `buyout_installs`，表不存在 → readExtras failed → 標籤整組讀失敗；03:00 自動部署前先套 0187，再推 main。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=node scripts/apply-db-migration.mjs 0187（APPLY_OK 1/1）＋ssh psql select count(*),relrowsecurity from buyout_installs → 0|t；trigger buyout_installs_account_check 存在 | exit=0 | ms=4219
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/1n（Codex 寫、Claude 讀全 diff；n＝0187 缺檔頭註解）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=buyout_installs|liveBuyouts | hits=13（檔案數，全在 U35 改的檔與卡片）
+- ORACLE_WAIVED: Codex 寫的改動由 Claude 讀 diff 審過；Codex 報告含突變（拔 client 403 守衛 → 測試紅，還原綠）。
+- 測試：next-admin `npx vitest run lib/entitlements app/api/ops/clients/[slug]/buyouts app/api/ops/org-search app/portal` 37 檔全過（rebase 到 d4c8ebbaf 後重跑）。
+
+**[避免再發生]** 讀新表的程式：卡片驗收寫明「表先上正式庫，再推 main」；監工台先寫 RISKS 再推。
 ## 2026-12-03（續10）影片 R42 上線：圖是人物外觀唯一來源、運鏡真的做得到（後製／建議模型）、每支自動人物檢查
 
 **[任務]** 操作者「都按最高規格」：R42 決定 1–3、5、7 照舊，4、6 升級為 A 人物檢查、B 運鏡能力表＋後製運鏡＋立體運鏡建議、C 付費清單（不跑）。
