@@ -410,6 +410,7 @@ export const RISKS = [
   { card: 'W7', said: '真人走查第 3 步，操作者：點數頁的按鈕寫「儲值（回 aware-wave.com）」，要寫「購買點數」，而且應該到購買點數的畫面；還要有「回我的工作台」。', handling: '已改：點數頁、點數不足（S7）、點數用完（S16c）的按鈕都改「購買點數」，藍圖同步；點數頁頂端加「回我的工作台」。購買點數的畫面還不存在：aware-wave.com 目前沒有上架任何點數包（只有兩個不公開的註冊禮），也沒有付款方式，按鈕暫時仍連到商店頁。點數包與購買頁併入藍新那張卡，做好後按鈕改連點數包頁。' },
   { card: 'W7', said: '操作者 2026-12-04：點數包先做；1 點＝NT$1；500 點 95 折、1000 點 9 折、2000 點 85 折、3000 點 8 折。', handling: '已建（aware-wave.com 商品 162–165，分類「購買點數」slug credits）：售價依序 NT$475、NT$900、NT$1,700、NT$2,400，原價劃掉；每包照註冊禮帶五個點數方案。商店幣別 USD→TWD、小數 2→0（退回：改回這兩個值）。app 點數頁「購買點數」改連 /product-category/credits/（buyCreditsUrl，可用 BUY_CREDITS_URL 覆寫）。' },
   { card: 'W7', said: '商店仍是「即將推出」模式（woocommerce_coming_soon=yes，只擋商店頁）：客人點「購買點數」看到「大事即將發生」，只有管理員看得到點數包；也還沒有付款方式，結不了帳。', handling: '刻意不動：打開商店＝對外開賣，和藍新外掛（建議官方 Newebpay Payment）、結帳前勾選「數位內容不退」條款（決策 015 §1）一起，等操作者點頭。' },
+  { card: 'W7', said: '操作者 2026-12-04：可以安裝藍新外掛，但還沒要跟藍新簽約。', handling: '已裝並啟用官方 Newebpay Payment 1.0.12（主機 WordPress 7.1.5、PHP 8.2 符合需求）。裝好時付款方式預設是開的，監工立刻關掉：enabled=no、測試模式 yes、商店代號與金鑰都空。付款方式代碼 newebpay，之後要加進店面外掛的 aware_wave_payments_gateways 名單才會加點。首頁、我的帳號、點數包頁都 200。退回：wp plugin deactivate newebpay-payment。' },
 ];
 
 // 已有預設、沒答就照做的題目（DISPATCH §8）。

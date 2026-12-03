@@ -1,4 +1,19 @@
 # Worklog
+## 2026-12-04（續5）aware-wave.com 安裝藍新官方外掛（付款方式關閉）
+
+**[任務]** 操作者：「可以安裝，但我還沒有要跟對方簽約」。
+
+**[已修改]** aware-wave.com：`wp plugin install newebpay-payment --activate`（Newebpay Payment 1.0.12，官方 newebpay 帳號；需求 WP 6.7／WC 8／PHP 8.0，主機 7.1.5／11.2.1／8.2.35）。啟用後付款方式 `newebpay` 預設 enabled=yes → 立即 `wp wc payment_gateway update newebpay --enabled=false`。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=wp wc payment_gateway list（newebpay enabled 空）＋woocommerce_newebpay_settings（enabled no、TestMode yes、MerchantID/HashKey/HashIV 空）＋curl 首頁／my-account／product-category/credits 皆 200 | exit=0 | ms=12000
+- REVIEW_WAIVED: NA -- 只裝第三方外掛，未改程式
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=aware_wave_payments_gateways | hits=2（PaymentEvents.php:256 讀名單、Settings.php:18 定義；名單尚未加 newebpay）
+- ORACLE_WAIVED: 無程式改動
+
+**[剩餘風險]** 外掛裝好時付款方式預設開啟約 1 分鐘（商店為即將推出、無商店代號，無法成交）。開賣前：填藍新商店代號與金鑰（操作者自填）、`aware_wave_payments_gateways` 加 `newebpay`、結帳前「數位內容不退」勾選、關閉 coming soon。
+
+**[rollback]** `wp plugin deactivate newebpay-payment && wp plugin delete newebpay-payment`。
 ## 2026-12-04（續3）算命站外掛 0.5.7：刪掉 0.5.6 的全站開新分頁
 - 根因：操作者要在 Kadence 裡自己開關「在新分頁開啟」，不要外掛另外處理（2026-12-04 原話「我要能在 kadence 上操作」「外掛裡那段開新分頁的程式刪掉」）。
 - 做法：oracle 站頁面的 Kadence 按鈕／資訊框／進階標題與頁首導覽（wp_navigation 106 `opensInNewTab`）改用原生欄位開新分頁（腳本 D:\tmp\oz-gen\kadence-newtab.php，備份 主機 /tmp/oz/kadence-newtab-backup.json、nav106.before.txt）；外掛還原成 0.5.5 程式碼＋版號 0.5.7，刪 new-tab.js／NewTabLinks.php／NewTabUnitTest.php，DB 刪 aworacle_settings.links_new_tab。
