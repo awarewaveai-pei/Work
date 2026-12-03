@@ -43,6 +43,7 @@ const tests = [
   "u7-audio-policy",
   "u10-usage-panel",
   "u5-quick-render",
+  "b8-spend-confirm",
   "u5-one-click",
   "u5-editor-bookends",
   "u5-bookend-card",

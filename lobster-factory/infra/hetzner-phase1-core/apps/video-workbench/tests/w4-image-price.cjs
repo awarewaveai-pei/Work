@@ -21,8 +21,20 @@ const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
   const row = IMAGE_RATES["openai-" + IMAGE_QUALITY];
   assert.ok(row && row.usd > 0, "cost-model 沒有 openai-" + IMAGE_QUALITY + " 這一列");
   assert.notEqual(IMAGE_QUALITY, "auto");
-  const price = (await call("/capabilities")).prices["video.image"];
-  assert.deepEqual(price, { usd: row.usd, unit: "張", estimate: true }, "按鈕價格不是送出品質那一列");
+  const caps = await call("/capabilities"), price = caps.prices["video.image"];
+  // DISPATCH 批 8 F4: the button showed the catalog row (US$0.07 = NT$2.24) while a run was charged ~US$0.02. The shown
+  // price is now the charge's own imageUsd on the measured usage (provider-cost.cjs IMAGE_RUN_ESTIMATE) for 0..4 refs.
+  const cost = require("../backend/provider-cost.cjs"), est = cost.imageEstimate(caps.models.image, IMAGE_QUALITY);
+  assert.ok(est, "送出的模型＋品質沒有實測估價：" + caps.models.image + " " + IMAGE_QUALITY);
+  const window = {};
+  require("node:vm").runInNewContext(["shared/models.js", "shared/paid-price.js"].map((f) => require("node:fs").readFileSync(path.join(__dirname, "..", f), "utf8")).join("\n"), { window, crypto: globalThis.crypto });
+  for (let refs = 0; refs <= 4; refs++)
+    assert.ok(Math.abs(window.VideoWorkbenchPrices.imageUsd(caps, refs) - cost.imageUsd(caps.models.image, cost.estimateUsage(est, refs), IMAGE_QUALITY)) < 1e-9, refs + " 張參考圖：按鈕價 ≠ 計費函式");
+  // ledger anchors (live 2026-11-29..12-03): 1 ref US$0.0195-0.0225, 3 refs US$0.04465
+  assert.ok(Math.abs(window.VideoWorkbenchPrices.imageUsd(caps, 1) - 0.0199) < 0.003, "1 張參考圖不是帳上的價");
+  assert.ok(Math.abs(window.VideoWorkbenchPrices.imageUsd(caps, 3) - 0.04465) < 0.001, "3 張參考圖不是帳上的價");
+  assert.match(window.VideoWorkbenchPrices.text("video.image", caps, undefined, undefined, 1), /^約 NT\$0\.6\d／張$/);
+  assert.ok(price.usd < row.usd / 3, "又變回目錄價");
 
   const settle = async (id) => {
     for (let i = 0; i < 100; i++) {
@@ -42,7 +54,7 @@ const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR
     assert.equal(req.fields.size, size);
     assert.equal(job.costUsd, row.usd, "沒有 usage 時的扣款應與按鈕同一列");
   }
-  console.log(`PASS 生圖按鈕價格＝送出品質（${IMAGE_QUALITY}）那一列 US$${row.usd}；有無參考圖都送同一品質`);
+  console.log(`PASS 生圖按鈕價格＝計費函式算實測用量（0–4 張參考圖，對得上帳上 1 張與 3 張的價）；有無參考圖都送同一品質（${IMAGE_QUALITY}）`);
 })().catch((e) => {
   console.error(e);
   process.exit(1);

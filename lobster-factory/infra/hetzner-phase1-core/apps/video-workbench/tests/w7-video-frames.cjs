@@ -59,6 +59,8 @@ function page({ approved = true, approveStatus = 200, confirms = [] } = {}) {
     VideoWorkbenchMoney: (usd) => "NT$" + (usd * 32).toFixed(2),
     confirm: (text) => (state.confirms.push(text), confirms.length ? confirms.shift() : true),
   };
+  // the spend confirm is the in-page one (F5, shared/assets-ui.js); recorded as its lines + total
+  window.VideoWorkbench.confirmSpend = async (o) => (state.confirms.push([...o.lines, o.total].join("")), confirms.length ? confirms.shift() : true);
   const fetch = async (url, options) => {
     if (options?.method !== "POST") return { ok: true, status: 200, json: async () => ({ items: state.items }) };
     const body = JSON.parse(options.body);
@@ -189,7 +191,7 @@ const project = (series = "series_1") => ({ id: "p1", storyBibleSeries: series, 
     const quotes = checks(many).filter((p) => p.body.quote), runs = checks(many).filter((p) => !p.body.quote);
     assert.deepEqual([quotes.map((q) => q.body.pairs.length), runs.map((r) => r.body.pairs.length)], [[12, 1], [12, 1]], "13 pairs -> 12 + 1");
     const total = (0.71 * 2 + 0.41 * 13).toFixed(2);
-    assert.match(many.confirms[0], new RegExp(`比對 13 組（7 個鏡頭，分 2 批）與核准版的角色參考圖，約 NT\\$${total.replace(".", "\\.")}`));
+    assert.match(many.confirms[0], new RegExp(`比對 13 組（7 個鏡頭，分 2 批）與核准版的角色參考圖。約 NT\\$${total.replace(".", "\\.")}`));
     assert.deepEqual(runs.flatMap((r) => r.body.pairs.map((p) => p.sceneIndex)), Array.from({ length: 13 }, (_, i) => i + 1), "one serial number per pair");
     const out = many.draw(project(), e);
     // serial 13 = the 13th pair = shot 7's picture (shots 1-6 have two frames each): the one answered 不像.

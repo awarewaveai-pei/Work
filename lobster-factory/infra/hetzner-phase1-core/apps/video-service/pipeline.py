@@ -520,6 +520,33 @@ def _scene_seconds(audio_path: str, fps: int) -> float:
     return round(_audio_duration(audio_path) * fps) / fps
 
 
+SHOT_CLIP_MAX_S = 15.0  # shot_length "longer": a clip counts up to this (a long stock clip never makes a long shot); the workbench page copy (video-workbench scripts/projects-0.js 快速輸出) says 15
+
+
+def _shot_seconds(audio_path: str, visuals: list, fps: int, shot_length: str = "voice") -> float:
+    """A shot's length. "voice" (default, every caller before 2026-12-03) = its voice (_scene_seconds). "longer" (the
+    workbench's 快速輸出, operator 2026-12-03: a 6 s clip under 3 s of voice was cut to 3 s) = the longer of the voice and
+    its video clip (up to SHOT_CLIP_MAX_S), on the frame grid. visuals = the shot's asset in every ratio rendered: the
+    longest clip sets it, so every ratio shares one timeline (captions, music). A still, or a clip shorter than its voice,
+    keeps the voice's length (the clip is slowed / held in _render_scene_ffmpeg)."""
+    voice = _scene_seconds(audio_path, fps)
+    if shot_length != "longer":
+        return voice
+    clips = [_picture_seconds(v) for v in visuals if os.path.splitext(v)[1].lower() in _VIDEO_EXTS]
+    return max([voice] + [math.floor(min(c, SHOT_CLIP_MAX_S) * fps) / fps for c in clips])
+
+
+def _picture_seconds(path: str) -> float:
+    """A clip's picture length: its video stream's duration (the container's is its longest stream -- a sound track
+    longer than the picture would hold the last frame; Codex 2026-12-03); the container's when the stream has none."""
+    v = next((s for s in _probe_streams(path) if s.get("codec_type") == "video"), {})
+    try:
+        d = float(v.get("duration") or 0)
+    except (TypeError, ValueError):
+        d = 0.0
+    return d if d > 0 else _media_info(path)[0]
+
+
 def _ffmpeg_t(seconds: float) -> str:
     """-t rounded down to the microsecond: 61/24 printed as 2.542 would let frame 61 (2.5417) through as a 62nd frame."""
     return f"{math.floor(seconds * 1e6) / 1e6:.6f}"
@@ -573,10 +600,12 @@ def _mix_music(video_path: str, music_path: str, out_path: str, start_s: float, 
 
 
 def _render_scene_ffmpeg(asset_path, narration, audio_path, duration, out_path, w, h, fps, scene_id=0, burn_captions=True,
-                         native_sound=False):
+                         native_sound=False, voice_s=None):
     """單場景 → 統一參數 mp4。字幕改用 drawtext+textfile（timed per segment，取代 PIL PNG overlay）。
     native_sound=True: a video clip's own sound track is mixed under the narration (NATIVE_SOUND_LU), slowed with the
-    picture (atempo = the setpts factor) so sound and picture stay together; False = the narration only (as before)."""
+    picture (atempo = the setpts factor) so sound and picture stay together; False = the narration only (as before).
+    voice_s = the voice's own length when the shot is longer (a clip longer than its voice, _shot_seconds): captions
+    follow the voice, the picture plays on to its end; None = the shot is the voice's length."""
     # Split narration into timed segments
     segments = _split_narration(narration)
     n = len(segments)
@@ -585,7 +614,8 @@ def _render_scene_ffmpeg(asset_path, narration, audio_path, duration, out_path, 
     total_chars = sum(char_counts)
 
     # Calculate timing: leave 0.1s gap before first, 0.2s at end
-    usable = max(duration - 0.3, duration * 0.9)
+    spoken = min(duration, voice_s) if voice_s else duration
+    usable = max(spoken - 0.3, spoken * 0.9)
     times = []  # list of (start, end)
     t = 0.1
     for c in char_counts:
@@ -684,8 +714,11 @@ def _render_intro_scene(title: str, duration: float, out_path: str, w: int, h: i
 def compose_base_video(scenes: list, visual_files: list, audio_files: list, out_name: str,
                        w: "int | None" = None, h: "int | None" = None, fps: "int | None" = None,
                        intro_title: str = "", intro_duration: float = 3.0, burn_captions: bool = True,
-                       bookends: "dict | None" = None, native_sound: bool = False) -> str:
-    """純 ffmpeg 合成：每場景獨立 render 成統一參數 mp4，再 concat demuxer (-c copy) 秒級合併。
+                       bookends: "dict | None" = None, native_sound: bool = False,
+                       shot_seconds: "list | None" = None) -> str:
+    """shot_seconds = each shot's length (_shot_seconds over every ratio, so all ratios share one timeline); None = each
+    shot's voice (as before).
+    純 ffmpeg 合成：每場景獨立 render 成統一參數 mp4，再 concat demuxer (-c copy) 秒級合併。
     靜圖走 zoompan Ken Burns、實拍走 cover-fit；混合由 _render_scene_ffmpeg 依副檔名派發。
     w/h/fps 省略 → config 預設（BASE_WIDTH/HEIGHT/FPS）= 舊單格式行為；多格式入口傳各格式尺寸，
     per-scene render 直接以該尺寸 cover-fit/zoompan 填滿 → 原生比例、無 letterbox。"""
@@ -704,10 +737,10 @@ def compose_base_video(scenes: list, visual_files: list, audio_files: list, out_
 
     scene_s = [float(intro_duration)] if intro_title else []
     for i, (scene, asset_path, audio_path) in enumerate(zip(scenes, visual_files, audio_files)):
-        duration = _scene_seconds(audio_path, fps)
+        duration = shot_seconds[i] if shot_seconds is not None else _scene_seconds(audio_path, fps)
         sp = str(config.TEMP_DIR / f"scene_{i:03d}.mp4")
         _render_scene_ffmpeg(asset_path, scene["narration"], audio_path, duration, sp, w, h, fps, scene_id=i, burn_captions=burn_captions,
-                             native_sound=native_sound)
+                             native_sound=native_sound, voice_s=_scene_seconds(audio_path, fps))
         scene_paths.append(sp)
         scene_s.append(duration)
         print(f"   scene {scene.get('id', i)} ({duration:.1f}s)")
@@ -1109,13 +1142,15 @@ def cleanup():
 # Render-only 入口（給 next-admin video/pipeline 積木呼叫）
 # ═══════════════════════════════════════════
 def _caption_result(sink: "dict | None", scene_cues: list, audio_files: list, intro_title: str, intro_duration: float,
-                    lead_s: "float | None" = None) -> None:
+                    lead_s: "float | None" = None, shot_seconds: "list | None" = None) -> None:
     """Fill sink with absolute cues + SRT/VTT for the finished video (same timeline in every ratio). lead_s = where the
-    main video starts when bookends are joined (bookend_lead_s); None = the old title-card offset."""
+    main video starts when bookends are joined (bookend_lead_s); None = the old title-card offset. shot_seconds = each
+    shot's length (_shot_seconds: a clip longer than its voice moves every later cue); None = the voices' own."""
     if sink is None:
         return
+    lengths = shot_seconds if shot_seconds is not None else [_scene_seconds(a, config.FPS) for a in audio_files]
     cues = caption_utils.assemble(scene_cues,
-                                  [_scene_seconds(a, config.FPS) - caption_utils.SCENE_TAIL_S for a in audio_files],
+                                  [s - caption_utils.SCENE_TAIL_S for s in lengths],
                                   lead_s if lead_s is not None else (intro_duration if intro_title else 0.0))
     sink.update({"cues": cues, "srt": caption_utils.to_srt(cues), "vtt": caption_utils.to_vtt(cues)})
 
@@ -1150,7 +1185,8 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
                              tts_provider: str = "edge", tts_voice: str = "",
                              intro_title: str = "", intro_duration: float = 3.0, caption_sink: "dict | None" = None,
                              clean_sink: "dict | None" = None, bookends: "dict | None" = None,
-                             main_sink: "dict | None" = None, music: "str | None" = None, native_sound: bool = False):
+                             main_sink: "dict | None" = None, music: "str | None" = None, native_sound: bool = False,
+                             shot_length: str = "voice"):
     """多格式「原生」輸出：每個比例用『自己那組視覺素材』+『自己的目標尺寸』各跑一次 compose
     （per-scene cover-fit/zoompan 直接填滿目標比例）→ 無 export_all_formats 的 pad letterbox、無黑邊。
 
@@ -1159,7 +1195,8 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
     共用（省 2/3 TTS）；多格式主要增量成本在 ffmpeg per-scene render（每格式一輪）。
     回 (outputs: {fmt: path}, out_dir)。呼叫端負責 cleanup()。
     W19: music = a local audio file laid under the main video (_mix_music); native_sound = keep shot clips' own sound
-    (_render_scene_ffmpeg). Both off = the sound exactly as before."""
+    (_render_scene_ffmpeg). Both off = the sound exactly as before. shot_length "longer" = a shot lasts the longer of its
+    voice and its clip (_shot_seconds); "voice" = as before."""
     import shutil
     formats = list(format_assets.keys())
     if not formats:
@@ -1178,8 +1215,10 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
     scene_cues = []
     audio_files = generate_audio(scenes, tts_provider=tts_provider, tts_voice=tts_voice, cues_out=scene_cues)
     resolve_bookends(bookends)
+    # one length per shot for every ratio: the longest clip of that shot across the ratios, or its voice
+    shot_s = [_shot_seconds(a, [format_assets[f][i] for f in formats], config.FPS, shot_length) for i, a in enumerate(audio_files)]
     _caption_result(caption_sink, scene_cues, audio_files, intro_title, intro_duration,
-                    lead_s=bookend_lead_s(bookends) if bookends is not None else None)
+                    lead_s=bookend_lead_s(bookends) if bookends is not None else None, shot_seconds=shot_s)
 
     # V4.8: with script captions and a clean_sink, keep the caption-less video per ratio ({fmt}.clean.mp4) and burn the
     # cues onto a copy, so an edited caption can be burned again (burn_script_captions) without re-rendering.
@@ -1187,7 +1226,7 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
     # W19: the music lies under the main video only (its shots, on the finished timeline), not under 片頭／片尾: a
     # template bookend brings its own sound, and two musics over each other clash; the bed fades out where the shots end.
     main_lead = bookend_lead_s(bookends) if bookends is not None else (float(intro_duration) if intro_title else 0.0)
-    main_s = sum(_scene_seconds(a, config.FPS) for a in audio_files) if music else 0.0
+    main_s = sum(shot_s) if music else 0.0
     outputs = {}
     for fmt in formats:
         w, h = config.FORMATS[fmt]
@@ -1197,7 +1236,7 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
         base_video = compose_base_video(
             scenes, format_assets[fmt], audio_files, f"{safe_name}_{fmt}", w, h, config.FPS,
             intro_title=intro_title, intro_duration=intro_duration, burn_captions=not keep_clean,
-            bookends=bookends, native_sound=native_sound,
+            bookends=bookends, native_sound=native_sound, shot_seconds=shot_s,
         )
         if music:  # before the clean / captioned split, so both copies carry the same sound
             base_video = _mix_music(base_video, music, base_video[:-4] + ".music.mp4", main_lead, main_s)

@@ -679,15 +679,17 @@ function extendedAI() {
 }
 // Card W20 (ROADMAP B1): 三視圖＋表情. Two pictures from the main picture (refs[0]), white background, the character's
 // style: shared/character-sheets.js owns the prompts and the sheets <-> references rule. Each can be regenerated or deleted.
+// Each sheet is drawn from the main picture: one reference picture (shared/paid-price.js imageUsd, the same sum as the
+// 生成畫面 buttons).
 function sheetsPrice(count) {
-  const p = VideoWorkbench.capabilities?.prices?.["video.image"];
-  const t = Number.isFinite(p?.usd) && window.VideoWorkbenchMoney(p.usd * count);
-  return t ? `${p.estimate ? "約 " : ""}${t}` : "";
+  const usd = window.VideoWorkbenchPrices?.imageUsd(VideoWorkbench.capabilities, 1);
+  const t = usd !== null && usd !== undefined && window.VideoWorkbenchPrices.total(usd * count);
+  return t ? `約 ${t}` : "";
 }
 function anglesPanel() {
   const sheets = CharacterSheets.reconcile(draft.sheets, refs), L = CharacterSheets.LABELS;
   const card = (k) =>
-    `<div class="box" style="flex:1;min-width:220px"><b>${L[k]}</b><p class="smalltext">${k === "turnaround" ? "正面／側面／背面全身並排，白底" : "平靜／開心／驚訝胸上特寫並排，白底"}</p>${sheets[k] ? `<img src="${esc(sheets[k])}" alt="${L[k]}" style="width:100%;border-radius:8px"><p><button class="btn" data-sheet-regen="${k}" data-paid="video.image">↻ 重生這張</button> <button class="btn" data-sheet-delete="${k}">刪除</button></p>` : '<p class="muted">尚未生成</p>'}</div>`;
+    `<div class="box" style="flex:1;min-width:220px"><b>${L[k]}</b><p class="smalltext">${k === "turnaround" ? "正面／側面／背面全身並排，白底" : "平靜／開心／驚訝胸上特寫並排，白底"}</p>${sheets[k] ? `<img src="${esc(sheets[k])}" alt="${L[k]}" style="width:100%;border-radius:8px"><p><button class="btn" data-sheet-regen="${k}" data-paid="video.image" data-paid-refs="1">↻ 重生這張</button> <button class="btn" data-sheet-delete="${k}">刪除</button></p>` : '<p class="muted">尚未生成</p>'}</div>`;
   const price = sheetsPrice(2);
   openModal(
     "三視圖＋表情",

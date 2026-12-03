@@ -182,13 +182,30 @@ const speechPrice = (audio) => at(() => ("usdPerMChars" in (rates.OPENAI_TTS_RAT
 // One music model's button price (capabilities music.models[].price): per song, or per minute.
 const musicPrice = (model) => at(() => (rates.MUSIC_RATES[model]?.usdPerSong !== undefined ? { usd: musicUsd(model), unit: "首" } : { usd: musicUsd(model, 60), unit: "分鐘" }));
 const transcribePrice = (model) => at(() => ({ usd: transcribeUsd(model, 60), unit: "分鐘", ...(rates.GEMINI_TRANSCRIBE_RATES[model] ? { estimate: true } : {}) }));
+// An image's price before it is drawn, measured from what OpenAI charged (the run's own usage, imageUsd above): live jobs
+// 2026-11-29..12-03 at medium 1536x1024 (generation-policy.cjs IMAGE_QUALITY) cost US$0.0195-0.0225 with 1 reference
+// picture and US$0.04465 with 3 -- about 1550 image-input tokens (US$0.0124) per reference sent, the rest the prompt and
+// the picture drawn. The catalog row (openai-medium US$0.07) was 3.5x what one image really cost (DISPATCH 批 8 F4).
+// Kept as token counts and priced by imageUsd (the charge's own function and rates): base = 250 tokens at the
+// image-output rate (US$0.0075; the text/output split of the base is not measured, only its total), each reference
+// 1550 image-input tokens. Only for the model + quality measured; another one falls back to its catalog row.
+const IMAGE_RUN_ESTIMATE = Object.freeze({ "gpt-image-2.5-flare": { medium: { outputTokens: 250, imageTokensPerRef: 1550 } } });
+const estimateUsage = (m, refs) => ({ input_tokens: m.imageTokensPerRef * refs, output_tokens: m.outputTokens,
+  input_tokens_details: { text_tokens: 0, image_tokens: m.imageTokensPerRef * refs } });
+const imageEstimate = (model, quality) => IMAGE_RUN_ESTIMATE[String(model).replace(/-\d{4}-\d{2}-\d{2}$/, "")]?.[quality] || null;
 // Unit prices the buttons show before a click (capabilities.prices -> shared/paid-price.js), from the same functions the
 // charge uses. Text: one call at the 3000-token output cap plus a nominal 20000-char input. An unpriced model = null.
-// Image: the catalog row of the quality the request sends (imageQuality = generation-policy.cjs IMAGE_QUALITY).
+// Image: the measured estimate (IMAGE_RUN_ESTIMATE) with no reference picture + perRefUsd for each one sent
+// (paid-price.js imageUsd); an unmeasured model or quality = the catalog row of that quality.
 function displayPrices({ text, image, imageQuality, audio, transcribe, music }) {
   return {
     "video.script": at(() => ({ usd: textUsd(text, null, { inputChars: 20000, maxOutputTokens: 3000 }), unit: "次", estimate: true })),
-    "video.image": at(() => ({ usd: imageUsd(image, null, imageQuality), unit: "張", estimate: true })),
+    "video.image": at(() => {
+      const m = imageEstimate(image, imageQuality);
+      if (!m) return { usd: imageUsd(image, null, imageQuality), unit: "張", estimate: true };
+      const usd = imageUsd(image, estimateUsage(m, 0), imageQuality);
+      return { usd, perRefUsd: round(imageUsd(image, estimateUsage(m, 1), imageQuality) - usd), unit: "張", estimate: true };
+    }),
     "video.tts": speechPrice(audio),
     "video.transcribe": transcribePrice(transcribe),
     "video.music": musicPrice(music),
@@ -202,4 +219,4 @@ function displayPrices({ text, image, imageQuality, audio, transcribe, music }) 
 // Replicate models billed per GPU second (TOOL_RATES usdPerSec): the one function, next-admin cost-model.ts replicateRunUsd.
 const runUsd = (key, predictTimeSec) => rates.replicateRunUsd(key, predictTimeSec);
 
-module.exports = { elevenUsd, elevenListUsd, interactionsTextUsd, mireloUsd, textUsd,imageUsd, geminiImageUsd, fillUsd, videoUsd, speechUsd, transcribeUsd, enhanceUsd, musicUsd, toolUsd, runUsd, priceOf, displayPrices, speechPrice, transcribePrice, musicPrice };
+module.exports = { IMAGE_RUN_ESTIMATE, imageEstimate, estimateUsage, elevenUsd, elevenListUsd, interactionsTextUsd, mireloUsd, textUsd,imageUsd, geminiImageUsd, fillUsd, videoUsd, speechUsd, transcribeUsd, enhanceUsd, musicUsd, toolUsd, runUsd, priceOf, displayPrices, speechPrice, transcribePrice, musicPrice };

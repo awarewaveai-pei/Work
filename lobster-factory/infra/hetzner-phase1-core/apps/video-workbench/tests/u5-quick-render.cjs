@@ -92,7 +92,7 @@ const ORG = "11111111-1111-4111-8111-111111111111", USER = "44444444-4444-4444-8
     }
     assert.equal(job.status, "succeeded", JSON.stringify(job.error || job));
     // The route got asset ids only, from this workbench's own index, for the episode's project.
-    assert.deepEqual(submitted, [{ organizationId: ORG, sourceRef: "proj-1", title: "第一集", ratio: "9x16", scenes: [{ narration: "第一句旁白", assetId: IMAGE }], tts: { provider: "edge", voice: "zh-TW-HsiaoChenNeural" }, autonomy: "guided", userId: USER }]);
+    assert.deepEqual(submitted, [{ organizationId: ORG, sourceRef: "proj-1", title: "第一集", ratio: "9x16", scenes: [{ narration: "第一句旁白", assetId: IMAGE }], tts: { provider: "edge", voice: "zh-TW-HsiaoChenNeural" }, autonomy: "guided", shotLength: "longer", userId: USER }]); // shotLength: a shot = the longer of voice and clip (2026-12-03)
     // One main-system row: the one the main system made; the downloaded copy maps to it and is never registered again.
     // The covers register after the video (settle, api.cjs): a read can come back while they are still in flight (the
     // gate saw it ~1 run in 10), so read until they are -- a cover that never registers still fails below.
@@ -152,7 +152,7 @@ const ORG = "11111111-1111-4111-8111-111111111111", USER = "44444444-4444-4444-8
     // A shot without a line and one without a picture: both listed, and the job is refused before any render call.
     const missing = { id: "ep-1", shots: [{ id: "s1", image: shotUrl, line: " " }, { id: "s2", line: "第二句" }] };
     const listed = await post("/quick-render/quote", { scenes: spine.quickScenes(missing), ratios: ["16:9"] });
-    assert.deepEqual(listed.value.problems, ["第 1 個鏡頭沒有旁白（快速輸出的鏡頭長度跟著旁白配音）", "第 2 個鏡頭沒有畫面"]);
+    assert.deepEqual(listed.value.problems, ["第 1 個鏡頭沒有旁白（快速輸出的鏡頭至少要跟旁白一樣長）", "第 2 個鏡頭沒有畫面"]);
     const refused = await post("/generations", spine.quickRenderJobs(proj, missing, { ratios: ["16:9"] })[0]);
     assert.equal(refused.status, 400);
     assert.match(refused.value.error.message, /第 1 個鏡頭沒有旁白.*另有 1 個問題/);

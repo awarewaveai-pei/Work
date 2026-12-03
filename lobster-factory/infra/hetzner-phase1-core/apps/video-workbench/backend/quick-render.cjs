@@ -3,8 +3,9 @@
 // a vendor like remotion.cjs. Vendor = next-admin /api/internal/video/workbench/quick-render: submit, poll, then the
 // finished mp4 is downloaded into the media store. The main system registered that video itself, so the local file is
 // mapped to its row (main.adopt) and settle() finds it registered: one video, one main-system row.
-// What the engine does with a shot (video-service pipeline.py): its length = the narration's voice (a shot needs words;
-// the shot's seconds are not used); the picture is scaled and cropped to fill the ratio (no letterbox); a video clip plays
+// What the engine does with a shot (video-service pipeline.py): its length = the longer of its narration's voice and its
+// video clip (shotLength "longer", operator 2026-12-03: a 6 s clip under 3 s of voice was cut to 3 s; a still = the voice;
+// the shot's seconds field is not used); the picture is scaled and cropped to fill the ratio (no letterbox); a video clip plays
 // under the voice, its own sound kept ~18 dB under it when settings.nativeSound = "keep" (card W19; missing = off = the
 // voice only). settings.music = a built-in library track laid under the shots. At most 30 shots (RENDER_MAX_SCENES).
 const crypto = require("node:crypto");
@@ -40,7 +41,7 @@ function problems(scenes, main, sizeOf, toBeMade = false) {
     if (!url) { if (!toBeMade) out.push(n + "沒有畫面"); }
     else if (!main.assetOf(url)) out.push(n + "的畫面還沒登記到主系統，請稍後再試");
     else if (sizeOf(url) > MAX_ASSET_BYTES) out.push(n + "的素材超過 200 MB");
-    if (!narration) out.push(n + "沒有旁白（快速輸出的鏡頭長度跟著旁白配音）");
+    if (!narration) out.push(n + "沒有旁白（快速輸出的鏡頭至少要跟旁白一樣長）");
     else if (narration.length > 2000) out.push(n + "的旁白超過 2000 字");
   });
   return out;
@@ -114,7 +115,7 @@ function request(input, main, sizeOf) {
   const autoBudget = s.autoBudget;
   if (until === "drafts" && (!autoBudget || typeof autoBudget.runId !== "string" || !Number.isFinite(autoBudget.budgetTwd) || !Number.isFinite(autoBudget.spentTwd))) throw fail("一鍵到草稿缺少執行預算", 400);
   return { sourceRef, title, ratio, scenes, tts, ...ends, autonomy: AUTONOMY[until], ...(autoBudget ? { autoBudget } : {}), ...(s.embedSiteId != null ? { embedSiteId: String(s.embedSiteId) } : {}),
-    ...(music ? { music } : {}), ...(s.nativeSound !== undefined ? { nativeSound } : {}) };
+    ...(music ? { music } : {}), ...(s.nativeSound !== undefined ? { nativeSound } : {}), shotLength: "longer" };
 }
 
 // The dialog's numbers: { problems, voices, lines, perRatioUsd, perRatioTwd, fill, totalUsd, totalTwd, sites }, priced by

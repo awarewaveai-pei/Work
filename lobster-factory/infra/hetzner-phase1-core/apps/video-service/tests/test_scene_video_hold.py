@@ -90,6 +90,45 @@ class SceneVideoHoldTests(unittest.TestCase):
             self.assertTrue(30 < _mean_luma(out, 2.75) < 225, "no blend inside the transition")
             self.assertGreater(_mean_luma(out, 3.4), 225, "shot 2 after the transition")
 
+    def test_clip_longer_than_its_voice_plays_to_its_end(self):
+        # operator 2026-12-03 (DISPATCH 批 8): a 6 s clip under 3 s of voice was cut to 3 s. The shot is the longer of the
+        # two: the voice ends, the picture plays on to the clip's last frame; captions and the next shot follow.
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            clip, still, voice = f"{d}/clip.mp4", f"{d}/still.png", f"{d}/v.m4a"
+            # 6 s clip: black for 4.5 s, then white (its end) -- a 3 s cut never shows white
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=black:s=320x180:r=24:d=4.5",
+                            "-f", "lavfi", "-i", "color=white:s=320x180:r=24:d=1.5", "-filter_complex", "[0][1]concat=n=2:v=1[v]",
+                            "-map", "[v]", "-c:v", "libx264", "-pix_fmt", "yuv420p", clip], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "color=gray:s=320x180", "-frames:v", "1", still], check=True)
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=f=440:d=2.5", "-c:a", "aac", voice], check=True)
+            with mock.patch.object(pipeline.config, "TEMP_DIR", pathlib.Path(d)), \
+                    mock.patch.object(pipeline, "_audio_duration", return_value=3.0):
+                lengths = [pipeline._shot_seconds(voice, [clip], 24, "longer"), pipeline._shot_seconds(voice, [still], 24, "longer")]
+                self.assertAlmostEqual(lengths[0], 6.0, delta=0.05, msg="clip longer than voice: the clip's length")
+                self.assertAlmostEqual(lengths[1], 3.0, delta=0.05, msg="a still keeps the voice's length (as before)")
+                # without the option (every other caller: article videos with long stock clips) the voice sets it, as before
+                self.assertAlmostEqual(pipeline._shot_seconds(voice, [clip], 24), 3.0, delta=0.05)
+                # a clip whose sound runs past its picture (6 s picture, 10 s sound): the picture sets it (Codex 2026-12-03)
+                loud = f"{d}/loud.mp4"
+                subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", clip, "-f", "lavfi", "-i", "sine=f=440:d=10", "-map", "0:v",
+                                "-map", "1:a", "-c:v", "copy", "-c:a", "aac", loud], check=True)
+                self.assertAlmostEqual(pipeline._shot_seconds(voice, [loud], 24, "longer"), 6.0, delta=0.05, msg="picture, not sound")
+                with mock.patch.object(pipeline, "SHOT_CLIP_MAX_S", 4.0):
+                    self.assertAlmostEqual(pipeline._shot_seconds(voice, [clip], 24, "longer"), 4.0, delta=0.05, msg="capped")
+                out = pipeline.compose_base_video([{"narration": "一"}, {"narration": "二"}], [clip, still], [voice, voice], "x",
+                                                  320, 180, 24, burn_captions=False, shot_seconds=lengths,
+                                                  bookends=pipeline.resolve_bookends({"intro": None, "outro": None,
+                                                                                      "transition": "crossfade", "transition_s": 0.5}))
+                sink = {}
+                pipeline._caption_result(sink, [[{"startMs": 0, "endMs": 2000, "text": "a"}]] * 2, [voice, voice], "", 0.0,
+                                         lead_s=0.0, shot_seconds=lengths)
+            got = {s["codec_type"]: float(s.get("duration") or 0) for s in pipeline._probe_streams(out)}
+            self.assertAlmostEqual(got["video"], 9.0, delta=0.15, msg="6 s + 3 s")
+            self.assertAlmostEqual(got["audio"], 9.0, delta=0.15)
+            self.assertGreater(_mean_luma(out, 5.4), 200, "the clip's end (white) is shown, not cut at the voice")
+            self.assertEqual(sink["cues"][1]["startMs"], 6000, "the next shot's caption starts after the whole clip")
+
 
 if __name__ == "__main__":
     unittest.main()

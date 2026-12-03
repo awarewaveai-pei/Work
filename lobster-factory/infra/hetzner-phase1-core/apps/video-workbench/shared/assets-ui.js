@@ -9,6 +9,29 @@
   });
   // styles/asset-card.css (VideoWorkbench.assetCard below) loads from here for the same reason.
   document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: new URL("../styles/asset-card.css", document.currentScript.src).href }));
+  document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: new URL("../styles/spend-confirm.css", document.currentScript.src).href }));
+  // 花錢前確認 (DISPATCH 批 8 F5: the browser's own confirm() named no total and broke the page's look): an in-page dialog
+  // with the lines given (count, what it does), the NT$ total, 「ok」 and 取消. Resolves true only on ok; Esc / 取消 / closing
+  // = false. Text is set as text, never parsed as HTML.
+  VideoWorkbench.confirmSpend = ({ title, lines = [], total = "", ok = "確定生成" }) =>
+    new Promise((resolve) => {
+      const d = document.createElement("dialog"), body = document.createElement("div"), foot = document.createElement("form");
+      d.className = "spend-confirm";
+      d.setAttribute("aria-label", title);
+      body.className = "spend-confirm-body";
+      body.append(Object.assign(document.createElement("h2"), { textContent: title }),
+        ...lines.map((t) => Object.assign(document.createElement("p"), { textContent: t })),
+        ...(total ? [Object.assign(document.createElement("p"), { className: "spend-confirm-total", textContent: "總價：" + total })] : []));
+      foot.method = "dialog";
+      foot.className = "spend-confirm-foot";
+      foot.append(Object.assign(document.createElement("button"), { value: "cancel", textContent: "取消" }),
+        Object.assign(document.createElement("button"), { value: "ok", textContent: ok }));
+      d.append(body, foot);
+      d.addEventListener("close", () => { resolve(d.returnValue === "ok"); d.remove(); }, { once: true });
+      document.body.append(d);
+      d.showModal();
+      foot.querySelector('[value="cancel"]').focus(); // a stray Enter never spends
+    });
   VideoWorkbench.speak = (text) => {
     if (!("speechSynthesis" in window))
       throw Error("此瀏覽器不支援系統語音試聽");

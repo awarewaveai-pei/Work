@@ -391,14 +391,19 @@ def _validate_sound(payload: dict, multiformat: bool):
     music, native = payload.get("music"), payload.get("native_sound", "off")
     if native not in (None, "off", "keep"):
         raise ValueError("native_sound 只能是 off 或 keep")
+    # 2026-12-03: shot_length "longer" = a shot lasts the longer of its voice and its clip (pipeline._shot_seconds);
+    # missing / "voice" = the voice's length, exactly as before.
+    shot_length = payload.get("shot_length", "voice")
+    if shot_length not in (None, "voice", "longer"):
+        raise ValueError("shot_length 只能是 voice 或 longer")
     if music is not None:
         url = music.get("asset_url") if isinstance(music, dict) else None
         if not isinstance(url, str) or not url.startswith("https://"):
             raise ValueError("music.asset_url 必須是 https:// URL")
         music = {"asset_url": url}
-    sound = {"music": music, "native_sound": native == "keep"}
-    if (music or sound["native_sound"]) and not multiformat:
-        raise ValueError("配樂與鏡頭原生音只支援多比例原生輸出（format_assets）")
+    sound = {"music": music, "native_sound": native == "keep", "shot_length": shot_length or "voice"}
+    if (music or sound["native_sound"] or sound["shot_length"] == "longer") and not multiformat:
+        raise ValueError("配樂、鏡頭原生音與鏡頭長度跟影片只支援多比例原生輸出（format_assets）")
     return sound
 
 
@@ -442,6 +447,7 @@ def _do_render(scenes, assets, out_name, tts_provider="edge", tts_voice="",
                     intro_title=intro_title, intro_duration=intro_duration, caption_sink=caption_sink,
                     clean_sink=clean_sink, bookends=_materialize_bookends(bookends, _idx), main_sink=main_sink,
                     music=music, native_sound=bool(sound.get("native_sound")),
+                    shot_length=sound.get("shot_length") or "voice",
                 )
             else:
                 visual_files = [_materialize_asset(a, i) for i, a in enumerate(assets)]
@@ -907,6 +913,9 @@ class _Handler(BaseHTTPRequestHandler):
                     # card W19: music (one bed) + native_sound (shot clips' own sound); next-admin refuses to send them
                     # without this, so an older service never drops them silently
                     "audio_mix": True,
+                    # 2026-12-03: shot_length "longer" (a shot = the longer of its voice and clip); next-admin sends it
+                    # only to a service that says so here
+                    "shot_length": True,
                 },
                 "formats": list(config.FORMATS.keys()),
             })  # healthcheck 免認證

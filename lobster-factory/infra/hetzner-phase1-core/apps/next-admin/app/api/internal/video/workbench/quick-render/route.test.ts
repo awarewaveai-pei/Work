@@ -94,6 +94,15 @@ describe("POST /api/internal/video/workbench/quick-render", () => {
     expect(submitDraftRender).not.toHaveBeenCalled();
   });
 
+  it("shotLength longer: sent as sound.shotLength; anything else refused; missing = not sent", async () => {
+    expect((await call(mine, { shotLength: "longer" })).status).toBe(202);
+    expect(submitDraftRender).toHaveBeenCalledWith(expect.objectContaining({ sound: { nativeSound: "off", shotLength: "longer" } }));
+    submitDraftRender.mockClear();
+    expect((await call(mine, { shotLength: "clip" })).status).toBe(400);
+    expect((await call(mine, { shotLength: "voice" })).status).toBe(202);
+    for (const [arg] of submitDraftRender.mock.calls) expect(arg).not.toHaveProperty("sound");
+  });
+
   it("no music and no nativeSound (or off): no sound sent", async () => {
     expect((await call(mine)).status).toBe(202);
     expect((await call(mine, { music: null, nativeSound: "off" })).status).toBe(202);

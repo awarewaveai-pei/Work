@@ -1,0 +1,14 @@
+/* The one 花錢前確認 (VideoWorkbench.confirmSpend, shared/assets-ui.js): count, NT$ total, two buttons. Loaded by
+   shared/assets-ui.js so every page has it. Scoped two classes deep so a page's own button rules do not reach it.
+   Theme tokens only (tests/theme-tokens.cjs). */
+.spend-confirm { max-width: min(420px, calc(100vw - 32px)); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card-bg); color: var(--text-primary); }
+.spend-confirm::backdrop { background: color-mix(in srgb, var(--body-bg) 70%, transparent); }
+.spend-confirm .spend-confirm-body { padding: 18px 20px 8px; }
+.spend-confirm .spend-confirm-body h2 { margin: 0 0 10px; font-size: var(--font-size-lg); }
+.spend-confirm .spend-confirm-body p { margin: 6px 0; color: var(--text-secondary); }
+.spend-confirm .spend-confirm-body .spend-confirm-total { color: var(--text-primary); font-weight: 600; }
+.spend-confirm .spend-confirm-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 20px 16px; }
+.spend-confirm .spend-confirm-foot button { padding: 7px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: transparent; color: var(--text-primary); font: inherit; cursor: pointer; }
+.spend-confirm .spend-confirm-foot button:hover { background: var(--bg-hover); }
+.spend-confirm .spend-confirm-foot button[value="ok"] { border-color: var(--btn-primary-bg); background: var(--btn-primary-bg); color: var(--btn-primary-text); }
+.spend-confirm .spend-confirm-foot button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

@@ -32,6 +32,8 @@ export const dynamic = "force-dynamic";
  * Card W19: music? = null | {assetId} (an audio asset of THIS org -- the workbench registers its built-in library track,
  * checked like the scenes) laid under the shots; nativeSound? "keep" | "off" (missing = "off" = the old sound) keeps a
  * video shot's own sound under the narration. Both go to video-service as sound (render-client, capability audio_mix).
+ * shotLength? "voice" | "longer" (missing = "voice" = as before): "longer" = a shot lasts the longer of its voice and its
+ * video clip (operator 2026-12-03; video-service capability shot_length).
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF = /^[A-Za-z0-9._:-]{1,200}$/;
@@ -54,6 +56,7 @@ type Parsed = {
   autoBudget: AutoBudget | null;
   musicAssetId: string | null;
   nativeSound: "keep" | "off";
+  shotLength: "voice" | "longer";
 };
 function bookend(v: unknown): Bookend | string {
   const o = obj(v);
@@ -111,8 +114,10 @@ function parse(b: Body | null): Parsed | string {
   if (music !== null && !(typeof music?.assetId === "string" && UUID.test(music.assetId))) return "music needs an assetId";
   const nativeSound = b.nativeSound === undefined ? "off" : b.nativeSound;
   if (nativeSound !== "keep" && nativeSound !== "off") return "nativeSound must be keep or off";
+  const shotLength = b.shotLength === undefined ? "voice" : b.shotLength;
+  if (shotLength !== "voice" && shotLength !== "longer") return "shotLength must be voice or longer";
   return { organizationId, sourceRef, title, ratio, scenes, tts: { provider, voice }, intro, autonomy, actor: "video:" + (b.userId ?? "workbench"), bookends, embedSiteId, autoBudget,
-    musicAssetId: music ? String(music.assetId) : null, nativeSound };
+    musicAssetId: music ? String(music.assetId) : null, nativeSound, shotLength };
 }
 
 export async function POST(req: Request): Promise<Response> {
@@ -167,7 +172,7 @@ export async function POST(req: Request): Promise<Response> {
     ttsProvider: p.tts.provider, ttsVoice: p.tts.voice || undefined,
     ...(p.intro ? { introTitle: p.intro.title, introDuration: p.intro.seconds } : {}),
     ...(p.bookends ? { bookends: { intro: seg(p.bookends.intro), outro: seg(p.bookends.outro), transition: p.bookends.transition, transitionSeconds: p.bookends.transitionSeconds } } : {}),
-    ...(p.musicAssetId || p.nativeSound === "keep" ? { sound: { ...(p.musicAssetId ? { musicUrl: urlOf(p.musicAssetId) } : {}), nativeSound: p.nativeSound } } : {}),
+    ...(p.musicAssetId || p.nativeSound === "keep" || p.shotLength === "longer" ? { sound: { ...(p.musicAssetId ? { musicUrl: urlOf(p.musicAssetId) } : {}), nativeSound: p.nativeSound, ...(p.shotLength === "longer" ? { shotLength: "longer" as const } : {}) } } : {}),
     r2Keys: [],
     rightsSources,
     projectId,

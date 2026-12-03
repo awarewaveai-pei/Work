@@ -176,7 +176,10 @@ window.ProjectBible = (() => {
       usd += Number(quote.j.usd) || 0;
     }
     const shots = new Set(compared.map((r) => r.shot)).size, price = window.VideoWorkbenchMoney?.(usd) || "";
-    if (!window.confirm(`比對 ${compared.length} 組（${shots} 個鏡頭，分 ${batches.length} 批）與核准版的角色參考圖，${price ? "約 " + price : "會產生費用"}。確定比對？`)) return;
+    // F5: the in-page 花錢前確認 (shared/assets-ui.js), not the browser's confirm
+    if (!(await window.VideoWorkbench.confirmSpend({ title: "一致性比對", ok: "確定比對",
+      lines: [`比對 ${compared.length} 組（${shots} 個鏡頭，分 ${batches.length} 批）與核准版的角色參考圖。`],
+      total: price ? "約 " + price : "會產生費用" }))) return;
     ui.render();
     const byIndex = new Map(compared.map((r) => [r.sceneIndex, r])), errors = [];
     for (const [k, pairs] of batches.entries()) {

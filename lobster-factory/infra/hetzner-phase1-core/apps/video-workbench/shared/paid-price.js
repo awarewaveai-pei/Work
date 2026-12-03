@@ -9,9 +9,16 @@
   const money = (usd) => window.VideoWorkbenchMoney(usd, from);
   // usd 0 = no vendor bill (our own whisper worker): said as 免費, not NT$0.
   const unitText = (p) => (p && p.usd === 0 ? "免費" : p && Number.isFinite(p.usd) && money(p.usd) ? `${p.estimate ? "約 " : ""}${money(p.usd)}／${p.unit}` : "");
+  // One image of the workbench's own model with `refs` reference pictures sent (data-paid-refs): capabilities
+  // prices["video.image"] = the measured price with none + perRefUsd each (backend/provider-cost.cjs IMAGE_RUN_ESTIMATE).
+  // The one sum every image price, total and batch total uses. null = no price known.
+  const imageUsd = (c, refs = 0) => {
+    const p = c?.prices?.["video.image"];
+    return p && Number.isFinite(p.usd) ? p.usd + Math.max(0, Number(refs) || 0) * (Number(p.perRefUsd) || 0) : null;
+  };
   // model = the video model / 3D way / image-edit row the action runs (data-paid-model; a rerun uses its job's), else the
-  // default. size = an image-edit row's resolution (data-paid-size); none = the row's default.
-  function one(feature, c, model, size) {
+  // default. size = an image-edit row's resolution (data-paid-size); none = the row's default. refs = data-paid-refs.
+  function one(feature, c, model, size, refs) {
     if (!c) return "";
     from = c;
     if (feature === "video.bg-remove") return unitText({ usd: c.toolCosts?.removeBackground, unit: "張", estimate: true });
@@ -36,16 +43,17 @@
     if (model && feature === "video.music") return unitText(c.music?.models?.find((m) => m.id === model)?.price);
     // 音軌分離／去配樂 (data-paid-model "<tool>:<row id>", capabilities audioTools): that row's price; the local row = 免費.
     if (model && feature === "video.audio-tools") { const [tool, id] = String(model).split(":"); return unitText(c.audioTools?.[tool]?.engines?.find((e) => e.id === id)?.price); }
+    if (feature === "video.image" && !model) return unitText({ ...c.prices?.[feature], usd: imageUsd(c, refs) });
     return unitText(c.prices?.[feature]);
   }
   // "" = no price known yet (capabilities not loaded) or a feature without a price.
-  const text = (features, c = caps(), model, size) => String(features || "").split(/\s+/).filter(Boolean).map((f) => one(f, c, model, size)).filter(Boolean).join(" + ");
+  const text = (features, c = caps(), model, size, refs) => String(features || "").split(/\s+/).filter(Boolean).map((f) => one(f, c, model, size, refs)).filter(Boolean).join(" + ");
   function mark(root = document) {
     for (const el of root.querySelectorAll("[data-paid]")) {
       const own = el.querySelector(":scope > .paid-price");
       // A label that already states its price (a quote's NT$ amount, or 免費 for usd 0) gets none added.
       if (/NT\$|免費/.test(String(el.textContent).replace(own?.textContent || "", ""))) { own?.remove(); continue; }
-      const t = text(el.dataset.paid, caps(), el.dataset.paidModel, el.dataset.paidSize);
+      const t = text(el.dataset.paid, caps(), el.dataset.paidModel, el.dataset.paidSize, el.dataset.paidRefs);
       if (!t) { own?.remove(); continue; }
       if (own?.textContent === " · " + t) continue;
       // pointer-events none: a click still lands on the button itself (handlers test e.target.id).
@@ -57,7 +65,9 @@
   }
   // One vendor row's own price (a /capabilities row's `price`): the provider buttons (scripts/tools-workflows.js).
   const unit = (price, c = caps()) => { from = c; return c ? unitText(price) : ""; };
-  window.VideoWorkbenchPrices = { text, mark, unit };
+  // money(usd) at the capabilities' rate (the batch / sheets totals): "" when unknown.
+  const total = (usd, c = caps()) => { from = c; return c && Number.isFinite(usd) ? money(usd) || "" : ""; };
+  window.VideoWorkbenchPrices = { text, mark, unit, imageUsd, total };
   if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
   let queued = false;
   const later = () => {

@@ -3,11 +3,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { submitRender } from "../render-client";
 
-const health = (audioMix: boolean) => new Response(JSON.stringify({
+const health = (audioMix: boolean, shotLength = false) => new Response(JSON.stringify({
   ok: true, formats: ["16x9"],
-  capabilities: { native_multiformat: true, format_assets: true, output_dimensions: true, ...(audioMix ? { audio_mix: true } : {}) },
+  capabilities: { native_multiformat: true, format_assets: true, output_dimensions: true, ...(audioMix ? { audio_mix: true } : {}), ...(shotLength ? { shot_length: true } : {}) },
 }), { status: 200 });
-const send = (sound: { musicUrl?: string; nativeSound: "keep" | "off" }) => submitRender([{ id: 1, narration: "旁白" }], [], "t",
+const send = (sound: { musicUrl?: string; nativeSound: "keep" | "off"; shotLength?: "voice" | "longer" }) => submitRender([{ id: 1, narration: "旁白" }], [], "t",
   "http://quick.test", { formats: ["16x9"], formatAssets: { "16x9": ["https://a.test/a.png"] }, sound });
 
 afterEach(() => {
@@ -36,5 +36,20 @@ describe("submitRender sound (card W19)", () => {
     const old = JSON.parse(fetchMock.mock.calls[3][1].body);
     expect(old).not.toHaveProperty("music");
     expect(old).not.toHaveProperty("native_sound");
+  });
+
+  // 2026-12-03: a shot as long as its clip (shot_length "longer") reaches only a service that says so; older = refused.
+  it("shotLength longer: sent to a service with shot_length, refused by one without", async () => {
+    vi.stubEnv("MEDIA_RENDER_AUTH_TOKEN", "t");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(health(false, true)).mockResolvedValueOnce(new Response(JSON.stringify({ jobId: "j3" }), { status: 202 }))
+      .mockResolvedValueOnce(health(true, false));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(send({ nativeSound: "off", shotLength: "longer" })).resolves.toMatchObject({ ok: true, jobId: "j3" });
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(body).toMatchObject({ shot_length: "longer" });
+    expect(body).not.toHaveProperty("native_sound");
+    await expect(send({ nativeSound: "off", shotLength: "longer" })).resolves.toMatchObject({ ok: false, status: 503 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });

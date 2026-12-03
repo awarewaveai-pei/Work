@@ -85,7 +85,7 @@ const request = (url, options, onResponse) => {
   // A locally edited reference must not replace the approved picture used for comparison.
   const posts = [], notices = [];
   const window = {
-    VideoWorkbench: { capabilities: { mainSystem: { organizationId: ORG } },
+    VideoWorkbench: { capabilities: { mainSystem: { organizationId: ORG } }, confirmSpend: async () => true,
       request: async (route, body) => route === "/bible/apply"
         ? { production: { character: [{ key: "char_1", refs: ["/approved.jpg"] }] } }
         : { urls: Object.fromEntries(body.urls.map((u) => [u, "https://ours.test" + u])) } },

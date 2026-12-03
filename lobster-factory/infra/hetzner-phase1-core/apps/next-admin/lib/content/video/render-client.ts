@@ -40,6 +40,8 @@ export interface VideoServiceCapability {
   bookend_xfade?: boolean;
   /** Card W19: mixes a music bed and shot clips' own sound (video-service server.py _validate_sound). */
   audio_mix?: boolean;
+  /** 2026-12-03: shot_length "longer" -- a shot lasts the longer of its voice and its clip (pipeline.py _shot_seconds). */
+  shot_length?: boolean;
   formats: string[];
 }
 
@@ -57,6 +59,8 @@ export interface RenderBookends {
 export interface RenderSound {
   musicUrl?: string;
   nativeSound: "keep" | "off";
+  /** 2026-12-03 workbench 快速輸出: "longer" = a shot lasts the longer of its voice and its video clip; missing / "voice" = the voice (as before). */
+  shotLength?: "voice" | "longer";
 }
 const segmentBody = (s: BookendSegment) => ("assetUrl" in s ? { asset_url: s.assetUrl } : { title: s.title, duration: s.duration });
 
@@ -88,7 +92,7 @@ async function assertNativeMultiformat(base: string, formats: string[]): Promise
     });
     const body = (await r.json().catch(() => ({}))) as {
       ok?: boolean;
-      capabilities?: { native_multiformat?: boolean; format_assets?: boolean; output_dimensions?: boolean; openai_tts?: boolean; bookends?: boolean; bookend_xfade?: boolean; audio_mix?: boolean };
+      capabilities?: { native_multiformat?: boolean; format_assets?: boolean; output_dimensions?: boolean; openai_tts?: boolean; bookends?: boolean; bookend_xfade?: boolean; audio_mix?: boolean; shot_length?: boolean };
       formats?: string[];
     };
     const serviceFormats = new Set(body.formats ?? []);
@@ -110,6 +114,7 @@ async function assertNativeMultiformat(base: string, formats: string[]): Promise
           bookends: body.capabilities?.bookends === true,
           bookend_xfade: body.capabilities?.bookend_xfade === true,
           audio_mix: body.capabilities?.audio_mix === true,
+          shot_length: body.capabilities?.shot_length === true,
           formats: body.formats ?? [],
         },
       };
@@ -172,9 +177,14 @@ export async function submitRender(
     return { ok: false, status: 503, error: "video-service 尚未部署片頭接合版本（/health 需回報 bookends）；請先更新 video-service，或不加片頭先出片。" };
   }
   // Card W19: same invariant for the sound -- an older service would deliver the video without its music, silently.
-  const sound = opts?.sound && (opts.sound.musicUrl || opts.sound.nativeSound === "keep") ? opts.sound : undefined;
-  if (sound && !(useMulti && serviceCapability?.audio_mix)) {
+  const longer = opts?.sound?.shotLength === "longer";
+  const sound = opts?.sound && (opts.sound.musicUrl || opts.sound.nativeSound === "keep" || longer) ? opts.sound : undefined;
+  if (sound && (sound.musicUrl || sound.nativeSound === "keep") && !(useMulti && serviceCapability?.audio_mix)) {
     return { ok: false, status: 503, error: "video-service 尚未部署配樂與鏡頭原生音版本（/health 需回報 audio_mix）；請先更新 video-service，或不加配樂、不保留原生音先出片。" };
+  }
+  // Same invariant: an older service would cut a long clip at its voice again, silently.
+  if (longer && !(useMulti && serviceCapability?.shot_length)) {
+    return { ok: false, status: 503, error: "video-service 尚未部署「鏡頭長度跟影片」版本（/health 需回報 shot_length）；請先更新 video-service。" };
   }
   // Card R2: the transition is now an FFmpeg xfade name. A video-service from before (this app deploys every night, it
   // does not) knows only its old names: the ones it has get them (the transitions module's old names, read back), the
@@ -220,6 +230,7 @@ export async function submitRender(
         }),
         ...(sound?.musicUrl && { music: { asset_url: sound.musicUrl } }),
         ...(sound?.nativeSound === "keep" && { native_sound: "keep" }),
+        ...(longer && { shot_length: "longer" }),
       }),
       signal: AbortSignal.timeout(30_000),
     });

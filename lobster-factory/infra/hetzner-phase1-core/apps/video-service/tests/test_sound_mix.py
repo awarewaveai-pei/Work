@@ -41,17 +41,20 @@ def _length(path: str) -> float:
 
 class SoundValidation(unittest.TestCase):
     def test_without_the_fields_the_old_sound(self):
-        self.assertEqual(_validate_sound({}, True), {"music": None, "native_sound": False})
-        self.assertEqual(_validate_sound({}, False), {"music": None, "native_sound": False})
+        self.assertEqual(_validate_sound({}, True), {"music": None, "native_sound": False, "shot_length": "voice"})
+        self.assertEqual(_validate_sound({}, False), {"music": None, "native_sound": False, "shot_length": "voice"})
 
     def test_accepts_and_refuses(self):
         self.assertEqual(_validate_sound({"music": {"asset_url": "https://r2/m.mp3"}, "native_sound": "keep"}, True),
-                         {"music": {"asset_url": "https://r2/m.mp3"}, "native_sound": True})
+                         {"music": {"asset_url": "https://r2/m.mp3"}, "native_sound": True, "shot_length": "voice"})
+        self.assertEqual(_validate_sound({"shot_length": "longer"}, True)["shot_length"], "longer")
         for payload, multi, msg in [
             ({"native_sound": "loud"}, True, "native_sound"),
             ({"music": {"asset_url": "http://x/m.mp3"}}, True, "https"),
             ({"music": "https://x/m.mp3"}, True, "https"),
             ({"native_sound": "keep"}, False, "多比例"),  # never dropped silently on the old single-set path
+            ({"shot_length": "clip"}, True, "shot_length"),
+            ({"shot_length": "longer"}, False, "多比例"),
         ]:
             with self.assertRaisesRegex(ValueError, msg):
                 _validate_sound(payload, multi)
