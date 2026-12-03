@@ -5,6 +5,7 @@
 // ↑↓ move, Enter opens, Esc closes. Results are a visible list under the box (no select menu).
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { GROUP_NAMES, noResultHelp, searchCatalog, type SearchIndex, type SearchItem } from "@/lib/portal/search";
+import { normalizeGapQuery } from "@/lib/portal/search-gaps";
 
 const typing = (el: Element | null) =>
   !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || (el as HTMLElement).isContentEditable);
@@ -16,17 +17,44 @@ const panel: CSSProperties = {
 const head: CSSProperties = { padding: "6px 8px 2px", fontSize: 11.5, color: "var(--text-muted)", fontWeight: 600 };
 const chip: CSSProperties = { fontSize: 12, padding: "3px 10px" };
 
-export function SearchBox({ index, open = (href) => window.location.assign(href) }: { index: SearchIndex; open?: (href: string) => void }) {
+export function SearchBox({ index, open = (href) => window.location.assign(href), report }: { index: SearchIndex; open?: (href: string) => void; report?: { productKey: string | null } }) {
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(false);
   const [active, setActive] = useState(0);
+  const [message, setMessage] = useState("");
+  const [sending, setSending] = useState(false);
+  const [status, setStatus] = useState("");
+  const reported = useRef(new Set<string>());
   const input = useRef<HTMLInputElement>(null);
   const listId = useId();
 
   const groups = useMemo(() => searchCatalog(index, query), [index, query]);
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const help = useMemo(() => (query.trim() && !flat.length ? noResultHelp(index, query) : null), [index, query, flat.length]);
+  const gapQuery = normalizeGapQuery(query);
   useEffect(() => setActive(0), [query]);
+
+  useEffect(() => {
+    if (!report || !shown || !help || !gapQuery || reported.current.has(gapQuery)) return;
+    const timer = window.setTimeout(() => {
+      reported.current.add(gapQuery);
+      void fetch("/api/search-gaps", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "no_result", query: gapQuery }) });
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [report, shown, help, gapQuery]);
+
+  const submitRequest = async () => {
+    if (!gapQuery || !message.trim() || sending) return;
+    setSending(true);
+    try {
+      const response = await fetch("/api/search-gaps", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind: "request", query: gapQuery, message }) });
+      setStatus(response.ok ? "收到了，我們會看" : response.status === 429 ? "今天已經送很多次了，明天再試" : "送不出去，請再試一次");
+      if (response.ok) setMessage("");
+    } catch { setStatus("送不出去，請再試一次"); }
+    finally { setSending(false); }
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -100,6 +128,14 @@ export function SearchBox({ index, open = (href) => window.location.assign(href)
               {help.near.length > 0 && <Row title="你是不是要找" items={help.near} pick={pick} />}
               <Row title="依任務找" items={help.tasks} pick={pick} />
               <Row title="瀏覽全部分類" items={help.categories} pick={pick} />
+              {report && gapQuery && <div style={{ padding: "6px 8px" }}>
+                <div style={head}>告訴我們你想做什麼</div>
+                <textarea aria-label="告訴我們你想做什麼" placeholder="例如：把會議錄音變成簡報" value={message}
+                  maxLength={500} onChange={(e) => { setMessage(e.target.value); setStatus(""); }}
+                  style={{ width: "100%", minHeight: 64, background: "var(--form-input-bg)", color: "var(--text-primary)", border: "1px solid var(--card-border)" }} />
+                <button type="button" className="btn-primary" disabled={sending || !message.trim()} onMouseDown={(e) => e.preventDefault()} onClick={submitRequest}>送出</button>
+                {status && <div role="status" style={{ color: "var(--text-primary)", fontSize: 12 }}>{status}</div>}
+              </div>}
             </div>
           )}
         </div>
