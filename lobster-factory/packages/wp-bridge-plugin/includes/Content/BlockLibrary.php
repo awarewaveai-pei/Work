@@ -63,6 +63,13 @@ final class BlockLibrary {
 		// icon list with options (columns / icon): icon and text colours.
 		'iconListIcon'          => 'palette1',
 		'iconListText'          => 'palette4',
+		// accordion with options.styled: title row and open panel colours.
+		'accTitle'              => 'palette3',
+		'accTitleActive'        => 'palette1',
+		'accTitleBg'            => 'palette8',
+		'accTitleBorder'        => 'palette7',
+		'accContentBg'          => 'palette8',
+		'accContentText'        => 'palette4',
 	);
 
 	/** @var array<string,string> resolved theme = DEFAULT_THEME overlaid with caller overrides. */
@@ -146,6 +153,24 @@ final class BlockLibrary {
 		if ( isset( $style['letter_spacing'] ) && ( is_int( $style['letter_spacing'] ) || ( is_float( $style['letter_spacing'] ) && is_finite( $style['letter_spacing'] ) ) ) ) {
 			$attrs['letterSpacing'] = $style['letter_spacing'] + 0;
 		}
+		if ( in_array( $style['weight'] ?? '', array( '300', '400', '500', '600', '700', '800', '900' ), true ) ) {
+			$attrs['fontWeight'] = $style['weight'];
+		}
+		if ( in_array( $style['transform'] ?? '', array( 'uppercase', 'lowercase', 'capitalize' ), true ) ) {
+			$attrs['textTransform'] = $style['transform'];
+		}
+		if ( isset( $style['line_height'] ) && is_numeric( $style['line_height'] ) ) {
+			$attrs['fontHeight']     = array( $style['line_height'] + 0, '', '' );
+			$attrs['fontHeightType'] = '';
+		}
+		if ( isset( $style['max_width'] ) && is_numeric( $style['max_width'] ) && (int) $style['max_width'] > 0 ) {
+			$attrs['maxWidth'] = array( (int) $style['max_width'], '', '' );
+		}
+		$textGradient = $this->gradient( $style['gradient'] ?? null );
+		if ( $textGradient !== '' ) {
+			$attrs['enableTextGradient'] = true;
+			$attrs['textGradient']       = $textGradient;
+		}
 		if ( isset( $style['margin'] ) && is_array( $style['margin'] ) ) {
 			$attrs['margin'] = $this->numbers( $style['margin'], 4 );
 		}
@@ -156,6 +181,9 @@ final class BlockLibrary {
 		$link = $this->str( $style['link'] ?? '' );
 		if ( $link !== '' ) {
 			$attrs['link']      = $link;
+			if ( ! empty( $style['new_tab'] ) ) {
+				$attrs['linkTarget'] = true; // Kadence's own "open in new tab" switch on the heading link
+			}
 			$attrs['linkStyle'] = 'none';
 			if ( $this->isPaletteToken( $style['link_color'] ?? null ) ) {
 				$attrs['linkColor'] = $style['link_color'];
@@ -170,7 +198,7 @@ final class BlockLibrary {
 		}
 		$inner = '<' . $tag . ' class="kt-adv-heading' . $id . ' wp-block-kadence-advancedheading" data-kb-block="kb-adv-heading' . $id . '">' . $html . '</' . $tag . '>';
 		if ( $link !== '' ) {
-			$inner = '<a href="' . htmlspecialchars( $link, ENT_QUOTES ) . '" class="kb-advanced-heading-link kt-adv-heading-link' . $id . ' hls-none">' . $inner . '</a>';
+			$inner = '<a href="' . htmlspecialchars( $link, ENT_QUOTES ) . '" class="kb-advanced-heading-link kt-adv-heading-link' . $id . ' hls-none"' . ( ! empty( $style['new_tab'] ) ? ' target="_blank" rel="noopener noreferrer"' : '' ) . '>' . $inner . '</a>';
 		}
 		return '<!-- wp:kadence/advancedheading ' . $this->attrsJson( $attrs ) . ' -->' . "\n" . $inner . "\n" . '<!-- /wp:kadence/advancedheading -->';
 	}
@@ -204,6 +232,11 @@ final class BlockLibrary {
 			$out[] = $this->num( $v[ $i ] ?? '' );
 		}
 		return $out;
+	}
+
+	/** An http(s) URL that cannot break out of an attribute, a CSS url() or a block comment; "" otherwise. */
+	private function mediaUrl( $v ): string {
+		return ( is_string( $v ) && preg_match( '~^https?://[^\s"\'<>()\\\\]+$~', $v ) && strpos( $v, '--' ) === false ) ? $v : '';
 	}
 
 	/** Four-sided Kadence border attribute in a palette colour. */
@@ -308,6 +341,66 @@ final class BlockLibrary {
 		if ( preg_match( '/^[A-Za-z][A-Za-z0-9_-]*$/', $anchor ) ) {
 			$attrs['anchor'] = $anchor;
 		}
+		// Background picture (media-library URL) and background video (a local file; the picture is its poster).
+		$bgImage = is_array( $opts['bg_image'] ?? null ) ? $opts['bg_image'] : array();
+		$bgUrl   = $this->mediaUrl( $bgImage['url'] ?? null );
+		if ( $bgUrl !== '' ) {
+			$attrs['bgImg'] = $bgUrl;
+			if ( isset( $bgImage['id'] ) && (int) $bgImage['id'] > 0 ) {
+				$attrs['bgImgID'] = (int) $bgImage['id'];
+			}
+			$pos = $this->str( $bgImage['position'] ?? '' );
+			if ( preg_match( '/^(left|center|right) (top|center|bottom)$/', $pos ) && $pos !== 'center center' ) {
+				$attrs['bgImgPosition'] = $pos;
+			}
+		}
+		$bgVideo = $this->mediaUrl( is_array( $opts['bg_video'] ?? null ) ? ( $opts['bg_video']['url'] ?? null ) : null );
+		if ( $bgVideo !== '' && $gradient === '' ) {
+			$attrs['backgroundSettingTab'] = 'video';
+			$attrs['backgroundVideo']      = array( array( 'youTube' => '', 'local' => $bgVideo, 'localID' => '', 'vimeo' => '', 'ratio' => '16/9', 'btns' => false, 'loop' => true, 'mute' => true ) );
+		}
+		$overlay = is_array( $opts['overlay'] ?? null ) ? $opts['overlay'] : array();
+		if ( $this->isPaletteToken( $overlay['color'] ?? null ) ) {
+			$attrs['overlay']        = $overlay['color'];
+			$attrs['overlayOpacity'] = max( 0, min( 100, (int) ( $overlay['opacity'] ?? 60 ) ) );
+		}
+		$overlayGradient = $this->gradient( $overlay['gradient'] ?? null );
+		if ( $overlayGradient !== '' ) {
+			$attrs['currentOverlayTab'] = 'gradient';
+			$attrs['overlayGradient']   = $overlayGradient;
+			$attrs['overlayOpacity']    = max( 0, min( 100, (int) ( $overlay['opacity'] ?? 100 ) ) );
+		}
+		if ( isset( $opts['min_height'] ) && is_array( $opts['min_height'] ) ) {
+			$mh = array_values( $opts['min_height'] );
+			if ( isset( $mh[0] ) && (int) $mh[0] > 0 ) {
+				$attrs['minHeight'] = (int) $mh[0];
+				if ( isset( $mh[1] ) && (int) $mh[1] > 0 ) {
+					$attrs['minHeightMobile'] = (int) $mh[1];
+				}
+				if ( ( $opts['min_height_unit'] ?? '' ) === 'vh' ) {
+					$attrs['minHeightUnit'] = 'vh';
+				}
+			}
+		}
+		if ( isset( $opts['radius'] ) && is_numeric( $opts['radius'] ) ) {
+			$r                     = (int) $opts['radius'];
+			$attrs['borderRadius'] = array( $r, $r, $r, $r );
+		}
+		// Shape dividers (Kadence's own shapes) in a palette colour: the colour of the NEXT / PREVIOUS band.
+		$shapes = '/^(ct|cti|ctd|ctdi|sltl|sltr|crv|crvi|crvl|crvli|crvr|crvri|wave|wavei|waves|wavesi|mtns|littri|littrii|threelevels|threelevelsi)$/';
+		foreach ( array( 'bottom_sep' => 'bottomSep', 'top_sep' => 'topSep' ) as $k => $a ) {
+			$sep = is_array( $opts[ $k ] ?? null ) ? $opts[ $k ] : array();
+			if ( preg_match( $shapes, $this->str( $sep['shape'] ?? '' ) ) && $this->isPaletteToken( $sep['color'] ?? null ) ) {
+				$attrs[ $a ]            = $sep['shape'];
+				$attrs[ $a . 'Color' ]  = $sep['color'];
+				if ( isset( $sep['height'] ) && (int) $sep['height'] > 0 ) {
+					$attrs[ $a . 'Height' ] = (int) $sep['height'];
+					if ( isset( $sep['mobile_height'] ) && (int) $sep['mobile_height'] > 0 ) {
+						$attrs[ $a . 'HeightMobile' ] = (int) $sep['mobile_height'];
+					}
+				}
+			}
+		}
 		$attrs['kbVersion'] = 2;
 
 		$cols = array();
@@ -347,6 +440,24 @@ final class BlockLibrary {
 		}
 		if ( $this->isPaletteToken( $style['border'] ?? null ) ) {
 			$attrs['borderStyle'] = $this->borderAttr( $style['border'], 1 );
+		}
+		if ( isset( $style['max_width'] ) && (int) $style['max_width'] > 0 ) {
+			$attrs['maxWidth'] = array( (int) $style['max_width'], '', '' );
+		}
+		$colAlign = array();
+		foreach ( array( 'align', 'tablet_align', 'mobile_align' ) as $k ) {
+			$colAlign[] = in_array( $style[ $k ] ?? '', array( 'left', 'center', 'right' ), true ) ? $style[ $k ] : '';
+		}
+		if ( $colAlign !== array( '', '', '' ) ) {
+			$attrs['textAlign'] = $colAlign;
+		}
+		if ( in_array( $style['valign'] ?? '', array( 'top', 'middle', 'bottom' ), true ) ) {
+			$attrs['verticalAlignment'] = $style['valign'];
+		}
+		$colGradient = $this->gradient( $style['gradient'] ?? null );
+		if ( $colGradient !== '' ) {
+			$attrs['backgroundType'] = 'gradient';
+			$attrs['gradient']       = $colGradient;
 		}
 		$attrs['kbVersion'] = 2;
 		return '<!-- wp:kadence/column ' . $this->attrsJson( $attrs ) . ' -->' . "\n"
@@ -404,8 +515,15 @@ final class BlockLibrary {
 				'text'     => $this->str( $b['text'] ?? '' ),
 				'link'     => $this->str( $b['link'] ?? '' ),
 			);
+			if ( ! empty( $b['new_tab'] ) ) {
+				$a['target'] = '_blank'; // Kadence's own "open in new tab" switch on the button
+			}
 			if ( in_array( $b['size'] ?? '', array( 'small', 'large' ), true ) ) {
 				$a['sizePreset'] = $b['size'];
+			}
+			if ( isset( $b['icon'] ) && is_string( $b['icon'] ) && preg_match( '/^[a-z]{2,3}_[A-Za-z0-9-]+$/', $b['icon'] ) ) {
+				$a['icon']     = $b['icon'];
+				$a['iconSide'] = 'right';
 			}
 			if ( ( $b['style'] ?? 'fill' ) === 'outline' ) {
 				$a['color']            = $this->theme['outlineText'];
@@ -426,11 +544,14 @@ final class BlockLibrary {
 	 * Card: Kadence info box with a Kadence icon, a title and one line of text; the whole box is a link.
 	 * Equal height inside a section with equal_height. Colours come from the card* theme tokens.
 	 */
-	public function card( string $title, string $text, string $link, string $icon = 'fe_star' ): string {
+	public function card( string $title, string $text, string $link, string $icon = 'fe_star', array $opts = array() ): string {
 		$id   = $this->uid();
 		$icon = preg_match( '/^[a-z]{2,3}_[A-Za-z0-9]+$/', $icon ) ? $icon : 'fe_star';
-		$link = $link !== '' ? $link : '#';
-		$tk   = $this->theme;
+		// opts.static: a card that is not a link (a feature point); opts.new_tab: Kadence's "open in new tab".
+		$static = ! empty( $opts['static'] );
+		$newTab = ! $static && ! empty( $opts['new_tab'] );
+		$link   = $link !== '' ? $link : '#';
+		$tk     = $this->theme;
 		$attrs = array(
 			'uniqueID'                 => $id,
 			'hAlign'                   => 'left',
@@ -453,7 +574,7 @@ final class BlockLibrary {
 			'kbVersion'                => 2,
 		);
 		return '<!-- wp:kadence/infobox ' . $this->attrsJson( $attrs ) . ' -->' . "\n"
-			. '<div class="wp-block-kadence-infobox kt-info-box' . $id . '"><a class="kt-blocks-info-box-link-wrap info-box-link kt-blocks-info-box-media-align-top kt-info-halign-left" href="' . htmlspecialchars( $link, ENT_QUOTES ) . '"><div class="kt-blocks-info-box-media-container"><div class="kt-blocks-info-box-media kt-info-media-animate-none"><div class="kadence-info-box-icon-container kt-info-icon-animate-none"><div class="kadence-info-box-icon-inner-container"><span data-name="' . $icon . '" data-stroke="2" data-class="kt-info-svg-icon" class="kadence-dynamic-icon"></span></div></div></div></div><div class="kt-infobox-textcontent"><h3 class="kt-blocks-info-box-title">' . $title . '</h3><p class="kt-blocks-info-box-text">' . $text . '</p></div></a></div>' . "\n"
+			. '<div class="wp-block-kadence-infobox kt-info-box' . $id . '">' . ( $static ? '<div class="kt-blocks-info-box-link-wrap info-box-link kt-blocks-info-box-media-align-top kt-info-halign-left">' : '<a class="kt-blocks-info-box-link-wrap info-box-link kt-blocks-info-box-media-align-top kt-info-halign-left" href="' . htmlspecialchars( $link, ENT_QUOTES ) . '"' . ( $newTab ? ' target="_blank" rel="noopener noreferrer"' : '' ) . '>' ) . '<div class="kt-blocks-info-box-media-container"><div class="kt-blocks-info-box-media kt-info-media-animate-none"><div class="kadence-info-box-icon-container kt-info-icon-animate-none"><div class="kadence-info-box-icon-inner-container"><span data-name="' . $icon . '" data-stroke="2" data-class="kt-info-svg-icon" class="kadence-dynamic-icon"></span></div></div></div></div><div class="kt-infobox-textcontent"><h3 class="kt-blocks-info-box-title">' . $title . '</h3><p class="kt-blocks-info-box-text">' . $text . '</p></div>' . ( $static ? '</div>' : '</a>' ) . '</div>' . "\n"
 			. '<!-- /wp:kadence/infobox -->';
 	}
 
@@ -527,9 +648,27 @@ final class BlockLibrary {
 	 * Image. With a media-library $id (after sideloading) it emits a real Kadence Image (Adv) block,
 	 * matching soulful's markup; without an id it falls back to a core image referencing the URL.
 	 */
-	public function image( string $url, string $alt = '', int $id = 0 ): string {
+	public function image( string $url, string $alt = '', int $id = 0, array $opts = array() ): string {
 		$u = htmlspecialchars( $url, ENT_QUOTES );
 		$a = htmlspecialchars( $alt, ENT_QUOTES );
+		if ( $id > 0 && $opts !== array() ) {
+			// Styled Kadence image: radius, max width and a palette border are block attributes (Kadence writes the CSS).
+			$uid   = $this->uid();
+			$attrs = array( 'id' => $id, 'sizeSlug' => 'full', 'linkDestination' => 'none', 'uniqueID' => $uid );
+			if ( isset( $opts['max_width'] ) && (int) $opts['max_width'] > 0 ) {
+				$attrs['imgMaxWidth'] = (int) $opts['max_width'];
+			}
+			if ( isset( $opts['radius'] ) && is_numeric( $opts['radius'] ) ) {
+				$r                     = (int) $opts['radius'];
+				$attrs['borderRadius'] = array( $r, $r, $r, $r );
+			}
+			if ( $this->isPaletteToken( $opts['border'] ?? null ) ) {
+				$attrs['borderStyle'] = $this->borderAttr( $opts['border'], 1 );
+			}
+			return '<!-- wp:kadence/image ' . $this->attrsJson( $attrs ) . ' -->' . "\n"
+				. '<figure class="wp-block-kadence-image kb-image' . $uid . ' size-full"><img src="' . $u . '" alt="' . $a . '" class="kb-img wp-image-' . $id . '"/></figure>' . "\n"
+				. '<!-- /wp:kadence/image -->';
+		}
 		if ( $id > 0 ) {
 			$uid = $this->uid();
 			return '<!-- wp:kadence/image {"id":' . $id . ',"sizeSlug":"full","linkDestination":"none","uniqueID":"' . $uid . '"} -->' . "\n"
@@ -537,6 +676,30 @@ final class BlockLibrary {
 				. '<!-- /wp:kadence/image -->';
 		}
 		return '<!-- wp:image --><figure class="wp-block-image"><img src="' . $u . '" alt="' . $a . '"/></figure><!-- /wp:image -->';
+	}
+
+	/**
+	 * A video file from the media library (core/video). Default: silent loop that plays by itself, as a
+	 * moving picture; controls = true gives the viewer the player controls instead. "" for a bad URL.
+	 */
+	public function videoFile( string $url, array $opts = array() ): string {
+		$src = $this->mediaUrl( $url );
+		if ( $src === '' ) {
+			return '';
+		}
+		$poster   = $this->mediaUrl( $opts['poster'] ?? null );
+		$controls = ! empty( $opts['controls'] );
+		$attrs    = array();
+		if ( isset( $opts['id'] ) && (int) $opts['id'] > 0 ) {
+			$attrs['id'] = (int) $opts['id'];
+		}
+		// Attribute order = core/video's save(): autoplay, controls, loop, muted, poster, src, playsinline.
+		$html = '<video' . ( $controls ? ' controls' : ' autoplay loop muted' )
+			. ( $poster !== '' ? ' poster="' . htmlspecialchars( $poster, ENT_QUOTES ) . '"' : '' )
+			. ' src="' . htmlspecialchars( $src, ENT_QUOTES ) . '"' . ( $controls ? '' : ' playsinline' ) . '></video>';
+		return '<!-- wp:video' . ( $attrs === array() ? '' : ' ' . $this->attrsJson( $attrs ) ) . ' -->' . "\n"
+			. '<figure class="wp-block-video">' . $html . '</figure>' . "\n"
+			. '<!-- /wp:video -->';
 	}
 
 	public function spacer( int $height = 30 ): string {
@@ -644,7 +807,7 @@ final class BlockLibrary {
 	}
 
 	/** Kadence Accordion from panes [{title, content}]. content is plain text wrapped in a paragraph. */
-	public function accordion( array $panes ): string {
+	public function accordion( array $panes, array $opts = array() ): string {
 		$accId       = $this->uid();
 		$n           = count( $panes );
 		$panesMarkup = array();
@@ -668,7 +831,29 @@ final class BlockLibrary {
 		// Sibling panes are separated by a blank line and sit flush against the inner-wrap open/close
 		// divs — byte-identical to a fresh editor-saved accordion (soulful post 7045).
 		$pm = implode( "\n\n", $panesMarkup );
-		return '<!-- wp:kadence/accordion {"uniqueID":"' . $accId . '","paneCount":' . $n . ',"startCollapsed":true} -->' . "\n"
+		$extra = '';
+		if ( ! empty( $opts['styled'] ) ) {
+			// Palette-token title rows and panel (Kadence writes the CSS from these attributes; markup unchanged).
+			$tk    = $this->theme;
+			$side  = function ( string $c ): array { return array( $c, 'solid', 1 ); };
+			$bd    = function ( string $c ) use ( $side ): array { return array( array( 'top' => $side( $c ), 'right' => $side( $c ), 'bottom' => $side( $c ), 'left' => $side( $c ), 'unit' => 'px' ) ); };
+			$style = array(
+				'contentBgColor'     => $tk['accContentBg'],
+				'contentBorderStyle' => $bd( $tk['accTitleBorder'] ),
+				'contentBorderRadius' => array( 0, 0, 12, 12 ),
+				'titleStyles'        => array( array( 'size' => array( 18, '', 17 ), 'sizeType' => 'px', 'lineHeight' => array( 1.5, '', '' ), 'lineType' => '', 'letterSpacing' => '', 'family' => '', 'google' => '', 'style' => '', 'weight' => '600', 'variant' => '', 'subset' => '', 'loadGoogle' => true, 'padding' => array( 'sm', 'sm', 'sm', 'sm' ), 'marginTop' => 12, 'color' => $tk['accTitle'], 'background' => $tk['accTitleBg'], 'border' => array( '', '', '', '' ), 'borderRadius' => array( '', '', '', '' ), 'borderWidth' => array( '', '', '', '' ), 'colorHover' => $tk['accTitleActive'], 'backgroundHover' => $tk['accTitleBg'], 'borderHover' => array( '', '', '', '' ), 'colorActive' => $tk['accTitleActive'], 'backgroundActive' => $tk['accTitleBg'], 'borderActive' => array( '', '', '', '' ), 'textTransform' => '', 'paddingTablet' => array( '', '', '', '' ), 'paddingMobile' => array( '', '', '', '' ), 'paddingType' => 'px' ) ),
+				'titleBorder'        => $bd( $tk['accTitleBorder'] ),
+				'titleBorderHover'   => $bd( $tk['accTitleActive'] ),
+				'titleBorderActive'  => $bd( $tk['accTitleActive'] ),
+				'titleBorderRadius'  => array( 12, 12, 12, 12 ),
+				'iconColor'          => array( 'standard' => $tk['accTitle'], 'active' => $tk['accTitleActive'], 'hover' => $tk['accTitleActive'] ),
+			);
+			if ( ! empty( $opts['faq_schema'] ) ) {
+				$style['faqSchema'] = true;
+			}
+			$extra = ',' . substr( $this->attrsJson( $style ), 1, -1 );
+		}
+		return '<!-- wp:kadence/accordion {"uniqueID":"' . $accId . '","paneCount":' . $n . ',"startCollapsed":true' . $extra . '} -->' . "\n"
 			. '<div class="wp-block-kadence-accordion alignnone"><div class="kt-accordion-wrap kt-accordion-id' . $accId . ' kt-accordion-has-' . $n . '-panes kt-active-pane-0 kt-accordion-block kt-pane-header-alignment-left kt-accodion-icon-style-basic kt-accodion-icon-side-right" style="max-width:none"><div class="kt-accordion-inner-wrap" data-allow-multiple-open="false" data-start-open="none">'
 			. $pm
 			. '</div></div></div>' . "\n"
@@ -866,19 +1051,19 @@ final class BlockLibrary {
 		};
 		return array(
 			array( 'type' => 'heading', 'aliases' => array(), 'desc' => 'Kadence advanced heading (h1–h6).',
-				'fields' => array( $f( 'text', 'string', true, 'Heading text (inline HTML allowed).' ), $f( 'level', 'int', false, 'Heading level 1–6 (default 2).' ), $f( 'style', 'object', false, 'Optional {color: paletteN, align, size:[desktop,mobile], margin:[t,r,b,l], letter_spacing, link, link_color, link_hover_color}.' ) ),
+				'fields' => array( $f( 'text', 'string', true, 'Heading text (inline HTML allowed).' ), $f( 'level', 'int', false, 'Heading level 1–6 (default 2).' ), $f( 'style', 'object', false, 'Optional {color: paletteN, align, size:[desktop,mobile], margin:[t,r,b,l], letter_spacing, weight: "300"–"900", transform: uppercase, line_height, max_width px, gradient:{from,to,angle} (text gradient), link, new_tab, link_color, link_hover_color}.' ) ),
 				'example' => array( 'text' => 'Section title', 'level' => 2 ) ),
 			array( 'type' => 'paragraph', 'aliases' => array( 'text' ), 'desc' => 'Body paragraph (Kadence advanced text).',
 				'fields' => array( $f( 'text', 'string', true, 'Paragraph HTML.' ), $f( 'style', 'object', false, 'Optional, same keys as heading.style.' ) ),
 				'example' => array( 'text' => 'Some body copy.' ) ),
 			array( 'type' => 'section', 'aliases' => array(), 'desc' => 'Full-width Kadence row with 1–6 columns of any blocks; background, gradient and text colour are palette tokens. Use composePage() for top-level bands.',
-				'fields' => array( $f( 'options', 'object', false, '{background, gradient:{from,to,angle|shape:"radial"}, text_color, padding, mobile_padding, layout, tablet_layout, mobile_layout, gap:[desktop,mobile], equal_height, valign, max_width, anchor, show_to: guests|members}.' ), $f( 'columns', 'array', true, 'List of {blocks:[…], style:{background, border, radius, padding, mobile_padding}}.' ) ),
+				'fields' => array( $f( 'options', 'object', false, '{background, gradient:{from,to,angle|shape:"radial"}, bg_image:{url,id,position}, bg_video:{url}, overlay:{color,opacity 0–100,gradient}, min_height:[desktop,mobile], min_height_unit: vh, radius, bottom_sep/top_sep:{shape,color,height,mobile_height}, text_color, padding, mobile_padding, layout, tablet_layout, mobile_layout, gap:[desktop,mobile], equal_height, valign, max_width, anchor, show_to: guests|members}.' ), $f( 'columns', 'array', true, 'List of {blocks:[…], style:{background, gradient, border, radius, padding, mobile_padding, max_width, align, tablet_align, mobile_align, valign}}.' ) ),
 				'example' => array( 'options' => array( 'background' => 'palette8', 'padding' => array( 48, 'sm', 48, 'sm' ) ), 'columns' => array( array( 'blocks' => array( array( 'type' => 'heading', 'text' => 'Band title' ) ) ) ) ) ),
 			array( 'type' => 'buttons', 'aliases' => array(), 'desc' => 'Row of Kadence buttons; fill = theme button colours, outline = outline theme tokens.',
-				'fields' => array( $f( 'buttons', 'array', true, 'List of {text, link, style: fill|outline, size: small|standard|large}.' ), $f( 'options', 'object', false, '{align, mobile_align, gap:[desktop,mobile]}.' ) ),
+				'fields' => array( $f( 'buttons', 'array', true, 'List of {text, link, style: fill|outline, size: small|standard|large, new_tab, icon}.' ), $f( 'options', 'object', false, '{align, mobile_align, gap:[desktop,mobile]}.' ) ),
 				'example' => array( 'buttons' => array( array( 'text' => 'Start', 'link' => '#start' ), array( 'text' => 'More', 'link' => '/more/', 'style' => 'outline' ) ) ) ),
 			array( 'type' => 'card', 'aliases' => array(), 'desc' => 'Linked card (Kadence info box with icon, title, one line of text); card* theme tokens.',
-				'fields' => array( $f( 'title', 'string', true, 'Card title.' ), $f( 'text', 'string', true, 'One line of text.' ), $f( 'link', 'string', true, 'Target URL (whole card).' ), $f( 'icon', 'string', false, 'Kadence icon name, e.g. fe_star.' ) ),
+				'fields' => array( $f( 'title', 'string', true, 'Card title.' ), $f( 'text', 'string', true, 'One line of text.' ), $f( 'link', 'string', true, 'Target URL (whole card).' ), $f( 'icon', 'string', false, 'Kadence icon name, e.g. fe_star.' ), $f( 'new_tab', 'bool', false, 'Open the link in a new tab.' ), $f( 'static', 'bool', false, 'Not a link: a plain feature card.' ) ),
 				'example' => array( 'title' => 'A tool', 'text' => 'What it does.', 'link' => '/tool/', 'icon' => 'fe_star' ) ),
 			array( 'type' => 'plugin_block', 'aliases' => array(), 'desc' => 'A server-rendered block of another plugin (not core/kadence), self-closing; scalar attributes only.',
 				'fields' => array( $f( 'name', 'string', true, 'Block name, e.g. aware-wave/oracle.' ), $f( 'attrs', 'object', false, 'Scalar attributes.' ) ),
@@ -899,8 +1084,11 @@ final class BlockLibrary {
 				'fields' => array( $f( 'form_id', 'int', true, 'Fluent Forms form id.' ) ),
 				'example' => array( 'form_id' => 1 ) ),
 			array( 'type' => 'image', 'aliases' => array(), 'desc' => 'Image. With a media id → Kadence image; URL-only → core image (server sideloads URLs to media on POST /post).',
-				'fields' => array( $f( 'url', 'string', true, 'Image URL.' ), $f( 'alt', 'string', false, 'Alt text.' ), $f( 'id', 'int', false, 'Media-library attachment id (set by sideloader).' ) ),
+				'fields' => array( $f( 'url', 'string', true, 'Image URL.' ), $f( 'alt', 'string', false, 'Alt text.' ), $f( 'id', 'int', false, 'Media-library attachment id (set by sideloader).' ), $f( 'options', 'object', false, 'With an id: {radius, max_width, border: paletteN}.' ) ),
 				'example' => array( 'url' => 'https://example.com/photo.jpg', 'alt' => 'A photo' ) ),
+			array( 'type' => 'video_file', 'aliases' => array(), 'desc' => 'A media-library video file (core/video): a silent loop by default, or with player controls.',
+				'fields' => array( $f( 'url', 'string', true, 'Video file URL.' ), $f( 'options', 'object', false, '{poster, controls, id}.' ) ),
+				'example' => array( 'url' => 'https://example.com/clip.mp4' ) ),
 			array( 'type' => 'spacer', 'aliases' => array(), 'desc' => 'Vertical spacer.',
 				'fields' => array( $f( 'height', 'int', false, 'Height in px (default 30).' ) ),
 				'example' => array( 'height' => 30 ) ),
@@ -914,7 +1102,7 @@ final class BlockLibrary {
 				'fields' => array( $f( 'rows', 'string[][]', true, '2D array of cells; row 0 = header.' ) ),
 				'example' => array( 'rows' => array( array( 'Col A', 'Col B' ), array( '1', '2' ) ) ) ),
 			array( 'type' => 'accordion', 'aliases' => array(), 'desc' => 'Kadence accordion of collapsible panes.',
-				'fields' => array( $f( 'panes', 'array', true, 'List of {title, content}.' ) ),
+				'fields' => array( $f( 'panes', 'array', true, 'List of {title, content}.' ), $f( 'options', 'object', false, '{styled: palette-token title rows (acc* theme tokens), faq_schema}.' ) ),
 				'example' => array( 'panes' => array( array( 'title' => 'Pane one', 'content' => 'Body one.' ), array( 'title' => 'Pane two', 'content' => 'Body two.' ) ) ) ),
 			array( 'type' => 'tabs', 'aliases' => array(), 'desc' => 'Kadence tabs. Each tab: {title, content} or {title, blocks:[…]}. English titles only (slug strips non-ASCII). Title palette from theme.',
 				'fields' => array( $f( 'tabs', 'array', true, 'List of {title, content|blocks}.' ) ),
@@ -966,7 +1154,7 @@ final class BlockLibrary {
 					$inner[] = $this->buttons( $this->arr( $b['buttons'] ?? null ), $this->arr( $b['options'] ?? null ), $unknown );
 					break;
 				case 'card':
-					$inner[] = $this->card( (string) ( $b['title'] ?? '' ), (string) ( $b['text'] ?? '' ), (string) ( $b['link'] ?? '' ), (string) ( $b['icon'] ?? 'fe_star' ) );
+					$inner[] = $this->card( (string) ( $b['title'] ?? '' ), (string) ( $b['text'] ?? '' ), (string) ( $b['link'] ?? '' ), (string) ( $b['icon'] ?? 'fe_star' ), array( 'new_tab' => ! empty( $b['new_tab'] ), 'static' => ! empty( $b['static'] ) ) );
 					break;
 				case 'plugin_block':
 					$pb = $this->pluginBlock( $this->str( $b['name'] ?? '' ), $this->arr( $b['attrs'] ?? null ) );
@@ -998,7 +1186,15 @@ final class BlockLibrary {
 					$inner[] = $this->form( (int) ( $b['form_id'] ?? 0 ) );
 					break;
 				case 'image':
-					$inner[] = $this->image( (string) ( $b['url'] ?? '' ), (string) ( $b['alt'] ?? '' ), (int) ( $b['id'] ?? 0 ) );
+					$inner[] = $this->image( (string) ( $b['url'] ?? '' ), (string) ( $b['alt'] ?? '' ), (int) ( $b['id'] ?? 0 ), $this->arr( $b['options'] ?? null ) );
+					break;
+				case 'video_file':
+					$vf = $this->videoFile( $this->str( $b['url'] ?? '' ), $this->arr( $b['options'] ?? null ) );
+					if ( $vf === '' ) {
+						$unknown[] = 'video_file:bad_url';
+					} else {
+						$inner[] = $vf;
+					}
 					break;
 				case 'spacer':
 					$inner[] = $this->spacer( (int) ( $b['height'] ?? 30 ) );
@@ -1014,7 +1210,7 @@ final class BlockLibrary {
 					$inner[] = $this->table( (array) ( $b['rows'] ?? array() ) );
 					break;
 				case 'accordion':
-					$inner[] = $this->accordion( (array) ( $b['panes'] ?? array() ) );
+					$inner[] = $this->accordion( (array) ( $b['panes'] ?? array() ), $this->arr( $b['options'] ?? null ) );
 					break;
 				case 'tabs':
 					$inner[] = $this->tabs( (array) ( $b['tabs'] ?? array() ) );
