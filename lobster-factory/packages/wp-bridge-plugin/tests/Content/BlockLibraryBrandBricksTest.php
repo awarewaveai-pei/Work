@@ -40,6 +40,7 @@ final class BlockLibraryBrandBricksTest extends TestCase {
 	public function test_section_media_and_shapes_are_attributes_with_palette_colours(): void {
 		$res = $this->compose( array( array( 'type' => 'section', 'options' => array(
 			'bg_image'   => array( 'url' => 'https://example.com/a.webp', 'id' => 7, 'position' => 'center top' ),
+			'mobile_bg_image' => array( 'url' => 'https://example.com/a.webp', 'id' => 7, 'position' => 'center bottom', 'size' => 'contain', 'color' => 'palette9' ),
 			'bg_video'   => array( 'url' => 'https://example.com/a.mp4' ),
 			'overlay'    => array( 'color' => 'palette9', 'opacity' => 70 ),
 			'min_height' => array( 720, 560 ),
@@ -56,7 +57,7 @@ final class BlockLibraryBrandBricksTest extends TestCase {
 		) ) ) ) );
 		$this->assertSame( array(), $res['unknown'] );
 		$c = $res['content'];
-		foreach ( array( '"bgImg":"https://example.com/a.webp"', '"bgImgID":7', '"bgImgPosition":"center top"', '"backgroundSettingTab":"video"', '"local":"https://example.com/a.mp4"', '"overlay":"palette9","overlayOpacity":70', '"minHeight":720,"minHeightMobile":560', '"bottomSep":"wave","bottomSepColor":"palette8","bottomSepHeight":80', '"fontWeight":"700"', '"enableTextGradient":true', '"maxWidth":[820,"",""]', '"textAlign":["center","",""]', '"backgroundType":"gradient"', '"imgMaxWidth":900', '"faqSchema":true', '"contentBgColor":"palette8"' ) as $needle ) {
+		foreach ( array( '"mobileBackground":[{"enable":true,"bgColor":"palette9","bgImg":"https://example.com/a.webp","bgImgID":7,"bgImgSize":"contain","bgImgPosition":"center bottom"', '"bgImg":"https://example.com/a.webp"', '"bgImgID":7', '"bgImgPosition":"center top"', '"backgroundSettingTab":"video"', '"local":"https://example.com/a.mp4"', '"overlay":"palette9","overlayOpacity":70', '"minHeight":720,"minHeightMobile":560', '"bottomSep":"wave","bottomSepColor":"palette8","bottomSepHeight":80', '"fontWeight":"700"', '"enableTextGradient":true', '"maxWidth":[820,"",""]', '"textAlign":["center","",""]', '"backgroundType":"gradient"', '"imgMaxWidth":900', '"faqSchema":true', '"contentBgColor":"palette8"' ) as $needle ) {
 			$this->assertStringContainsString( $needle, $c );
 		}
 		$this->assertStringContainsString( '<video autoplay loop muted poster="https://example.com/v.webp" src="https://example.com/v.mp4" playsinline></video>', $c );

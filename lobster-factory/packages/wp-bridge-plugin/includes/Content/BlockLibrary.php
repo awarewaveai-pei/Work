@@ -354,6 +354,24 @@ final class BlockLibrary {
 				$attrs['bgImgPosition'] = $pos;
 			}
 		}
+		// Phones: their own background picture (Kadence's mobile background), e.g. the whole picture at the bottom
+		// ("contain" + "center bottom") so the text above it stays on the plain colour.
+		$mBg    = is_array( $opts['mobile_bg_image'] ?? null ) ? $opts['mobile_bg_image'] : array();
+		$mBgUrl = $this->mediaUrl( $mBg['url'] ?? null );
+		if ( $mBgUrl !== '' ) {
+			$mPos = $this->str( $mBg['position'] ?? '' );
+			$attrs['mobileBackground'] = array( array(
+				'enable'          => true,
+				'bgColor'         => $this->isPaletteToken( $mBg['color'] ?? null ) ? $mBg['color'] : '',
+				'bgImg'           => $mBgUrl,
+				'bgImgID'         => isset( $mBg['id'] ) && (int) $mBg['id'] > 0 ? (int) $mBg['id'] : '',
+				'bgImgSize'       => in_array( $mBg['size'] ?? '', array( 'contain', 'auto' ), true ) ? $mBg['size'] : 'cover',
+				'bgImgPosition'   => preg_match( '/^(left|center|right) (top|center|bottom)$/', $mPos ) ? $mPos : 'center center',
+				'bgImgAttachment' => 'scroll',
+				'bgImgRepeat'     => 'no-repeat',
+				'forceOverDesk'   => false,
+			) );
+		}
 		$bgVideo = $this->mediaUrl( is_array( $opts['bg_video'] ?? null ) ? ( $opts['bg_video']['url'] ?? null ) : null );
 		if ( $bgVideo !== '' && $gradient === '' ) {
 			$attrs['backgroundSettingTab'] = 'video';
@@ -1057,7 +1075,7 @@ final class BlockLibrary {
 				'fields' => array( $f( 'text', 'string', true, 'Paragraph HTML.' ), $f( 'style', 'object', false, 'Optional, same keys as heading.style.' ) ),
 				'example' => array( 'text' => 'Some body copy.' ) ),
 			array( 'type' => 'section', 'aliases' => array(), 'desc' => 'Full-width Kadence row with 1–6 columns of any blocks; background, gradient and text colour are palette tokens. Use composePage() for top-level bands.',
-				'fields' => array( $f( 'options', 'object', false, '{background, gradient:{from,to,angle|shape:"radial"}, bg_image:{url,id,position}, bg_video:{url}, overlay:{color,opacity 0–100,gradient}, min_height:[desktop,mobile], min_height_unit: vh, radius, bottom_sep/top_sep:{shape,color,height,mobile_height}, text_color, padding, mobile_padding, layout, tablet_layout, mobile_layout, gap:[desktop,mobile], equal_height, valign, max_width, anchor, show_to: guests|members}.' ), $f( 'columns', 'array', true, 'List of {blocks:[…], style:{background, gradient, border, radius, padding, mobile_padding, max_width, align, tablet_align, mobile_align, valign}}.' ) ),
+				'fields' => array( $f( 'options', 'object', false, '{background, gradient:{from,to,angle|shape:"radial"}, bg_image:{url,id,position}, mobile_bg_image:{url,id,position,size: cover|contain,color}, bg_video:{url}, overlay:{color,opacity 0–100,gradient}, min_height:[desktop,mobile], min_height_unit: vh, radius, bottom_sep/top_sep:{shape,color,height,mobile_height}, text_color, padding, mobile_padding, layout, tablet_layout, mobile_layout, gap:[desktop,mobile], equal_height, valign, max_width, anchor, show_to: guests|members}.' ), $f( 'columns', 'array', true, 'List of {blocks:[…], style:{background, gradient, border, radius, padding, mobile_padding, max_width, align, tablet_align, mobile_align, valign}}.' ) ),
 				'example' => array( 'options' => array( 'background' => 'palette8', 'padding' => array( 48, 'sm', 48, 'sm' ) ), 'columns' => array( array( 'blocks' => array( array( 'type' => 'heading', 'text' => 'Band title' ) ) ) ) ) ),
 			array( 'type' => 'buttons', 'aliases' => array(), 'desc' => 'Row of Kadence buttons; fill = theme button colours, outline = outline theme tokens.',
 				'fields' => array( $f( 'buttons', 'array', true, 'List of {text, link, style: fill|outline, size: small|standard|large, new_tab, icon}.' ), $f( 'options', 'object', false, '{align, mobile_align, gap:[desktop,mobile]}.' ) ),
