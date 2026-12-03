@@ -38,7 +38,7 @@ const scenes = [{ id: "s1", name: "豆花店", descr: "木桌", time: "黃昏" }
   const e = { styleOverride: "冬季", videoPrompt: "慢動作" };
   assert.equal(
     C.shotPrompt(p, e, { text: "阿明揮手", sceneId: "s1", characterIds: ["c1", "c3"], shotSize: "近景" }, "日系動畫"),
-    ["阿明揮手", "場景：豆花店，木桌，時間 黃昏", "角色：阿明，短髮，藍色外套", "角色：小美", "鏡頭：" + C.SHOT_SIZES["近景"], "日系動畫", "冬季", "不要文字", "慢動作"].join("\n"),
+    ["阿明揮手", "場景：豆花店，木桌", "時間與光線：黃昏（整段保持同一個時間和光線）", "角色：阿明，短髮，藍色外套", "角色：小美", "鏡頭：" + C.SHOT_SIZES["近景"], "日系動畫", "冬季", "不要文字", "慢動作"].join("\n"),
   );
   assert.equal(C.shotPrompt(p, e, { text: "阿明揮手" }, "日系動畫"), ["阿明揮手", "日系動畫", "冬季", "不要文字", "慢動作"].join("\n"));
   assert.equal(C.shotPrompt(p, {}, { text: "海浪", characterIds: ["c2"] }, ""), "海浪\n角色：阿明媽媽，盤髮，圍裙\n不要文字", "no scene line when none chosen");

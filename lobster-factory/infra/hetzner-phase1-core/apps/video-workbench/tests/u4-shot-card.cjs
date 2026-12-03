@@ -5,8 +5,9 @@
 // 2 讓這鏡動起來 (U4.5): one button per first-frame model of this ratio, each with seconds and NT$／秒, none past the
 //   card's edge (B2); the job carries the model clicked; when it succeeds the shot has shot.video. /generations,
 //   the Pexels search and the URL import are mocked (no paid call);
-// 4 生圖模型 (U4.4): a vendor group, then a model with its NT$／張; the job carries settings.imageModel and no references,
-//   and a shot with cast pictures says those models do not use them.
+// 4 生圖模型 (U4.4, G4): a vendor group, then a model with its NT$／張; each model button says whether it brings the
+//   character pictures; with cast on the shot a model that takes none gets a warning box and sends no references, a
+//   model that takes them (FLUX Kontext Pro) sends the shot's reference.
 const assert = require("node:assert/strict");
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { isolatedServer } = require("./isolated-server.cjs");
@@ -108,21 +109,36 @@ const STORE = "awarewave-projects-screenshot-frontend-v1";
     await f.locator(`.shot video[src="${video}"]`).waitFor();
     console.log("PASS 2 讓這鏡動起來 → 列出首幀模型（鏡頭時長算出的秒數＋這些秒數的 NT$、不溢出卡片），送出的任務帶所選模型；完成後 shot.video 有值");
 
-    // U4.4: 生圖模型 -- a vendor group, then one of its models with its NT$／張; the shot has cast pictures, which these
-    // models do not use: the card says so. 生成畫面 sends that model and no references.
+    // U4.4 / G4: 生圖模型 -- a vendor group, then one of its models with its NT$／張; every model button says whether it
+    // brings the character pictures. The shot shows 阿明: a model that takes none (FLUX dev) gets a warning box; a model that
+    // takes them (FLUX Kontext Pro) is sent the shot's reference, and its button's price counts it.
+    await f.locator('[data-action="shotCharacter"][data-index="0"][data-value="c1"]').dispatchEvent("click");
     await f.locator('[data-action="shotImageGroup"][data-index="0"][data-value="FLUX"]').dispatchEvent("click");
     const flux = f.locator('[data-action="shotImageModel"][data-index="0"][data-value="flux-dev"]');
     await flux.dispatchEvent("click");
     await f.locator('[data-action="shotImageModel"][data-value="flux-dev"][aria-pressed="true"] .paid-price').waitFor();
-    assert.match(await f.locator('[data-action="shotImageModel"][data-value="flux-dev"]').textContent(), /FLUX dev · NT\$[\d.]+／張$/);
-    await f.getByText("這個模型不會參考角色與場景圖").waitFor();
+    assert.match(await f.locator('[data-action="shotImageModel"][data-value="flux-dev"]').textContent(), /^FLUX dev（不帶角色圖） · NT\$[\d.]+／張$/);
+    assert.match(await f.locator('[data-action="shotImageModel"][data-value="flux-kontext-pro"]').textContent(), /^FLUX Kontext Pro（帶角色圖） · NT\$[\d.]+／張$/);
+    assert.match(await f.locator('.shot-warn[role="alert"]').textContent(), /不帶角色圖：人物長相會跟其他鏡頭不一樣/);
+    await f.locator('[data-action="shotImageGroup"][data-index="0"][data-value="Ideogram"]').dispatchEvent("click");
+    assert.match(await f.locator('[data-action="shotImageModel"][data-value="ideogram-character"]').textContent(), /^Ideogram Character（帶 1 張角色圖）/);
+    await f.locator('[data-action="shotImageGroup"][data-index="0"][data-value="FLUX"]').dispatchEvent("click");
+    await f.locator('[data-action="shotImageModel"][data-index="0"][data-value="flux-dev"]').dispatchEvent("click");
     assert.match(await f.locator('[data-action="shotGenerate"][data-index="0"]').textContent(), /NT\$[\d.]+／張/);
     await f.locator('[data-action="shotGenerate"][data-index="0"]').dispatchEvent("click");
     for (let t = 0; t < 50 && !sent.some((b) => b.operation === "project-shot"); t++) await new Promise((r) => setTimeout(r, 100));
     const shotJob = sent.find((b) => b.operation === "project-shot");
     assert.ok(shotJob, "生成畫面要送出任務");
     assert.deepEqual([shotJob.type, shotJob.settings?.imageModel, shotJob.references.images.length], ["image", "flux-dev", 0]);
-    console.log("PASS 4 生圖模型（FLUX dev · NT$／張）→ 任務帶 imageModel、不送參考圖；有角色參考圖時卡片說明不會參考");
+    await f.locator('[data-action="shotImageModel"][data-index="0"][data-value="flux-kontext-pro"]').dispatchEvent("click");
+    await f.locator('[data-action="shotImageModel"][data-value="flux-kontext-pro"][aria-pressed="true"]').waitFor();
+    assert.equal(await f.locator(".shot-warn").count(), 0, "帶角色圖的模型不警告");
+    sent.length = 0;
+    await f.locator('[data-action="shotGenerate"][data-index="0"]').dispatchEvent("click");
+    for (let t = 0; t < 50 && !sent.some((b) => b.operation === "project-shot"); t++) await new Promise((r) => setTimeout(r, 100));
+    const refJob = sent.find((b) => b.operation === "project-shot");
+    assert.deepEqual([refJob?.settings?.imageModel, refJob?.references.images.map((r) => r.url)], ["flux-kontext-pro", [before.url]]);
+    console.log("PASS 4 生圖模型每顆標明帶不帶角色圖；有出場角色時不帶圖的模型出現警告框、送出不帶參考圖；帶圖的模型（FLUX Kontext Pro）送出的任務帶角色參考圖");
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

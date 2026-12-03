@@ -46,6 +46,7 @@ const tests = [
   "b8-spend-confirm",
   "g1-guide",
   "g2-read-no-write",
+  "g5-time-light",
   "u5-one-click",
   "u5-editor-bookends",
   "u5-bookend-card",

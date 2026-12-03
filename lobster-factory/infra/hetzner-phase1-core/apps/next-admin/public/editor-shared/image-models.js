@@ -77,6 +77,22 @@ export const VIDEO_SCENE_MODELS = Object.freeze({
   OpenAI: Object.freeze(["openai-low", "openai-medium", "openai-high", "codex-image"]),
 });
 
+/** Card G4: how many of a shot's reference pictures (its cast, then its scene; at most 4) a scene model is sent, by how
+ *  lib/tarot/image-gen.ts feeds that model: kontext input_image / nano-banana image_input / Gemini input / OpenAI
+ *  /images/edits / Codex (refRole subject) draw a NEW picture with the references in it. Not listed = 0 = text only:
+ *  schnell, flux-2-max, Ideogram v2a-v4 take no image; flux-dev's image is the img2img start (prompt_strength 0.82), which
+ *  would redraw the portrait itself, so it is not sent one. "cast" = takes exactly one, and it must be a person
+ *  (ideogram-character's character_reference_image is required): a shot without a cast picture cannot use it. */
+export const VIDEO_SCENE_REFS = Object.freeze({
+  "flux-kontext-dev": 1, "flux-kontext-pro": 1, "ideogram-character": "cast",
+  "nano-banana-2": 4, "nano-banana-pro": 4, "openai-low": 4, "openai-medium": 4, "openai-high": 4, "codex-image": 4,
+});
+/** The most reference pictures scene model `id` is sent (0 = none). */
+export function sceneRefLimit(id) {
+  const v = VIDEO_SCENE_REFS[id];
+  return v === "cast" ? 1 : v || 0;
+}
+
 /** `zh` = does a 繁中 instruction work on this button, measured 2026-11-09 on one card with one sentence:
  *  Ideogram 4.5 Edit low and FLUX 2 Klein 4B removed the object, FLUX Kontext Fast left it in place twice and
  *  removed it from the same English sentence. "no" = write the instruction in English; the guide prints one.

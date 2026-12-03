@@ -46,6 +46,29 @@ const catalog = require(path.join(source, "public/editor-shared/image-models.js"
   assert.throws(() => sceneImage.request({ ...input, references: { images: [{ url: "/generated/a.png" }] } }, main), /不使用參考圖/);
   console.log("PASS 3 回的不是所選模型＝拒；清單外的模型、不支援的比例、帶參考圖、沒連主系統＝送出前就拒");
 
+  // Card G4: every model says how many character pictures it takes (image-models.js VIDEO_SCENE_REFS); one that takes them
+  // is sent the job's references as data URLs (no more than its limit); a text-only one, a surplus, and a cast model
+  // without its one picture are refused before anything is sent.
+  const answerWrong = answer;
+  answer = (body) => ({ ok: true, url, origin: { kind: "ai_generated", model: body.imageModel, provider: "flux" }, costUsd: 0.025 });
+  const row = (id) => cap.groups.flatMap((g) => g.models).find((m) => m.id === id);
+  assert.deepEqual(["flux-dev", "flux-kontext-pro", "ideogram-v4-turbo", "ideogram-character", "nano-banana-2", "openai-medium"].map((id) => [id, row(id).refs, !!row(id).cast]),
+    [["flux-dev", 0, false], ["flux-kontext-pro", 1, false], ["ideogram-v4-turbo", 0, false], ["ideogram-character", 1, true], ["nano-banana-2", 4, false], ["openai-medium", 4, false]]);
+  assert.ok(row("openai-medium").perRefUsd > 0 && row("openai-medium").estimate && !row("flux-kontext-pro").perRefUsd, "token-billed rows price each reference");
+  const asData = (u) => "data:image/png;base64," + Buffer.from(u).toString("base64");
+  const two = { images: [{ url: "/generated/a.png" }, { url: "/generated/b.png" }] };
+  sent = null;
+  await sceneImage.run({ id: "job-r", input: { ...input, settings: { imageModel: "nano-banana-2" }, references: two } }, { main, fetchImpl, mediaStore, signal: new AbortController().signal, reference: asData });
+  assert.deepEqual([sent.body.imageModel, sent.body.references], ["nano-banana-2", ["/generated/a.png", "/generated/b.png"].map(asData)]);
+  sent = null;
+  await sceneImage.run({ id: "job-t", input: { ...input, settings: { imageModel: "flux-schnell" } } }, { main, fetchImpl, mediaStore, signal: new AbortController().signal, reference: asData });
+  assert.ok(!("references" in sent.body), "沒參考圖的任務不帶 references");
+  assert.throws(() => sceneImage.request({ ...input, settings: { imageModel: "flux-kontext-pro" }, references: two }, main), /最多帶 1 張/);
+  assert.throws(() => sceneImage.request({ ...input, settings: { imageModel: "ideogram-character" } }, main), /出場角色/);
+  assert.doesNotThrow(() => sceneImage.request({ ...input, settings: { imageModel: "ideogram-character" }, references: { images: [{ url: "/generated/a.png" }] } }, main));
+  answer = answerWrong;
+  console.log("PASS 3b 每個模型標明帶不帶角色圖；能帶的送出參考圖（data URL、不超過上限）；不帶的、超量的、要角色卻沒角色的＝送出前就拒");
+
   // critic H1: a picture next-admin drew and billed is never lost. The answer is handed to onPaid before the download;
   // a failed download fails the job with it kept, and a retry carrying it downloads without asking next-admin again.
   answer = (body) => ({ ok: true, url, origin: { kind: "ai_generated", model: body.imageModel, provider: "flux" }, costUsd: 0.025 });

@@ -101,14 +101,24 @@
   // `named` (R42): the ids of cast members a video sees in its pictures -- their line is the name only (「角色：小夜」):
   // the picture is the one source of how they look, and a description saying otherwise (black hair vs a red paper-cut
   // picture) made Seedance redraw the person (2026-12-03, DISPATCH R42). Others keep their description.
+  // Card G5: 「時間與光線」 -- the same line in every shot of a scene (its time chip + its light), so cuts keep one light;
+  // a shot's own `light` (e.g. a flashback by day) replaces it for that shot. "" = nothing set = no line (old projects).
+  function timeLight(p, shot) {
+    const own = String(shot?.light ?? "").trim();
+    if (own) return own;
+    const scene = (p?.assets?.scene || []).find((a) => a.id === shot?.sceneId);
+    return scene ? [scene.time, scene.light].map((t) => String(t ?? "").trim()).filter(Boolean).join("，") : "";
+  }
   function shotLines(p, episode, shot, style, withStyle = true, named = new Set()) {
     const assets = p?.assets || {},
       scene = (assets.scene || []).find((a) => a.id === shot?.sceneId),
       ids = Array.isArray(shot?.characterIds) ? shot.characterIds : [],
-      cast = (assets.character || []).filter((a) => ids.includes(a.id));
+      cast = (assets.character || []).filter((a) => ids.includes(a.id)),
+      light = timeLight(p, shot);
     return [
       shot?.text,
-      scene && "場景：" + [scene.name, scene.descr, scene.time && "時間 " + scene.time].filter(Boolean).join("，"),
+      scene && "場景：" + [scene.name, scene.descr].filter(Boolean).join("，"),
+      light && "時間與光線：" + light + "（整段保持同一個時間和光線）",
       ...cast.map((a) => "角色：" + [name(a), !named.has(a.id) && String(a.descr ?? "").trim()].filter(Boolean).join("，")),
       SHOT_SIZES[shot?.shotSize] && "鏡頭：" + SHOT_SIZES[shot.shotSize],
       withStyle && style,
@@ -184,7 +194,7 @@
       ...submission,
       prompt: shotPrompt(p, episode, shot, style),
       ratio: p.ratio,
-      references: { images: sceneModel ? [] : shotReferences(p, shot) },
+      references: { images: sceneModel ? sceneReferences(p, shot, sceneModel) : shotReferences(p, shot) },
       ...(sceneModel ? { settings: { imageModel: sceneModel.id, ratio: p.ratio } } : {}),
       ...ids,
       link: { ...ids, tool: "generator", step: "shot", target: "shot:" + shot.id },
@@ -272,6 +282,16 @@
         ? Array.from({ length: Math.max(0, ...chosen.map((a) => refsOf(a).length)) }, (_, i) => chosen.map((a) => refsOf(a)[i])).flat().filter(Boolean)
         : Object.values(assets).flat().flatMap((a) => a?.refs || []);
     return urls.slice(0, max).map((url) => ({ url }));
+  }
+
+  // Card G4: the references a main-system scene model is sent (row = capabilities sceneImage model: refs = how many it takes,
+  // cast = one person's picture only, never a scene's). [] for a text-only model or a cast model on a shot without a cast picture.
+  function sceneReferences(p, shot, row) {
+    const n = Math.max(0, Number(row?.refs) || 0);
+    if (!n) return [];
+    if (!row.cast) return shotReferences(p, shot, n);
+    const ids = Array.isArray(shot?.characterIds) ? shot.characterIds : [];
+    return (p?.assets?.character || []).some((a) => ids.includes(a.id) && a.refs?.length) ? shotReferences(p, { ...shot, sceneId: null }, 1) : [];
   }
 
   // 「從我的角色帶入」: the person's own characters (the demo catalog's ids start with catalog-), named ones only.
@@ -369,7 +389,10 @@
     return { index: (episode.shots || []).findIndex((s) => s?.id && s.id === slot) };
   }
 
-  const api = { SHOT_SIZES, MAX_REFS, CAMERA, POST_CAMERA, DEPTH_CAMERA, cameraSupport, cameraPlan, CONTINUITY, joinsPrev, directorPicks, shotImageJob, styleKind, recommendedMotion, autoMotion, motionJob, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource };
+  // Card G5: the chips of 時間 and 光線 (buttons, never a dropdown); free text is allowed beside them.
+  const TIMES = Object.freeze(["清晨", "上午", "正午", "黃昏", "夜晚", "深夜", "室內"]);
+  const LIGHTS = Object.freeze(["自然光", "窗外自然光", "陰天柔光", "檯燈暖光", "霓虹燈光", "燭光"]);
+  const api = { TIMES, LIGHTS, timeLight, SHOT_SIZES, MAX_REFS, CAMERA, POST_CAMERA, DEPTH_CAMERA, cameraSupport, cameraPlan, CONTINUITY, joinsPrev, directorPicks, shotImageJob, styleKind, recommendedMotion, autoMotion, motionJob, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, sceneReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.StoryCast = api;
 })(typeof self === "undefined" ? globalThis : self);

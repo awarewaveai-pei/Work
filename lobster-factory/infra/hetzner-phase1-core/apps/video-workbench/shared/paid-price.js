@@ -16,14 +16,20 @@
     const p = c?.prices?.["video.image"];
     return p && Number.isFinite(p.usd) ? p.usd + Math.max(0, Number(refs) || 0) * (Number(p.perRefUsd) || 0) : null;
   };
-  // One shot's picture in a batch: "scene:<id>" (a main-system scene model, capabilities sceneImage) or its number of
+  // One picture of main-system scene model `id` sent `refs` reference pictures (card G4: capabilities sceneImage usd +
+  // perRefUsd each, where the vendor bills input tokens). Returns the row's { usd, estimate } or null when unknown.
+  const sceneUsd = (c, id, refs = 0) => {
+    const m = (c?.sceneImage?.groups || []).flatMap((g) => g.models).find((x) => x.id === id);
+    return m && Number.isFinite(m.usd) ? { usd: m.usd + Math.max(0, Number(refs) || 0) * (Number(m.perRefUsd) || 0), estimate: m.estimate } : null;
+  };
+  // One shot's picture in a batch: "scene:<id>:<refs>" (a main-system scene model, capabilities sceneImage) or its number of
   // reference pictures. batchUsd = the sum -- the one number the 批次生成 buttons (data-paid-batch) and its confirm show
   // (DISPATCH 批 8 F6: the button said NT$0.24／張 at 0 references while the confirm summed each shot's own price).
   const itemUsd = (c, item) => {
     const s = String(item);
     if (!s.startsWith("scene:")) return imageUsd(c, Number(s));
-    const m = (c?.sceneImage?.groups || []).flatMap((g) => g.models).find((x) => x.id === s.slice(6));
-    return m && Number.isFinite(m.usd) ? m.usd : null;
+    const [, id, refs] = s.split(":");
+    return sceneUsd(c, id, refs)?.usd ?? null;
   };
   const batchUsd = (c, items) => {
     const each = items.map((item) => itemUsd(c, item));
@@ -42,10 +48,11 @@
       const paid = (c.imageTo3d?.methods || []).map((m) => m.usd).filter((usd) => Number.isFinite(usd) && usd > 0);
       return paid.length ? money(Math.min(...paid)) + " 起／個" : "";
     }
-    // Card U4.4: a main-system scene model (capabilities sceneImage, data-paid-model "scene:<id>"): its NT$／張.
+    // Card U4.4: a main-system scene model (capabilities sceneImage, data-paid-model "scene:<id>"): its NT$／張 with the
+    // shot's references it is sent (data-paid-refs, card G4).
     if (feature === "video.image" && String(model || "").startsWith("scene:")) {
-      const m = (c.sceneImage?.groups || []).flatMap((g) => g.models).find((x) => x.id === model.slice(6));
-      return m ? unitText({ usd: m.usd, unit: "張", estimate: m.estimate }) : "";
+      const m = sceneUsd(c, model.slice(6), refs);
+      return m ? unitText({ ...m, unit: "張" }) : "";
     }
     // An image-edit row (capabilities imageEdit.models, backend/image-edit.cjs): its price at that resolution.
     const edit = feature === "video.image" && model && c.imageEdit?.models?.find((m) => m.id === model);

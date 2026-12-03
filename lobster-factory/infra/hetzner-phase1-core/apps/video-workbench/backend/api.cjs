@@ -695,7 +695,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (sceneImage.modelOf(job.input)) {
         job.status = "running";
         persist();
-        const result = await sceneImage.run(job, { main, fetchImpl, mediaStore, signal, onPaid: (paid) => ((job.finishing = paid), persist()) });
+        const result = await sceneImage.run(job, { main, fetchImpl, mediaStore, signal, reference: imageReference, onPaid: (paid) => ((job.finishing = paid), persist()) });
         if (signal.aborted) return;
         job.result = result; // settle() registers it with the origin next-admin answered (billed there, not here)
         job.progress = 100;

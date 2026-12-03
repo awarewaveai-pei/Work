@@ -324,13 +324,14 @@ export async function recordVideoAsset(params: {
   return { id: mainId, checksumSha256: rows[0].checksumSha256, rows };
 }
 
-/** 刪除本輪上傳的 Flux 暫存物件（render 消費完後清，防 R2 累積）。永不拋。 */
+/** 刪除本輪上傳的 Flux 暫存物件（render 消費完後清，防 R2 累積）。永不拋；刪不掉的 key 寫進 log（可能是公開的角色參考圖，要能查到）。 */
 export async function cleanupVideoInputKeys(keys: string[]): Promise<void> {
   for (const key of keys) {
     try {
-      await deleteDesignObject(key);
-    } catch {
-      /* ignore */
+      const r = await deleteDesignObject(key);
+      if ("error" in r) console.warn(`[video-pipeline] R2 temp object not deleted: ${key} (${r.error})`);
+    } catch (e) {
+      console.warn(`[video-pipeline] R2 temp object not deleted: ${key} (${e instanceof Error ? e.message : String(e)})`);
     }
   }
 }
@@ -397,6 +398,9 @@ export async function buildSceneAsset(
      * opts.imageModel/fluxModel 的一般選型，換取跨場景角色一致性。
      */
     referenceImageUrl?: string;
+    /** Card G4: the shot's reference pictures (https, our own R2) for the CHOSEN model -- unlike referenceImageUrl the
+     *  model is kept; the caller sends only as many as image-models.js sceneRefLimit allows for it. */
+    referenceImages?: readonly string[];
     /** 重新生成時要避開的 Pexels 素材 URL（只影響 Pexels 路徑；AI 生圖同 prompt 本來就會出新圖）。 */
     excludeAssets?: readonly string[];
   },
@@ -440,11 +444,14 @@ export async function buildSceneAsset(
   // 沒有就照原本選型（使用者選的模型或預設 flux-schnell）。
   const referenceImageUrl = opts.referenceImageUrl?.trim() || undefined;
   const safeModel = referenceImageUrl ? "flux-kontext-dev" : (isTarotModel(fluxModel) ? fluxModel : "flux-schnell");
+  const shotRefs = !referenceImageUrl && opts.referenceImages?.length ? [...opts.referenceImages] : undefined;
   const img = await generateTarotImage({
     model: safeModel,
     prompt: styledPrompt,
     aspectRatio,
-    referenceImages: referenceImageUrl ? [referenceImageUrl] : undefined,
+    referenceImages: referenceImageUrl ? [referenceImageUrl] : shotRefs,
+    // Codex words its references by role: these are what the new picture shows, not a picture to edit.
+    ...(shotRefs && safeModel === "codex-image" ? { refRole: "subject" as const } : {}),
     costLog: { route: "video/scene-image", tool: "video" },
   }, await grantFor("video.image"));
   if (img.ok === false) return { ok: false, status: 502, error: `場景 ${scene.id} 圖片生成失敗：${img.error}` };

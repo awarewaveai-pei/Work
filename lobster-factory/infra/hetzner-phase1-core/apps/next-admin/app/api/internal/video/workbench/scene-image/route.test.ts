@@ -8,9 +8,16 @@ const runForOrg = vi.hoisted(() => vi.fn(async (org: string, _actor: string, fn:
   try { return await fn(); } finally { scope.org = null; }
 }));
 const buildSceneAsset = vi.hoisted(() => vi.fn());
+const stored = vi.hoisted(() => [] as string[]);
+vi.mock("@/lib/storage/r2", async (orig) => ({
+  ...(await orig<typeof import("@/lib/storage/r2")>()),
+  putDesignObject: vi.fn(async (key: string) => (stored.push(key), { ok: true, objectKey: key, publicUrl: "https://pub.example.r2.dev/" + key })),
+}));
 vi.mock("@/lib/entitlements/grant", () => ({ runForOrg }));
+const cleanupVideoInputKeys = vi.hoisted(() => vi.fn(async () => {}));
 vi.mock("@/lib/content/blocks/video-pipeline", () => ({
   buildSceneAsset,
+  cleanupVideoInputKeys,
   FORMAT_SPEC: { "9x16": { aspectRatio: "9:16", orientation: "portrait", framing: "Vertical." } },
 }));
 
@@ -90,6 +97,36 @@ describe("POST /api/internal/video/workbench/scene-image", () => {
     expect((await poll(second.codexJob, OWNER)).status).toBe(202);
     expect((await poll(second.codexJob, OWNER, pollDelete)).status).toBe(200);
     expect((await poll(second.codexJob, OWNER, pollDelete)).status).toBe(404);
+  });
+
+  // Card G4: a model that draws with references gets the shot's pictures, stored in our R2 first and passed with the chosen
+  // model kept; a text-only model, a surplus, a non-image and a cast model without its one picture are refused before anything runs.
+  it("references: sent to a model that uses them (R2 URLs, model kept); refused for a text-only model or over its limit", async () => {
+    const png = "data:image/png;base64," + Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).toString("base64");
+    stored.length = 0;
+    const r = await call({ imageModel: "nano-banana-2", references: [png, png] });
+    expect(r.status).toBe(200);
+    expect(stored).toHaveLength(2);
+    expect(buildSceneAsset).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ imageModel: "nano-banana-2", referenceImages: stored.map((k) => "https://pub.example.r2.dev/" + k) }));
+    expect(cleanupVideoInputKeys).toHaveBeenCalledWith(stored); // the public copies go once the picture is drawn
+    buildSceneAsset.mockResolvedValueOnce({ ok: false, status: 502, error: "場景 0 圖片生成失敗：x" });
+    stored.length = 0;
+    expect((await call({ imageModel: "ideogram-character", references: [png] })).status).toBe(502);
+    expect(cleanupVideoInputKeys).toHaveBeenLastCalledWith(stored); // and when it failed
+    expect((await call({ imageModel: "ideogram-character", references: [png] })).status).toBe(200);
+    buildSceneAsset.mockClear();
+    stored.length = 0;
+    for (const body of [
+      { imageModel: "flux-dev", references: [png] }, // img2img start picture: not a reference
+      { imageModel: "ideogram-v4-turbo", references: [png] },
+      { imageModel: "flux-kontext-pro", references: [png, png] },
+      { imageModel: "ideogram-character", references: [] },
+      { imageModel: "nano-banana-2", references: ["https://elsewhere.example/a.png"] },
+      { imageModel: "nano-banana-2", references: "x" },
+      { imageModel: "nano-banana-2", references: ["data:image/png;base64," + Buffer.from("hello").toString("base64")] }, // not a PNG
+    ]) expect((await call(body)).status).toBe(400);
+    expect([buildSceneAsset.mock.calls.length, stored.length]).toEqual([0, 0]);
+    expect(((await call({})), buildSceneAsset.mock.calls[0][1])).not.toHaveProperty("referenceImages"); // none = as before
   });
 
   it("every listed video scene model is one buildSceneAsset keeps (it swaps any other id to flux-schnell after billing)", () => {
