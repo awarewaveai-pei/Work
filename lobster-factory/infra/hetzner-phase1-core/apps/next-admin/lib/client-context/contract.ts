@@ -6,6 +6,10 @@
 
 export const PARAM = { org: "org", site: "site" } as const;
 
+/** Key of the staff console's origin in `hosts` (no product uses it). Here, not in the "use client" hook module: the
+ *  server frame (app/PlatformFrame.tsx) reads it too, and a server import from a client module gets a proxy, not "staff". */
+export const STAFF_HOST_KEY = "staff";
+
 /** 換客戶時必須一起清掉的、依附於 org 的網址參數。 */
 export const ORG_DEPENDENT_PARAMS = ["site", "topic", "month"] as const;
 

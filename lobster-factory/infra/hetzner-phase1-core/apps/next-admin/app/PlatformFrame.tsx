@@ -20,7 +20,7 @@ import { ClientContextProvider } from "./ClientContextProvider";
 import { ClientRail } from "./ClientRail";
 import { MobileShell } from "./MobileShell";
 import { bottomItems } from "./bottom-items";
-import { STAFF_HOST_KEY } from "@/lib/client-context/use-client-context";
+import { STAFF_HOST_KEY } from "@/lib/client-context/contract";
 import { buildSearchIndex, type SearchFrame } from "@/lib/portal/search-index";
 import { SearchBox } from "./SearchBox";
 

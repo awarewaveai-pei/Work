@@ -11,6 +11,3 @@ export function BlockedShown(props: PlatformEventProps["blocked_shown"]) {
   }, [state, surface, product_key, feature_key]);
   return null;
 }
-
-/** Right-label codes that mean "you cannot use this" (S1, S2, S7, S8, S9, S11, S12, S14), not a state label. */
-export const BLOCKED_CODES: ReadonlySet<string> = new Set(["S1", "S2", "S7", "S8", "S9", "S11", "S12", "S14"]);

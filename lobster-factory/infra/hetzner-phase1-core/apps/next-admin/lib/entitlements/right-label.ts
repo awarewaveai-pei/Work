@@ -37,6 +37,10 @@ export interface RightLabel {
   note: string | null;
 }
 
+/** Right-label codes that mean "you cannot use this", not a state label. Plain module on purpose: ToolCard renders on the
+ *  server, and a constant imported from a "use client" file reaches it as a proxy (launcher 500, 2026-12-03). */
+export const BLOCKED_CODES: ReadonlySet<string> = new Set(["S1", "S2", "S7", "S8", "S9", "S11", "S12", "S14"]);
+
 export const SHADOW_NOTE = "影子模式：不擋、不扣點，顯示的是正式啟用後的結果";
 const NONE: RightLabel = { code: null, label: null, text: "", action: null, tone: "gray", note: null };
 const date = (v?: string | null) => (v ? (/^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : v) : null);
