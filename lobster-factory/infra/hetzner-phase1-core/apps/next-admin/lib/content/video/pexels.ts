@@ -2,7 +2,7 @@
  * pexels.ts — Pexels Photos API（B-roll 靜態圖）+ Pexels Videos API（B-roll 真實影片）。
  *
  * fetchBrollUrl：回傳 Pexels 照片 URL（large2x）→ EU pipeline 走 zoompan（Ken Burns）。
- * fetchBrollVideoUrl：回傳 Pexels HD MP4 URL → EU pipeline 走 stream_loop（真實影片）。
+ * fetchBrollVideoUrl：回傳 Pexels HD MP4 URL → video-service 放一次（短於旁白則放慢或停最後一格），真實影片。
  * 兩者永不拋出例外，失敗一律回 null，讓呼叫端自行降級。
  *
  * 注意：原先只用 Photos API，因為 Videos URL（.mp4）無法送進 Ken Burns pipeline。

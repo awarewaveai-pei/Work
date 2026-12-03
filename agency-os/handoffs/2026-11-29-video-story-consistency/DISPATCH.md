@@ -36,6 +36,12 @@
 4. 併入 main（detached worktree → `git push origin HEAD:main`，D:\Work 共用 checkout 不動）；`clear_session` 工人；派下一批。
 5. 部署一批一次：`sg-deploy.sh video-workbench`，之後監工在線上照「資產→角色→加入素材庫／帶入→專案→分鏡→生畫面→動起來」實走一遍。
 
+## 續接點（2026-12-03，最新）
+- 監工台頁面 https://claude.ai/artifact/HfkHz7w5VaimErKup3UqGL （slug 86fb2977-9e72-4d89-90e8-3c19adcdfbf1）：狀態只改 `data.mjs` → `node build.mjs` → publish_files 同 slug。
+- 批 8 進行中（P0 session `local_4bb183de…`）：生圖標價照實扣、花錢前確認改頁面內、快速輸出鏡頭取影片與旁白較長者。
+- 操作者 2026-12-03 決定：R42 付費重跑、運鏡能力表付費實測**不跑、不再提**；R43／R45 維持「未實測」。
+- 12-03 實測花費：批 7 付費 NT$81＋P0 小額 NT$3.6＋Kling 4.0 30 秒 NT$151（累計見下方各續接點，未重新加總）。
+
 ## 續接點（2026-11-29 20:00，監工額度用完時停在這裡）
 - W9 `c478a1cce` 已驗收、併入 main（`64570864a`）、**已部署**：`sg-deploy.sh video-workbench` 11:56:55Z complete，healthy，smoke 全 OK，容器內 `story-cast.js` 含 `Art style:`。
 - **未做**：線上重測畫風。順序：專案「實測｜深夜的塔羅牌」鏡頭 2 →「用角色圖直接生」→ 先 Gemini Omni（約 NT$13），抽格看是否剪紙風；對了再測 Veo 3.1（NT$51）。抽格法：主機容器內 ffmpeg `fps=1,scale=480:-1,tile=4x2`，檔在 `/data/orgs/39ad4149-…/generated/`。
@@ -56,6 +62,9 @@
 | W15 | 結果視窗按鈕依資料顯示；破框「重新生成」回破框工具；複製後備；檢視任務捲到視窗 | Opus 5.5 SDK US$5.27 | main `dd395fd16`；VW 部署 2026-11-30T02:04:35Z healthy。線上（內建瀏覽器）破框兩支只剩 4 顆可見：複製提示詞（剪貼簿被拒時跳出已選取文字的視窗 ✓）、重新生成（回破框工具、照片還原 ✓）、複製連結、送審與投遞 |
 | W18 | 轉場長度 0.5／1／1.5／2 秒（預設 1、舊集數 0.5）＋轉場不得長於片頭片尾；路線圖 `ROADMAP.md` | Opus 5.5（side session，訂閱） | main `a28a581b9`；VW 部署 2026-11-30T07:57:36Z healthy。線上快速輸出溶解 1 秒（免費）：第 7 版 16.4 秒，freezedetect 0、硬切 0、3 個接縫約 1 秒溶解。路線圖操作者版 https://claude.ai/artifact/LX2zpbvUVWB7wDX5QFEkEe ；付費實測項等操作者決定 |
 | W16 | 提示詞全文顯示在成品下方＋複製；素材庫看得到提示詞 | SDK 餘額不足（US$0.92、無改動）→ 操作者「用訂閱直接做」，監工做 | main `001343c4d`；VW 部署 2026-11-30T02:32:05Z。線上：破框結果視窗下方「提示詞」全文＋複製 ✓；素材庫預覽同一支有提示詞＋複製 ✓。607bf4fa 仍顯示「編輯片頭」（操作者先前按過、已連到一集，W15 RISK 已述）。操作者要求部署時一併部署其他 session 的：next-admin 2026-11-30T02:38:22Z complete，deployed `001343c4d`（含其他 session 的 F3 `832bfb50e` 與 bot 提交），healthy，smoke 全 OK |
+| 接縫／轉場／凍結 | 正式流程測試（F1–F5）後：鏡頭不 loop 不閃黑、鏡頭之間轉場、短片放慢不凍結 | 監工 | main `49898bf03`、`7fff2b589`、`9eb76e62b`、`7ef895a6c`；VS／VW／NA 部署；線上 job `0b831ff9`／`3bd8a65c` 鏡頭間溶解、freezedetect 0。WORKLOG 2026-11-30 補記（12-03） |
+| W17 | ⑤ 片頭與動畫直接設片頭片尾＋轉場，快速輸出／一鍵成片帶入同一份 | Opus 5.5 | main `b8bffac50`；WORKLOG 2026-11-30（續6） |
+| Kling 30 秒 | Kling 4.0 Flash 一次 30 秒、照時間點切 4 段（session-2 直呼 fal） | 付費 NT$151 | 6.9／13.9／22.9 秒切（要求 7／14／22）；人物一致；剪紙只到背景。檔 `D:\tmp\video-story-test\kling4-30s\` |
 
 ### 批 6 RISKS
 - R32 W14 線上重跑（內建瀏覽器，job `607bf4fa`，US$0.45＝標價 NT$14.4）：頭像「A」、實心紅愛心、「個讚」、文字每格都是工具版 ✓；塔羅牌全程在手上 ✓；小夜從照片牆破洞走出來 ✓。主角腿經過的導覽列格子照影片（首頁圖示變實心、多進度條），屬已知取捨。Gemini、Seedance 2.0 Fast 尚未經工具實跑。

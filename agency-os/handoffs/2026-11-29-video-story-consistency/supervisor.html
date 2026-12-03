@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>影片工作台・故事片人物一致 監工台</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&family=IBM+Plex+Mono:wght@400&display=swap">
+<style>
+/* 左側欄＋右側單欄內容；手機時側欄在上。顏色只載意義：有／沒有、狀態、風險。 */
+:root{
+  --bg:#f4f5f7; --paper:#ffffff; --ink:#1b2230; --muted:#5d6878; --line:#d8dde5; --accent:#2b4ea2; --rail:#e9ecf1;
+  --todo:#8b95a5; --doing:#c2410c; --done:#1f7a3a; --no:#b42318; --high:#b42318; --med:#9a6700; --low:#1f7a3a; --onDot:#ffffff;
+  --display:"Noto Serif TC","Songti TC",serif; --body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif; --mono:"IBM Plex Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#121722;--paper:#1b2231;--ink:#e7eaf1;--muted:#9aa5b6;--line:#2c3547;--accent:#92a9ea;--rail:#171d2a;--todo:#7c8698;--doing:#f49c5c;--done:#62c983;--no:#f0776b;--high:#f0776b;--med:#e4b84a;--low:#62c983;--onDot:#121722;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121722;--paper:#1b2231;--ink:#e7eaf1;--muted:#9aa5b6;--line:#2c3547;--accent:#92a9ea;--rail:#171d2a;--todo:#7c8698;--doing:#f49c5c;--done:#62c983;--no:#f0776b;--high:#f0776b;--med:#e4b84a;--low:#62c983;--onDot:#121722;color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);line-height:1.6;font-size:16px}
+.shell{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100%}
+@media (max-width:820px){.shell{grid-template-columns:1fr}}
+aside{background:var(--rail);border-right:1px solid var(--line);padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:16px}
+@media (max-width:820px){aside{border-right:0;border-bottom:1px solid var(--line);padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px}}
+aside .in{position:sticky;top:calc(env(safe-area-inset-top,0px) + 16px)}
+@media (max-width:820px){aside .in{position:static}}
+aside h1{font-family:var(--display);font-size:20px;margin:0 0 4px;text-wrap:balance}
+aside .upd{color:var(--muted);font-size:12.5px;margin:0 0 14px}
+.bar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--line);margin:0 0 16px}
+.bar i{display:block;height:100%}.bar .d{background:var(--done)}.bar .g{background:var(--doing)}
+nav{display:grid;gap:2px}
+@media (max-width:820px){nav{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}}
+nav a{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:7px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:15px}
+nav a:hover,nav a:focus-visible{background:var(--paper);outline:none}
+nav a small{color:var(--muted);font-size:12.5px;white-space:nowrap}
+main{min-width:0;max-width:820px;padding-block:24px 56px;padding-left:24px;padding-right:max(16px,env(safe-area-inset-right,0px))}
+@media (max-width:820px){main{padding-left:max(16px,env(safe-area-inset-left,0px))}}
+.sub{color:var(--muted);margin:0 0 24px;font-size:15px}
+section{margin-bottom:36px;scroll-margin-top:16px}
+section>h2{font-family:var(--display);font-size:21px;margin:0 0 4px}
+section>.lead{color:var(--muted);margin:0 0 14px;font-size:15px}
+.sub-h{font-size:15px;margin:14px 0 8px;color:var(--muted);font-weight:500}
+code{font-family:var(--mono);font-size:12.5px;background:var(--bg);border-radius:4px;padding:1px 5px;color:var(--muted)}
+small{display:block;color:var(--muted);font-size:13px;font-weight:400}
+ul.yn{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+ul.yn li{display:grid;grid-template-columns:64px 1fr;gap:10px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+ul.yn li.yes b{color:var(--done)}ul.yn li.no b{color:var(--no)}
+ul.yn li span{min-width:0}
+ul.yn.rules li{grid-template-columns:130px 1fr}ul.yn.rules li b{color:var(--accent)}
+ul.yn.rules small a{color:var(--accent)}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+ol.steps li.grp{color:var(--muted);font-size:13.5px;padding:4px 2px 0}
+ol.steps li.grp a{color:var(--accent)}
+ol.open{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+ol.steps li.step,ol.open li{display:grid;grid-template-columns:34px 1fr;gap:12px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0;scroll-margin-top:16px}
+ol.steps .n,ol.open .n{width:30px;height:30px;border-radius:50%;background:var(--todo);color:var(--onDot);text-align:center;line-height:30px;font-weight:700;font-size:14px}
+.step.doing .n{background:var(--doing)}.step.done .n{background:var(--done)}
+ol.open .n{background:var(--accent)}
+.b{min-width:0}
+.plain{margin:0 0 6px;font-size:16px;font-weight:500}
+.meta{margin:0 0 6px;display:flex;flex-wrap:wrap;gap:6px 10px;font-size:13px;align-items:center}
+.pill{border-radius:999px;padding:1px 9px;border:1px solid currentColor;white-space:nowrap}
+.st-todo{color:var(--todo)}.st-doing{color:var(--doing)}.st-done{color:var(--done)}
+.risk-high{color:var(--high)}.risk-med{color:var(--med)}.risk-low{color:var(--low)}
+.who{color:var(--muted)} a.who{color:var(--accent)} .wait{color:var(--med)}
+.donewhen{margin:0 0 6px;font-size:14px}
+details{font-size:13.5px;color:var(--muted)}
+details summary{cursor:pointer;color:var(--accent)}
+details p{margin:6px 0 0}
+details a{color:var(--accent)}
+details code{font-size:12px;word-break:break-all}
+.paths{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13.5px}
+.paths div{display:grid;grid-template-columns:130px 1fr;gap:8px;padding:5px 0;border-top:1px solid var(--line);min-width:0}
+.paths div:first-child{border-top:0}
+.paths code{word-break:break-all}
+@media (max-width:560px){.paths div{grid-template-columns:1fr}}
+:target{box-shadow:0 0 0 2px var(--accent)}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+ul.opts{list-style:none;margin:4px 0 6px;padding:0;display:grid;gap:4px;font-size:14px}
+ul.opts li{display:grid;grid-template-columns:auto 1fr;gap:8px;min-width:0;color:var(--muted)} ul.opts li b{color:var(--todo);white-space:nowrap}
+ul.opts li.pick{color:var(--ink)} ul.opts li.pick b{color:var(--done)}
+ol.res{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+ol.res li{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+ol.res .h{margin:0 0 6px;font-weight:500}
+ol.res .h a{color:var(--accent);text-decoration:none;margin-right:6px;font-family:var(--mono);font-size:13px}
+ol.res dl{margin:0;display:grid;grid-template-columns:72px 1fr;gap:4px 10px;font-size:14px}
+ol.res dt{color:var(--muted)} ol.res dd{margin:0;min-width:0;font-variant-numeric:tabular-nums}
+ol.res dd.v{color:var(--done)}
+</style>
+<style>ul.yn li.doing b{color:var(--doing)}</style>
+</head><body>
+<div class="shell">
+<aside><div class="in">
+  <h1>影片工作台・故事片人物一致 監工台</h1>
+  <p class="upd">更新於 2026-12-03</p>
+  <div class="bar"><i class="d" style="width:88.88888888888889%"></i><i class="g" style="width:11.11111111111111%"></i></div>
+  <nav><a href="#now"><span>現況</span><small>12 條</small></a><a href="#batches"><span>批次</span><small>8／9 完成</small></a><a href="#open"><span>要你做的事</span><small>1 件</small></a><a href="#risks"><span>還開著的風險</span><small>7 條</small></a><a href="#spend"><span>花費</span><small>NT$630.9</small></a><a href="#paths"><span>檔案</span><small></small></a></nav>
+</div></aside>
+<main>
+<p class="sub">目標：同一組角色在每個鏡頭都長得一樣，鏡頭接得順，一鍵就能出整支片；每顆花錢的按鈕都標價。 網站：<a href="https://video.aware-wave.com">video.aware-wave.com</a>；路線圖：<a href="https://claude.ai/artifact/LX2zpbvUVWB7wDX5QFEkEe">國際對標路線圖</a>。</p>
+<section id="now"><h2>現況</h2><p class="lead">現在線上真的是什麼樣子。</p><ul class="yn"><li class="yes"><b>是</b><span>影片模型只留三個：Gemini Omni、Seedance 2.0 Mini、Kling 4.0 Flash，按鈕都標價。<small>剪紙等插畫風自動用 Seedance，真人風自動用 Gemini。</small></span></li><li class="yes"><b>是</b><span>一鍵成片在主機上跑，關掉頁面也會跑完。<small>線上 job 9eff080c 跑完、成品進專案。</small></span></li><li class="yes"><b>是</b><span>鏡頭接縫不跳回、不閃黑、不凍結；鏡頭之間可選轉場，長度 0.5／1／1.5／2 秒。<small>線上快速輸出：凍結 0、硬切 0。</small></span></li><li class="yes"><b>是</b><span>下一鏡可以從上一鏡最後一格開始。<small>付費實測：開頭就是上一鏡最後一格。</small></span></li><li class="yes"><b>是</b><span>角色有三視圖和表情表，近景帶表情表、遠景帶三視圖。<small>付費實測：臉、毛衣、鞋子都對得上。</small></span></li><li class="yes"><b>是</b><span>人物長相只認圖，文字不能把人改掉；每支片生完自動檢查人物有沒有走樣。<small>程式測試通過；檢查每支約 NT$0.03，算進那支片。</small></span></li><li class="yes"><b>是</b><span>推、拉、搖模型做不到時，改用後製做，一定做得到。<small>畫面最多放大 15%，會稍微變軟。</small></span></li><li class="yes"><b>是</b><span>⑤ 片頭與動畫可以直接設片頭、片尾、轉場。</span></li><li class="yes"><b>是</b><span>成品下方顯示提示詞全文，可以複製；素材庫也看得到。</span></li><li class="doing"><b>進行中</b><span>三項免費修正進行中：生圖標價照實際、花錢前確認改在頁面裡、長鏡頭不再被旁白剪短。<small>批 8，P0 session 在做。</small></span></li><li class="no"><b>否</b><span>環繞、升降：目前沒有任何模型實測做得到，按鈕標「需實測」。<small>你 12-03 決定不花錢測。</small></span></li><li class="no"><b>否</b><span>人物不被文字改掉的修正，沒在真影片上驗過，只有程式測試。<small>你 12-03 決定不重跑。</small></span></li></ul></section>
+<section id="batches"><h2>批次</h2><p class="lead">每一批做了什麼、怎麼知道做好了。細節在派工表。</p><ol class="steps"><li class="step done"><span class="n">0</span><div class="b"><p class="plain">生成的圖片全部打不開（503）、許可偶發失敗；可以帶多張參考圖。</p><p class="meta"><span class="pill st-done">完成</span><span class="who">批 0</span></p><p class="donewhen">線上圖片 200；Gemini 帶 3 張參考圖成功。</p></div></li><li class="step done"><span class="n">1</span><div class="b"><p class="plain">專案可以帶入「我的角色」，分鏡綁角色，角色描述進提示詞；角色頁風格清單和專案同一份、下拉改按鈕。</p><p class="meta"><span class="pill st-done">完成</span><span class="who">批 1</span></p><p class="donewhen">線上帶入小夜一次帶齊名稱、設定、圖。</p></div></li><li class="step done"><span class="n">2</span><div class="b"><p class="plain">「讓這鏡動起來」用角色圖直接生影片，秒數照鏡頭，卡片上看得到進度；生圖標價修正。</p><p class="meta"><span class="pill st-done">完成</span><span class="who">批 2</span></p><p class="donewhen">線上 Gemini 6 秒、Veo 8 秒成功。</p></div></li><li class="step done"><span class="n">3</span><div class="b"><p class="plain">接上一鏡；一致性比對也比影片；用角色圖生影片開頭不再出現參考圖和黑邊。</p><p class="meta"><span class="pill st-done">完成</span><span class="who">批 3</span></p><p class="donewhen">線上鏡頭 4＝鏡頭 3 最後一格。</p></div></li><li class="step done"><span class="n">4</span><div class="b"><p class="plain">用角色圖生影片時，畫風照專案風格。</p><p class="meta"><span class="pill st-done">完成</span><span class="who">批 4</span></p><p class="donewhen">已部署。</p></div></li><li class="step done"><span class="n">5</span><div class="b"><p class="plain">接上 Seedance 2.0 Mini、Kling 4.0 Flash（有聲）；實測紀錄頁加故事片兩組。</p><p class="meta"><span class="pill st-done">完成</span><span class="who">批 5</span></p><p class="donewhen">線上 Seedance 4 秒：剪紙風、人物一致、有聲，實扣＝標價 NT$11.5。</p></div></li><li class="step done"><span class="n">6</span><div class="b"><p class="plain">模型只留三個；破框介面固定、愛心實心紅、塔羅牌不消失；結果視窗按鈕修好；提示詞顯示；接縫、轉場、凍結修好；⑤ 設片頭片尾；轉場長度可選。</p><p class="meta"><span class="pill st-done">完成</span><span class="who">批 6</span></p><p class="donewhen">線上破框重跑、快速輸出凍結 0；Kling 4.0 一次 30 秒，照 7／14／22 秒切鏡頭。</p></div></li><li class="step done"><span class="n">7</span><div class="b"><p class="plain">路線圖 P0 六項：一鍵成片在主機跑、接上一鏡、依畫風選模型、運鏡按鈕、配樂加原聲、三視圖加表情表；再加人物只認圖、人物檢查、後製運鏡。</p><p class="meta"><span class="pill st-done">完成</span><span class="who">批 7</span></p><p class="donewhen">付費實測 NT$81：接上一鏡、依畫風選模型、三視圖都有效；運鏡只有「推」有效。</p></div></li><li class="step doing"><span class="n">8</span><div class="b"><p class="plain">生圖標價照實際扣款；批次生成花錢前的確認改成頁面裡的按鈕；快速輸出每鏡取影片和旁白較長的那個。</p><p class="meta"><span class="pill st-doing">進行中</span><span class="who">批 8</span></p><p class="donewhen">做完會部署並上線走一遍，不花錢。</p></div></li></ol></section>
+<section id="open"><h2>要你做的事</h2><p class="lead">只有你能做的事。</p><ol class="open"><li><span class="n">1</span><div class="b"><p class="plain">在右邊的內建瀏覽器登入 video.aware-wave.com。</p><p class="donewhen">登入後監工才能用眼睛走一遍線上頁面；現在只能在主機裡用程式檢查。</p><p class="meta"><span class="who">免費</span></p></div></li></ol></section>
+<section id="risks"><h2>還開著的風險</h2><p class="lead">每條都有處置。已關閉的只留在派工表。</p><ol class="steps"><li class="step"><span class="n" style="background:var(--med)">中</span><div class="b"><p class="plain">破框用 Seedance 時，工具沒把模型改掉的介面蓋回去（頭像、愛心、導覽列會變）。</p><p class="meta"><span class="pill risk-med">R30</span></p><p class="donewhen">處置：還沒開卡；要修時開一張卡。</p></div></li><li class="step"><span class="n" style="background:var(--med)">中</span><div class="b"><p class="plain">自動檢查人物有沒有走樣，沒用真片驗過準不準。</p><p class="meta"><span class="pill risk-med">R43</span></p><p class="donewhen">處置：你決定不花錢驗；先用，看到誤報再調。</p></div></li><li class="step"><span class="n" style="background:var(--low)">低</span><div class="b"><p class="plain">環繞、升降沒有模型實測做得到。</p><p class="meta"><span class="pill risk-low">R45</span></p><p class="donewhen">處置：按鈕標「需實測」，不建議模型。</p></div></li><li class="step"><span class="n" style="background:var(--low)">低</span><div class="b"><p class="plain">鏡頭文字裡自己寫的外觀（例：鏡頭 3「米白毛衣」）仍會送進影片。</p><p class="meta"><span class="pill risk-low">R47</span></p><p class="donewhen">處置：保留：可能是刻意換裝；下一輪再看要不要提示。</p></div></li><li class="step"><span class="n" style="background:var(--low)">低</span><div class="b"><p class="plain">後製運鏡最多放大 15%，畫面略軟。</p><p class="meta"><span class="pill risk-low">R44</span></p><p class="donewhen">處置：接受；模型做得到的運鏡不走後製。</p></div></li><li class="step"><span class="n" style="background:var(--low)">低</span><div class="b"><p class="plain">一鍵成片的「素材補位」和草稿步驟，頁面還要開著。</p><p class="meta"><span class="pill risk-low">R35</span></p><p class="donewhen">處置：其他步驟都在主機跑；列下一輪路線圖。</p></div></li><li class="step"><span class="n" style="background:var(--low)">低</span><div class="b"><p class="plain">一支後端測試偶發算錯檔數（20 對 19），CI 重跑就綠。</p><p class="meta"><span class="pill risk-low">R39</span></p><p class="donewhen">處置：待修這支不穩的測試。</p></div></li></ol></section>
+<section id="spend"><h2>花費</h2><p class="lead">付費實測實際扣的錢。</p><div class="paths"><div><span>11-29～30 上午</span><span>批 0–5 線上實測與模型比較（DISPATCH 續接點累計）　<b>NT$285</b></span></div><div><span>11-30</span><span>破框三模型實測（W13）　<b>NT$81.5</b></span></div><div><span>11-30</span><span>破框工具線上重跑兩支（R30、R32）　<b>NT$28.8</b></span></div><div><span>11-30</span><span>正式流程測試重生 4 鏡（金額當時未記，不列入合計）　<b>未記</b></span></div><div><span>12-03</span><span>Kling 4.0 一次 30 秒　<b>NT$151</b></span></div><div><span>12-03</span><span>P0 小額（三視圖、AI 分鏡）　<b>NT$3.6</b></span></div><div><span>12-03</span><span>P0 四項付費驗證　<b>NT$81</b></span></div><div><span><b>合計</b></span><span><b>NT$630.9</b><small>只加有記金額的列；匯率 32。</small></span></div></div></section>
+<section id="paths"><h2>檔案</h2><div class="paths"><div><span>派工表（細節正本）</span><code>agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md</code></div><div><span>路線圖</span><code>agency-os/handoffs/2026-11-29-video-story-consistency/ROADMAP.md</code></div><div><span>實測影片</span><code>D:\tmp\video-story-test\</code></div><div><span>線上測試專案</span><code>video.aware-wave.com 專案「實測｜深夜的塔羅牌」</code></div></div></section>
+</main></div>
+</body></html>
