@@ -13,6 +13,7 @@ import { rightLabel, type RightLabel } from "@/lib/entitlements/right-label";
 import { ToolCard } from "@/components/portal/ToolCard";
 import { billingAccount, createEntitlementStore } from "@/lib/entitlements/tables";
 import { heldRightInput } from "@/lib/entitlements/product-right";
+import { liveBuyouts } from "@/lib/entitlements/buyouts";
 import type { NextAdminProduct } from "@/lib/portal/doors";
 import { CreditsLine } from "./CreditsLine";
 import { DoorForm, ResumeSection, loadResume } from "./ResumeSection";
@@ -97,6 +98,9 @@ export default async function PortalLauncherPage({ searchParams }: { searchParam
 
   const heldProducts = servedNextAdminProducts().filter((p) => held.has(p.key));
   const rights = failed ? new Map<string, RightLabel>() : await getRights(orgId, heldProducts);
+  const buyouts = await billingAccount(orgId).then((account) => account ? liveBuyouts(account.organization_id) : [], () => [])
+    .catch(() => []);
+  const buyoutByProduct = new Map(buyouts.map((b) => [b.productKey, b]));
   const resume = failed ? [] : await loadResume(orgId, held);
   // the person's own use only: the user id is middleware's header (stripped from requests, middleware.ts), never a request value
   const recent = failed ? { recent: [], frequent: [] } : await loadRecent(orgId, h.get("x-ops-user-id")?.trim() ?? "", held);
@@ -114,13 +118,15 @@ export default async function PortalLauncherPage({ searchParams }: { searchParam
   const starred = new Set(favorites.map((f) => f.itemKey));
   const favorite = (itemKey: string) => favoritesFailed ? undefined : { itemKey, on: starred.has(itemKey) };
   const label = ({ key, name }: (typeof PRODUCTS)[number]): RightLabel => {
+    const buyout = buyoutByProduct.get(key);
+    if (buyout) return rightLabel({ entry: null, source: null, door: "not_held", buyout, viewer: "member", mode: "enforce", productName: name });
     const known = rights.get(key);
     if (known) return quiet(known);
     const door = failed ? "unavailable" : held.has(key) ? "open" : "not_held";
     return quiet(rightLabel({ entry: null, source: null, door, comingSoon: !served.has(key), viewer: "member", mode: "enforce", productName: name }));
   };
-  const open = failed ? [] : PRODUCTS.filter((p) => held.has(p.key));
-  const rest = PRODUCTS.filter((p) => !open.includes(p));   // heldDoors returns served doors only, so a held product is always served
+  const open = failed ? [] : PRODUCTS.filter((p) => held.has(p.key) && !buyoutByProduct.has(p.key));
+  const rest = PRODUCTS.filter((p) => !open.includes(p) && !buyoutByProduct.has(p.key));
 
   return (
     <div style={{ maxWidth: 960, margin: "0 auto", padding: "40px 16px" }}>
@@ -153,13 +159,22 @@ export default async function PortalLauncherPage({ searchParams }: { searchParam
       {!failed && <ResumeSection items={resume} />}
       {/* 最近使用／常用: this person's own entitlement.usage rows, never a colleague's (card U24) */}
       {!failed && <RecentSection data={recent} />}
+      {buyouts.length > 0 && <section aria-label="買斷產品"><h2 style={H2}>買斷產品（{buyouts.length}）</h2><ul style={GRID}>
+        {PRODUCTS.filter((p) => buyoutByProduct.has(p.key)).map((product) => {
+          const buyout = buyoutByProduct.get(product.key)!;
+          return <li key={product.key} data-product={product.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <ToolCard name={product.name} catalog={product.catalog} right={label(product)} href={null} now={now} favorite={favorite(product.key)} />
+            <div><a className="btn-primary" href={`https://${buyout.domain}/`} target="_blank" rel="noopener noreferrer">前往我的網站</a></div>
+          </li>;
+        })}
+      </ul></section>}
       {failed && (
         <div style={{ margin: "0 0 24px" }}>
           <p style={{ fontSize: 13.5, color: "var(--badge-red-text)", margin: "0 0 8px" }}>讀取產品清單時發生錯誤，請重新整理頁面再試一次。</p>
           <a href="/portal/launcher" className="btn-primary">重新整理</a>
         </div>
       )}
-      {!failed && open.length === 0 && (
+      {!failed && open.length === 0 && buyouts.length === 0 && (
         <div className="card" style={{ margin: "0 0 28px" }}>
           <p style={{ fontWeight: 600, margin: "0 0 8px" }}>還沒有開通的產品</p>
           <a href={shopUrl()} className="btn-primary">了解產品</a>

@@ -7,6 +7,7 @@ const base: RightInput = { entry: ok, source: null, door: "open", viewer: "manag
 
 // One row per PLATFORM-UX-BLUEPRINT §8 state.
 const rows: [string, Partial<RightInput>, { code: string | null; label: string | null; text?: string; action?: string | null }][] = [
+  ["S19", { door: "not_held", buyout: { domain: "x.com" } }, { code: "S19", label: "買斷", text: "裝在你自己的主機：x.com", action: "前往我的網站" }],
   ["S1", { door: "not_held", productName: "內容行銷" }, { code: "S1", label: "未開通", text: "「內容行銷」尚未開通。這是加購的產品，每個功能要分開購買，或由我們贈送後才能使用。", action: "回到我的工作台" }],
   ["S2", { entry: no("no_entitlement") }, { code: "S2", label: "未開通", text: "尚未開通此功能", action: "了解" }],
   ["S3", { source: "contract" }, { code: "S3", label: "方案內", text: "方案內，不另外扣點" }],

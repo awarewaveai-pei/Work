@@ -1,6 +1,5 @@
 // Member tags (ADR 021 §2, D3): the three identity layers computed from data, never typed in. Pure, no I/O.
-// Role = organizations.kind; way = one source each (below); product = the registry key. 買斷 (buyout) is not computed
-// here (U35) and is never output. A way the data cannot name is "unclassified", never a guessed way.
+// Role = organizations.kind; way = one source each (below); product = the registry key.
 import { sellerLicenceKey } from "./can";
 
 export type Role = "Admin" | "客戶" | "TEST";
@@ -8,9 +7,9 @@ export type Role = "Admin" | "客戶" | "TEST";
  *  <product>.resell right; credits = balance > 0 or a live right that pays from credits; comp = a live comp-source right
  *  (贈送, ADR 017 §0 commercial axis; 2026-11-23 operator left it to the supervisor); unclassified = held, but no source
  *  above explains it (no valid source reaches it today: the lock is member-tags.test.ts). */
-export type Way = "subscription" | "operated" | "reseller" | "credits" | "comp" | "unclassified";
+export type Way = "subscription" | "operated" | "reseller" | "credits" | "comp" | "buyout" | "unclassified";
 export const WAY_LABELS: Readonly<Record<Way, string>> = {
-  subscription: "訂閱", operated: "代操", reseller: "經銷", credits: "點數", comp: "贈送", unclassified: "未分類",
+  subscription: "訂閱", operated: "代操", reseller: "經銷", credits: "點數", comp: "贈送", buyout: "買斷", unclassified: "未分類",
 };
 
 export interface MemberTagsInput {
@@ -22,6 +21,7 @@ export interface MemberTagsInput {
   /** the account's live rights (already filtered live): only the resell rows and `limits.pay` are read */
   entitlements: ReadonlyArray<{ productKey: string; featureKey: string; source: string; sourceRef: string | null; limits?: Record<string, unknown> | null }>;
   operations: ReadonlyArray<{ productKey: string; operatedBy: string }>;
+  buyouts?: ReadonlyArray<{ productKey: string }>;
   balance: number;
 }
 export interface MemberTags {
@@ -51,6 +51,7 @@ export function memberTags(i: MemberTagsInput, productName: (key: string) => str
   const add = (p: string, w: Way) => { byProduct.set(p, (byProduct.get(p) ?? new Set()).add(w)); };
   for (const c of i.contracts) if (!c.status || !ENDED.has(c.status)) add(c.product_key, "subscription");
   for (const o of i.operations) if (o.operatedBy === "awarewave") add(o.productKey, "operated");
+  for (const b of i.buyouts ?? []) add(b.productKey, "buyout");
   const role = memberRole(i.kind, i.parentKind);
   const held = new Set<string>();
   for (const e of i.entitlements) {
@@ -69,6 +70,6 @@ export function memberTags(i: MemberTagsInput, productName: (key: string) => str
   for (const { product: p } of unclassified) pairs.push({ product: p, way: "unclassified", label: `${productName(p)}／${WAY_LABELS.unclassified}` });
   const ways = new Set<Way>(pairs.map((x) => x.way).filter((w) => w !== "unclassified"));
   if (i.balance > 0) ways.add("credits");
-  const order: Way[] = ["subscription", "operated", "reseller", "credits", "comp"];
+  const order: Way[] = ["subscription", "operated", "reseller", "credits", "comp", "buyout"];
   return { role, pairs, ways: order.filter((w) => ways.has(w)), unclassified };
 }

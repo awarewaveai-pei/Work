@@ -82,9 +82,9 @@ describe("memberTags: ADR 021 §2 examples and the three layers", () => {
     expect(t.pairs.map((p) => p.label)).toEqual(["content／訂閱", "video／經銷"]);
   });
 
-  it("never outputs 買斷 (U35)", () => {
-    const t = memberTags({ ...base, contracts: [{ product_key: "a" }], operations: [{ productKey: "a", operatedBy: "awarewave" }], entitlements: [ent("a", "a.resell"), ent("b", "b.x")], balance: 1 });
-    expect(JSON.stringify(t)).not.toContain("買斷");
+  it("live buyout yields 買斷; retired records are absent from the live read", () => {
+    expect(memberTags({ ...base, buyouts: [{ productKey: "a" }] }).pairs.map((p) => p.label)).toEqual(["a／買斷"]);
+    expect(memberTags({ ...base, buyouts: [] }).ways).not.toContain("buyout");
   });
 
   it("productName names the product in the pair", () => {

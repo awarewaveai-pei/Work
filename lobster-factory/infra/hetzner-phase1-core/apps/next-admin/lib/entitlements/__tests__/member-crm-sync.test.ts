@@ -24,7 +24,7 @@ const ledgerRow = (organization_id: string, kind: "customer" | "test", contracts
   ({ organization_id, name: "", slug: "", kind, balance: 0, granted_30d: 0, spent_30d: 0, frozen_since: null, reasons: [], contracts: contracts.map((c) => ({ ...c, plan_key: "p", current_period_end: null })), last_payment: null }) as unknown as BillingLedger["rows"][number];
 
 function setup(ops: Array<{ productKey: string; operatedBy: string }>) {
-  const extras: Extras = { held: new Map(), operations: new Map([[CUST, ops]]), resell: new Map(), partial: false };
+  const extras: Extras = { held: new Map(), operations: new Map([[CUST, ops]]), buyouts: new Map(), resell: new Map(), partial: false };
   const storeCalls: Array<{ body: string; headers: Record<string, string> }> = [];
   const upserts: Array<Record<string, unknown>> = [];
   const deps: MemberCrmDeps = {

@@ -107,6 +107,7 @@ export async function syncMemberCrm(opts: { organizationId?: string }, deps: Mem
     const t = memberTags({
       kind: r.kind, contracts: r.contracts, balance: r.balance,
       operations: ex.extras.operations.get(r.organization_id) ?? [],
+      buyouts: ex.extras.buyouts.get(r.organization_id) ?? [],
       entitlements: [...(ex.extras.held.get(r.organization_id) ?? []), ...(ex.extras.resell.get(r.organization_id) ?? [])],
     }, productName);
     planned.push({ organizationId: i.organization_id, wpUserId, test: t.role === "TEST", roleChanged: false, tags: crmTags(t) });

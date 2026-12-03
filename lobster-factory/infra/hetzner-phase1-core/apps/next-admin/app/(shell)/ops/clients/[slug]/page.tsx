@@ -21,6 +21,7 @@ import { billingAccount } from "@/lib/entitlements/tables";
 import { isCustomerKind } from "@/lib/entitlements/subject";
 import { staffGrantView } from "@/lib/entitlements/staff-grants";
 import { productOperations } from "@/lib/entitlements/operations";
+import { liveBuyouts } from "@/lib/entitlements/buyouts";
 import { canWriteTenantConfig, readOpsRole } from "@/lib/ops-role";
 import type { BillingTabData } from "./BillingTab";
 import { clientHealth } from "./site-health";
@@ -186,6 +187,8 @@ export default async function ClientDetailPage({
       (products) => ({ products, error: null, canEdit }), (e: unknown) => ({ products: null, error: e instanceof Error ? e.message : String(e), canEdit }));
     billing.operations = await productOperations(billing.account.organization_id).then(
       (products) => ({ products, error: null, canEdit }), (e: unknown) => ({ products: null, error: e instanceof Error ? e.message : String(e), canEdit }));
+    billing.buyouts = await liveBuyouts(billing.account.organization_id).then(
+      (rows) => ({ rows, error: null, canEdit }), (e: unknown) => ({ rows: null, error: e instanceof Error ? e.message : String(e), canEdit }));
     billing.notice = savedCode ? { r: savedCode, g: Number(savedGiven) || 0, t: Number(savedTaken) || 0, s: Number(savedSkipped) || 0, p: savedStop ?? null } : null;
   }
 

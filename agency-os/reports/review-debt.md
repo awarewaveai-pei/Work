@@ -93,3 +93,4 @@ f839c87f8 social UX -- needs Claude review
 | Codex | 11-u20-member-favorites | 新增會員收藏資料表、個人 API、三種密度星號與工作台收藏區 | 使用者與組織雙重隔離、登記項目限定、重複收藏冪等、RLS 開啟且無 policy | `npx tsc --noEmit` PASS；favorites 3 tests、launcher 6 tests PASS（vitest `--no-cache`）；移除讀取及刪除的 user_id 篩選後擁有權測試紅（讀取外洩、誤刪均被抓到），還原後 3/3 綠；migration 未套用 | 待審 |
 
 | Codex | 12-u29-aware-wave-public-pages | 由公開 catalog 產生工具、分類與產品草稿頁，並提供可回復的 WordPress 寫入器 | 只使用已匯出的公開產品、BlockLibrary 積木、Kadence 驗證、受管理頁面與原頁備份 | node --test build-specs.test.mjs：3 pass；兩次輸出位元相同、非公開 fixture 不出現、積木均在 manifest | 待審 |
+| Codex | 13-u35-buyout-installs | 登記、停用並顯示客戶主機上的買斷安裝與網站入口 | 根帳戶與產品唯一；僅員工可寫；網域只能是正規 hostname；停用後重登記恢復一筆；買斷獨立於線上開通 | tsc 通過；指定 vitest 65 pass；移除 client 403 守衛後 1 紅，還原 65 綠；migration regex 一致 | 待審 |

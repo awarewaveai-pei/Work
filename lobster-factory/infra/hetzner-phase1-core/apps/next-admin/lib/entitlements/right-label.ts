@@ -25,6 +25,7 @@ export interface RightInput {
   featureName?: string;
   /** Only to hide staff-only reseller keys (`X.resell`). */
   featureKey?: string;
+  buyout?: { domain: string } | null;
 }
 export interface RightLabel {
   code: string | null;
@@ -45,6 +46,7 @@ const L = (code: string, label: string | null, text: string, tone: RightTone, ac
 
 function core(i: RightInput): RightLabel {
   const verb = i.featureName ?? "執行";
+  if (i.buyout) return L("S19", "買斷", `裝在你自己的主機：${i.buyout.domain}`, "gray", "前往我的網站");
   if (i.comingSoon) return L("S13", "即將推出", "即將推出", "gray");
   if (i.door === "not_held") {
     const p = i.productName ? `「${i.productName}」` : "此產品";
