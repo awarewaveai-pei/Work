@@ -152,6 +152,18 @@
 - R62 章節寫死在 HTML，但由 `docs/guide-video/make-page.py` 從 `chapters.json` 產生，測試逐章比對；重錄後新出現帶價格的字幕要加進 `assets/guides/page-captions.json`，否則 make-page.py 直接停（G1b Codex 3 輪：r1 測試沒綁章節資料、r2 以秒數為鍵會漂移＋字幕沒比對、r3 多出章節的形狀——都已修；整頁 NT$ 由 `tests/paid-price.cjs` 擋，不重複）。
 - R63 部署 gate 在 Docker 裡只有執行映像＋`tests/`（`Dockerfile.gate.dockerignore`），測試讀 `docs/` 會在本機與 CI 綠、部署時紅：`d62eba354` 部署因此中止（線上未動），資料改放 `assets/guides/` 後過。測試要讀的資料一律放執行映像內。
 
+## 批 10（2026-12-04）G2「建立剪輯檔」停在工具清單（免費）
+
+| 卡 | 內容 | 狀態 |
+|---|---|---|
+| G2 | 根因：`shared/runtime.js` `generations.get`（只是讀）每次都把整份 state 寫回並發 vw:changed，連沒持有的任務也寫；專案頁每次重畫都讀成片任務（`wireReviewLinks`，主系統的審片連結）→ 線上約 5 秒一次 PUT /api/vw/state（12-03 共 6762 次、版本號一直跳、內容沒變）→ 別的分頁下一次存檔 409＋整頁重載，「建立剪輯檔」就停在工具清單／舊工具。修：讀到的任務有變才存、才通知。測試 `tests/g2-read-no-write.cjs`（gate） | main `94c99d7e4`（合併 `a5ed510d3`，連同 `a9039114d` 表情表六格） |
+
+### 批 10 RISKS
+- R64 部署前已開著的分頁仍跑舊程式、繼續每幾秒寫一次；部署後要把所有影片工作台分頁重新整理一次，寫入才會停。
+- R65 「全部 21／19」正常：TOOLS 共 21 個，專業剪輯、專業特效要等引擎檔 HEAD 檢查通過才顯示（`scripts/tools-engine-host.js` `engineToolVisible`），剛載入是 19。
+- R66 線上「建立剪輯檔 → 時間軸帶入 4 個鏡頭」要用已登入的瀏覽器按一次確認（本 session 的瀏覽器沒登入）；本機用線上 state 複本兩分頁重現：修前 409×2＋重載、剪輯器沒開，修後 409×0、開出新檔。本機鏡頭圖 404，排時間軸逾時，所以本機看不到 4 段。
+- R67 這一集線上已有剪輯檔 `a03f8f4d`（12-03 那次按下時其實建成了，但 0 個片段）；第 6 步現在會寫「開啟剪輯」，按下去用 arrange 排入鏡頭。
+
 ## RISKS 紀錄
 ### 批 5（2026-11-30）— W10＋W11，一起看過
 - R18 Kling 只收 PNG／JPEG：WebP 圖送出前就擋、白話說明（Codex 第 1 輪）→ 接受；角色圖多為 PNG。

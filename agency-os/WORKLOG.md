@@ -1,4 +1,25 @@
 # Worklog
+## 2026-12-04（續2）影片工作台 G2：讀任務不再寫 state（「建立剪輯檔」停在工具清單）
+
+**[任務]** 監工線上重現：專案「實測｜深夜的塔羅牌」第 6 步「剪輯檔已刪除。」，按「建立剪輯檔」→ 停在應用工具清單／舊工具，重新整理後仍重現。
+
+**[根因]**
+- `shared/runtime.js` `generations.get`（只是讀）每次都 `persist()` 整份 state 並 `jobsChanged()`（vw:changed），連沒持有的任務也寫。
+- 專案頁每次重畫都讀成片任務（`scripts/projects-0.js` `wireReviewLinks`，主系統的審片連結；本機沒有主系統所以看不到）→ 線上約 5 秒一次 PUT /api/vw/state：nginx 12-03 共 6762 次，state 版本號幾分鐘從 7792 跳到 7824，內容完全沒變。
+- 另一個分頁下一次存檔（attachEdit／剪輯檔存檔）→ 409 → 整頁重載 → 停在工具清單。本機用線上 org state 複本兩分頁重現：409×2＋重載、剪輯器沒開。
+
+**[已修改]**（main `94c99d7e4`，合併 `a5ed510d3`，連同 `a9039114d`；DISPATCH 批 10 G2、R64–R67）
+- `shared/runtime.js` `generations.get`：持有的任務有變才存、才通知。
+- `tests/g2-read-no-write.cjs`（新，登記 `tests/gate.cjs`）；`docs/guide-video/make.py` 同步作者最新版。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh video-workbench（a5ed510d3，gate 內 PASS tests/g2-read-no-write.cjs、smoke OK）；curl https://video.aware-wave.com/shared/runtime.js 含新判斷 1 處 | exit=0 | ms=400000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n（Codex `agency-os/reports/oracle/2026-12-04-review-dda20cb7.md` NO FINDINGS）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=g2-read-no-write | hits=8（gate.cjs、測試本身、DISPATCH、本 WORKLOG、oracle 報告）
+- 測試：`node tests/gate.cjs` exit 0；突變（還原舊 runtime.js）→ g2 紅、還原綠；瀏覽器測試 pj5（建立剪輯檔）、pj3（排時間軸）綠；本機兩分頁重現修後 409×0、開出這一集的新剪輯檔。
+- 未驗：線上按「建立剪輯檔」帶入 4 個鏡頭要已登入的瀏覽器（本 session 沒有）；部署前開著的分頁仍每分鐘寫約 24 次，重新整理後才停。
+
+**[避免再發生]** 「讀不寫」由 gate `tests/g2-read-no-write.cjs` 擋；runtime 其餘 `persist()` 呼叫點都已確認是動作或有變才寫（`reconcileRound`、`adopt` 有條件）。
 ## 2026-12-03（續18）影片工作台：教學片重做為 18 章、頁面與章節資料綁定
 
 **[任務]** 監工重做教學片（補「三視圖＋表情」兩段，233 秒、18 章）；頁面章數照 chapters.json，不寫死 16。
