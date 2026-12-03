@@ -1,7 +1,8 @@
 # Source of assets/guides/workflow-2026-12-03.mp4 (使用教學, pages/guide.html; DISPATCH 批 9 G1).
 # Screenshots: taken by the supervisor session on the live video.aware-wave.com, project 「實測｜深夜的塔羅牌」,
-#   2026-12-03; kept outside the repo (put them as shots/01.png ... next to this file to rebuild). Chapters come out as
-#   chapters.json (copy them into pages/guide.html with the video).
+#   2026-12-03; kept outside the repo (put them as shots/01.png ... next to this file to rebuild). Writes chapters.json
+#   here; then run make-page.py <guide mp4> to copy the video in and rewrite pages/guide.html (tests/g1-guide.cjs checks
+#   page == chapters.json). Prices spoken/shown in the video are that day's; the page captions point at the buttons.
 # TODO: once 筆電本機生圖 (L9) is live, re-shoot sections 06 and 07 (生成畫面／讓這鏡動起來) -- their screenshots and
 #   prices show the cloud route only.
 # 影片工作台教學片：截圖 + 字幕條 + Edge 旁白 → guide.mp4（1920x1080）。python make.py
@@ -25,6 +26,10 @@ SLIDES = [
      "先到左邊的「角色」，在「我的角色」按「建立角色」，上傳一張主圖，例如這位剪紙風的小夜。"),
     ("02", None, "開始前・角色參考圖", "主圖、表情表、三視圖放在一起；外觀以圖為準",
      "按「編輯角色」。主圖、表情表和三視圖都放在這裡，生成時會一起送出，每個鏡頭的人物就會長得一樣。外觀以圖為準。"),
+    ("02b", None, "開始前・三視圖＋表情", "不是自動的：「編輯角色」→「延伸生成」→「三視圖＋表情」",
+     "三視圖和表情表不是自動產生的。在編輯角色裡切到「延伸生成」，按「三視圖加表情」。"),
+    ("02c", None, "開始前・三視圖＋表情", "以主圖為基準生 2 張白底圖，約 NT$0.64／張；按「設為三視圖／設為表情表」加入參考圖",
+     "它會以主圖為基準，生成兩張白底圖：正面、側面、背面的三視圖，和平靜、開心、驚訝的表情表，每張約新台幣零點六四元。按「設為三視圖」和「設為表情表」加進參考圖，之後近景會帶表情表，遠景會帶三視圖。"),
     ("03", None, "步驟 1・專案", "左邊帶入角色、場景、畫風；右邊是一集的 12 步，必做 1、2、3、9",
      "到「專案」開一個專案。左邊是製作聖經，帶入角色、場景和畫風。右邊是一集的十二個步驟，必做的是一、二、三、九。"),
     ("04", None, "步驟 2・腳本與分鏡", "寫好本集大綱，按「AI 分鏡」拆成鏡頭",

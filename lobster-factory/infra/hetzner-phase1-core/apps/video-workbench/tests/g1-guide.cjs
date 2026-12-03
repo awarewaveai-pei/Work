@@ -1,6 +1,6 @@
-// DISPATCH 批 9 G1 使用教學: the sidebar opens pages/guide.html (FRAMES), which holds the guide video and its 16 chapter
-// buttons (ascending seconds, inside the video); the server sends the mp4 as video/mp4 with byte ranges (206), or phones
-// and Safari cannot seek it. Pure node: the real server, no provider calls.
+// DISPATCH 批 9 G1 使用教學: the sidebar opens pages/guide.html (FRAMES), which holds the guide video and one chapter
+// button per entry of docs/guide-video/chapters.json (no fixed count; ascending seconds, inside the video); the server sends
+// the mp4 as video/mp4 with byte ranges (206), or phones and Safari cannot seek it. Pure node: the real server, no provider calls.
 const assert = require("node:assert/strict"), fs = require("node:fs"), path = require("node:path");
 const { isolatedServer } = require("./isolated-server.cjs");
 const root = path.join(__dirname, "..");
@@ -19,9 +19,18 @@ const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
   const html = await page.text();
   const src = /<video id="guideVideo" controls preload="metadata" playsinline src="\.\.\/(assets\/guides\/[\w-]+\.mp4)">/.exec(html);
   assert.ok(src, "no guide video");
-  const at = [...html.matchAll(/class="guide-chapter" data-t="([\d.]+)"/g)].map((m) => Number(m[1]));
-  assert.equal(at.length, 16, "16 chapters");
-  assert.equal((html.match(/class="guide-caption"/g) || []).length, 16, "one caption per chapter");
+  // page == the video's chapter list (docs/guide-video/chapters.json from make.py; page by make-page.py), captions
+  // reworded through the same page-captions.json and free of prices
+  const dir = "docs/guide-video/", chapters = JSON.parse(read(dir + "chapters.json")), pageCaption = JSON.parse(read(dir + "page-captions.json"));
+  const unesc = (x) => x.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  const onPage = [...html.matchAll(/class="guide-chapter" data-t="([\d.]+)"><span class="guide-time">[\d:]+<\/span>([^<]*)<\/button><span class="guide-caption">([^<]*)<\/span>/g)]
+    .map((m) => [Number(m[1]), unesc(m[2]), unesc(m[3])]);
+  assert.deepEqual(onPage, chapters.map((c) => [c.t, c.label, pageCaption[c.caption] ?? c.caption]), "page chapters != chapters.json (rerun make-page.py)");
+  assert.ok(onPage.every(([, label, caption]) => caption && !/NT\$/.test(label + caption)), "empty or priced caption on the page"); // whole page: tests/paid-price.cjs
+  const all = (re) => (html.match(re) || []).length;
+  assert.ok(all(/class="guide-chapter"/g) === onPage.length && all(/<li>/g) === onPage.length, "a chapter on the page is not in the expected shape");
+  assert.equal(Object.keys(pageCaption).filter((k) => !chapters.some((c) => c.caption === k)).length, 0, "page-captions.json has a caption no chapter uses");
+  const at = onPage.map(([t]) => t);
   assert.ok(at.every((t, i) => i === 0 || t > at[i - 1]), "chapters in order");
 
   const file = path.join(root, src[1]), size = fs.statSync(file).size;
@@ -36,6 +45,6 @@ const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
   assert.equal(range.headers.get("content-type"), "video/mp4");
   assert.equal(range.headers.get("content-range"), `bytes 0-1/${size}`);
   assert.equal((await range.arrayBuffer()).byteLength, 2);
-  console.log(`PASS 使用教學：側欄開 pages/guide.html；影片＋16 章（依序、都在 ${Math.round(dur / scale)} 秒內）；mp4 回 video/mp4、Range 206、moov 在前`);
+  console.log(`PASS 使用教學：側欄開 pages/guide.html；影片＋${at.length} 章（依序、都在 ${Math.round(dur / scale)} 秒內）；mp4 回 video/mp4、Range 206、moov 在前`);
   server.closeAllConnections?.(); server.close();
 })().catch((e) => { console.error(e); process.exit(1); });
