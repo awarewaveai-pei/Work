@@ -40,8 +40,14 @@ export const QUEUE_WAIT_MS = 4 * 60_000;
 /** A claimed job not completed in this long is given up (Codex took 47-115 s per image, measured 2026-11-14/15). The
  *  worker is told this as timeLeftMs and stops after it. */
 export const RUN_LEASE_MS = 4 * 60_000;
+/** The lease of a laptop picture (tool "comfy"): every job starts ComfyUI cold and loads its model; Qwen-Image-Edit took
+ *  233 s on the live banner (2026-12-04), past RUN_LEASE_MS. The worker stops at the claim's timeLeftMs (its own cap is
+ *  10 min, scripts/codex-image-worker.mjs COMFY_TIMEOUT_MS). image-errors.ts says this many minutes. */
+export const COMFY_LEASE_MS = 8 * 60_000;
 /** Backstop for the whole call (image-gen.ts timeoutMs): the queue and lease timers above always settle first. */
 export const CODEX_JOB_MS = QUEUE_WAIT_MS + RUN_LEASE_MS + 30_000;
+/** The same backstop for a laptop picture (image-gen.ts laptop rows; codex-wait.js MAX_WAIT_MS waits past it). */
+export const COMFY_JOB_MS = QUEUE_WAIT_MS + COMFY_LEASE_MS + 30_000;
 /** A finished result waits this long for its poll, then is dropped (taken = dropped at once). */
 export const RESULT_TTL_MS = 10 * 60_000;
 /** The 202 answer's header naming the job to poll (public/editor-shared/codex-wait.js reads the same name). */
@@ -102,6 +108,8 @@ const TEXT_CODES: Codes = { abort: "sub_worker_timeout", busy: "sub_worker_busy"
 
 interface JobCore {
   id: string;
+  /** How long the job may run once claimed (RUN_LEASE_MS; a comfy picture COMFY_LEASE_MS); the worker is told it. */
+  lease: number;
   lane: SubLane;
   tool: SubTool;
   codes: Codes;
@@ -147,7 +155,7 @@ function laneAlive(lane: SubLane, now: number): boolean {
   const b = bridge();
   if (now - b.workers[lane].lastPollAt < WORKER_STALE_MS) return true;
   for (const job of b.running.values()) {
-    if (job.lane === lane && job.claimedAt !== null && now - job.claimedAt <= RUN_LEASE_MS) return true;
+    if (job.lane === lane && job.claimedAt !== null && now - job.claimedAt <= job.lease) return true;
   }
   return false;
 }
@@ -251,7 +259,7 @@ export function runOnLaptop(input: CodexJobInput, signal: AbortSignal): Promise<
   if (!workerOnline(lane, tool)) return Promise.resolve({ ok: false, error: codes.offline });
   if (quotaBlocked(lane, tool, Date.now()) !== null) return Promise.resolve({ ok: false, error: "codex_quota_exhausted" });
   return enqueue<CodexOutcome>(signal, (settle) => ({
-    input: { ...input }, kind: "image", lane, tool, codes,
+    input: { ...input }, kind: "image", lane, tool, codes, lease: tool === "comfy" ? COMFY_LEASE_MS : RUN_LEASE_MS,
     id: crypto.randomUUID(), claimedAt: null, timer: null,
     resolve: settle, fail: (error) => settle({ ok: false, error }),
   }));
@@ -266,7 +274,7 @@ export function runSubJob(input: SubTextJobInput, signal: AbortSignal): Promise<
   const blockedUntil = quotaBlocked(lane, tool, Date.now());
   if (blockedUntil !== null) return Promise.resolve({ ok: false, error: "sub_quota_exhausted", quotaResetsAt: blockedUntil });
   return enqueue<SubTextOutcome>(signal, (settle) => ({
-    kind: "text", lane, tool, cliModel: input.cliModel, system: input.system, prompt: input.prompt, codes: TEXT_CODES,
+    kind: "text", lane, tool, cliModel: input.cliModel, system: input.system, prompt: input.prompt, codes: TEXT_CODES, lease: RUN_LEASE_MS,
     id: crypto.randomUUID(), claimedAt: null, timer: null,
     resolve: settle, fail: (error, quotaResetsAt) => settle(quotaResetsAt === undefined ? { ok: false, error } : { ok: false, error, quotaResetsAt }),
   }));
@@ -294,12 +302,12 @@ export async function claimJob(waitMs: number, lane: SubLane = "owner", tools?: 
       if (b.running.get(job.id) !== job) return;
       b.running.delete(job.id);
       job.fail(job.codes.lease);
-    }, RUN_LEASE_MS);
+    }, job.lease);
     if (job.kind === "image") {
-      return { ...job.input, id: job.id, kind: "image", tool: job.tool, timeLeftMs: RUN_LEASE_MS };
+      return { ...job.input, id: job.id, kind: "image", tool: job.tool, timeLeftMs: job.lease };
     }
     const { id, tool, cliModel, system, prompt } = job;
-    return { id, kind: "text", tool, cliModel, system, prompt, timeLeftMs: RUN_LEASE_MS };
+    return { id, kind: "text", tool, cliModel, system, prompt, timeLeftMs: job.lease };
   };
   const deadline = Date.now() + Math.min(Math.max(waitMs, 0), CLAIM_WAIT_MAX_MS);
   for (;;) {

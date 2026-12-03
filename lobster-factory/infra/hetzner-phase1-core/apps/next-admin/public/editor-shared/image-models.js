@@ -63,7 +63,11 @@ export const IMAGE_MODELS = Object.freeze([
   // The operator's laptop draws it with Codex on her ChatGPT plan (lib/tarot/codex-bridge.ts): no per-image bill, so usd 0.
   // Operator only (the server refuses anyone else); needs scripts/codex-image-worker.mjs running. 1024x1536 for 2:3
   // (measured 2026-11-14/15, 47-115 s per picture). No mask, so no fill / remove / outpaint.
-  { value: "codex-image", label: "Codex 免費生圖", group: "OpenAI", vendor: "Codex（訂閱）", usd: 0, maxRefs: 4, note: "優：免費；缺：限擁有者、要開筆電", uses: ["generate", "edit"], operatorOnly: true },
+  // layoutGuide = how a product picture takes the banner's layout guide (the product at its exact size / place on grey,
+  // app/(shell)/tools/banner/scene-flow.ts): "reference" = a second picture beside the product photo (GPT draws a new
+  // scene around it); "base" = THE picture to edit, alone (the laptop edit models repaint the grey and keep the product:
+  // sent beside the photo, Qwen drew it 56% tall where the guide said 33%, banner live run 2026-12-04).
+  { value: "codex-image", label: "Codex 免費生圖", group: "OpenAI", vendor: "Codex（訂閱）", usd: 0, maxRefs: 4, note: "優：免費；缺：限擁有者、要開筆電", uses: ["generate", "edit"], operatorOnly: true, layoutGuide: "reference" },
   { value: "openai-26-edit", label: "GPT-Image-2.6 修圖", group: "OpenAI", vendor: "OpenAI", usd: 0.06, maxRefs: 5, note: "優：條件多、描述長最準；缺：最貴之一", uses: ["generate", "edit", "fill", "outpaint"], zh: "ok", blank: "ok" },
   // The operator's laptop GPU (WSL ComfyUI), queued on the Codex bridge as tool "comfy" (lib/tarot/codex-bridge.ts): free,
   // operator only, worker scripts/codex-image-worker.mjs with the local engine. Traits = operator's ranking of 27 measured
@@ -73,8 +77,8 @@ export const IMAGE_MODELS = Object.freeze([
   // (lib/tarot/image-gen.ts generateLaptop refuses other counts: laptop_bad_refs); Qwen needs one, so it is no button where
   // no reference is sent.
   { value: "laptop-zimage", label: "Z-Image Turbo（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 0, note: "寫實場景最好；只吃文字；圖上可能有字", uses: ["generate"], operatorOnly: true },
-  { value: "laptop-klein", label: "FLUX.2 Klein 4B（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 2, note: "顏色接近；放商品照時標籤可能變樣", uses: ["generate"], operatorOnly: true },
-  { value: "laptop-qwen-edit", label: "Qwen-Image-Edit（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 2, minRefs: 1, note: "保留商品與標籤；要參考圖；約2分鐘", uses: ["generate"], operatorOnly: true },
+  { value: "laptop-klein", label: "FLUX.2 Klein 4B（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 2, note: "顏色接近；放商品照時標籤可能變樣", uses: ["generate"], operatorOnly: true, layoutGuide: "base" },
+  { value: "laptop-qwen-edit", label: "Qwen-Image-Edit（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 2, minRefs: 1, note: "保留商品與標籤；要參考圖；約2分鐘", uses: ["generate"], operatorOnly: true, layoutGuide: "base" },
 ]);
 
 /** The models a video scene / shot picture can be drawn with, by vendor group (the old 快速影片 picker's two levels; the

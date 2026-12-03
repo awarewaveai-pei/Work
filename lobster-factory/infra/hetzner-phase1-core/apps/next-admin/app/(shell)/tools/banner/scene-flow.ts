@@ -9,7 +9,7 @@ import { fetchAwaitingCodex } from "@/lib/studio/codex-wait";
 import { STUDIO_MODEL_OPTIONS, modelCompositesProduct, type ModelAspectRatio, type StudioModel as LibModel, type StudioModelOption } from "@/lib/studio/model-options";
 import type { BannerModel as StudioModel } from "./banner-state";
 type BannerOption = Omit<StudioModelOption, "value"> & { value: StudioModel };
-import { boxOnPicture, compositePrompt, extendPrompt, ntdLabel, refinePrompt, scenePrompt, type PicArea } from "./banner-design";
+import { boxOnPicture, compositePrompt, extendPrompt, guideBasePrompt, ntdLabel, refinePrompt, scenePrompt, type PicArea } from "./banner-design";
 import { bannerLayout, loadImage, renderBannerLayers } from "./banner-layers";
 import { reservedAreas } from "./banner-layout";
 import { guardDrawn, type GuardResult, type PxBox } from "./design-colors";
@@ -63,6 +63,10 @@ export const modelLabel = (m: StudioModel): string => (isSubscription(m) ? SUBSC
 export const modelGroup = (m: StudioModel): string => (isSubscription(m) ? SUBSCRIPTION_GROUP : rowOf(m)?.group ?? "Google+");
 /** The price on a model button: a free model's 「訂閱，0 元」/「筆電，0 元」, else NT$. */
 export const modelPrice = (m: StudioModel): string => (isFree(m) ? `${freeWord(m)}，0 元` : `NT$${rowOf(m)?.costNt ?? 0}`);
+/** How a product candidate of `m` takes the layout guide (image-models.js `layoutGuide`): "reference" = [product, guide]
+ *  and the `guided` words (GPT); "base" = [guide] alone, edited into the scene (guideBasePrompt; the laptop edit models);
+ *  null = no guide (paid rows: a percentage in the words, overDraw). */
+export const guideUse = (m: StudioModel): "reference" | "base" | null => rowOf(m)?.layoutGuide ?? null;
 /** Where a model that cannot run a job goes: the same kind (a laptop model to a laptop model, so free stays free), else
  *  Nano Banana 2. `refs` = the job sends references. */
 const fallbackFor = (m: StudioModel, refs: boolean): StudioModel =>
@@ -97,8 +101,8 @@ async function generateRaw(o: { model: StudioModel; prompt: string; aspect: Mode
     { code: data.code, unbilled: res.status >= 400 && res.status < 500 && !data.code });
   return data.image;
 }
-/** The waiting pill of a laptop picture (the default one says Codex). */
-export const LAPTOP_WAITING = "筆電繪製中…";
+/** The waiting pill of a laptop picture (the default one says Codex); the minutes = codex-bridge.ts COMFY_LEASE_MS. */
+export const LAPTOP_WAITING = "筆電繪製中，最多約 8 分鐘…";
 /** A failed picture's own code (the route's `code`, else its message) and what it cost. */
 const codeOf = (err: unknown): string => (err as { code?: string }).code ?? errText(err);
 const billedOf = (err: unknown, model: StudioModel): string => ((err as { unbilled?: boolean }).unbilled ? "未計費" : atMostBilled(model));
@@ -201,7 +205,7 @@ export function plainError(code: string): string {
 /** How much taller than asked a model draws the product: Nano Banana / FLUX 2-2.4x (handoffs/2026-11-26-banner-pro-design/
  *  t2/run2/run.json). A free model (GPT image, the laptop's) gets the layout guide instead (candidateRefsFor): it is asked
  *  the target itself. The measured box still decides every crop. */
-const overDraw = (model: StudioModel): number => (isFree(model) ? 1 : 2.2);
+const overDraw = (model: StudioModel): number => (guideUse(model) ? 1 : 2.2);
 /** R4-H: the product area a product candidate ASKS for -- MASTER_TARGET.h / overDraw tall around MASTER_TARGET's centre,
  *  the layout's column kept, so it lands near 45%. The shown band is told the same height x 2 (zoning asks half of it).
  *  The measured box decides every crop. */
@@ -227,9 +231,9 @@ export const withComposition = (prompt: string, i: number): string =>
 /** R4-L invariant 7: the prompt every candidate of `src` is drawn from (before its composition direction) and its reference
  *  pictures -- AI 一鍵設計, 畫面「AI 合成進場景」 and 對話調整 all send these; only `src.model` differs between models. */
 export function candidatePrompt(src: SceneSource, a: Awaited<ReturnType<DrawnAreas>>): string {
-  return src.product
-    ? compositePrompt({ scene: src.scene, textArea: a.text, ...askedZone(a.product!, a.visible, src.model), guided: isFree(src.model) })
-    : scenePrompt({ subject: src.scene, vibe: "", textArea: a.text, productArea: null });
+  if (!src.product) return scenePrompt({ subject: src.scene, vibe: "", textArea: a.text, productArea: null });
+  const zone = { scene: src.scene, textArea: a.text, ...askedZone(a.product!, a.visible, src.model) }, use = guideUse(src.model);
+  return use === "base" ? guideBasePrompt(zone) : compositePrompt({ ...zone, guided: use === "reference" });
 }
 export const candidateRefs = (src: SceneSource): string[] => (src.product ? [src.product, ...src.styleRefs].slice(0, maxRefs(src.model)) : []);
 
@@ -379,12 +383,15 @@ export function sceneFlow(deps: {
   blocked?(src: SceneSource): string | null;
 }) {
   const generate = deps.generate ?? generateBgPicture, areas = deps.areas ?? drawnAreas, pics = deps.pictures ?? browserPictures;
-  /** A candidate's references: a free model (GPT, 筆電) gets [product, its layout guide, ...style refs] up to its limit (it
-   *  takes no size from words); the others candidateRefs as before. A guide that cannot be drawn = the plain refs (the
-   *  words still ask the place). */
-  const candidateRefsFor = async (src: SceneSource, aspect: ModelAspectRatio): Promise<string[]> => {
-    if (!src.product || !isFree(src.model)) return candidateRefs(src);
+  /** A product candidate's references by guideUse: "reference" (GPT) = [product, its layout guide, ...style refs] up to
+   *  its limit, a guide that cannot be drawn = the plain refs (the words still ask the place); "base" (laptop edit
+   *  models) = [guide] alone -- the picture its prompt edits, so no guide = null (nothing can be sent); none =
+   *  candidateRefs as before. */
+  const candidateRefsFor = async (src: SceneSource, aspect: ModelAspectRatio): Promise<string[] | null> => {
+    const use = src.product ? guideUse(src.model) : null;
+    if (!src.product || !use) return candidateRefs(src);
     const guide = await pics.layoutGuide(src.product, MASTER_TARGET, aspect).catch(() => null);
+    if (use === "base") return guide ? [guide] : null;
     return guide ? [src.product, guide, ...src.styleRefs].slice(0, maxRefs(src.model)) : candidateRefs(src);
   };
   const lane = guardLane<State, GuardResult>({ same: sameDrawInputs, current: deps.current, apply: deps.apply });
@@ -426,6 +433,7 @@ export function sceneFlow(deps: {
       if (src.product && !a.product) throw new Error("no_product_area");
     } catch (err) { all(`版面讀取失敗（${errText(err)}），未生成、未計費`); return; } // nothing was sent
     const prompt = candidatePrompt(src, a), refs = await candidateRefsFor(src, a.aspect);
+    if (!refs) { all("比例位置圖畫不出來，未生成、未計費"); return; } // nothing was sent
     await eachPicture(src.model, Array.from({ length: n }, (_, i) => i), async (i) => {
       cell(i, await drawCell(src, { prompt: withComposition(prompt, i), aspect: a.aspect, refs }, id));
     });

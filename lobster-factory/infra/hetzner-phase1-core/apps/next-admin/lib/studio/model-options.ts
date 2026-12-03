@@ -82,6 +82,8 @@ export interface StudioModelOption extends ImageModelRow<StudioModel> {
   minRefs?: number;
   /** Owner only, drawn through lib/tarot/codex-bridge.ts (image-models.js `operatorOnly`). */
   operatorOnly?: boolean;
+  /** How a product picture takes the banner's layout guide (image-models.js `layoutGuide`); absent = not sent one. */
+  layoutGuide?: "reference" | "base";
   /** NT$ per image, shown on every model button (nt(usd)). */
   costNt: number;
 }
