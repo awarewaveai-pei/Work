@@ -138,6 +138,18 @@
 - R57 F7 送出失敗時若已切到別集或開了別的框，只跳錯誤、不開回原框（要重新按快速輸出）。
 - R58 F6／F7 Codex 5 輪：r1 空批次標價（已修）＋失敗開回蓋掉新框（改設計）；r2 打字後價舊（已修）；r3 兩次送出交錯（加鎖）；r4 開回到別集（不變量）；r5 capabilities 晚到（不成立：`scripts/projects-boot.js:3` 先載 capabilities 才載 projects-0.js）。CI 一次卡在 runner `apt-get install ffmpeg` 17 分鐘 → 取消重跑綠。
 
+## 批 9（2026-12-03）使用教學（免費，無付費操作）
+
+| 卡 | 內容 | 狀態 |
+|---|---|---|
+| G1 | 側欄「資產」最後一顆「使用教學」→ FRAMES 開 `pages/guide.html`：標題「製片流程教學」＋一句說明、`<video controls preload="metadata">`（`assets/guides/workflow-2026-12-03.mp4`，198 秒、15 MB、moov 在前）、16 顆章節鈕（跳到該秒並播放，正在播的章節標色、字幕顯示在影片下）。重做腳本 `docs/guide-video/make.py`（截圖來源寫在檔頭，截圖不進 repo）。gate `tests/g1-guide.cjs` | main `88b5285dd`（合併 `760601ca5`） |
+
+### 批 9 RISKS
+- R59 15 MB 影片檔進 repo（每次重錄再加一份）；換版時刪舊檔、改 `pages/guide.html` 的 src。
+- R60 影片裡的金額是 12-03 錄製時的價格；頁首已寫「實際以按鈕上標的為準」，字幕不寫金額（paid-price gate 擋）。
+- R61 06、07 兩段是雲端生圖畫面；L9 筆電本機生圖上線後要重錄（`make.py` 檔頭 TODO）。
+- R62 章節文字由 `chapters.json` 產生後寫死在 HTML；重錄時要一起重產，測試只檢查 16 章依序且都在影片長度內。
+
 ## RISKS 紀錄
 ### 批 5（2026-11-30）— W10＋W11，一起看過
 - R18 Kling 只收 PNG／JPEG：WebP 圖送出前就擋、白話說明（Codex 第 1 輪）→ 接受；角色圖多為 PNG。

@@ -1,4 +1,21 @@
 # Worklog
+## 2026-12-03（續16）影片工作台：側欄「使用教學」影片頁（16 章跳播）
+
+**[任務]** 批 9 G1：新使用者沒有操作說明，每一步要人教 → 側欄放一支 198 秒的製片流程教學影片，按章節直接跳到該段。
+
+**[已修改]**（main `88b5285dd`，合併 `760601ca5`；DISPATCH 批 9 G1、R59–R62）
+- `apps/video-workbench/index.html` `guideNav`／`guideArea`、`scripts/index-1.js` names＋FRAMES、`styles/index.css` 框區選擇器：側欄「資產」最後一顆開 `pages/guide.html`。
+- `pages/guide.html`（由 `chapters.json` 產生，16 章寫死）、`scripts/guide.js`（跳秒播放、標目前章節、字幕）、`styles/guide.css`（只用主題 token）。
+- `assets/guides/workflow-2026-12-03.mp4`（15,289,169 bytes，moov 在前）；`docs/guide-video/make.py` 重做腳本（檔頭寫截圖來源、L9 後重錄 06／07）。
+- `tests/g1-guide.cjs`＋`tests/gate.cjs` 登記。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=curl | cmd=curl -sI -H 'Range: bytes=0-1' https://video.aware-wave.com/assets/guides/workflow-2026-12-03.mp4 → 206、video/mp4、content-range bytes 0-1/15289169；curl /pages/guide.html → 200、16 個 guide-chapter、1 個 video；容器 lobster-video-workbench index.html 含 guideNav | exit=0 | ms=2000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n（Codex `agency-os/reports/oracle/2026-12-03-review-d3c85ff8.md` NO FINDINGS）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=guideNav | hits=2（`index.html`、`tests/g1-guide.cjs`，皆本次新增）
+- 測試：VW `node tests/gate.cjs` exit 0（含 `tests/g1-guide.cjs`：標記、FRAMES、16 章依序且在影片長度內、moov 在前、Range 206）；突變拔 FRAMES guide 行 → 紅、還原綠。CI video-workbench deploy gate 綠；sg-deploy video-workbench（d31006e76，smoke OK）。headless Edge 本機截圖看過版面。
+
+**[避免再發生]** 教學影片換版：重跑 `docs/guide-video/make.py`＋重產 `pages/guide.html`，`tests/g1-guide.cjs` 擋章節超出影片長度或 moov 不在前。
 ## 2026-12-03（續15）影片批 8 補：批次生成按鈕價＝確認框總價、快速輸出先關框並寫對名字
 
 **[任務]** 監工線上實走（13:30Z，專案「實測｜深夜的塔羅牌」）：F6 批次生成按鈕標約 NT$0.24／張，確認框總價約 NT$2.55；F7 快速輸出狀態寫「一鍵成片進行中」、送出後按鈕變灰數十秒。
