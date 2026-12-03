@@ -1,0 +1,394 @@
+<title>本機免費 AI 監工台</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&family=IBM+Plex+Mono:wght@400&display=swap">
+<style>
+/* 左側欄＋右側單欄內容；手機時側欄在上。顏色只載意義：有／沒有、狀態、風險。 */
+:root{
+  --bg:#f4f5f7; --paper:#ffffff; --ink:#1b2230; --muted:#5d6878; --line:#d8dde5; --accent:#2b4ea2; --rail:#e9ecf1;
+  --todo:#8b95a5; --doing:#c2410c; --done:#1f7a3a; --no:#b42318; --high:#b42318; --med:#9a6700; --low:#1f7a3a; --onDot:#ffffff;
+  --display:"Noto Serif TC","Songti TC",serif; --body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif; --mono:"IBM Plex Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#121722;--paper:#1b2231;--ink:#e7eaf1;--muted:#9aa5b6;--line:#2c3547;--accent:#92a9ea;--rail:#171d2a;--todo:#7c8698;--doing:#f49c5c;--done:#62c983;--no:#f0776b;--high:#f0776b;--med:#e4b84a;--low:#62c983;--onDot:#121722;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121722;--paper:#1b2231;--ink:#e7eaf1;--muted:#9aa5b6;--line:#2c3547;--accent:#92a9ea;--rail:#171d2a;--todo:#7c8698;--doing:#f49c5c;--done:#62c983;--no:#f0776b;--high:#f0776b;--med:#e4b84a;--low:#62c983;--onDot:#121722;color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);line-height:1.6;font-size:16px}
+.shell{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100%}
+@media (max-width:820px){.shell{grid-template-columns:1fr}}
+aside{background:var(--rail);border-right:1px solid var(--line);padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:16px}
+@media (max-width:820px){aside{border-right:0;border-bottom:1px solid var(--line);padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px}}
+aside .in{position:sticky;top:calc(env(safe-area-inset-top,0px) + 16px)}
+@media (max-width:820px){aside .in{position:static}}
+aside h1{font-family:var(--display);font-size:20px;margin:0 0 4px;text-wrap:balance}
+aside .upd{color:var(--muted);font-size:12.5px;margin:0 0 14px}
+.bar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--line);margin:0 0 16px}
+.bar i{display:block;height:100%}.bar .d{background:var(--done)}.bar .g{background:var(--doing)}
+nav{display:grid;gap:2px}
+@media (max-width:820px){nav{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}}
+nav a{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:7px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:15px}
+nav a:hover,nav a:focus-visible{background:var(--paper);outline:none}
+nav a small{color:var(--muted);font-size:12.5px;white-space:nowrap}
+main{min-width:0;max-width:820px;padding-block:24px 56px;padding-left:24px;padding-right:max(16px,env(safe-area-inset-right,0px))}
+@media (max-width:820px){main{padding-left:max(16px,env(safe-area-inset-left,0px))}}
+.sub{color:var(--muted);margin:0 0 24px;font-size:15px}
+section{margin-bottom:36px;scroll-margin-top:16px}
+section>h2{font-family:var(--display);font-size:21px;margin:0 0 4px}
+section>.lead{color:var(--muted);margin:0 0 14px;font-size:15px}
+.sub-h{font-size:15px;margin:14px 0 8px;color:var(--muted);font-weight:500}
+code{font-family:var(--mono);font-size:12.5px;background:var(--bg);border-radius:4px;padding:1px 5px;color:var(--muted)}
+small{display:block;color:var(--muted);font-size:13px;font-weight:400}
+ul.yn{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+ul.yn li{display:grid;grid-template-columns:64px 1fr;gap:10px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+ul.yn li.yes b{color:var(--done)}ul.yn li.no b{color:var(--no)}
+ul.yn li span{min-width:0}
+ul.yn.rules li{grid-template-columns:130px 1fr}ul.yn.rules li b{color:var(--accent)}
+ul.yn.rules small a{color:var(--accent)}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+ol.steps li.grp{color:var(--muted);font-size:13.5px;padding:4px 2px 0}
+ol.steps li.grp a{color:var(--accent)}
+ol.open{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+ol.steps li.step,ol.open li{display:grid;grid-template-columns:34px 1fr;gap:12px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0;scroll-margin-top:16px}
+ol.steps .n,ol.open .n{width:30px;height:30px;border-radius:50%;background:var(--todo);color:var(--onDot);text-align:center;line-height:30px;font-weight:700;font-size:14px}
+.step.doing .n{background:var(--doing)}.step.done .n{background:var(--done)}
+ol.open .n{background:var(--accent)}
+.b{min-width:0}
+.plain{margin:0 0 6px;font-size:16px;font-weight:500}
+.meta{margin:0 0 6px;display:flex;flex-wrap:wrap;gap:6px 10px;font-size:13px;align-items:center}
+.pill{border-radius:999px;padding:1px 9px;border:1px solid currentColor;white-space:nowrap}
+.st-todo{color:var(--todo)}.st-doing{color:var(--doing)}.st-done{color:var(--done)}
+.risk-high{color:var(--high)}.risk-med{color:var(--med)}.risk-low{color:var(--low)}
+.who{color:var(--muted)} a.who{color:var(--accent)} .wait{color:var(--med)}
+.donewhen{margin:0 0 6px;font-size:14px}
+details{font-size:13.5px;color:var(--muted)}
+details summary{cursor:pointer;color:var(--accent)}
+details p{margin:6px 0 0}
+details a{color:var(--accent)}
+details code{font-size:12px;word-break:break-all}
+.paths{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13.5px}
+.paths div{display:grid;grid-template-columns:130px 1fr;gap:8px;padding:5px 0;border-top:1px solid var(--line);min-width:0}
+.paths div:first-child{border-top:0}
+.paths code{word-break:break-all}
+@media (max-width:560px){.paths div{grid-template-columns:1fr}}
+:target{box-shadow:0 0 0 2px var(--accent)}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+ul.opts{list-style:none;margin:4px 0 6px;padding:0;display:grid;gap:4px;font-size:14px}
+ul.opts li{display:grid;grid-template-columns:auto 1fr;gap:8px;min-width:0;color:var(--muted)} ul.opts li b{color:var(--todo);white-space:nowrap}
+ul.opts li.pick{color:var(--ink)} ul.opts li.pick b{color:var(--done)}
+ol.res{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+ol.res li{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+ol.res .h{margin:0 0 6px;font-weight:500}
+ol.res .h a{color:var(--accent);text-decoration:none;margin-right:6px;font-family:var(--mono);font-size:13px}
+ol.res dl{margin:0;display:grid;grid-template-columns:72px 1fr;gap:4px 10px;font-size:14px}
+ol.res dt{color:var(--muted)} ol.res dd{margin:0;min-width:0;font-variant-numeric:tabular-nums}
+ol.res dd.v{color:var(--done)}
+</style>
+<div class="shell">
+<aside><div class="in">
+  <h1>本機免費 AI 監工台</h1>
+  <p class="upd">更新於 <span data-computed>2026-12-03</span></p>
+  <div class="bar" data-computed><i class="d" style="width:34.78260869565217%"></i><i class="g" style="width:0%"></i></div>
+  <nav><a href="#now"><span>現況</span><small></small></a><a href="#tools"><span>每一類用什麼</span><small><span data-computed>7</span> 類</small></a><a href="#results"><span>測試結果</span><small><span data-computed>10</span> 列</small></a><a href="#steps"><span>測試順序</span><small><span data-computed>8</span>／<span data-computed>23</span> 完成</small></a><a href="#risks"><span>工人回報的風險</span><small><span data-computed>20</span> 條</small></a><a href="#license"><span>商用授權</span><small></small></a><a href="#safe"><span>怎麼還原</span><small></small></a><a href="#open"><span>要你做的事</span><small><span data-computed>5</span> 件</small></a><a href="#paths"><span>檔案</span><small></small></a></nav>
+</div></aside>
+<main>
+<p class="sub">目標：在筆電上免費生成圖片、影片、文字、語音、音樂，能用本機就用本機，訂閱補上本機做不好的。顯卡只有一張，共 <span data-computed>23</span> 項測試一次只跑一項；每項量改之前和改之後，沒變好就退回。</p>
+<section id="now"><h2>現況</h2><p class="lead">現在真的是什麼樣子。</p><ul class="yn"><li class="yes"><b>是</b><span>顯卡可以拿來測試。<small>3 分鐘影片 2026-12-02 19:11 手動停在第 23 段，前 23 段已接成「橘貓的一個下午_前23段.mp4」。B0 已量完。</small></span></li><li class="yes"><b>是</b><span>全部測試用的模型已同意下載（S4–S7 與 127 GB 清單）。<small>你 2026-12-02、12-03 同意。輕量 VAE、NVFP4 high 已核對 sha256。2026-12-03 起改用 hf download（多段平行，約 1.8 MB/s；單線 curl 只有約 0.1 MB/s），NVFP4 low 和 127 GB 清單下載中，每個檔對上 sha256 才改正式檔名。</small></span></li><li class="yes"><b>是</b><span>Ubuntu 在 D 槽，正式影片用的模型在 Ubuntu 自己的硬碟。<small>S2 完成 2026-12-02：C 槽剩餘 24 → 80 GB；一段影片約 660 → 428 秒。</small></span></li><li class="yes"><b>是</b><span>顯卡共用規則。<small>所有用顯卡的工作先拿 WSL 裡的 /run/lock/gpu.lock（flock）；程式結束時自動放開，不會殘留。影片工作台的 clip.sh 也用同一把。</small></span></li><li class="yes"><b>是</b><span>本機能生影片。<small>WSL 裡的 ComfyUI＋Wan 2.2 14B，首尾幀 832×480，5 秒一段：加速前約 11 分鐘（664 秒），S7 定案後約 2.5 分鐘（154–167 秒）。</small></span></li><li class="yes"><b>是</b><span>影片加速 S2–S7 做完。<small>採用：模型放 Ubuntu 硬碟、ComfyUI 常駐、CUDA 13 新環境、SageAttention、NVFP4 主模型。不採用：輕量 VAE（畫質變軟偏色）。S1 散熱要你在場。指令已交影片工作台（L8）。</small></span></li><li class="no"><b>還沒</b><span>本機能生圖片。<small>關鍵畫面目前用 Codex 訂閱（一張約 45 秒、約 0.5% 的 5 小時額度）。本機模型還沒裝。</small></span></li><li class="no"><b>還沒</b><span>本機能生文字。<small>Ollama 已裝好，但還沒下載模型，也沒測過會不會被「智慧型應用程式控制」擋。平常寫字用 Claude／ChatGPT 訂閱。</small></span></li><li class="yes"><b>是</b><span>本機能語音轉文字。<small>會議服務已經有 faster-whisper，不用另外裝。</small></span></li><li class="no"><b>還沒</b><span>本機能生語音、音樂。<small>還沒裝。</small></span></li><li class="yes"><b>是</b><span>加速用的模型檔確認存在。<small>Hugging Face 查證：NVFP4 版 Wan 2.2 I2V high／low 各 8.38 GB；輕量 VAE lighttaew2_1 45 MB。</small></span></li></ul></section>
+
+<section id="tools"><h2>每一類用什麼</h2><p class="lead">目前的決定。測試結果出來後再改。</p><ul class="yn rules"><li><b>圖片</b><span>關鍵畫面先用 Codex 訂閱。本機候選：Qwen-Image-Edit 2511（多張參考圖保持角色）、Z-Image Turbo、FLUX.2 klein 4B；圖裡要中文字用 Qwen-Image 2512。比完再決定主力。<small>SD 1.5、SDXL Lightning 已淘汰；FLUX.1 Dev 不能商用。</small></span></li><li><b>影片</b><span>本機 Wan 2.2 I2V 14B（現在用的），加速後再比 SVI 接片和首尾幀。只有要 1080p、對嘴或趕時間，才按段租雲端顯卡。<small>AnimateDiff、SVD、Wan 2.1 1.3B 都比現在用的差。</small></span></li><li><b>文字</b><span>主力是 Claude／ChatGPT 訂閱。本機 Ollama＋qwen3.5:9b 只當離線備援。<small>LM Studio、Jan、Open WebUI 不必裝。</small></span></li><li><b>語音合成</b><span>本機 Qwen3-TTS 或 CosyVoice 3，中文比較好。<small>Kokoro 中文弱。聲音複製只用自己或對方同意的聲音。</small></span></li><li><b>語音轉文字</b><span>用會議服務已有的 faster-whisper。<small>不必另裝 Buzz。</small></span></li><li><b>音樂</b><span>本機 ACE-Step 1.5，顯示記憶體不到 4 GB 就能跑。<small>MusicGen 的模型檔不能商用。</small></span></li><li><b>電費</b><span>滿載約 NT$0.6–0.9／小時。例：3 分鐘影片約 5.4 小時，電費約 NT$5。<small>真正的成本是等待時間、硬碟空間，以及跑的時候顯卡不能做別的事。</small></span></li></ul></section>
+
+<section id="results"><h2>測試結果</h2><p class="lead">每做完一項就填一列：改之前、改之後、畫質、決定。</p><ol class="res"><li><p class="h"><a href="#R1">R1</a>後面各項測試的流程檔與下載清單</p><dl>
+    <dt>改之前</dt><dd>沒有</dd>
+    <dt>改之後</dt><dd>各項流程檔都通過語法檢查並印得出流程；用到的節點名稱和欄位全部對照過原始碼，沒有未確認的</dd>
+    <dt>品質</dt><dd>—</dd>
+    <dt>決定</dt><dd class="v">完成。下載合計約 127 GB，等你同意（要你做的事第 5 件）。8 條風險已列在「工人回報的風險」。</dd></dl></li><li><p class="h"><a href="#B0">B0</a>正式基準：K04→K05、seed 42，跑兩次（第二次時背景在下載模型）</p><dl>
+    <dt>改之前</dt><dd>總 664 秒、656 秒</dd>
+    <dt>改之後</dt><dd>生成 273 秒、283 秒；開 ComfyUI 11 秒；其餘（讀模型、載入、編碼解碼、存檔）380 秒、362 秒</dd>
+    <dt>品質</dt><dd>基準畫面：D:\AI\bench\results\B0-1-f01／f40／f81.png</dd>
+    <dt>決定</dt><dd class="v">一半以上的時間在等，顯卡平均使用率只有 49–52%。先做 S2、S3 省等待。</dd></dl></li><li><p class="h"><a href="#B0">B0</a>改之前的參考（3 分鐘影片 seg04–seg20 的實際紀錄）</p><dl>
+    <dt>改之前</dt><dd>每段 526–677 秒，平均約 571 秒</dd>
+    <dt>改之後</dt><dd>—</dd>
+    <dt>品質</dt><dd>—</dd>
+    <dt>決定</dt><dd class="v">參考用。正式基準在 B0 用同一段、同一個 seed 重跑兩次。</dd></dl></li><li><p class="h"><a href="#B0">B0</a>改之前的顯卡狀態（生成中取樣約 4 分鐘）</p><dl>
+    <dt>改之前</dt><dd>使用率 97–100%；功耗 57–73 W；溫度 77–80°C；時脈 1200–2650 MHz（最高 3090）</dd>
+    <dt>改之後</dt><dd>—</dd>
+    <dt>品質</dt><dd>—</dd>
+    <dt>決定</dt><dd class="v">瓶頸是運算；熱了會降速，所以加了 S1 散熱。</dd></dl></li><li><p class="h"><a href="#S2">S2</a>Ubuntu 搬到 D 槽、6 個模型複製進 Ubuntu 硬碟（同一段、同 seed，跑三次）</p><dl>
+    <dt>改之前</dt><dd>B0：總 664、656 秒；其餘 380、362 秒</dd>
+    <dt>改之後</dt><dd>總 428、605、406 秒；生成 279、289、284 秒（不變）；其餘 140、290、112 秒</dd>
+    <dt>品質</dt><dd>同 seed 對照圖在 D:\AI\bench\results\S2-*</dd>
+    <dt>決定</dt><dd class="v">採用。取中位數約省 35%，省的全在讀模型。605 秒那次原因未查明（那次沒有記錄記憶體），第三次記錄顯示沒有用到 swap。ComfyUI 的 fast_disk 只認實體 NVMe，在 WSL 永遠是 False，不能拿來判斷。</dd></dl></li><li><p class="h"><a href="#S3">S3</a>ComfyUI 常駐（同一段、同 seed，連跑三次，每段做完呼叫 /free）</p><dl>
+    <dt>改之前</dt><dd>S2：總 428、605、406 秒</dd>
+    <dt>改之後</dt><dd>總 361、358、352 秒；生成約 277 秒（不變）；其餘 72–81 秒；第 2、3 次沿用同一個 ComfyUI</dd>
+    <dt>品質</dt><dd>同 seed 對照圖在 D:\AI\bench\results\S3-*</dd>
+    <dt>決定</dt><dd class="v">採用。比 S2 再快約 15\。第 1 次還沒沿用就已 361 秒，部分改善可能來自系統檔案快取。連跑時 swap 最多 9.4 GB，跑完歸零。</dd></dl></li><li><p class="h"><a href="#S4">S4</a>輕量 VAE lighttaew2_1 解碼（在 S3 上，跑兩次）</p><dl>
+    <dt>改之前</dt><dd>S3：總約 357 秒；其餘 72–81 秒</dd>
+    <dt>改之後</dt><dd>總 325、319 秒；生成 271、272 秒；其餘 47 秒</dd>
+    <dt>品質</dt><dd>畫面變軟、細節少；第 81 格偏藍（藍色平均 +9）；對照圖 D:\AI\bench\results\cmp-S3-S4-f40.png</dd>
+    <dt>決定</dt><dd class="v">不進正式流程，只當草稿模式選項。省約 35 秒（10\），但它是預覽用解碼器，畫質掉得看得出來。S5 起沿用原 VAE。</dd></dl></li><li><p class="h"><a href="#S5">S5</a>CUDA 13 版 PyTorch 新環境 venv-comfy-cu130（在 S3 上、原 VAE，跑兩次）</p><dl>
+    <dt>改之前</dt><dd>S3：總約 357 秒；生成約 277 秒；其餘 72–81 秒</dd>
+    <dt>改之後</dt><dd>總 359、347 秒；生成 265、264 秒；其餘 85、83 秒；最高溫 87°C</dd>
+    <dt>品質</dt><dd>同 seed、同模型，畫面與 S3 相同等級</dd>
+    <dt>決定</dt><dd class="v">採用，當 S6、S7 的基礎。總秒數持平：生成快約 12 秒，載入慢約 10 秒。cu130 警告消失，NVFP4 運算（scaled_mm_nvfp4）顯示可用。舊環境保留。</dd></dl></li><li><p class="h"><a href="#S6">S6</a>SageAttention（KJNodes 節點、sageattn_qk_int8_pv_fp16_cuda），在 S5 上跑兩次</p><dl>
+    <dt>改之前</dt><dd>S5：總 359、347 秒；生成 265、264 秒</dd>
+    <dt>改之後</dt><dd>總 367、327 秒；生成 226、234 秒；第 1 次其餘 131 秒（同時有背景下載在寫硬碟）</dd>
+    <dt>品質</dt><dd>沒有黑畫面；色彩平均與 S5 相差不到 1；對照圖 D:\AI\bench\results\cmp-S5-S6-f40.png</dd>
+    <dt>決定</dt><dd class="v">採用。生成約少 13\。</dd></dl></li><li><p class="h"><a href="#S7">S7</a>NVFP4 主模型（4 步加速已內建，LoRA 強度設 0 跳過），疊在 S6 上跑兩次</p><dl>
+    <dt>改之前</dt><dd>S6：總 367、327 秒；生成 226、234 秒</dd>
+    <dt>改之後</dt><dd>總 167、154 秒；生成 93、107 秒；其餘 64、47 秒</dd>
+    <dt>品質</dt><dd>畫質同等級，沒有糊或黑；中段鏡頭位置與 S6 不同、首尾一致；對照圖 D:\AI\bench\results\cmp-S6-S7-small.jpg</dd>
+    <dt>決定</dt><dd class="v">採用，定案為正式引擎。B0 664 秒 → 154–167 秒，約快 4 倍。指令已交影片工作台（L8）：ComfyUI 用 venv-comfy-cu130 啟動，flf.py 加 --patch S6-sage.json --patch S7-nvfp4.json。</dd></dl></li></ol></section>
+
+<section id="steps"><h2>測試順序</h2><p class="lead">先做影片加速（新版 PyTorch 等設定圖片也會用到），再測圖片、影片接法、成片處理，最後是文字、語音、音樂和接上影片工作台。</p><ol class="steps"><li class="step done" id="R1">
+    <div class="n">1</div>
+    <div class="b">
+      <p class="plain">不用顯卡，和顯卡測試同時做：替圖片、接片、成片、文字、語音、音樂各項寫好可直接跑的流程檔，列出要下載的檔案、大小和授權。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（另一個 session：本機免費生成討論）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>MANIFEST.md 每項有檔名、大小、授權、節點來源；每支 run.py 通過語法檢查並能印出流程。</p>
+      <details><summary>細節：R1 準備後面測試的流程檔與下載清單</summary>
+        <p>輸出：D:\AI\bench\&lt;代碼&gt;\run.py 與 D:\AI\bench\MANIFEST.md。不下載、不安裝、不碰顯卡。</p>
+        <p><b>需先完成：</b>無</p>
+        <p><b>紀錄：</b><code>D:\AI\bench\R1</code></p>
+        <p><b>完成於：</b><code>bbb50c69ee</code></p>
+      </details>
+    </div></li><li class="step done" id="B0">
+    <div class="n">2</div>
+    <div class="b">
+      <p class="plain">影片：還沒改任何東西前，用同一段（K04→K05、seed 42、832×480、81 格）跑兩次，記總秒數、生成秒數、載入秒數、時脈和溫度。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>兩次的數字都填進測試結果；第 1、40、81 格存成對照圖。</p>
+      <details><summary>細節：B0 量基準</summary>
+        <p><b>需先完成：</b>無</p>
+        <p><b>檔案：</b><code>D:\AI\bench\bench.py</code> <code>D:\AI\bench\run-bench.sh</code></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\B0</code></p>
+        <p><b>完成於：</b><code>bbb50c69ee</code></p>
+      </details>
+    </div></li><li class="step todo" id="S1">
+    <div class="n">3</div>
+    <div class="b">
+      <p class="plain">影片：插電、墊高或散熱墊、切效能模式，看時脈能不能少掉降速。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>同一段再跑兩次，時脈、溫度、秒數跟 B0 比。</p>
+      <details><summary>細節：S1 散熱與效能模式</summary>
+        <p><b>需先完成：</b><a href="#B0">B0</a>；待決 1</p>
+        <p><b>紀錄：</b><code>D:\AI\bench\S1</code></p>
+      </details>
+    </div></li><li class="step done" id="S2">
+    <div class="n">4</div>
+    <div class="b">
+      <p class="plain">影片：C 槽只剩約 31 GB，先把 Ubuntu 的虛擬硬碟搬到 D 槽，再把模型複製進 Ubuntu 自己的硬碟，載入不再走 Windows 檔案共享。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-med">風險 Medium</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>log 顯示模型從 /home/pei/ComfyUI/models 讀；其餘秒數比 B0 少。</p>
+      <details><summary>細節：S2 Ubuntu 虛擬硬碟搬到 D 槽，模型放 ext4</summary>
+        <p>關 WSL 後把 ext4.vhdx 複製到 D:\WSL\backup\ubuntu-20261202；wsl --manage Ubuntu --move 搬到 D:\WSL\Ubuntu；to-ext4.sh 把模型複製到 ~/ComfyUI/models（ComfyUI 先找這裡，設定檔不用改）。D 槽原檔保留。</p>
+        <p><b>需先完成：</b><a href="#B0">B0</a></p>
+        <p><b>檔案：</b><code>D:\AI\bench\to-ext4.sh</code></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\S2</code></p>
+        <p><b>完成於：</b><code>53cc71c7e7</code></p>
+      </details>
+    </div></li><li class="step done" id="S3">
+    <div class="n">5</div>
+    <div class="b">
+      <p class="plain">影片：不再每段重開 ComfyUI；每段做完呼叫 /free 卸掉模型，避免記憶體不足。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>連跑三段沒有記憶體不足；每段總秒數比 S2 少。</p>
+      <details><summary>細節：S3 ComfyUI 常駐</summary>
+        <p><b>需先完成：</b><a href="#S2">S2</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\S3</code></p>
+        <p><b>完成於：</b><code>bb4bc93b7e</code></p>
+      </details>
+    </div></li><li class="step done" id="S4">
+    <div class="n">6</div>
+    <div class="b">
+      <p class="plain">影片：編碼和解碼改用 lighttaew2_1（45 MB），只加快頭尾，不影響生成步驟。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>解碼秒數變少；同 seed 對照圖沒有色偏。有色偏就退回原 VAE。</p>
+      <details><summary>細節：S4 輕量 VAE</summary>
+        <p><b>需先完成：</b><a href="#S3">S3</a>；待決 4</p>
+        <p><b>紀錄：</b><code>D:\AI\bench\S4</code></p>
+        <p><b>完成於：</b><code>bb4bc93b7e</code></p>
+      </details>
+    </div></li><li class="step done" id="S5">
+    <div class="n">7</div>
+    <div class="b">
+      <p class="plain">影片和圖片共用：另建 venv-comfy-cu130，裝 CUDA 13 版 PyTorch。舊環境不動。本身不一定變快，是 S7 的前提。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-med">風險 Medium</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>ComfyUI 啟動時不再出現 cu130 警告；加速後端顯示可用；同一段能跑完。</p>
+      <details><summary>細節：S5 新環境裝 PyTorch cu130</summary>
+        <p><b>需先完成：</b><a href="#S4">S4</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\S5</code></p>
+        <p><b>完成於：</b><code>bb4bc93b7e</code></p>
+      </details>
+    </div></li><li class="step done" id="S6">
+    <div class="n">8</div>
+    <div class="b">
+      <p class="plain">影片和圖片共用：加快「注意力」那一半。用 KJNodes 的 Patch Sage Attention（sageattn_qk_int8_pv_fp16_cuda），不用 --use-sage-attention（在 Wan 上會出黑畫面）。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>生成秒數比 S5 少；畫面不黑、同 seed 對照沒有明顯差異。</p>
+      <details><summary>細節：S6 SageAttention</summary>
+        <p><b>需先完成：</b><a href="#S5">S5</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\S6</code></p>
+        <p><b>完成於：</b><code>bb4bc93b7e</code></p>
+      </details>
+    </div></li><li class="step done" id="S7">
+    <div class="n">9</div>
+    <div class="b">
+      <p class="plain">影片：主模型換成 NVFP4 版（RTX 50 系列有 FP4 硬體），加快「模型本身」那一半。這個版本已內含 4 步加速，要拿掉現在的 lightx2v LoRA。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-med">風險 Medium</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>生成秒數比 S6 少；同 seed 對照，畫質不比 Q4 GGUF 差。差就退回 GGUF。</p>
+      <details><summary>細節：S7 NVFP4 模型（原 T1）</summary>
+        <p>檔案：lightx2v/Wan2.2-NVFP4-Sparse 的 Wan2.2-I2V-A14B_NVFP4_Sparse_high_comfy 與 low_comfy。它是 safetensors，能用 ComfyUI 的動態載入，GGUF 不能。</p>
+        <p><b>需先完成：</b><a href="#S6">S6</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\S7</code></p>
+        <p><b>完成於：</b><code>bb4bc93b7e</code></p>
+      </details>
+    </div></li><li class="step todo" id="T3">
+    <div class="n">10</div>
+    <div class="b">
+      <p class="plain">圖片：同提示詞、同一組參考圖，本機生的關鍵畫面跟 Codex 比：角色一不一致、畫質、秒數。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>兩邊的關鍵畫面並排放進測試結果，寫出選哪一邊。</p>
+      <details><summary>細節：T3 Qwen-Image-Edit 2511 生關鍵畫面</summary>
+        <p><b>需先完成：</b><a href="#S7">S7</a>；待決 5</p>
+        <p><b>紀錄：</b><code>D:\AI\bench\T3</code></p>
+      </details>
+    </div></li><li class="step todo" id="I1">
+    <div class="n">11</div>
+    <div class="b">
+      <p class="plain">圖片：不用參考圖的一般生圖，兩個本機模型跟 Codex 比畫質和秒數，選一個當本機主力。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>同一句提示詞三邊並排；寫出每張秒數和選哪一個。</p>
+      <details><summary>細節：I1 Z-Image Turbo／FLUX.2 klein 4B 文生圖</summary>
+        <p><b>需先完成：</b><a href="#T3">T3</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\I1</code></p>
+      </details>
+    </div></li><li class="step todo" id="I2">
+    <div class="n">12</div>
+    <div class="b">
+      <p class="plain">圖片：圖裡要放中文字（標題、招牌）時，看 Qwen-Image 2512 的字對不對、清不清楚。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>三種中文字樣張；錯字數和秒數寫進測試結果。</p>
+      <details><summary>細節：I2 Qwen-Image 2512 圖中文字</summary>
+        <p><b>需先完成：</b><a href="#I1">I1</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\I2</code></p>
+      </details>
+    </div></li><li class="step todo" id="I3">
+    <div class="n">13</div>
+    <div class="b">
+      <p class="plain">圖片：只有 T3 的角色不夠穩才做。用十幾到三十張貓的圖訓練一個小型 LoRA，讓本機生圖時貓自動長得一樣。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>T3 夠穩就記下「不需要」並結束；要做的話，同提示詞有 LoRA 和沒有 LoRA 並排。</p>
+      <details><summary>細節：I3 貓的專屬 LoRA（視 T3 結果）</summary>
+        <p><b>需先完成：</b><a href="#I2">I2</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\I3</code></p>
+      </details>
+    </div></li><li class="step todo" id="T2">
+    <div class="n">14</div>
+    <div class="b">
+      <p class="plain">影片：同場景 15 秒，SVI 從上一段最後幾格往下接，跟現在的首尾幀比。SVI 不能指定結尾畫面，要看接縫改善值不值得；可能的最佳解是兩種混用。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>兩種做法的 15 秒影片並排；寫出接縫、動作、角色有沒有跑掉。</p>
+      <details><summary>細節：T2 SVI 2.0 Pro 接片</summary>
+        <p><b>需先完成：</b><a href="#I3">I3</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\T2</code></p>
+      </details>
+    </div></li><li class="step todo" id="X1">
+    <div class="n">15</div>
+    <div class="b">
+      <p class="plain">影片：稀疏注意力，理論上能再快，但 TurboDiffusion 外掛寫要 12 GB 顯存、沒提首尾幀；Radial Attention 在 480p 沒有資料。跑得動、畫質不變才採用。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>一段跑完並對照；跑不動就記下原因，不採用。</p>
+      <details><summary>細節：X1 TurboDiffusion／Radial Attention 試跑</summary>
+        <p><b>需先完成：</b><a href="#T2">T2</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\X1</code></p>
+      </details>
+    </div></li><li class="step todo" id="X2">
+    <div class="n">16</div>
+    <div class="b">
+      <p class="plain">影片：換模型的對照。LTX-2.3 有官方首尾幀範本、還能同時出聲音，大顯卡上快很多，但寫實動作和手部通常比 Wan 差，8 GB 沒有實測。只試，不換主力。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>同一段 K04→K05 的秒數和畫面並排。</p>
+      <details><summary>細節：X2 LTX-2.3 首尾幀試跑</summary>
+        <p><b>需先完成：</b><a href="#X1">X1</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\X2</code></p>
+      </details>
+    </div></li><li class="step todo" id="P1">
+    <div class="n">17</div>
+    <div class="b">
+      <p class="plain">影片：每兩段交接的地方用 Color Match 對齊顏色，減少段與段之間的色差。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>交接前後各一格並排，色差變小。</p>
+      <details><summary>細節：P1 接縫調色</summary>
+        <p><b>需先完成：</b><a href="#X2">X2</a>；待決 2</p>
+        <p><b>紀錄：</b><code>D:\AI\bench\P1</code></p>
+      </details>
+    </div></li><li class="step todo" id="P2">
+    <div class="n">18</div>
+    <div class="b">
+      <p class="plain">影片：SeedVR2（3B GGUF、分塊、BlockSwap）和 FlashVSR 各放大一段，比畫質和秒數，選一個做整片。8 GB 全網沒有計時，要自己量。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>一段的秒數乘以段數，估出整片時間；畫面不閃。</p>
+      <details><summary>細節：P2 放大到 720p</summary>
+        <p><b>需先完成：</b><a href="#P1">P1</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\P2</code></p>
+      </details>
+    </div></li><li class="step todo" id="P3">
+    <div class="n">19</div>
+    <div class="b">
+      <p class="plain">影片：放大之後再補幀，動作更順。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>快動作的地方沒有明顯殘影；不行就試 GIMM-VFI。</p>
+      <details><summary>細節：P3 RIFE 補幀 16→32 fps</summary>
+        <p><b>需先完成：</b><a href="#P2">P2</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\P3</code></p>
+      </details>
+    </div></li><li class="step todo" id="L1">
+    <div class="n">20</div>
+    <div class="b">
+      <p class="plain">文字：Ollama 下載 qwen3.5:9b，先確認會不會被「智慧型應用程式控制」擋，再寫三段繁體中文看品質和速度。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>能跑或被擋，結果寫進測試結果；能跑的話附每秒字數和三段樣文的評語。</p>
+      <details><summary>細節：L1 本機文字備援</summary>
+        <p><b>需先完成：</b><a href="#P3">P3</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\L1</code></p>
+      </details>
+    </div></li><li class="step todo" id="A1">
+    <div class="n">21</div>
+    <div class="b">
+      <p class="plain">語音：Qwen3-TTS 和 CosyVoice 3 各念同一段中文旁白，比自然度和秒數。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>兩段音檔並排；寫出選哪一個。</p>
+      <details><summary>細節：A1 本機語音合成</summary>
+        <p><b>需先完成：</b><a href="#L1">L1</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\A1</code></p>
+      </details>
+    </div></li><li class="step todo" id="A2">
+    <div class="n">22</div>
+    <div class="b">
+      <p class="plain">音樂：ACE-Step 1.5 生一段 30 秒配樂，看能不能直接當影片背景音樂。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>音檔和秒數寫進測試結果。</p>
+      <details><summary>細節：A2 本機音樂</summary>
+        <p><b>需先完成：</b><a href="#A1">A1</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\A2</code></p>
+      </details>
+    </div></li><li class="step todo" id="W1">
+    <div class="n">23</div>
+    <div class="b">
+      <p class="plain">整合：選定的做法接到 video.aware-wave.com。所有生成工作都從網頁送出、排隊，由筆電工人一件一件做，不用碰 WSL，也不會搶顯卡。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>從網頁送出一段影片工作，筆電跑完、網頁看得到成品。</p>
+      <details><summary>細節：W1 接上影片工作台</summary>
+        <p>筆電工人 scripts/codex-image-worker.mjs 加上影片、本機生圖、語音、音樂的工作類型。</p>
+        <p><b>需先完成：</b><a href="#A2">A2</a>；待決 3</p>
+        <p><b>紀錄：</b><code>D:\AI\bench\W1</code></p>
+      </details>
+    </div></li></ol></section>
+
+<section id="risks"><h2>工人回報的風險</h2><p class="lead">每條都有處置：現在處理、做到那一步時處理，或記下不處理的理由。</p><ul class="yn rules"><li><b>X2</b><span>LTX-2.3 走 GGUF 時，三個載入節點（影片 VAE、聲音 VAE、文字編碼器）的接法還沒確認。<small><b>處置：</b>做到 X2 時處理：失敗就改抄 unsloth/LTX-2.3-GGUF 範例影片裡內嵌的流程。X2 只是試跑，不影響主線。</small></span></li><li><b>X2</b><span>ComfyUI 的模型路徑設定（extra_model_paths.yaml）缺 checkpoints 和 frame_interpolation 兩個資料夾。<small><b>處置：</b>已處理：下載清單直接把檔案放進 ~/ComfyUI/models 底下對應資料夾（ComfyUI 先找這裡），設定檔不用改。</small></span></li><li><b>P2</b><span>FlashVSR 外掛找不到模型時會自己下載，下載的位置不受控。<small><b>處置：</b>做到 P2 時先把 4 個檔放進 ~/ComfyUI/models/FlashVSR-v1.1，再啟動；它的稀疏注意力要等 S6 裝好 SageAttention。</small></span></li><li><b>L1</b><span>Ollama 預設把模型存在 C 槽，C 槽只剩約 30 GB。<small><b>處置：</b>做到 L1 時先設 OLLAMA_MODELS=D:\AI\ollama，再下載 qwen3.5:9b。</small></span></li><li><b>T2</b><span>SVI 接片時，交接處可能重複一格畫面。<small><b>處置：</b>做到 T2 時先用 --trim 0 跑，看到重複格再改 --trim 4。</small></span></li><li><b>I3</b><span>貓的 LoRA 訓練流程，資料集到訓練節點的自動接法還沒確認。<small><b>處置：</b>只有 T3 角色不夠穩才做；出錯就改用 ComfyUI 官方訓練範例。</small></span></li><li><b>I1</b><span>Z-Image 的 NVFP4 版要 CUDA 13 版 PyTorch。<small><b>處置：</b>順序已排在 S5 之後；S5 不成功就改用 bf16 版（多下載約 12.3 GB）。</small></span></li><li><b>R1</b><span>後面所有測試的模型合計約 127 GB（I3 另加約 7.8 GB）。<small><b>處置：</b>全部放 D 槽（剩約 334 GB），C 槽不放。下載前列清單問你，見「要你做的事」第 5 件。</small></span></li><li><b>S7</b><span>NVFP4 low 第一次下載是壞檔：大小正確但 sha256 不對（續傳時程式被強制結束）。<small><b>處置：</b>已處理：壞檔刪除重下；dl-s4-s7.sh 改成 sha256 對上 Hugging Face 才改正式檔名，對不上就刪掉並報錯（實測兩種情況都對）。</small></span></li><li><b>T3</b><span>127 GB 下載清單（MANIFEST.md）只有大小，沒有 sha256。<small><b>處置：</b>已處理：hf-get.sh 下載每個檔都對 Hugging Face 的 sha256，對不上就刪掉並報錯；dl-s4-s7.sh 已併入它。</small></span></li><li><b>S3</b><span>S2 有一次比另外兩次慢約 180 秒，原因未查明。<small><b>處置：</b>從 S3 起，每次量測同時記錄記憶體、swap、磁碟讀取；再出現就依記錄查原因。</small></span></li><li><b>S2</b><span>顯卡鎖原本是一個資料夾，程式被強制結束時會留下來，擋住別人（影片工作台遇過兩次）。<small><b>處置：</b>已處理：兩邊都改用 flock，程式一結束系統自動放開；ComfyUI 也接手同一把鎖，還在用顯卡時鎖不會先放掉（實測）。</small></span></li><li><b>S3</b><span>ComfyUI 常駐時 swap 最多到 9.4 GB。<small><b>處置：</b>正式長片連跑前先看 S3 的記憶體記錄；swap 一直上升就改成每 N 段重開一次 ComfyUI。</small></span></li><li><b>S4</b><span>輕量 VAE 要放 vae_approx 資料夾，放 vae 會找不到（ComfyUI nodes.py:854）。第一次跑因此失敗。<small><b>處置：</b>已處理：複製一份到 ~/ComfyUI/models/vae_approx，sha256 與原檔相同，重跑成功。</small></span></li><li><b>S6</b><span>GitHub、Hugging Face 連線常中斷；SageAttention 原始碼用 git 抓失敗 5 次。<small><b>處置：</b>已處理：改抓固定版本（cd00653）的壓縮檔；模型改用 hf download。建置用 NVIDIA 的 pip 版 nvcc，只裝在 venv-comfy-cu130。</small></span></li><li><b>S6</b><span>裝 KJNodes 後，舊環境的 ComfyUI 可能啟動失敗（影片工作台在用舊環境）。<small><b>處置：</b>已實測：舊環境開 ComfyUI 正常（/system_stats 200），KJNodes 載入成功。</small></span></li><li><b>S7</b><span>下載工具 hf-get.sh：伺服器不理分段請求時會把整檔寫進每一段；一段失敗時其他段還在寫；連線半斷會永遠卡住（critic 2026-12-03）。<small><b>處置：</b>已處理：限制每段大小、超過就重下該段；失敗時停掉其他段；60 秒沒資料就重連；同一個檔一次只准一個下載（實測 PART_OVERSIZE、BUSY 都對）。</small></span></li><li><b>S6</b><span>mk-sage.sh 的 KJNodes 抓取全部失敗時，會裝上舊版本；編譯沒拿顯卡鎖，和出片同時跑會記憶體不足。<small><b>處置：</b>已處理：改成切到釘選的版本並核對，不符就停；整支腳本在顯卡鎖底下跑。</small></span></li><li><b>S7</b><span>舊出片腳本 run-seg.sh 不拿顯卡鎖，會和量測搶同一個 ComfyUI；WSL 裡還有一份副本。<small><b>處置：</b>已處理：run-seg.sh 改成先等顯卡鎖（實測會等）；WSL 的副本改成指向 D 槽同一份，舊檔留 ~/run-seg.sh.bak-20261203。</small></span></li><li><b>S7</b><span>量測用的流程（D:\AI\flf.py＋patch 檔）和影片工作台的正式流程（repo 的 flf.py engine=fast）是兩份。<small><b>處置：</b>已核對兩者等價（LoRA 強度 0 會被跳過，ComfyUI nodes.py:741）。正式流程以 repo 那份為準；之後改加速設定要兩邊一起改。</small></span></li></ul></section>
+
+<section id="license"><h2>商用授權</h2><p class="lead">要拿去賣或放上客戶網站前看這裡。真的商用前，再逐一讀官方授權條款。</p><ul class="yn rules"><li><b>可以商用</b><span>Wan 2.2、Z-Image、FLUX.2 klein 4B、Qwen-Image 2512、Qwen-Image-Edit 2511、Qwen3-TTS、CosyVoice、ACE-Step 1.5、Qwen3.5。</span></li><li><b>不能商用</b><span>FLUX.1 Dev、MusicGen 模型檔、F5-TTS。</span></li><li><b>先讀條款</b><span>LTX-2／LTX-2.3 是自家授權，小公司免費。Qwen-Image 不同版本授權不同：2512 可商用，2.1 只能研究用。</span></li></ul></section>
+
+<section id="safe"><h2>怎麼還原</h2><p class="lead">每一項都能退回，舊的東西一律保留到確定不用。</p><ul class="yn rules"><li><b>一次只改一項</b><span>沒變快或品質變差，就退回上一項的設定。</span></li><li><b>舊環境保留</b><span>venv-comfy 不動；cu130 裝在新的 venv-comfy-cu130，切回舊的就還原。</span></li><li><b>模型原檔保留</b><span>D:\AI\models 不刪；路徑改回 /mnt/d 就還原。新模型都放 D 槽，C 槽不再加東西。</span></li><li><b>腳本先備份</b><span>run-seg.sh、flf.py 改之前各存一份 .bak。</span></li><li><b>WSL 先備份</b><span>搬之前的虛擬硬碟原檔在 D:\WSL\backup\ubuntu-20261202；Ubuntu 壞了可以用它還原。複製進 Ubuntu 的模型刪掉，ComfyUI 就改回讀 D 槽原檔。</span></li><li><b>顯卡排隊</b><span>一次只跑一項測試，生圖、生影片、語音、音樂都不同時跑，數字才準。</span></li></ul></section>
+
+<section id="open"><h2>要你做的事</h2><p class="lead">只有這幾件需要你，做到那一步才問。</p><ol class="open"><li><div class="n">1</div><div class="b"><p class="plain">測散熱那天：筆電插電，墊高或放散熱墊；有廠商控制軟體的話切到效能模式。</p><p class="meta"><a href="#S1" class="who">在 <span data-computed>S1</span> 之前</a><span class="who">出處：nvidia-smi 實測熱了會降速</span></p></div></li><li><div class="n">2</div><div class="b"><p class="plain">看完 T3、I1、T2、X2 的對照，選定關鍵畫面和接片的做法，再處理成片。</p><p class="meta"><a href="#P1" class="who">在 <span data-computed>P1</span> 之前</a><span class="who">出處：畫質取捨由你決定</span></p></div></li><li><div class="n">3</div><div class="b"><p class="plain">看完全部測試結果，確認每一類的最終做法，再接上影片工作台。</p><p class="meta"><a href="#W1" class="who">在 <span data-computed>W1</span> 之前</a><span class="who">出處：最終流程由你決定</span></p></div></li><li><div class="n">5</div><div class="b"><p class="plain">（已同意 2026-12-03）同意下載後面測試的模型，合計約 127 GB，全部放 D 槽。每項的檔名、大小、授權在 D:\AI\bench\MANIFEST.md。</p><p class="meta"><a href="#T3" class="who">在 <span data-computed>T3</span> 之前</a><span class="who">出處：R1 的下載清單</span></p></div></li><li><div class="n">4</div><div class="b"><p class="plain">（已同意 2026-12-02）同意下載 S4–S7 要用的檔案：輕量 VAE lighttaew2_1（約 45 MB，Hugging Face lightx2v/Autoencoders）、CUDA 13 版 PyTorch（約 3–4 GB，download.pytorch.org）、KJNodes 與 SageAttention 原始碼（GitHub，數 MB）、NVFP4 主模型 high／low（約 16.8 GB，Hugging Face lightx2v/Wan2.2-NVFP4-Sparse）。都放 D 槽或 WSL 裡。</p><p class="meta"><a href="#S4" class="who">在 <span data-computed>S4</span> 之前</a><span class="who">出處：下載要先問你</span></p></div></li></ol></section>
+
+<section id="paths"><h2>檔案</h2><div class="paths"><div><b>研究筆記</b><code>C:\Users\user1115\AppData\Roaming\Claude\side-session-notes\local_d93b8384-d380-48c2-829d-df590ccb06b3\</code></div><div><b>現在的影片腳本</b><code>D:\AI\flf.py、D:\AI\run-seg.sh、D:\AI\full3min\run-all.py</code></div><div><b>每項測試的輸出</b><code>D:\AI\bench\</code></div><div><b>本頁來源</b><span><code>agency-os/handoffs/2026-12-02-local-video-speedup/</code><br>改 data.mjs 後執行 node build.mjs 和 node check.mjs，再發布到同一個網址。</span></div></div></section>
+</main>
+</div>

@@ -1,4 +1,21 @@
 # Worklog
+## 2026-12-03（續3）本機影片加速 S3–S7 定案：一段 664 → 154–167 秒（bench `bb4bc93b7e`）
+
+- 結果（同段 K04→K05、seed 42、832×480×81；D:\AI\bench\results）：S3 常駐 ~357 秒採用；S4 輕量 VAE 319–325 秒不採用（變軟、第 81 格藍 +9）；S5 cu130 347–359 秒採用；S6 SageAttention 生成 −13% 採用；S7 NVFP4 154–167 秒採用，畫質同等級。L8 指令已交影片工作台（repo flf.py engine=fast 與量測流程等價，LoRA 0 被 nodes.py:741 跳過）。
+- 根因／修正：
+  - lighttae 要放 vae_approx（ComfyUI nodes.py:854）。
+  - HF 單線 ~0.1 MB/s、hf_xet 在此 Wi-Fi 停滯 → hf-get.sh 8 段續傳、sha256＝lfs.oid 才改名。
+  - git fetch／codeload 半途斷、API 限流 → gh-get.py 逐檔 blob sha1、tree 快取。
+  - Sage 編譯：缺 cccl（nv/target）、nvvm/crt 13.5 產 PTX 9.5、缺 libcudart.so → pin 13.0＋連結資料夾。
+  - critic 5 Major（hf-get 不理 Range／不停兄弟段／無停滯逾時、mk-sage FETCH_HEAD、run-seg 不拿鎖）全修。
+- D:\AI（非 git）：flf.py 加 --patch（備份 flf.py.bak-20261203）；run-seg.sh 拿 GPU 鎖，~/run-seg.sh 改 symlink（備份 ~/run-seg.sh.bak-20261203）。
+- 避免再發生：監工頁 check.mjs 擋 data.mjs 單一反斜線（曾吃掉 22 處路徑）。
+- REALTEST_EVIDENCE: tool=Bash | cmd=wsl run-bench.sh S7 2 --keep --venv venv-comfy-cu130 --patch S6-sage.json --patch S7-nvfp4.json → total 167/154 s success | exit=0 | ms=330000
+- REALTEST_EVIDENCE: tool=Bash | cmd=hf-get.sh oversize part → PART_OVERSIZE；同檔第二份 → BUSY exit 1；gh-get 壞檔 → 修復、拼錯 → NOT_IN_TREE exit 1；run-seg 鎖被占 → timeout 124 | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/5m/7n
+- BUGHUNT_DONE: scope=agency-os,scripts,D:/AI/bench,D:/AI/flf.py | grep=apply_patches | hits=4
+- BUGHUNT_SCOPE_NARROW: 改動在 D:\AI（repo 外）；repo 內只有監工頁 data/check
+- ORACLE_WAIVED: 改動在 repo 外的本機量測工具；已做 critic Deep 並修完 5 Major，加上突變式實測
 ## 2026-12-02（續1）— Codex 免費生圖：Codex 回相對路徑時圖被當成「沒有產出」
 
 - 根因：Codex image_gen 有時回 `generated_images\<thread>\exec-….png`（相對 `~/.codex`，2026-12-02 本機影片試做第 8 張實見）；`scripts/codex-image-worker.mjs` draw() 用 `path.resolve(last)` 以工人暫存 cwd 解析 → 不在 generated_images 下 → 回 `codex_empty_output`。圖已畫、額度已扣，app（Banner／文章配圖／塔羅 Codex 免費生圖）卻顯示失敗。
