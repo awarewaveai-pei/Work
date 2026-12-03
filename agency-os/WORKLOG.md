@@ -19,6 +19,18 @@
 - 測試：VW `node tests/gate.cjs` exit 0；突變（刪一章、改字幕、多一個元素）紅→還原綠；make-page.py 輸出與提交的頁面逐位元相同；CI video-workbench deploy gate 綠兩次。
 
 **[避免再發生]** 測試要讀的資料放執行映像內（`assets/` 等），不放 `docs/`／`handoff/`；已記 DISPATCH R63。
+## 2026-12-03（續19）算命站外掛 0.5.6：連結另開新分頁（links_new_tab）
+
+- 起因：操作者要求 oracle 站「所有按鍵和連結都另開新視窗」。Kadence 只能逐個連結勾選，選單、內文、之後新增的內容會漏掉。
+- 做法：外掛新增設定 `links_new_tab`（預設關），前台點擊時判斷（`includes/Frontend/NewTabLinks.php` → `assets/new-tab.js`）：連到別頁 → 新分頁；同頁 `#`、mailto/tel、下載、已有 target、修飾鍵、管理列不動。框內工具跳別的工具（`embed.js`／`embed-same-origin.js`）也照此設定。不改存好的頁面內容。
+- 上線：oracle 站備份 0.5.5 到容器 `/tmp/pbak/`，裝 0.5.6 zip（`bin/build-zip.sh`），`wp option patch insert aworacle_settings links_new_tab 1`；設定原值存主機 `/tmp/oz/aworacle_settings.before.json`。
+- 未做：發佈 repo `awarewaveai-pei/aware-wave-oracle` 的 Release／catalog `releaseVersion` 尚未升到 0.5.6（只有 oracle 站裝此外掛）。
+- REALTEST_EVIDENCE: tool=Bash | cmd=docker composer:2 vendor/bin/phpunit (oracle-wp-plugin, 52 tests incl. NewTabUnitTest) | exit=0 | ms=115620
+- REALTEST_EVIDENCE: tool=curl | cmd=curl -s https://oracle.aware-wave.com/ | grep new-tab.js（ver=0.5.6 載入）；瀏覽器首頁點 /tools/ 連結 → window.open(_blank,noopener)，點 #inner-wrap 留在本頁 | exit=0 | ms=1200
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n
+  - external oracle = Codex CLI，artifact `agency-os/reports/oracle/2026-12-03-review-2c2900c3.md`（files-reviewed 含 new-tab.js、NewTabLinks.php）
+- BUGHUNT_DONE: scope=lobster-factory/packages/oracle-wp-plugin,agency-os,scripts | grep=links_new_tab|newTab | hits=14
+- rollback：容器內 `cp -a /tmp/pbak/aware-wave-oracle-0.5.5-* /var/www/html/wp-content/plugins/aware-wave-oracle`，或設定頁取消勾選「Open links in a new tab」。
 ## 2026-12-03（續17）W7 第 2 步工作台 500：伺服器端從 "use client" 檔拿常數
 
 **[根因]** `components/portal/ToolCard.tsx`（由 `app/portal/launcher/page.tsx` 在伺服器畫）從 "use client" 的 `BlockedShown.tsx` 取 `BLOCKED_CODES`；伺服器 import client 模組的值得到的是 client reference 代理，`.has` 丟錯（正式站 digest 3815682731）。自 U23 起就壞，單元測試不經 RSC 邊界所以沒抓到。同類：`app/PlatformFrame.tsx` 從 "use client" 的 `use-client-context.ts` 取 `STAFF_HOST_KEY`。

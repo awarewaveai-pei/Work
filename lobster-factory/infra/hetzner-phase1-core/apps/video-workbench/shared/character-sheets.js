@@ -1,4 +1,4 @@
-// Card W20 (ROADMAP B1): a character's 三視圖 (front / side / back, full body) and 表情表 (three bust expressions), both
+// Card W20 (ROADMAP B1): a character's 三視圖 (front / side / back, full body) and 表情表 (six bust expressions, 2 rows of 3), both
 // drawn from the main picture. Pure, no DOM; browser global `CharacterSheets`, require() in Node (tests/w20-character-sheets.cjs).
 // Stored on the character as `sheets: { turnaround?: url, expressions?: url }`; every sheet url is also in `references`
 // (the paths that read references keep seeing it). Invariant: sheets ⊆ references -- `reconcile` drops a sheet whose url
@@ -7,12 +7,12 @@
   const KINDS = ["turnaround", "expressions"];
   const LABELS = { turnaround: "三視圖", expressions: "表情表" };
   const MAX_REFS = 8;
-  const EXPRESSIONS = ["平靜", "開心", "驚訝"];
+  const EXPRESSIONS = ["平靜", "開心", "驚訝", "難過", "生氣", "害怕"];   // operator 2026-12-04: 6, not 3
   const LINES = {
     turnaround: () =>
       "角色三視圖：同一個角色的正面、側面、背面三個全身站姿，由左至右並排，三者身高比例一致。純白背景（白底），沒有任何文字、標註、場景或背景物件。",
     expressions: (list) =>
-      `角色表情表：同一個角色的三種表情胸上特寫，由左至右並排：${list.join("、")}。純白背景（白底），沒有任何文字、標註、場景或背景物件。`,
+      `角色表情表：同一個角色的${list.length}種表情胸上特寫，排成兩排、每排三格，依序由左至右、由上而下：${list.join("、")}。每格大小相同，臉的長相完全一樣，只有表情不同。純白背景（白底），沒有任何文字、標註、場景或背景物件。`,
   };
 
   // The prompt of one sheet: what to draw, the character's own setting, its style (the page's styleText of the

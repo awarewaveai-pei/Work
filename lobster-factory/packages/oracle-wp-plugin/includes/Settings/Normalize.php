@@ -90,6 +90,8 @@ final class Normalize {
 		// A ticked box posts "1"; a stored value comes back as a bool. Anything else is off.
 		$keep                           = $in['fluentform_keep_entries'] ?? false;
 		$out['fluentform_keep_entries'] = $keep === true || $keep === 1 || $keep === '1';
+		$newTab                         = $in['links_new_tab'] ?? false;
+		$out['links_new_tab']           = $newTab === true || $newTab === 1 || $newTab === '1';
 
 		$turnstileRaw              = self::scalar( $in['turnstile_site_key'] ?? '' );
 		$out['turnstile_site_key'] = self::turnstileKey( $turnstileRaw );
