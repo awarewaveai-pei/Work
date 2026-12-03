@@ -67,6 +67,8 @@ export function engineError(code) {
 export function childEnv(env) {
   const out = codexChildEnv(env);
   for (const k of Object.keys(out)) if (k.toUpperCase() === "LAPTOP_VIDEO_SECRET") delete out[k];
+  // wsl.exe passes only names listed in WSLENV: without this, VIDEO_ENGINE=gguf (the engine rollback) set on Windows never reaches clip.sh
+  if (out.VIDEO_ENGINE) out.WSLENV = [...(out.WSLENV ?? "").split(":").filter((n) => n && n !== "VIDEO_ENGINE"), "VIDEO_ENGINE"].join(":");
   return out;
 }
 

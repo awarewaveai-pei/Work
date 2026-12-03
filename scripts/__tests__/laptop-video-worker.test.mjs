@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFil
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { DEFAULT_ENGINE, createWorker, toWslPath } from "../laptop-video-worker.mjs";
+import { DEFAULT_ENGINE, childEnv, createWorker, toWslPath } from "../laptop-video-worker.mjs";
 
 const SECRET = "made-up-laptop-secret-000";
 const root = mkdtempSync(path.join(tmpdir(), "l2-worker-test-"));
@@ -157,4 +157,12 @@ test("complete answers 409 stale_lease → no retry, temp folder removed, worker
 test("default engine = clip.sh beside the worker file (same checkout, one version)", () => {
   const here = path.dirname(fileURLToPath(import.meta.url));
   assert.equal(DEFAULT_ENGINE.at(-1), toWslPath(path.join(here, "..", "local-video-engine", "clip.sh")));
+});
+
+test("VIDEO_ENGINE set on Windows is listed in WSLENV so wsl.exe passes it to clip.sh; secret still dropped", () => {
+  const env = childEnv({ VIDEO_ENGINE: "gguf", WSLENV: "FOO/u:VIDEO_ENGINE", LAPTOP_VIDEO_SECRET: SECRET });
+  assert.equal(env.WSLENV, "FOO/u:VIDEO_ENGINE");
+  assert.equal(env.LAPTOP_VIDEO_SECRET, undefined);
+  assert.equal(childEnv({ VIDEO_ENGINE: "gguf" }).WSLENV, "VIDEO_ENGINE");
+  assert.equal(childEnv({}).WSLENV, undefined);
 });

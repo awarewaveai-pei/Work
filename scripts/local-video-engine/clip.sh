@@ -10,7 +10,10 @@ set -u
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOCK="${GPU_LOCK:-/run/lock/gpu.lock}"; OWNER="${GPU_OWNER:-/run/lock/gpu.owner}"
 COMFY_DIR="${COMFY_DIR:-$HOME/ComfyUI}"
-VENV="${COMFY_VENV:-$HOME/venv-comfy}"
+# fast = NVFP4 + SageAttention, needs the CUDA 13 venv; gguf = original Q4_K_M, the rollback (VIDEO_ENGINE=gguf)
+ENGINE="${VIDEO_ENGINE:-fast}"
+case "$ENGINE" in fast) DEF_VENV="$HOME/venv-comfy-cu130";; gguf) DEF_VENV="$HOME/venv-comfy";; *) echo "bad VIDEO_ENGINE: $ENGINE" >&2; exit 2;; esac
+VENV="${COMFY_VENV:-$DEF_VENV}"
 PORT="${COMFY_PORT:-8188}"
 START="" END="" PF="" SEC="" OUT="" CANCEL=0
 while [ $# -gt 0 ]; do
@@ -55,7 +58,7 @@ SRV=$!
 until curl -s -o /dev/null "http://127.0.0.1:$PORT/system_stats"; do
   sleep 2; kill -0 "$SRV" 2>/dev/null || { echo "comfy server died at start" >&2; exit 1; }
 done
-ARGS=(--start "$START" --prompt-file "$PF" --out-dir "$WORK/out")
+ARGS=(--start "$START" --prompt-file "$PF" --out-dir "$WORK/out" --engine "$ENGINE")
 [ -n "$END" ] && ARGS+=(--end "$END")
 COMFY_BASE="http://127.0.0.1:$PORT" python "$HERE/flf.py" "${ARGS[@]}" > "$WORK/flf.out" &
 FP=$!

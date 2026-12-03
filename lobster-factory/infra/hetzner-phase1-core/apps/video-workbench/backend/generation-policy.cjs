@@ -31,8 +31,8 @@ const VIDEO_NOTES = Object.freeze({
   "gemini-omni-1.2-flash": "預設。真人風最好，影片自帶現場聲音（關不掉），有聲音的模型裡最便宜。剪紙等插畫風會變得比較柔和。會自己分成幾個鏡頭；要一個鏡頭拍到底，請在描述寫「一鏡到底，不要切鏡頭」。",
   "seedance-2-0-mini": "有聲音，也可以把聲音選「靜音」關掉（要配自己的旁白或音樂時用）。插畫風（例如剪紙）最照角色圖的畫風，人物前後一致。最多放 9 張角色圖。不接受看起來像真人的角色圖；真人請用 Gemini Omni 或 Kling。",
   "kling-v4-flash": "有聲音（關不掉）。人物前後一致、動作最自然；畫風偏一般動畫，不照剪紙。最多放 10 張角色圖。真人可以，但開頭會照抄角色圖的姿勢。",
-  "laptop-wan22-i2v": "免費（NT$0），只限本人。筆電要開著，一段 5 秒約 9 分鐘。照片當第一格動起來，無聲。",
-  "laptop-wan22-flf": "免費（NT$0），只限本人。筆電要開著，一段 5 秒約 9 分鐘。給第一格和最後一格，中間補動作，無聲。",
+  "laptop-wan22-i2v": "免費（NT$0），只限本人。筆電要開著，一段 5 秒約 3 分鐘。照片當第一格動起來，無聲。",
+  "laptop-wan22-flf": "免費（NT$0），只限本人。筆電要開著，一段 5 秒約 3 分鐘。給第一格和最後一格，中間補動作，無聲。",
 });
 // One line per model under its 破框貼文動畫 button (operator 2026-11-30: 破框要說明特色). From the 2026-11-15/30 breakout runs
 // (next-admin MeasuredRuns.tsx breakout-video). Shown instead of VIDEO_NOTES on that page only.

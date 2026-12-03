@@ -1,6 +1,6 @@
 """Wan 2.2 clip via a running ComfyUI (API at $COMFY_BASE, default 127.0.0.1:8188).
 
-python flf.py --start A.png [--end B.png] --prompt-file P.txt --out-dir DIR [--w 832 --h 480 --len 81]
+python flf.py --start A.png [--end B.png] --prompt-file P.txt --out-dir DIR [--engine fast|gguf] [--w 832 --h 480 --len 81]
 With --end: first-last-frame (WanFirstLastFrameToVideo), output len-1 = 80 frames. Without: image-to-video (WanImageToVideo).
 Prints one JSON line {status, seconds_sampling, file}; exit 0 ok, 3 out of memory / server gone, 1 other.
 """
@@ -22,6 +22,27 @@ def upload(path):
     return json.load(urllib.request.urlopen(req))["name"]
 
 
+def models(engine, q):
+    """Nodes 1-4: the two Wan 2.2 experts ending at 3 (high) / 4 (low), fed to ModelSamplingSD3 5/6.
+    fast (needs ~/venv-comfy-cu130): NVFP4 sparse weights (4-step distilled, no lightx2v LoRA) + SageAttention int8,
+    measured 154-167 s vs 656-664 s per 81-frame clip, same quality (agency-os/handoffs/2026-12-02-local-video-speedup).
+    gguf: the original Q4_K_M + lightx2v LoRA, runs in ~/venv-comfy; the rollback."""
+    if engine == "fast":
+        sage = {"sage_attention": "sageattn_qk_int8_pv_fp16_cuda", "allow_compile": False}
+        return {
+            "1": {"class_type": "UNETLoader", "inputs": {"unet_name": "Wan2.2-I2V-A14B_NVFP4_Sparse_high_comfy.safetensors", "weight_dtype": "default"}},
+            "2": {"class_type": "UNETLoader", "inputs": {"unet_name": "Wan2.2-I2V-A14B_NVFP4_Sparse_low_comfy.safetensors", "weight_dtype": "default"}},
+            "3": {"class_type": "PathchSageAttentionKJ", "inputs": {"model": ["1", 0], **sage}},
+            "4": {"class_type": "PathchSageAttentionKJ", "inputs": {"model": ["2", 0], **sage}},
+        }
+    return {
+        "1": {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": f"Wan2.2-I2V-A14B-HighNoise-{q}.gguf"}},
+        "2": {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": f"Wan2.2-I2V-A14B-LowNoise-{q}.gguf"}},
+        "3": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["1", 0], "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors", "strength_model": 1.0}},
+        "4": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["2", 0], "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors", "strength_model": 1.0}},
+    }
+
+
 def graph(a, start, end):
     q = a.quant
     common = {"positive": ["8", 0], "negative": ["9", 0], "vae": ["10", 0], "start_image": ["11", 0],
@@ -30,11 +51,7 @@ def graph(a, start, end):
         cond = {"class_type": "WanFirstLastFrameToVideo", "inputs": {**common, "end_image": ["12", 0]}}
     else:
         cond = {"class_type": "WanImageToVideo", "inputs": common}
-    g = {
-        "1": {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": f"Wan2.2-I2V-A14B-HighNoise-{q}.gguf"}},
-        "2": {"class_type": "UnetLoaderGGUF", "inputs": {"unet_name": f"Wan2.2-I2V-A14B-LowNoise-{q}.gguf"}},
-        "3": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["1", 0], "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors", "strength_model": 1.0}},
-        "4": {"class_type": "LoraLoaderModelOnly", "inputs": {"model": ["2", 0], "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors", "strength_model": 1.0}},
+    g = {**models(a.engine, q),
         "5": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["3", 0], "shift": 5.0}},
         "6": {"class_type": "ModelSamplingSD3", "inputs": {"model": ["4", 0], "shift": 5.0}},
         "7": {"class_type": "CLIPLoader", "inputs": {"clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors", "type": "wan", "device": "default"}},
@@ -69,6 +86,7 @@ def main():
     p.add_argument("--w", type=int, default=832); p.add_argument("--h", type=int, default=480)
     p.add_argument("--len", type=int, default=81); p.add_argument("--seed", type=int, default=42)
     p.add_argument("--quant", default="Q4_K_M")
+    p.add_argument("--engine", choices=["fast", "gguf"], default="fast")
     a = p.parse_args()
     a.prompt = open(a.prompt_file, encoding="utf-8").read().strip()
     t0 = time.time()

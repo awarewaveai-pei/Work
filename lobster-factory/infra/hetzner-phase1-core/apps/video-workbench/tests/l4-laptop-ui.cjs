@@ -18,7 +18,7 @@ const laptopRows = (who) => policy.videoModels(env, who).filter((m) => m.provide
   assert.deepEqual(rows.map((m) => m.id), ["laptop-wan22-i2v", "laptop-wan22-flf"]);
   for (const m of rows) {
     assert.equal(m.usdPerSec, 0, m.id);
-    assert.match(m.note, /筆電要開著，一段 5 秒約 9 分鐘/);
+    assert.match(m.note, /筆電要開著，一段 5 秒約 3 分鐘/);
     assert.deepEqual(m.wake, { offline: "筆電離線", label: "啟動筆電", href: "awarewave-codex://start" });
     assert.equal(m.available, false, "no heartbeat yet = asleep");
   }
