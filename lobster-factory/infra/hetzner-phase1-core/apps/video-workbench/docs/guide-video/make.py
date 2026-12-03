@@ -1,8 +1,10 @@
-# Source of assets/guides/workflow-2026-12-03.mp4 (使用教學, pages/guide.html; DISPATCH 批 9 G1).
+# Source of the 使用教學 videos (assets/guides/workflow-*.mp4 = `python make.py`, features-*.mp4 = `python make.py slides_full`; DISPATCH 批 9 G1／G3).
 # Screenshots: taken by the supervisor session on the live video.aware-wave.com, project 「實測｜深夜的塔羅牌」,
-#   2026-12-03; kept outside the repo (put them as shots/01.png ... next to this file to rebuild). Writes chapters.json
-#   here (not committed); then run make-page.py <guide mp4> to copy both into assets/guides/ and rewrite pages/guide.html
-#   (tests/g1-guide.cjs checks page == assets/guides/chapters.json). Prices spoken/shown in the video are that day's; the page captions point at the buttons.
+#   2026-12-03/04; kept outside the repo (shots/NN.png and shots/PNN.png next to this file to rebuild). Writes
+#   chapters.json / guide-full-chapters.json here (not committed); compress to guide-small.mp4 / guide-full-small.mp4
+#   (ffmpeg -crf 28 -movflags +faststart), then `python make-page.py <this folder>` copies both into assets/guides/ and
+#   rewrites pages/guide.html (tests/g1-guide.cjs checks each tab == its chapter list). Prices spoken/shown in the
+#   videos are that day's; the page captions point at the buttons.
 # TODO: once 筆電本機生圖 (L9) is live, re-shoot sections 06 and 07 (生成畫面／讓這鏡動起來) -- their screenshots and
 #   prices show the cloud route only.
 # 影片工作台教學片：截圖 + 字幕條 + Edge 旁白 → guide.mp4（1920x1080）。python make.py
