@@ -69,9 +69,10 @@ export const PROGRESS = {
   W7: 'doing',
   U20: 'done',
   U33: 'done',
-  U29: 'review',
+  U29: 'done',
 };
 export const COMMITS = {
+  U29: '78d59b01c',
   U33: '84b12ce03',
   U20: '131df4e25',
   M7: '3f997e030',
@@ -389,7 +390,7 @@ export const RISKS = [
   { card: 'U20', said: 'Codex 做（fb298449b，不吃 Claude 額度）：member_favorites（RLS 開、無 policy、只 service_role）、portal API、ToolCard ★、工作台收藏區；擁有權守衛突變紅→綠。上線前若沒套表，工作台會顯示「讀不到收藏」。', handling: '操作者 2026-11-30「可以」：0186 已套正式庫，同時併 main（03:00 上線）。' },
   { card: 'U34', said: 'U31（>30 卡才需要，現 11 產品）、U32（≥300 卡＋無結果率門檻）條件未達；U34 方案分級：操作者 2026-11-30「都用買點數的比較單純」。', handling: '不做：U31、U32 等條件成立；U34 取消，改做「通用點數＋註冊送 50 點」。' },
   { card: 'U33', said: '操作者 2026-11-30「所有工具加入會員可以給點數試用」「都用買點數的比較單純」。查到不用寫程式：點數包可帶多個方案（ProductFields.php:54-68，billing 收 1–20 個 plan_keys，0175:114-125），註冊禮走同一條付款路且不受付款名單限制（PaymentEvents.php:61-62）。', handling: '已設定正式站：私人商品 127「註冊禮：試用點數 50 點」＝五個點數方案（content／social／studio／tarot／video）＋50 點，aware_wave_welcome_product_id=127。TEST user 9 實測：錢包 0→50、五個產品都開通。只對之後確認信箱的會員生效（Soulful 已確認過，不會補送）。' },
-  { card: 'U29', said: 'Codex 做（1af2d7e6a）：catalog.json → pages.json → write-pages.php（BlockLibrary composePage＋KadenceValidator，只動帶 _aw_public_pages 的頁，新頁一律草稿，可 rollback）。分類頁放 /tools/category/<分類>/，避免與產品頁撞名。', handling: '2026-12-03 已在 aware-wave.com 寫入：全部工具、分類、產品介紹共 16 頁草稿。待操作者在後台看過後決定發佈；首頁未動。' },
+  { card: 'U29', said: 'Codex 做（1af2d7e6a）：catalog.json → pages.json → write-pages.php（BlockLibrary composePage＋KadenceValidator，只動帶 _aw_public_pages 的頁，新頁一律草稿，可 rollback）。分類頁放 /tools/category/<分類>/，避免與產品頁撞名。', handling: '2026-12-03 已在 aware-wave.com 寫入：全部工具、分類、產品介紹共 16 頁草稿。操作者 2026-12-03「直接公開」：16 頁已發佈，/tools/、產品頁、分類頁皆 200；首頁未動，主選單尚未加「工具」連結。' },
   { card: 'M7', said: '邀請是伺服器端代做，紀錄上的身分是「管理員（監工代做）」，沒有員工帳號。', handling: '記下：這次是操作者同意後由監工代做。' },
 ];
 
