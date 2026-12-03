@@ -16,7 +16,9 @@ import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { childEnv as codexChildEnv } from "./codex-image-worker.mjs";
+import { childEnv as codexChildEnv, toWslPath } from "./codex-image-worker.mjs";
+
+export { toWslPath };
 
 // The engine beside this file: a worker run from any checkout runs that same checkout's engine (one version, PLAN I4).
 export const DEFAULT_ENGINE = ["wsl", "-d", "Ubuntu", "--", "bash",
@@ -32,12 +34,6 @@ export function parseEngine(value) {
   if (!text) return DEFAULT_ENGINE;
   if (text.startsWith("[")) return JSON.parse(text);
   return text.split(/\s+/);
-}
-
-/** C:\Users\x\a.png → /mnt/c/Users/x/a.png, for an engine that runs inside WSL. */
-export function toWslPath(p) {
-  const m = /^([A-Za-z]):[\\/](.*)$/.exec(p);
-  return m ? `/mnt/${m[1].toLowerCase()}/${m[2].replace(/\\/g, "/")}` : p.replace(/\\/g, "/");
 }
 
 const isWsl = (engine) => /^wsl(\.exe)?$/i.test(path.basename(engine[0] ?? ""));

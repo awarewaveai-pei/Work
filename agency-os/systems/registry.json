@@ -683,6 +683,8 @@
         "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app/api/tools/script-forge/",
         "scripts/filmcraft-pro/",
         "scripts/effectcraft-pro/",
+        "scripts/laptop-video-worker.mjs",
+        "scripts/__tests__/laptop-video-worker.test.mjs",
         "agency-os/docs/video_generator/",
         "lobster-factory/scripts/script_forge_video.jsx",
         "lobster-factory/infra/hetzner-phase1-core/scripts/reconcile-videos.sh",
@@ -4223,6 +4225,7 @@
         "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib/tarot/__tests__/sub-lanes.test.ts",
         "scripts/codex-image-worker.mjs",
         "scripts/__tests__/codex-image-worker.test.mjs",
+        "scripts/local-image-engine/",
         "agency-os/handoffs/2026-11-22-subscription-ai-channel/"
       ],
       "phases": [
