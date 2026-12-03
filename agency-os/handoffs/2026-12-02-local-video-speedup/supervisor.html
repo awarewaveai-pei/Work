@@ -84,14 +84,14 @@ ol.res dd.v{color:var(--done)}
 <aside><div class="in">
   <h1>本機免費 AI 監工台</h1>
   <p class="upd">更新於 <span data-computed>2026-12-03</span></p>
-  <div class="bar" data-computed><i class="d" style="width:34.78260869565217%"></i><i class="g" style="width:0%"></i></div>
-  <nav><a href="#now"><span>現況</span><small></small></a><a href="#tools"><span>每一類用什麼</span><small><span data-computed>7</span> 類</small></a><a href="#results"><span>測試結果</span><small><span data-computed>10</span> 列</small></a><a href="#steps"><span>測試順序</span><small><span data-computed>8</span>／<span data-computed>23</span> 完成</small></a><a href="#risks"><span>工人回報的風險</span><small><span data-computed>20</span> 條</small></a><a href="#license"><span>商用授權</span><small></small></a><a href="#safe"><span>怎麼還原</span><small></small></a><a href="#open"><span>要你做的事</span><small><span data-computed>5</span> 件</small></a><a href="#paths"><span>檔案</span><small></small></a></nav>
+  <div class="bar" data-computed><i class="d" style="width:54.166666666666664%"></i><i class="g" style="width:0%"></i></div>
+  <nav><a href="#now"><span>現況</span><small></small></a><a href="#tools"><span>每一類用什麼</span><small><span data-computed>7</span> 類</small></a><a href="#results"><span>測試結果</span><small><span data-computed>15</span> 列</small></a><a href="#steps"><span>測試順序</span><small><span data-computed>13</span>／<span data-computed>24</span> 完成</small></a><a href="#risks"><span>工人回報的風險</span><small><span data-computed>20</span> 條</small></a><a href="#license"><span>商用授權</span><small></small></a><a href="#safe"><span>怎麼還原</span><small></small></a><a href="#open"><span>要你做的事</span><small><span data-computed>5</span> 件</small></a><a href="#paths"><span>檔案</span><small></small></a></nav>
 </div></aside>
 <main>
-<p class="sub">目標：在筆電上免費生成圖片、影片、文字、語音、音樂，能用本機就用本機，訂閱補上本機做不好的。顯卡只有一張，共 <span data-computed>23</span> 項測試一次只跑一項；每項量改之前和改之後，沒變好就退回。</p>
-<section id="now"><h2>現況</h2><p class="lead">現在真的是什麼樣子。</p><ul class="yn"><li class="yes"><b>是</b><span>顯卡可以拿來測試。<small>3 分鐘影片 2026-12-02 19:11 手動停在第 23 段，前 23 段已接成「橘貓的一個下午_前23段.mp4」。B0 已量完。</small></span></li><li class="yes"><b>是</b><span>全部測試用的模型已同意下載（S4–S7 與 127 GB 清單）。<small>你 2026-12-02、12-03 同意。輕量 VAE、NVFP4 high 已核對 sha256。2026-12-03 起改用 hf download（多段平行，約 1.8 MB/s；單線 curl 只有約 0.1 MB/s），NVFP4 low 和 127 GB 清單下載中，每個檔對上 sha256 才改正式檔名。</small></span></li><li class="yes"><b>是</b><span>Ubuntu 在 D 槽，正式影片用的模型在 Ubuntu 自己的硬碟。<small>S2 完成 2026-12-02：C 槽剩餘 24 → 80 GB；一段影片約 660 → 428 秒。</small></span></li><li class="yes"><b>是</b><span>顯卡共用規則。<small>所有用顯卡的工作先拿 WSL 裡的 /run/lock/gpu.lock（flock）；程式結束時自動放開，不會殘留。影片工作台的 clip.sh 也用同一把。</small></span></li><li class="yes"><b>是</b><span>本機能生影片。<small>WSL 裡的 ComfyUI＋Wan 2.2 14B，首尾幀 832×480，5 秒一段：加速前約 11 分鐘（664 秒），S7 定案後約 2.5 分鐘（154–167 秒）。</small></span></li><li class="yes"><b>是</b><span>影片加速 S2–S7 做完。<small>採用：模型放 Ubuntu 硬碟、ComfyUI 常駐、CUDA 13 新環境、SageAttention、NVFP4 主模型。不採用：輕量 VAE（畫質變軟偏色）。S1 散熱要你在場。指令已交影片工作台（L8）。</small></span></li><li class="no"><b>還沒</b><span>本機能生圖片。<small>關鍵畫面目前用 Codex 訂閱（一張約 45 秒、約 0.5% 的 5 小時額度）。本機模型還沒裝。</small></span></li><li class="no"><b>還沒</b><span>本機能生文字。<small>Ollama 已裝好，但還沒下載模型，也沒測過會不會被「智慧型應用程式控制」擋。平常寫字用 Claude／ChatGPT 訂閱。</small></span></li><li class="yes"><b>是</b><span>本機能語音轉文字。<small>會議服務已經有 faster-whisper，不用另外裝。</small></span></li><li class="no"><b>還沒</b><span>本機能生語音、音樂。<small>還沒裝。</small></span></li><li class="yes"><b>是</b><span>加速用的模型檔確認存在。<small>Hugging Face 查證：NVFP4 版 Wan 2.2 I2V high／low 各 8.38 GB；輕量 VAE lighttaew2_1 45 MB。</small></span></li></ul></section>
+<p class="sub">目標：在筆電上免費生成圖片、影片、文字、語音、音樂，能用本機就用本機，訂閱補上本機做不好的。顯卡只有一張，共 <span data-computed>24</span> 項測試一次只跑一項；每項量改之前和改之後，沒變好就退回。</p>
+<section id="now"><h2>現況</h2><p class="lead">現在真的是什麼樣子。</p><ul class="yn"><li class="yes"><b>是</b><span>顯卡可以拿來測試。<small>3 分鐘影片 2026-12-02 19:11 手動停在第 23 段，前 23 段已接成「橘貓的一個下午_前23段.mp4」。B0 已量完。</small></span></li><li class="yes"><b>是</b><span>全部測試用的模型已同意下載（S4–S7 與 127 GB 清單）。<small>你 2026-12-02、12-03 同意。輕量 VAE、NVFP4 high 已核對 sha256。2026-12-03 起改用 hf download（多段平行，約 1.8 MB/s；單線 curl 只有約 0.1 MB/s），NVFP4 low 和 127 GB 清單下載中，每個檔對上 sha256 才改正式檔名。</small></span></li><li class="yes"><b>是</b><span>Ubuntu 在 D 槽，正式影片用的模型在 Ubuntu 自己的硬碟。<small>S2 完成 2026-12-02：C 槽剩餘 24 → 80 GB；一段影片約 660 → 428 秒。</small></span></li><li class="yes"><b>是</b><span>顯卡共用規則。<small>所有用顯卡的工作先拿 WSL 裡的 /run/lock/gpu.lock（flock）；程式結束時自動放開，不會殘留。影片工作台的 clip.sh 也用同一把。</small></span></li><li class="yes"><b>是</b><span>本機能生影片。<small>WSL 裡的 ComfyUI＋Wan 2.2 14B，首尾幀 832×480，5 秒一段：加速前約 11 分鐘（664 秒），S7 定案後約 2.5 分鐘（154–167 秒）。</small></span></li><li class="yes"><b>是</b><span>影片加速 S2–S7 做完。<small>採用：模型放 Ubuntu 硬碟、ComfyUI 常駐、CUDA 13 新環境、SageAttention、NVFP4 主模型。不採用：輕量 VAE（畫質變軟偏色）。S1 散熱要你在場。指令已交影片工作台（L8）。</small></span></li><li class="yes"><b>是</b><span>本機能生圖片。<small>2026-12-03 測完三種：文字生圖 klein 9–15 秒；參考圖生圖 Qwen-Image-Edit 75–141 秒（草稿 klein 21–33 秒）；人像不變 klein 15–30 秒（1344×768）。影片工作台接入中（L9）。</small></span></li><li class="no"><b>還沒</b><span>本機能生文字。<small>Ollama 已裝好，但還沒下載模型，也沒測過會不會被「智慧型應用程式控制」擋。平常寫字用 Claude／ChatGPT 訂閱。</small></span></li><li class="yes"><b>是</b><span>本機能語音轉文字。<small>會議服務已經有 faster-whisper，不用另外裝。</small></span></li><li class="no"><b>還沒</b><span>本機能生語音、音樂。<small>還沒裝。</small></span></li><li class="yes"><b>是</b><span>加速用的模型檔確認存在。<small>Hugging Face 查證：NVFP4 版 Wan 2.2 I2V high／low 各 8.38 GB；輕量 VAE lighttaew2_1 45 MB。</small></span></li></ul></section>
 
-<section id="tools"><h2>每一類用什麼</h2><p class="lead">目前的決定。測試結果出來後再改。</p><ul class="yn rules"><li><b>圖片</b><span>關鍵畫面先用 Codex 訂閱。本機候選：Qwen-Image-Edit 2511（多張參考圖保持角色）、Z-Image Turbo、FLUX.2 klein 4B；圖裡要中文字用 Qwen-Image 2512。比完再決定主力。<small>SD 1.5、SDXL Lightning 已淘汰；FLUX.1 Dev 不能商用。</small></span></li><li><b>影片</b><span>本機 Wan 2.2 I2V 14B（現在用的），加速後再比 SVI 接片和首尾幀。只有要 1080p、對嘴或趕時間，才按段租雲端顯卡。<small>AnimateDiff、SVD、Wan 2.1 1.3B 都比現在用的差。</small></span></li><li><b>文字</b><span>主力是 Claude／ChatGPT 訂閱。本機 Ollama＋qwen3.5:9b 只當離線備援。<small>LM Studio、Jan、Open WebUI 不必裝。</small></span></li><li><b>語音合成</b><span>本機 Qwen3-TTS 或 CosyVoice 3，中文比較好。<small>Kokoro 中文弱。聲音複製只用自己或對方同意的聲音。</small></span></li><li><b>語音轉文字</b><span>用會議服務已有的 faster-whisper。<small>不必另裝 Buzz。</small></span></li><li><b>音樂</b><span>本機 ACE-Step 1.5，顯示記憶體不到 4 GB 就能跑。<small>MusicGen 的模型檔不能商用。</small></span></li><li><b>電費</b><span>滿載約 NT$0.6–0.9／小時。例：3 分鐘影片約 5.4 小時，電費約 NT$5。<small>真正的成本是等待時間、硬碟空間，以及跑的時候顯卡不能做別的事。</small></span></li></ul></section>
+<section id="tools"><h2>每一類用什麼</h2><p class="lead">目前的決定。測試結果出來後再改。</p><ul class="yn rules"><li><b>圖片</b><span>本機三種模式：文字生圖用 FLUX.2 klein 4B；參考圖生圖用 Qwen-Image-Edit 2511（要快用 klein）；人像不變用 klein。圖裡要中文字用 Qwen-Image 2512（I2 實測三張全對，klein 全錯）。Codex 訂閱留作對照和本機做不好的。<small>Z-Image Turbo 當文字生圖備用。SD 1.5、SDXL Lightning 已淘汰；FLUX.1 Dev 不能商用。</small></span></li><li><b>影片</b><span>本機 Wan 2.2 I2V 14B（現在用的），加速後再比 SVI 接片和首尾幀。只有要 1080p、對嘴或趕時間，才按段租雲端顯卡。<small>AnimateDiff、SVD、Wan 2.1 1.3B 都比現在用的差。</small></span></li><li><b>文字</b><span>主力是 Claude／ChatGPT 訂閱。本機 Ollama＋qwen3.5:9b 只當離線備援。<small>LM Studio、Jan、Open WebUI 不必裝。</small></span></li><li><b>語音合成</b><span>本機 Qwen3-TTS 或 CosyVoice 3，中文比較好。<small>Kokoro 中文弱。聲音複製只用自己或對方同意的聲音。</small></span></li><li><b>語音轉文字</b><span>用會議服務已有的 faster-whisper。<small>不必另裝 Buzz。</small></span></li><li><b>音樂</b><span>本機 ACE-Step 1.5，顯示記憶體不到 4 GB 就能跑。<small>MusicGen 的模型檔不能商用。</small></span></li><li><b>電費</b><span>滿載約 NT$0.6–0.9／小時。例：3 分鐘影片約 5.4 小時，電費約 NT$5。<small>真正的成本是等待時間、硬碟空間，以及跑的時候顯卡不能做別的事。</small></span></li></ul></section>
 
 <section id="results"><h2>測試結果</h2><p class="lead">每做完一項就填一列：改之前、改之後、畫質、決定。</p><ol class="res"><li><p class="h"><a href="#R1">R1</a>後面各項測試的流程檔與下載清單</p><dl>
     <dt>改之前</dt><dd>沒有</dd>
@@ -133,7 +133,27 @@ ol.res dd.v{color:var(--done)}
     <dt>改之前</dt><dd>S6：總 367、327 秒；生成 226、234 秒</dd>
     <dt>改之後</dt><dd>總 167、154 秒；生成 93、107 秒；其餘 64、47 秒</dd>
     <dt>品質</dt><dd>畫質同等級，沒有糊或黑；中段鏡頭位置與 S6 不同、首尾一致；對照圖 D:\AI\bench\results\cmp-S6-S7-small.jpg</dd>
-    <dt>決定</dt><dd class="v">採用，定案為正式引擎。B0 664 秒 → 154–167 秒，約快 4 倍。指令已交影片工作台（L8）：ComfyUI 用 venv-comfy-cu130 啟動，flf.py 加 --patch S6-sage.json --patch S7-nvfp4.json。</dd></dl></li></ol></section>
+    <dt>決定</dt><dd class="v">採用，定案為正式引擎。B0 664 秒 → 154–167 秒，約快 4 倍。指令已交影片工作台（L8）：ComfyUI 用 venv-comfy-cu130 啟動，flf.py 加 --patch S6-sage.json --patch S7-nvfp4.json。</dd></dl></li><li><p class="h"><a href="#I1">I1</a>文字生圖：Z-Image Turbo（NVFP4）和 FLUX.2 klein 4B，同三句提示詞，832×480 和 1344×768 各一輪</p><dl>
+    <dt>改之前</dt><dd>本機沒有；Codex 一張約 45 秒</dd>
+    <dt>改之後</dt><dd>1344×768：Z-Image 15.0、11.9、9.0 秒，klein 15.0、12.2、9.0 秒（第一張含載入）；832×480 兩個都 6–15 秒</dd>
+    <dt>品質</dt><dd>兩個都清楚。Z-Image 毛的細節略好；klein 比較照提示詞（例如「傍晚檯燈」）。對照圖 D:\AI\bench\results\cmp-I1-1344.jpg</dd>
+    <dt>決定</dt><dd class="v">主力 klein：速度相同、較聽提示詞，而且和「人像不變」同一個模型，不用換模型。Z-Image 當備用。</dd></dl></li><li><p class="h"><a href="#T3">T3</a>參考圖生圖：兩張貓的關鍵畫面（K01、K04）當參考，提示「同一隻貓睡在沙發上」，1344×768，Qwen-Image-Edit 2511 和 klein 各 3 個 seed</p><dl>
+    <dt>改之前</dt><dd>本機沒有；Codex 一張約 45 秒</dd>
+    <dt>改之後</dt><dd>Qwen：第一張 99–141 秒，之後 75–96 秒；klein：第一張 33 秒，之後 21–24 秒</dd>
+    <dt>品質</dt><dd>兩個都保住貓和房間。Qwen 三張都準確睡在沙發上、三張很一致；klein 有兩張把貓放在腳凳上，一張頭的姿勢怪。對照圖 D:\AI\bench\results\cmp-T3.jpg（第 1 列參考、第 2 列 Qwen、第 3 列 klein）</dd>
+    <dt>決定</dt><dd class="v">主力 Qwen（準、穩）；要快的草稿用 klein。Qwen 會把約 7.5 GB 放到記憶體，做完要呼叫 /free 再跑影片。</dd></dl></li><li><p class="h"><a href="#I4">I4</a>人像不變生圖：先用 Z-Image 生一張虛構人臉（不用真人照片），再當參考生 3 個場景（夜市、辦公室、海邊），1344×768</p><dl>
+    <dt>改之前</dt><dd>本機沒有</dd>
+    <dt>改之後</dt><dd>生臉 18 秒；Qwen 74.8、65.7、60.0 秒；klein 29.9、17.8、15.0 秒</dd>
+    <dt>品質</dt><dd>klein 三個場景都認得出是同一人。Qwen 也像，但辦公室那張出現兩個同樣的女人。對照圖 D:\AI\bench\results\cmp-I4.jpg（上 Qwen、下 klein）</dd>
+    <dt>決定</dt><dd class="v">主力 klein，快約 4 倍。PuLID／InstantID 不需要。三種模式的模型、sha256、流程檔已交影片工作台（L9），在 D:\AI\bench\graphs\。</dd></dl></li><li><p class="h"><a href="#I2">I2</a>圖裡放中文字：招牌「東西方命理」、海報「本機免費 AI 工作室」、繪本封面「橘貓的一個下午」，Qwen-Image 2512 和 klein 各一輪，1344×768</p><dl>
+    <dt>改之前</dt><dd>本機沒有</dd>
+    <dt>改之後</dt><dd>Qwen 2512：96、48、45 秒（第一張含載入）；klein：24、9、9 秒</dd>
+    <dt>品質</dt><dd>Qwen 2512 三張字都對，錯字 0（海報多了一個標點）；klein 三張全是看不懂的字。對照圖 D:\AI\bench\results\cmp-I2.jpg（上 Qwen、下 klein）</dd>
+    <dt>決定</dt><dd class="v">圖裡要有中文字一律用 Qwen-Image 2512，流程檔 graphs\t2i-text-qwen2512.json 已交影片工作台。</dd></dl></li><li><p class="h"><a href="#I3">I3</a>貓的專屬 LoRA 要不要做</p><dl>
+    <dt>改之前</dt><dd>—</dd>
+    <dt>改之後</dt><dd>—</dd>
+    <dt>品質</dt><dd>T3 參考圖生圖三張貓的花紋、臉都和參考一致</dd>
+    <dt>決定</dt><dd class="v">不需要，不做。之後角色跑掉再重開。</dd></dl></li></ol></section>
 
 <section id="steps"><h2>測試順序</h2><p class="lead">先做影片加速（新版 PyTorch 等設定圖片也會用到），再測圖片、影片接法、成片處理，最後是文字、語音、音樂和接上影片工作台。</p><ol class="steps"><li class="step done" id="R1">
     <div class="n">1</div>
@@ -238,48 +258,63 @@ ol.res dd.v{color:var(--done)}
         <p><b>紀錄：</b><code>D:\AI\bench\S7</code></p>
         <p><b>完成於：</b><code>bb4bc93b7e</code></p>
       </details>
-    </div></li><li class="step todo" id="T3">
+    </div></li><li class="step done" id="T3">
     <div class="n">10</div>
     <div class="b">
       <p class="plain">圖片：同提示詞、同一組參考圖，本機生的關鍵畫面跟 Codex 比：角色一不一致、畫質、秒數。</p>
-      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
       <p class="donewhen"><b>完成的樣子：</b>兩邊的關鍵畫面並排放進測試結果，寫出選哪一邊。</p>
       <details><summary>細節：T3 Qwen-Image-Edit 2511 生關鍵畫面</summary>
         <p><b>需先完成：</b><a href="#S7">S7</a>；待決 5</p>
         <p><b>紀錄：</b><code>D:\AI\bench\T3</code></p>
+        <p><b>完成於：</b><code>0e494a94b5</code></p>
       </details>
-    </div></li><li class="step todo" id="I1">
+    </div></li><li class="step done" id="I1">
     <div class="n">11</div>
     <div class="b">
       <p class="plain">圖片：不用參考圖的一般生圖，兩個本機模型跟 Codex 比畫質和秒數，選一個當本機主力。</p>
-      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
       <p class="donewhen"><b>完成的樣子：</b>同一句提示詞三邊並排；寫出每張秒數和選哪一個。</p>
       <details><summary>細節：I1 Z-Image Turbo／FLUX.2 klein 4B 文生圖</summary>
         <p><b>需先完成：</b><a href="#T3">T3</a></p>
         <p><b>紀錄：</b><code>D:\AI\bench\I1</code></p>
+        <p><b>完成於：</b><code>0e494a94b5</code></p>
       </details>
-    </div></li><li class="step todo" id="I2">
+    </div></li><li class="step done" id="I4">
     <div class="n">12</div>
     <div class="b">
-      <p class="plain">圖片：圖裡要放中文字（標題、招牌）時，看 Qwen-Image 2512 的字對不對、清不清楚。</p>
-      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
-      <p class="donewhen"><b>完成的樣子：</b>三種中文字樣張；錯字數和秒數寫進測試結果。</p>
-      <details><summary>細節：I2 Qwen-Image 2512 圖中文字</summary>
+      <p class="plain">圖片：同一個人換場景（夜市、辦公室、海邊），臉要認得出是同一人。測試用 Z-Image 生的虛構人臉，不用真人照片。比 Qwen-Image-Edit 2511 和 FLUX.2 klein 4B；都不像才試 PuLID／InstantID。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>每個候選 3 個場景並排，寫出像不像、秒數、授權。</p>
+      <details><summary>細節：I4 人像不變生圖</summary>
         <p><b>需先完成：</b><a href="#I1">I1</a></p>
-        <p><b>紀錄：</b><code>D:\AI\bench\I2</code></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\I4</code></p>
+        <p><b>完成於：</b><code>0e494a94b5</code></p>
       </details>
-    </div></li><li class="step todo" id="I3">
+    </div></li><li class="step done" id="I2">
     <div class="n">13</div>
     <div class="b">
+      <p class="plain">圖片：圖裡要放中文字（標題、招牌）時，看 Qwen-Image 2512 的字對不對、清不清楚。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>三種中文字樣張；錯字數和秒數寫進測試結果。</p>
+      <details><summary>細節：I2 Qwen-Image 2512 圖中文字</summary>
+        <p><b>需先完成：</b><a href="#I4">I4</a></p>
+        <p><b>紀錄：</b><code>D:\AI\bench\I2</code></p>
+        <p><b>完成於：</b><code>d0aa06c934</code></p>
+      </details>
+    </div></li><li class="step done" id="I3">
+    <div class="n">14</div>
+    <div class="b">
       <p class="plain">圖片：只有 T3 的角色不夠穩才做。用十幾到三十張貓的圖訓練一個小型 LoRA，讓本機生圖時貓自動長得一樣。</p>
-      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
       <p class="donewhen"><b>完成的樣子：</b>T3 夠穩就記下「不需要」並結束；要做的話，同提示詞有 LoRA 和沒有 LoRA 並排。</p>
       <details><summary>細節：I3 貓的專屬 LoRA（視 T3 結果）</summary>
         <p><b>需先完成：</b><a href="#I2">I2</a></p>
         <p><b>紀錄：</b><code>D:\AI\bench\I3</code></p>
+        <p><b>完成於：</b><code>d0aa06c934</code></p>
       </details>
     </div></li><li class="step todo" id="T2">
-    <div class="n">14</div>
+    <div class="n">15</div>
     <div class="b">
       <p class="plain">影片：同場景 15 秒，SVI 從上一段最後幾格往下接，跟現在的首尾幀比。SVI 不能指定結尾畫面，要看接縫改善值不值得；可能的最佳解是兩種混用。</p>
       <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
@@ -289,7 +324,7 @@ ol.res dd.v{color:var(--done)}
         <p><b>紀錄：</b><code>D:\AI\bench\T2</code></p>
       </details>
     </div></li><li class="step todo" id="X1">
-    <div class="n">15</div>
+    <div class="n">16</div>
     <div class="b">
       <p class="plain">影片：稀疏注意力，理論上能再快，但 TurboDiffusion 外掛寫要 12 GB 顯存、沒提首尾幀；Radial Attention 在 480p 沒有資料。跑得動、畫質不變才採用。</p>
       <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
@@ -299,7 +334,7 @@ ol.res dd.v{color:var(--done)}
         <p><b>紀錄：</b><code>D:\AI\bench\X1</code></p>
       </details>
     </div></li><li class="step todo" id="X2">
-    <div class="n">16</div>
+    <div class="n">17</div>
     <div class="b">
       <p class="plain">影片：換模型的對照。LTX-2.3 有官方首尾幀範本、還能同時出聲音，大顯卡上快很多，但寫實動作和手部通常比 Wan 差，8 GB 沒有實測。只試，不換主力。</p>
       <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
@@ -309,7 +344,7 @@ ol.res dd.v{color:var(--done)}
         <p><b>紀錄：</b><code>D:\AI\bench\X2</code></p>
       </details>
     </div></li><li class="step todo" id="P1">
-    <div class="n">17</div>
+    <div class="n">18</div>
     <div class="b">
       <p class="plain">影片：每兩段交接的地方用 Color Match 對齊顏色，減少段與段之間的色差。</p>
       <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
@@ -319,7 +354,7 @@ ol.res dd.v{color:var(--done)}
         <p><b>紀錄：</b><code>D:\AI\bench\P1</code></p>
       </details>
     </div></li><li class="step todo" id="P2">
-    <div class="n">18</div>
+    <div class="n">19</div>
     <div class="b">
       <p class="plain">影片：SeedVR2（3B GGUF、分塊、BlockSwap）和 FlashVSR 各放大一段，比畫質和秒數，選一個做整片。8 GB 全網沒有計時，要自己量。</p>
       <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
@@ -329,7 +364,7 @@ ol.res dd.v{color:var(--done)}
         <p><b>紀錄：</b><code>D:\AI\bench\P2</code></p>
       </details>
     </div></li><li class="step todo" id="P3">
-    <div class="n">19</div>
+    <div class="n">20</div>
     <div class="b">
       <p class="plain">影片：放大之後再補幀，動作更順。</p>
       <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
@@ -339,7 +374,7 @@ ol.res dd.v{color:var(--done)}
         <p><b>紀錄：</b><code>D:\AI\bench\P3</code></p>
       </details>
     </div></li><li class="step todo" id="L1">
-    <div class="n">20</div>
+    <div class="n">21</div>
     <div class="b">
       <p class="plain">文字：Ollama 下載 qwen3.5:9b，先確認會不會被「智慧型應用程式控制」擋，再寫三段繁體中文看品質和速度。</p>
       <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
@@ -349,7 +384,7 @@ ol.res dd.v{color:var(--done)}
         <p><b>紀錄：</b><code>D:\AI\bench\L1</code></p>
       </details>
     </div></li><li class="step todo" id="A1">
-    <div class="n">21</div>
+    <div class="n">22</div>
     <div class="b">
       <p class="plain">語音：Qwen3-TTS 和 CosyVoice 3 各念同一段中文旁白，比自然度和秒數。</p>
       <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
@@ -359,7 +394,7 @@ ol.res dd.v{color:var(--done)}
         <p><b>紀錄：</b><code>D:\AI\bench\A1</code></p>
       </details>
     </div></li><li class="step todo" id="A2">
-    <div class="n">22</div>
+    <div class="n">23</div>
     <div class="b">
       <p class="plain">音樂：ACE-Step 1.5 生一段 30 秒配樂，看能不能直接當影片背景音樂。</p>
       <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">執行：Opus 5.5（本 session）</span></p>
@@ -369,7 +404,7 @@ ol.res dd.v{color:var(--done)}
         <p><b>紀錄：</b><code>D:\AI\bench\A2</code></p>
       </details>
     </div></li><li class="step todo" id="W1">
-    <div class="n">23</div>
+    <div class="n">24</div>
     <div class="b">
       <p class="plain">整合：選定的做法接到 video.aware-wave.com。所有生成工作都從網頁送出、排隊，由筆電工人一件一件做，不用碰 WSL，也不會搶顯卡。</p>
       <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">執行：Opus 5.5（本 session）</span></p>

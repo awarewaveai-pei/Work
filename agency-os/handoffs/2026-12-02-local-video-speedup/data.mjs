@@ -34,7 +34,7 @@ export const NOW = [
   { what: '顯卡共用規則。', state: 'yes', ev: '所有用顯卡的工作先拿 WSL 裡的 /run/lock/gpu.lock（flock）；程式結束時自動放開，不會殘留。影片工作台的 clip.sh 也用同一把。' },
   { what: '本機能生影片。', state: 'yes', ev: 'WSL 裡的 ComfyUI＋Wan 2.2 14B，首尾幀 832×480，5 秒一段：加速前約 11 分鐘（664 秒），S7 定案後約 2.5 分鐘（154–167 秒）。' },
   { what: '影片加速 S2–S7 做完。', state: 'yes', ev: '採用：模型放 Ubuntu 硬碟、ComfyUI 常駐、CUDA 13 新環境、SageAttention、NVFP4 主模型。不採用：輕量 VAE（畫質變軟偏色）。S1 散熱要你在場。指令已交影片工作台（L8）。' },
-  { what: '本機能生圖片。', state: 'no', ev: '關鍵畫面目前用 Codex 訂閱（一張約 45 秒、約 0.5% 的 5 小時額度）。本機模型還沒裝。' },
+  { what: '本機能生圖片。', state: 'yes', ev: '2026-12-03 測完三種：文字生圖 klein 9–15 秒；參考圖生圖 Qwen-Image-Edit 75–141 秒（草稿 klein 21–33 秒）；人像不變 klein 15–30 秒（1344×768）。影片工作台接入中（L9）。' },
   { what: '本機能生文字。', state: 'no', ev: 'Ollama 已裝好，但還沒下載模型，也沒測過會不會被「智慧型應用程式控制」擋。平常寫字用 Claude／ChatGPT 訂閱。' },
   { what: '本機能語音轉文字。', state: 'yes', ev: '會議服務已經有 faster-whisper，不用另外裝。' },
   { what: '本機能生語音、音樂。', state: 'no', ev: '還沒裝。' },
@@ -43,7 +43,7 @@ export const NOW = [
 
 // 每一類的決定（兩個討論 session 的結論）
 export const TOOLS = [
-  { h: '圖片', t: '關鍵畫面先用 Codex 訂閱。本機候選：Qwen-Image-Edit 2511（多張參考圖保持角色）、Z-Image Turbo、FLUX.2 klein 4B；圖裡要中文字用 Qwen-Image 2512。比完再決定主力。', small: 'SD 1.5、SDXL Lightning 已淘汰；FLUX.1 Dev 不能商用。' },
+  { h: '圖片', t: '本機三種模式：文字生圖用 FLUX.2 klein 4B；參考圖生圖用 Qwen-Image-Edit 2511（要快用 klein）；人像不變用 klein。圖裡要中文字用 Qwen-Image 2512（I2 實測三張全對，klein 全錯）。Codex 訂閱留作對照和本機做不好的。', small: 'Z-Image Turbo 當文字生圖備用。SD 1.5、SDXL Lightning 已淘汰；FLUX.1 Dev 不能商用。' },
   { h: '影片', t: '本機 Wan 2.2 I2V 14B（現在用的），加速後再比 SVI 接片和首尾幀。只有要 1080p、對嘴或趕時間，才按段租雲端顯卡。', small: 'AnimateDiff、SVD、Wan 2.1 1.3B 都比現在用的差。' },
   { h: '文字', t: '主力是 Claude／ChatGPT 訂閱。本機 Ollama＋qwen3.5:9b 只當離線備援。', small: 'LM Studio、Jan、Open WebUI 不必裝。' },
   { h: '語音合成', t: '本機 Qwen3-TTS 或 CosyVoice 3，中文比較好。', small: 'Kokoro 中文弱。聲音複製只用自己或對方同意的聲音。' },
@@ -70,6 +70,11 @@ export const RESULTS = [
   { code: 'S5', what: 'CUDA 13 版 PyTorch 新環境 venv-comfy-cu130（在 S3 上、原 VAE，跑兩次）', before: 'S3：總約 357 秒；生成約 277 秒；其餘 72–81 秒', after: '總 359、347 秒；生成 265、264 秒；其餘 85、83 秒；最高溫 87°C', quality: '同 seed、同模型，畫面與 S3 相同等級', verdict: '採用，當 S6、S7 的基礎。總秒數持平：生成快約 12 秒，載入慢約 10 秒。cu130 警告消失，NVFP4 運算（scaled_mm_nvfp4）顯示可用。舊環境保留。' },
   { code: 'S6', what: 'SageAttention（KJNodes 節點、sageattn_qk_int8_pv_fp16_cuda），在 S5 上跑兩次', before: 'S5：總 359、347 秒；生成 265、264 秒', after: '總 367、327 秒；生成 226、234 秒；第 1 次其餘 131 秒（同時有背景下載在寫硬碟）', quality: '沒有黑畫面；色彩平均與 S5 相差不到 1；對照圖 D:\\AI\\bench\\results\\cmp-S5-S6-f40.png', verdict: '採用。生成約少 13\\。' },
   { code: 'S7', what: 'NVFP4 主模型（4 步加速已內建，LoRA 強度設 0 跳過），疊在 S6 上跑兩次', before: 'S6：總 367、327 秒；生成 226、234 秒', after: '總 167、154 秒；生成 93、107 秒；其餘 64、47 秒', quality: '畫質同等級，沒有糊或黑；中段鏡頭位置與 S6 不同、首尾一致；對照圖 D:\\AI\\bench\\results\\cmp-S6-S7-small.jpg', verdict: '採用，定案為正式引擎。B0 664 秒 → 154–167 秒，約快 4 倍。指令已交影片工作台（L8）：ComfyUI 用 venv-comfy-cu130 啟動，flf.py 加 --patch S6-sage.json --patch S7-nvfp4.json。' },
+  { code: 'I1', what: '文字生圖：Z-Image Turbo（NVFP4）和 FLUX.2 klein 4B，同三句提示詞，832×480 和 1344×768 各一輪', before: '本機沒有；Codex 一張約 45 秒', after: '1344×768：Z-Image 15.0、11.9、9.0 秒，klein 15.0、12.2、9.0 秒（第一張含載入）；832×480 兩個都 6–15 秒', quality: '兩個都清楚。Z-Image 毛的細節略好；klein 比較照提示詞（例如「傍晚檯燈」）。對照圖 D:\\AI\\bench\\results\\cmp-I1-1344.jpg', verdict: '主力 klein：速度相同、較聽提示詞，而且和「人像不變」同一個模型，不用換模型。Z-Image 當備用。' },
+  { code: 'T3', what: '參考圖生圖：兩張貓的關鍵畫面（K01、K04）當參考，提示「同一隻貓睡在沙發上」，1344×768，Qwen-Image-Edit 2511 和 klein 各 3 個 seed', before: '本機沒有；Codex 一張約 45 秒', after: 'Qwen：第一張 99–141 秒，之後 75–96 秒；klein：第一張 33 秒，之後 21–24 秒', quality: '兩個都保住貓和房間。Qwen 三張都準確睡在沙發上、三張很一致；klein 有兩張把貓放在腳凳上，一張頭的姿勢怪。對照圖 D:\\AI\\bench\\results\\cmp-T3.jpg（第 1 列參考、第 2 列 Qwen、第 3 列 klein）', verdict: '主力 Qwen（準、穩）；要快的草稿用 klein。Qwen 會把約 7.5 GB 放到記憶體，做完要呼叫 /free 再跑影片。' },
+  { code: 'I4', what: '人像不變生圖：先用 Z-Image 生一張虛構人臉（不用真人照片），再當參考生 3 個場景（夜市、辦公室、海邊），1344×768', before: '本機沒有', after: '生臉 18 秒；Qwen 74.8、65.7、60.0 秒；klein 29.9、17.8、15.0 秒', quality: 'klein 三個場景都認得出是同一人。Qwen 也像，但辦公室那張出現兩個同樣的女人。對照圖 D:\\AI\\bench\\results\\cmp-I4.jpg（上 Qwen、下 klein）', verdict: '主力 klein，快約 4 倍。PuLID／InstantID 不需要。三種模式的模型、sha256、流程檔已交影片工作台（L9），在 D:\\AI\\bench\\graphs\\。' },
+  { code: 'I2', what: '圖裡放中文字：招牌「東西方命理」、海報「本機免費 AI 工作室」、繪本封面「橘貓的一個下午」，Qwen-Image 2512 和 klein 各一輪，1344×768', before: '本機沒有', after: 'Qwen 2512：96、48、45 秒（第一張含載入）；klein：24、9、9 秒', quality: 'Qwen 2512 三張字都對，錯字 0（海報多了一個標點）；klein 三張全是看不懂的字。對照圖 D:\\AI\\bench\\results\\cmp-I2.jpg（上 Qwen、下 klein）', verdict: '圖裡要有中文字一律用 Qwen-Image 2512，流程檔 graphs\\t2i-text-qwen2512.json 已交影片工作台。' },
+  { code: 'I3', what: '貓的專屬 LoRA 要不要做', before: '—', after: '—', quality: 'T3 參考圖生圖三張貓的花紋、臉都和參考一致', verdict: '不需要，不做。之後角色跑掉再重開。' },
 ];
 
 const ME = 'Opus 5.5（本 session）';
@@ -98,13 +103,15 @@ const STEP_LIST = [
     gate: '生成秒數比 S6 少；同 seed 對照，畫質不比 Q4 GGUF 差。差就退回 GGUF。', risk: 'Medium', model: ME, status: 'done', commit: 'bb4bc93b7e', depends: ['S6'] },
   // 圖片
   { code: 'T3', before: '待決 5', title: 'Qwen-Image-Edit 2511 生關鍵畫面', plain: '圖片：同提示詞、同一組參考圖，本機生的關鍵畫面跟 Codex 比：角色一不一致、畫質、秒數。',
-    gate: '兩邊的關鍵畫面並排放進測試結果，寫出選哪一邊。', risk: 'Low', model: ME, status: 'not_started', depends: ['S7'] },
+    gate: '兩邊的關鍵畫面並排放進測試結果，寫出選哪一邊。', risk: 'Low', model: ME, status: 'done', commit: '0e494a94b5', depends: ['S7'] },
   { code: 'I1', title: 'Z-Image Turbo／FLUX.2 klein 4B 文生圖', plain: '圖片：不用參考圖的一般生圖，兩個本機模型跟 Codex 比畫質和秒數，選一個當本機主力。',
-    gate: '同一句提示詞三邊並排；寫出每張秒數和選哪一個。', risk: 'Low', model: ME, status: 'not_started', depends: ['T3'] },
+    gate: '同一句提示詞三邊並排；寫出每張秒數和選哪一個。', risk: 'Low', model: ME, status: 'done', commit: '0e494a94b5', depends: ['T3'] },
+  { code: 'I4', title: '人像不變生圖', plain: '圖片：同一個人換場景（夜市、辦公室、海邊），臉要認得出是同一人。測試用 Z-Image 生的虛構人臉，不用真人照片。比 Qwen-Image-Edit 2511 和 FLUX.2 klein 4B；都不像才試 PuLID／InstantID。',
+    gate: '每個候選 3 個場景並排，寫出像不像、秒數、授權。', risk: 'Low', model: ME, status: 'done', commit: '0e494a94b5', depends: ['I1'] },
   { code: 'I2', title: 'Qwen-Image 2512 圖中文字', plain: '圖片：圖裡要放中文字（標題、招牌）時，看 Qwen-Image 2512 的字對不對、清不清楚。',
-    gate: '三種中文字樣張；錯字數和秒數寫進測試結果。', risk: 'Low', model: ME, status: 'not_started', depends: ['I1'] },
+    gate: '三種中文字樣張；錯字數和秒數寫進測試結果。', risk: 'Low', model: ME, status: 'done', commit: 'd0aa06c934', depends: ['I4'] },
   { code: 'I3', title: '貓的專屬 LoRA（視 T3 結果）', plain: '圖片：只有 T3 的角色不夠穩才做。用十幾到三十張貓的圖訓練一個小型 LoRA，讓本機生圖時貓自動長得一樣。',
-    gate: 'T3 夠穩就記下「不需要」並結束；要做的話，同提示詞有 LoRA 和沒有 LoRA 並排。', risk: 'Low', model: ME, status: 'not_started', depends: ['I2'] },
+    gate: 'T3 夠穩就記下「不需要」並結束；要做的話，同提示詞有 LoRA 和沒有 LoRA 並排。', risk: 'Low', model: ME, status: 'done', commit: 'd0aa06c934', depends: ['I2'] },
   // 影片接法
   { code: 'T2', title: 'SVI 2.0 Pro 接片', plain: '影片：同場景 15 秒，SVI 從上一段最後幾格往下接，跟現在的首尾幀比。SVI 不能指定結尾畫面，要看接縫改善值不值得；可能的最佳解是兩種混用。',
     gate: '兩種做法的 15 秒影片並排；寫出接縫、動作、角色有沒有跑掉。', risk: 'Low', model: ME, status: 'not_started', depends: ['I3'] },
