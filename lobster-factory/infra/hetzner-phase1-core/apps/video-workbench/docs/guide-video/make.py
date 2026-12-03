@@ -56,6 +56,11 @@ SLIDES = [
      "做好的影片會出現在「成片」，每輸出一次多一版，舊的會保留，之後可以審片和發布。下面就是這次的成片。"),
 ]
 
+OUT, FILM, FILM_LABEL = "guide", True, ("成片範例", "深夜的塔羅牌（快速輸出，免費）")
+if len(sys.argv) > 1:   # python make.py slides_full → 用該檔的 SLIDES／OUT
+    import importlib; m = importlib.import_module(sys.argv[1])
+    SLIDES, OUT, FILM, FILM_LABEL = m.SLIDES, m.OUT, m.FILM, m.FILM_LABEL
+
 def wrap(draw, text, font, width):
     lines, cur = [], ""
     for ch in text:
@@ -96,7 +101,7 @@ def run(args):
     if r.returncode: sys.exit(r.stderr)
 
 async def main():
-    b = D / "build"; b.mkdir(exist_ok=True)
+    b = D / ("build-" + OUT); b.mkdir(exist_ok=True)
     segs, timeline, t = [], [], 0.0
     for i, (shot, crop, label, cap, nar) in enumerate(SLIDES):
         png, mp3, mp4 = b / f"{i:02d}.png", b / f"{i:02d}.mp3", b / f"{i:02d}.mp4"
@@ -108,12 +113,12 @@ async def main():
              "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2", str(mp4)])
         segs.append(mp4); timeline.append({"t": round(t, 1), "label": label, "caption": cap}); t += L
     film = b / "film.mp4"
-    run(["-i", str(D / "film.mp4"), "-vf", "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30",
+    if FILM: run(["-i", str(D / "film.mp4"), "-vf", "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,fps=30",
          "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2", str(film)])
-    segs.append(film); timeline.append({"t": round(t, 1), "label": "成片範例", "caption": "深夜的塔羅牌（快速輸出，免費）"})
+    if FILM: segs.append(film); timeline.append({"t": round(t, 1), "label": FILM_LABEL[0], "caption": FILM_LABEL[1]})
     (b / "list.txt").write_text("".join(f"file '{p.as_posix()}'\n" for p in segs), encoding="utf-8")
-    run(["-f", "concat", "-safe", "0", "-i", str(b / "list.txt"), "-c", "copy", "-movflags", "+faststart", str(D / "guide.mp4")])
-    (D / "chapters.json").write_text(json.dumps(timeline, ensure_ascii=False, indent=1), encoding="utf-8")
-    print("guide.mp4", round(dur(D / "guide.mp4"), 1), "s,", (D / "guide.mp4").stat().st_size // 1024, "KB")
+    run(["-f", "concat", "-safe", "0", "-i", str(b / "list.txt"), "-c", "copy", "-movflags", "+faststart", str(D / (OUT + ".mp4"))])
+    (D / (OUT + "-chapters.json" if OUT != "guide" else "chapters.json")).write_text(json.dumps(timeline, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(OUT + ".mp4", round(dur(D / (OUT + ".mp4")), 1), "s,", (D / (OUT + ".mp4")).stat().st_size // 1024, "KB")
 
 asyncio.run(main())

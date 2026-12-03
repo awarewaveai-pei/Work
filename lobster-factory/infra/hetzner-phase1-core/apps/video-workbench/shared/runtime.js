@@ -804,9 +804,14 @@
           "/generations/" + encodeURIComponent(id),
           "GET",
         );
+        // A read writes only what it changed (G2): the projects page reads its cuts' jobs at every draw and a write fires
+        // vw:changed, which drew again -- a state PUT every few seconds that sent every other tab a 409 and a reload.
+        const before = cached && JSON.stringify(cached);
         if (cached) Object.assign(cached, job);
-        await persist().catch(reportError);
-        jobsChanged();
+        if (cached && JSON.stringify(cached) !== before) {
+          await persist().catch(reportError);
+          jobsChanged();
+        }
         return job;
       },
       cancel: async (id) => {
