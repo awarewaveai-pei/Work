@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-// Copies the three model bake-off pages from agency-os/reports/model-bakeoff/ (the source) into next-admin's
+// Copies the model bake-off pages (PAGES below) from agency-os/reports/model-bakeoff/ (the source) into next-admin's
 // content/model-bakeoff/<slug>/index.html, which the staff-only route /tools/ai-models/bakeoff/<slug> serves
 // (sg-deploy ships apps/next-admin only, so agency-os/reports/ never reaches the host). Re-run after a re-test.
-//   node scripts/sync-model-bakeoff-pages.mjs          write the three files
+//   node scripts/sync-model-bakeoff-pages.mjs          write every page
 //   node scripts/sync-model-bakeoff-pages.mjs --check  exit 1 when a file differs from what this script would write
 // The article page fetch()es articles.json next to it; a sandboxed iframe has no same-origin sibling to fetch, so the
 // JSON is inlined here. Pages published as claude.ai artifacts have no doctype/charset: a minimal skeleton is prepended.
+// A page generated from data (local-image: runs.json) needs its own build --check in bakeoff-pages.test.ts; this check
+// only compares the copy with the built page.
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -20,6 +22,7 @@ const PAGES = {
   article: "2026-11-article/article-bakeoff.html",
   copy: "2026-11-copy/copy-bakeoff.html",
   image: "2026-11-article-image/image-bakeoff.html",
+  "local-image": "2026-12-local-image/local-image-bakeoff.html",
 };
 
 const FETCH_CALL = 'fetch("articles.json").then((r) => r.json())';
@@ -56,4 +59,4 @@ for (const slug of Object.keys(PAGES)) {
   writeFileSync(target, html, "utf8");
   console.log(`wrote ${path.relative(ROOT, target)} (${Buffer.byteLength(html)} bytes)`);
 }
-if (check) { if (stale) process.exit(1); console.log("ok: 3 pages match their source"); }
+if (check) { if (stale) process.exit(1); console.log(`ok: ${Object.keys(PAGES).length} pages match their source`); }

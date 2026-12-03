@@ -16,6 +16,27 @@
 - BUGHUNT_DONE: scope=agency-os,scripts,D:/AI/bench,D:/AI/flf.py | grep=apply_patches | hits=4
 - BUGHUNT_SCOPE_NARROW: 改動在 D:\AI（repo 外）；repo 內只有監工頁 data/check
 - ORACLE_WAIVED: 改動在 repo 外的本機量測工具；已做 critic Deep 並修完 5 Major，加上突變式實測
+## 2026-12-03（續4）筆電免費生圖三種模式實測報告上 /tools/ai-models 實測紀錄
+
+**[任務]** 操作者：同一條件、同一 prompt，比較文字生圖／參考圖生圖／人像不變生圖的免費模型，報告放 app「AI 模型與成本」實測頁，非常詳細、排版要好，做好就部署。
+
+**[做了]**
+- 實跑 27 張（3 場景 × 3 模式 × 本機 Z-Image Turbo／FLUX.2 klein 4B／Qwen-Image-Edit 2511＋Codex 訂閱），全 NT$0；原始檔筆電 `D:\AI\bench\U1`（prompts.json、run.py、codex.mjs、results.json）。
+- 結論：本機三模式用 FLUX.2 klein 4B（8–21 秒／張）；Z-Image 當文字備用；最像＝Codex（41–355 秒）；Qwen 不採用（漫畫風、82–136 秒、曾畫兩個人）。
+- 報告頁 `agency-os/reports/model-bakeoff/2026-12-local-image/`（runs.json → build_local_image_page.cjs → local-image-bakeoff.html，img/*.webp data URI 內嵌；手機 ≤760px 總表改卡片）。
+- next-admin：`bakeoff-pages.ts` 加 slug `local-image`；`scripts/sync-model-bakeoff-pages.mjs` PAGES 加一列；`MeasuredRuns.tsx` 加 Group `local-image`（4 列＋提示原文＋內嵌頁）。
+- Codex review 2 findings 皆採納：(1) `--check` 只驗 content 副本，不驗 runs.json→HTML → build 腳本加 `--check`、test 跑它；(2) webp 快取不因原圖更新重做 → 原圖較新時重縮，`--check` 下報 stale。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run "app/(shell)/tools/ai-models"（bakeoff-pages.test.ts 8 tests） | exit=0 | ms=1530
+- REALTEST_EVIDENCE: tool=Bash | cmd=node build_local_image_page.cjs --check（改 runs.json 17.1→25 → exit 1；還原 → exit 0） | exit=0 | ms=900
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit (next-admin) | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/2m/0n（agency-os/reports/oracle/2026-12-03-partialreview-7f7c51c4.md，兩項已修）
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n（第二輪審修正，partialreview-48f473cb.md）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=BAKEOFF_SLUGS|sync-model-bakeoff-pages|ok: 3 pages | hits=17（6 檔；DISPATCH.md:100 為歷史記錄，不改）
+- 部署與正式頁桌機／手機檢查：見同日下一則或本則補記。
+
+**[避免再發生]** 新 bake-off 頁若由 runs.json 產生，build 腳本須帶 `--check` 並掛進 bakeoff-pages.test.ts，否則改資料不重建也會綠。
 ## 2026-12-03（續2）— 筆電免費影片 L8：引擎換成 NVFP4＋SageAttention，一段 174 秒（原約 660 秒）
 
 - 範圍：監工台 `agency-os/handoffs/2026-12-02-local-video-workbench/` L8；加速量測來自 `agency-os/handoffs/2026-12-02-local-video-speedup/`（S5 cu130、S6 Sage、S7 NVFP4 採用；S4 輕量 VAE 不採用）。

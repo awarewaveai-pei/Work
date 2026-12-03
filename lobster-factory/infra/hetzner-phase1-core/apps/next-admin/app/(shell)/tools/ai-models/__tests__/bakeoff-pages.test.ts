@@ -87,4 +87,8 @@ describe.skipIf(!existsSync(path.join(REPO, "agency-os/reports/model-bakeoff")))
     const article = readFileSync(path.join(APP, "content/model-bakeoff/article/index.html"), "utf8");
     expect(article).not.toContain('fetch("articles.json")');
   });
+
+  it("the local-image page matches its runs.json + img/ (built, not hand-edited)", () => {
+    execFileSync(process.execPath, [path.join(REPO, "agency-os/reports/model-bakeoff/2026-12-local-image/build_local_image_page.cjs"), "--check"], { stdio: "pipe" });
+  });
 });

@@ -49,6 +49,8 @@ const ART = "agency-os/reports/model-bakeoff/2026-11-article/（key.json、edito
 
 const ARTIMG = "agency-os/reports/model-bakeoff/2026-11-article-image/（runs.json、image-bakeoff.html）";
 
+const LOCALIMG = "agency-os/reports/model-bakeoff/2026-12-local-image/（runs.json、local-image-bakeoff.html）；原始檔筆電 D:\\AI\\bench\\U1";
+
 // Prompts of the 2026-11-30 story-video runs, verbatim from the run scripts (D:\tmp\video-story-test\prompts\run4.py, real2.py, real1.py).
 const PAPERCUT_STYLE = "Hand-cut paper art, single sheet scissored and knifed into flat silhouettes and hollowed lattice patterns, tiny fibers feathering the cut edges, layers casting faint shadow. Flat folk ornament built from interlocking solids and holes. Cinnabar red, paper white, black, gold, blue-green. Folk-inspired, flat, decorative.";
 const PAPERCUT_PROMPT = [
@@ -94,6 +96,29 @@ const GROUPS: Group[] = [
       { date: "2026-11-25", model: "FLUX dev", asked: "「職場倦怠」一篇文章的封面底圖＋三張內文圖，同一句英文畫面描述、照片感", money: "實扣 NT$0.80／張", result: "操作者判定沒有出錯。每張 8–12 秒。英文文章也測過四張，同樣貼題。", src: ARTIMG, plain: true, verdict: "good" },
       { date: "2026-11-25", model: "Nano Banana 2.1", asked: "「職場倦怠」一篇文章的封面底圖＋三張內文圖，同一句英文畫面描述、照片感", money: "實扣 NT$1.82／張", result: "操作者判定沒有出錯。每張 28–33 秒，最貴也最慢。英文文章也測過四張，同樣貼題（三張內文圖是補畫的）。", src: ARTIMG, plain: true, verdict: "good" },
       { date: "2026-11-25", model: "對照：改版前的做法（FLUX schnell＋中文替代文字）", asked: "同一篇文章的封面底圖＋三張內文圖，但只給每張圖的中文替代文字，沒有英文畫面描述", money: "實扣 NT$0.10／張", result: "四張都跟文章無關：封面畫成寺廟與湖景，「跟主管談工作量」那一段畫成熱氣球和小花。問題出在只給替代文字，不在模型。", src: ARTIMG, plain: true, verdict: "bad", control: true },
+    ],
+  },
+  {
+    key: "local-image",
+    category: "image",
+    title: "筆電免費生圖（三種模式）",
+    question: "文字生圖、參考圖生圖、人像不變生圖，各用哪個免費模型？",
+    conclusion: "本機三種模式都用 FLUX.2 klein 4B（每張 8–21 秒）；Z-Image Turbo 當文字生圖備用；要最像（參考圖風格、人臉）就用 Codex，但每張 41–355 秒。Qwen-Image-Edit 不採用。",
+    page: "local-image",
+    intro: "2026-12-03 筆電實跑，27 張全部 NT$0。目的：影片工作台要加「筆電（免費）生圖」，先決定三種模式各用哪個模型。三句場景提示（夜市、辦公室、海灘）在三種模式、四個模型逐字相同；三種模式只差給不給圖、提示最後多不多一句。本機模型（RTX 5060 8 GB、WSL 裡的 ComfyUI）同一個 seed 42、1344×768；Codex 走同一台筆電登入的 ChatGPT 訂閱，雲端生成。參考圖是一張先生成的水彩插畫；人像的臉是 AI 生成的虛構人物。秒數＝送出到拿到圖，本機第一張含載入模型。每張圖的判斷與理由在下方完整頁面。",
+    rows: [
+      { date: "2026-12-03", model: "Z-Image Turbo（筆電本機）", asked: "文字生圖三張（只能文字生圖）", money: "NT$0", result: "三張都清楚、寫實，每張 8–11 秒。檔案 4.5 GB（另需文字編碼器 8.0 GB），Apache-2.0。留作文字生圖備用。", src: LOCALIMG, plain: true },
+      { date: "2026-12-03", model: "FLUX.2 klein 4B（筆電本機，選定）", asked: "三種模式各三張", money: "NT$0", result: "文字生圖三張都照提示，8–17 秒（第一張含載入）。參考圖生圖 3 張有 2 張套上水彩風格，辦公室那張畫成照片，14–18 秒。人像不變三張都像同一人、臉型略圓，14–21 秒。一個模型三種模式都能做，換模式不用換模型。", src: LOCALIMG, plain: true, verdict: "good" },
+      { date: "2026-12-03", model: "Qwen-Image-Edit 2511（Q4＋4 步加速，筆電本機）", asked: "參考圖生圖、人像不變各三張", money: "NT$0", result: "參考圖生圖三張都畫成漫畫風，海灘把參考圖的房子搬進來，63–102 秒。人像不變三張都像，但 82–136 秒；稍早單項測試曾把同一人畫兩次、一隻貓畫成兩隻。不採用。", src: LOCALIMG, plain: true, verdict: "bad" },
+      { date: "2026-12-03", model: "Codex 生圖（ChatGPT 訂閱）", asked: "三種模式各三張", money: "NT$0（訂閱額度）", result: "文字生圖細節最多，82–118 秒。參考圖生圖水彩最像參考圖，但辦公室窗外搬進了參考圖的港口，41–355 秒。人像不變五官最像測試臉，49–57 秒。要筆電開著、本人登入；訂閱額度用完會停。", src: LOCALIMG, plain: true, verdict: "good" },
+    ],
+    prompts: [
+      { label: "場景一：夜市（三種模式、四個模型共用）", text: "A young East Asian woman with shoulder-length black hair, wearing a red raincoat, walks through a busy night market with paper lanterns and food stalls, warm lantern light, wide shot." },
+      { label: "場景二：辦公室", text: "A young East Asian woman with shoulder-length black hair, wearing a white blouse, works on a laptop at a desk in a bright modern office, morning window light, medium shot." },
+      { label: "場景三：海灘", text: "A young East Asian woman with shoulder-length black hair, wearing a blue sundress, laughs on a sandy beach at sunset, wind in her hair, medium shot." },
+      { label: "參考圖生圖：接在每句場景最後", text: " Use the art style, colors and texture of the reference image." },
+      { label: "人像不變生圖：接在每句場景最後", text: " She is the same person as in the reference photo: keep her face exactly." },
+      { label: "參考圖本身（Z-Image Turbo 先畫）", text: "A watercolor and ink illustration of a quiet harbor town at dusk, loose soft washes, visible paper texture, muted teal and orange palette, hand-drawn lines." },
     ],
   },
   {
