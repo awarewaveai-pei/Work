@@ -49,6 +49,7 @@ const ART = "agency-os/reports/model-bakeoff/2026-11-article/（key.json、edito
 
 const ARTIMG = "agency-os/reports/model-bakeoff/2026-11-article-image/（runs.json、image-bakeoff.html）";
 
+const BANNERIMG = "banner 實測：agency-os/handoffs/2026-11-26-banner-pro-design/PLAN-R4.md（R4-N）、commit 4791f386a／362a2a0ea；監工 2026-12-03／12-04 正式站與筆電實跑";
 const LOCALIMG = "agency-os/reports/model-bakeoff/2026-12-local-image/（runs.json、local-image-bakeoff.html）；原始檔筆電 D:\\AI\\bench\\U1";
 // Every prompt of the 2026-12-03 laptop image test, verbatim: D:\AI\bench\U1\prompts.json (local models get scene + mode
 // sentence as is; Qwen negative prompt empty) and ask() in D:\AI\bench\U1\codex.mjs (the text Codex received).
@@ -135,6 +136,11 @@ const GROUPS: Group[] = [
       { date: "2026-12-03", model: "FLUX.2 klein 4B（筆電本機）", asked: "三種模式各三張", money: "NT$0", result: "文字生圖三張都照提示，8–17 秒（第一張含載入）。參考圖生圖 3 張有 2 張套上水彩風格，辦公室那張畫成照片，14–18 秒。人像不變三張都像同一人、臉型略圓，14–21 秒。一個模型三種模式都能做，換模式不用換模型。操作者：參考圖顏色最接近第一；寫實、打光、參考圖細節都第二；人像不變第三。", src: LOCALIMG, plain: true, verdict: "good" },
       { date: "2026-12-03", model: "Qwen-Image-Edit 2511（Q4＋4 步加速，筆電本機）", asked: "參考圖生圖、人像不變各三張", money: "NT$0", result: "參考圖生圖三張都畫成漫畫風，海灘把參考圖的房子搬進來，63–102 秒。人像不變三張都像，但 82–136 秒；稍早單項測試曾把同一人畫兩次、一隻貓畫成兩隻。操作者：人像不變第二；參考圖兩項都第三。", src: LOCALIMG, plain: true },
       { date: "2026-12-03", model: "Codex 生圖（ChatGPT 訂閱）", asked: "三種模式各三張", money: "NT$0（訂閱額度）", result: "文字生圖細節最多，82–118 秒。參考圖生圖水彩最像參考圖，但辦公室窗外搬進了參考圖的港口，41–355 秒。人像不變五官最像測試臉，49–57 秒。要筆電開著、本人登入；訂閱額度用完會停。操作者：打光照片、參考圖細節多、人像不變都第一；參考圖顏色第二；寫實照片第三。", src: LOCALIMG, plain: true, verdict: "good" },
+      { date: "2026-12-04", model: "Z-Image Turbo（筆電本機）", asked: "banner 場景 16:9 一張，只用文字，提示寫「no text」", money: "NT$0", result: "35 秒，1344×768，場景寫實好看；但仍在圖上寫了「Aromatherapy and Art Terapy」（拼錯），不能放商品照。" , src: BANNERIMG, plain: true, control: true },
+      { date: "2026-12-04", model: "FLUX.2 klein 4B（筆電本機）", asked: "banner 場景 16:9 一張＋商品照（直跑，沒有比例位置圖）", money: "NT$0", result: "36 秒；商品標籤字「LAVENDER」不見了（商品變樣）；商品約畫面高 75%（規範 33%），中心約左右 72%。" , src: BANNERIMG, plain: true, control: true },
+      { date: "2026-12-04", model: "Qwen-Image-Edit 2511（筆電本機）", asked: "banner 場景 16:9 一張＋商品照（直跑，沒有比例位置圖）", money: "NT$0", result: "114 秒；商品與「LAVENDER」標籤完整保留；商品約畫面高 70%，中心約左右 73%。" , src: BANNERIMG, plain: true, control: true },
+      { date: "2026-12-04", model: "Qwen-Image-Edit 2511（筆電本機）", asked: "banner「合成產品到場景」一張：商品照＋比例位置圖（33% 高，中心 75%／72%）", money: "NT$0（＋量商品約 NT$0.1）", result: "233 秒（接近 4 分鐘上限）；標籤完整；商品約高 56%、中心約 73%／62%：比沒附圖時小，但沒有照比例位置圖。" , src: BANNERIMG, plain: true, control: true },
+      { date: "2026-12-03", model: "Codex 生圖（ChatGPT 訂閱）", asked: "banner 一鍵設計三張場景＋商品照，有／沒有比例位置圖", money: "NT$0（訂閱額度）", result: "沒附圖時要求 33%／18%，實畫平均 61%／57%（不照百分比）；附比例位置圖後三張高 33–36%、中心約 75%／68–72%，照圖畫。" , src: BANNERIMG, plain: true, control: true },
     ],
     prompts: LOCALIMG_PROMPTS,
   },
