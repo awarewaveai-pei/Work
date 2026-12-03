@@ -12,6 +12,7 @@ import { applyBannerCanvasReturn } from "./banner-canvas-return";
 import { MASTER_TARGET } from "./master-crop";
 
 const PRODUCT = "data:image/png;base64,PPPP", SCENE = "data:image/png;base64,SSSS", DRAWN = "data:image/png;base64,DRAWN";
+const GUIDE = "data:image/jpeg;base64,GUIDE";
 const areaOf: Record<string, { x0: number; y0: number; x1: number; y1: number }> = {
   r4x5: { x0: 0.3, y0: 0.5, x1: 0.7, y1: 0.95 }, r1x1: { x0: 0.3, y0: 0.4, x1: 0.7, y1: 0.95 }, r9x16: { x0: 0.25, y0: 0.6, x1: 0.75, y1: 0.95 }, r16x9: { x0: 0.6, y0: 0.2, x1: 0.95, y1: 0.9 },
 };
@@ -33,6 +34,7 @@ function fakePictures(box = BIG) {
     size: vi.fn(async (s: string) => { const got = sizes.get(s); if (!got) throw new Error("unknown picture"); return got; }),
     locate: vi.fn(async () => box),
     to169: vi.fn(async (s: string) => s),
+    layoutGuide: vi.fn(async () => GUIDE),
   } satisfies PictureOps;
   return { pics, sizes };
 }
@@ -593,7 +595,7 @@ describe("R4-L GPT 訂閱生圖＋對話調整", () => {
     await a.flow.draw(a.state(), 2, paidSrc);
     await b.flow.draw(b.state(), 2, subSrc);
     // same refs, ratio and scene words; only how the product size is asked differs (percentage / GPT's camera-distance sentence)
-    const same = (o: { refs: string[]; aspect: string; prompt: string }) => ({ refs: o.refs, aspect: o.aspect, prompt: o.prompt.replace(/Shot from farther back:[^.]*\. /, "").replace(/\d+(\.\d+)?%/g, "N%") });
+    const same = (o: { refs: string[]; aspect: string; prompt: string }) => ({ refs: o.refs.filter((r) => r !== GUIDE), aspect: o.aspect, prompt: o.prompt.replace(/Image 2 is a LAYOUT GUIDE ONLY:.*?empty look\. /, "").replace(/\d+(\.\d+)?%/g, "N%") });
     expect(callsOf(b).map(same)).toEqual(callsOf(a).map(same));
     expect(callsOf(b).every((o) => o.model === "codex-image")).toBe(true);
     const read = (f: string) => readFileSync(join(__dirname, f), "utf8");
@@ -765,5 +767,20 @@ describe("GPT 訂閱的場景照規範（操作者 2026-11-30：商品尺寸位�
   });
   it("banner 送出的參考圖一律是新畫面的主角，不是要修的照片", () => {
     expect(readFileSync(join(__dirname, "scene-flow.ts"), "utf8")).toContain('aspectRatio: o.aspect, refRole: "subject" })');
+  });
+});
+
+describe("GPT 跟著比例位置圖畫（操作者 2026-12-03：程式裡夾帶一張商品比例位置圖）", () => {
+  it("GPT 候選送 [商品照, 比例位置圖]，圖是商品在 MASTER_TARGET 的大小位置；prompt 說第 2 張只管構圖；Nano Banana 不送", async () => {
+    const h = harness(design);
+    await h.flow.draw(h.state(), 1, { ...src, model: "codex-image" });
+    const [[o]] = h.generate.mock.calls as unknown as [[{ refs: string[]; prompt: string }]];
+    expect(o.refs).toEqual([PRODUCT, GUIDE]);
+    expect(h.pics.layoutGuide).toHaveBeenCalledWith(PRODUCT, MASTER_TARGET, "16:9");
+    expect(o.prompt).toContain("Image 2 is a LAYOUT GUIDE ONLY");
+    const p = harness(design);
+    await p.flow.draw(p.state(), 1, src);
+    expect(p.pics.layoutGuide).not.toHaveBeenCalled();
+    expect((p.generate.mock.calls as unknown as [[{ prompt: string }]])[0][0].prompt).not.toContain("LAYOUT GUIDE");
   });
 });

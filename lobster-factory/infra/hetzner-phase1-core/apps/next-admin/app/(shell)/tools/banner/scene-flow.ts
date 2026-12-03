@@ -195,7 +195,7 @@ export const withComposition = (prompt: string, i: number): string =>
  *  pictures -- AI 一鍵設計, 畫面「AI 合成進場景」 and 對話調整 all send these; only `src.model` differs between models. */
 export function candidatePrompt(src: SceneSource, a: Awaited<ReturnType<DrawnAreas>>): string {
   return src.product
-    ? compositePrompt({ scene: src.scene, textArea: a.text, ...askedZone(a.product!, a.visible, src.model), distant: isSubscription(src.model) })
+    ? compositePrompt({ scene: src.scene, textArea: a.text, ...askedZone(a.product!, a.visible, src.model), guided: isSubscription(src.model) })
     : scenePrompt({ subject: src.scene, vibe: "", textArea: a.text, productArea: null });
 }
 export const candidateRefs = (src: SceneSource): string[] => (src.product ? [src.product, ...src.styleRefs].slice(0, maxRefs(src.model)) : []);
@@ -207,6 +207,9 @@ export interface PictureOps {
   locate(image: string, product: string | null): Promise<PicArea>;
   /** Free: `image` centre-cropped to 16:9 (crop only -- never a fill or an outpaint); the same picture when it already is. */
   to169(image: string): Promise<string>;
+  /** Free: a `aspect` layout guide -- `product` (its see-through margin trimmed) `target.h` of the height tall, centred at
+   *  (`target.cx`, `target.cy`), on plain grey. Sent to GPT as image 2 (banner-design GUIDED). */
+  layoutGuide(product: string, target: { cx: number; cy: number; h: number }, aspect: ModelAspectRatio): Promise<string>;
 }
 /** "16:9" -> 16/9. */
 export const ratioOf = (aspect: string): number => { const [a, b] = aspect.split(":").map(Number); return a > 0 && b > 0 ? a / b : 16 / 9; };
@@ -246,6 +249,26 @@ export const browserPictures: PictureOps = {
   async to169(image) {
     const { w, h } = await pictureSize(image), r = crop169(w, h);
     return r ? cropPicture(image, r) : image;
+  },
+  async layoutGuide(product, target, aspect) {
+    const img = await loadImage(product);
+    const sw = img.naturalWidth, sh = img.naturalHeight;
+    // the product's own box: rows / columns with a visible pixel (a cut-out's transparent margin is not the product)
+    const probe = document.createElement("canvas"); probe.width = sw; probe.height = sh;
+    const pc = probe.getContext("2d")!; pc.drawImage(img, 0, 0);
+    const px = pc.getImageData(0, 0, sw, sh).data;
+    let x0 = sw, y0 = sh, x1 = -1, y1 = -1;
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (px[(y * sw + x) * 4 + 3] > 16) {
+      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+    }
+    if (x1 < 0) { x0 = 0; y0 = 0; x1 = sw - 1; y1 = sh - 1; }
+    const W = 1600, H = Math.round(W / ratioOf(aspect)), bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    const dh = target.h * H, dw = dh * (bw / bh);
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#d6d6d6"; g.fillRect(0, 0, W, H);
+    g.drawImage(img, x0, y0, bw, bh, target.cx * W - dw / 2, target.cy * H - dh / 2, dw, dh);
+    return c.toDataURL("image/jpeg", 0.9);
   },
 };
 
@@ -323,6 +346,13 @@ export function sceneFlow(deps: {
   blocked?(src: SceneSource): string | null;
 }) {
   const generate = deps.generate ?? generateBgPicture, areas = deps.areas ?? drawnAreas, pics = deps.pictures ?? browserPictures;
+  /** A candidate's references: GPT gets [product, its layout guide, ...style refs] (it takes no size from words); the others
+   *  candidateRefs as before. A guide that cannot be drawn = the plain refs (the words still ask the place). */
+  const candidateRefsFor = async (src: SceneSource, aspect: ModelAspectRatio): Promise<string[]> => {
+    if (!src.product || !isSubscription(src.model)) return candidateRefs(src);
+    const guide = await pics.layoutGuide(src.product, MASTER_TARGET, aspect).catch(() => null);
+    return guide ? [src.product, guide, ...src.styleRefs].slice(0, maxRefs(src.model)) : candidateRefs(src);
+  };
   const lane = guardLane<State, GuardResult>({ same: sameDrawInputs, current: deps.current, apply: deps.apply });
   const merge = (built: State, g: GuardResult): State => ({ ...built, ...g.patch, error: null });
   const failed = (what: string) => (prev: State, err: unknown): State => ({ ...prev, error: `對比檢查失敗（${errText(err)}）：${what}` });
@@ -361,7 +391,7 @@ export function sceneFlow(deps: {
       a = await areas(variantOf(mainOf(st), MASTER_KEY), MASTER_KEY, src.model);
       if (src.product && !a.product) throw new Error("no_product_area");
     } catch (err) { all(`版面讀取失敗（${errText(err)}），未生成、未計費`); return; } // nothing was sent
-    const prompt = candidatePrompt(src, a), refs = candidateRefs(src);
+    const prompt = candidatePrompt(src, a), refs = await candidateRefsFor(src, a.aspect);
     await eachPicture(src.model, Array.from({ length: n }, (_, i) => i), async (i) => {
       cell(i, await drawCell(src, { prompt: withComposition(prompt, i), aspect: a.aspect, refs }, id));
     });
