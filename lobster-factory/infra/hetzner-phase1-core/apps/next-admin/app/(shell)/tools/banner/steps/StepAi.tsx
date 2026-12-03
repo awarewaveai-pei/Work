@@ -16,7 +16,7 @@ import {
   COPY_TONES, PRESETS, applyLayout, groundingOn, leaveSize, mainOf, measureBackground, presetLabel, sanitizeDesign, selectedSizes,
   type BannerStaffApi, type CopyVariant, type PresetKey, type SizePatch, type State,
 } from "../banner-state";
-import { SUBSCRIPTION_GROUP, SUBSCRIPTION_MODEL, candidatesLabel, compositeModel, guardOnDrawn, isSubscription, modelLabel, sceneSourceOf } from "../scene-flow";
+import { SUBSCRIPTION_MODEL, candidatesLabel, guardOnDrawn, modelGroup, modelLabel, sceneModelOf, sceneSourceOf } from "../scene-flow";
 import type { BannerTextRoute } from "../banner-state";
 import type { BannerModel as StudioModel } from "../banner-state";
 import type { StepSlot } from "./order";
@@ -29,7 +29,7 @@ const errText = (err: unknown) => (err instanceof Error ? err.message : String(e
 type DesignButton = "main" | "gpt";
 const FULL = { width: "100%" } as const;
 const modelPatch = (st: State, model: StudioModel): Partial<State> =>
-  st.aiBgModel === model ? {} : { aiBgModel: model, aiBgModelGroup: isSubscription(model) ? SUBSCRIPTION_GROUP : "Google+" };
+  st.aiBgModel === model ? {} : { aiBgModel: model, aiBgModelGroup: modelGroup(model) };
 
 export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, saveOrg, saveOrgRef }: StepCtx & {
   slot: StepSlot; flow: SceneFlowHandle; sRef: MutableRefObject<State>; staff: BannerStaffApi; brand: ReturnType<typeof useBrandKit>;
@@ -52,7 +52,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
   const needBrief = s.copyBrief.trim() ? null : "先在上面填主題（例：精油芳療促銷），才能生成";
   // operator 2026-11-30 (「先按 GPT 訂閱生圖，再按一鍵設計??」): one click draws -- the paid button on the 畫面 step's paid
   // model (Nano Banana 2 when that is the subscription), the owner's own button on her ChatGPT plan; same inputs, model only
-  const sceneModel = hasProduct ? compositeModel(s.aiBgModel) : s.aiBgModel;
+  const sceneModel = sceneModelOf(s.aiBgModel, hasProduct);
   const sceneLabel = candidatesLabel(sceneModel, hasProduct);
 
   // ── AI 一鍵設計整張：LLM 回傳一個 State patch（renderer 直接吃 → 幾乎零渲染成本）──

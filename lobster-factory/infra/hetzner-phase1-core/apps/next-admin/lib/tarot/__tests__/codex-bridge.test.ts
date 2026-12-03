@@ -194,7 +194,7 @@ describe("comfy (laptop local image models)", () => {
   it("only a worker whose claim lists comfy takes a comfy job; one that does not leaves it queued", async () => {
     await claimJob(0, "owner", ["codex", "claude"]);
     await expect(runOnLaptop({ prompt: "p", aspectRatio: "2:3", refs: [], engine: "zimage" }, new AbortController().signal))
-      .resolves.toEqual({ ok: false, error: "codex_worker_offline" }); // laptop on, local engine not offered
+      .resolves.toEqual({ ok: false, error: "laptop_worker_offline" }); // laptop on, local engine not offered: says 筆電
     await claimJob(0, "owner", ["codex", "comfy"]);
     void runOnLaptop({ prompt: "p", aspectRatio: "2:3", refs: [], engine: "zimage" }, new AbortController().signal);
     expect(await claimJob(0)).toBeNull(); // an old picture-only worker

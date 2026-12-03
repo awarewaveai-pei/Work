@@ -23,6 +23,9 @@ export function friendlyImageError(code: string): string {
   if (code === "laptop_gpu_busy") return "筆電顯示卡正在跑別的工作，請等它跑完再按一次生成。";
   if (code === "laptop_oom") return "筆電顯示卡記憶體不夠，請把圖改小、少放參考圖，或改用其他模型。";
   if (code === "laptop_bad_refs") return "參考圖張數不符：Z-Image 不能放參考圖，Klein 最多 2 張，Qwen 改圖要 1–2 張。";
+  if (code === "laptop_worker_offline") return "筆電沒開或本機生圖引擎沒啟動：按左下角「啟動筆電」，等它在線後再按一次生成。";
+  if (code === "laptop_worker_busy") return "筆電前面還有圖在排，4 分鐘內沒輪到這張，請稍後再按一次。";
+  if (code === "laptop_worker_timeout" || code === "laptop_timeout") return "筆電畫超過 4 分鐘還沒交圖，請再按一次（筆電若在睡眠請先喚醒）。";
   if (code === "laptop_engine_failed") return "筆電本機生圖失敗，請再按一次或改用其他模型。";
   if (code.startsWith("laptop_")) return `筆電本機生圖失敗（${code}），請重試或改用其他模型。`;
   if (code.startsWith("codex_")) return `Codex 生圖失敗（${code}），請重試或改用其他模型。`;

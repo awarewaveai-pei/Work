@@ -13,7 +13,7 @@ import {
   BG_PLACE_RESET, PRESETS, aiBgPromptOf, editShown, groundingOn, narrowedSizes, selectedSizes, withSharedBackground,
   type BgMode, type ProductPos, type State,
 } from "../banner-state";
-import { bannerComposites, bannerMaxRefs, bannerModels, candidatesLabel, generateBgPicture, isSubscription, modelLabel, sceneSourceOf, styleRefsOf } from "../scene-flow";
+import { bannerComposites, bannerMaxRefs, bannerModels, candidatesLabel, generateBgPicture, isFree, modelLabel, modelPrice, sceneSourceOf, styleRefsOf } from "../scene-flow";
 import type { StepSlot } from "./order";
 import { SceneCountRow, ScenePicker, type SceneFlowHandle } from "./SceneFlow";
 import { AccordionSection, PresetChips, StepCard, SubHead, type StepCtx } from "./ui";
@@ -77,8 +77,9 @@ const BG_MODE_LABEL: Record<BgMode, string> = { color: "純色", gradient: "漸�
 
 export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slot: StepSlot; flow: SceneFlowHandle }) {
   const canvasHref = useDoorHref(CANVAS_STAFF_HREF);
-  // the subscription model is listed for the operator only (scene-flow.ts bannerModels)
-  const models = bannerModels(flow.owner), modelGroups = Array.from(new Set(models.map((m) => m.group)));
+  // the free models (GPT 訂閱, 筆電) are listed for the operator only; with a product only those that composite it
+  // (scene-flow.ts bannerModels)
+  const models = bannerModels(flow.owner, !!s.productImage), modelGroups = Array.from(new Set(models.map((m) => m.group)));
   const bgFileRef         = useRef<HTMLInputElement>(null);
   const productFileRef    = useRef<HTMLInputElement>(null);
   const aiBgFileRef       = useRef<HTMLInputElement>(null);
@@ -386,7 +387,9 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
                   style={{ fontSize: 11, padding: "3px 8px" }}
                   onClick={() => set("aiBgModel", m.value)}>
                   {modelLabel(m.value)}
-                  <span style={{ opacity: 0.45, fontSize: 9, marginLeft: 3 }}>{isSubscription(m.value) ? "訂閱，0 元" : `NT$${m.costNt}`}</span>
+                  <span style={{ opacity: 0.45, fontSize: 9, marginLeft: 3 }}>{modelPrice(m.value)}</span>
+                  {/* R4-N: each free model says what it is good / bad at under its name */}
+                  {isFree(m.value) && <span data-testid="banner-model-note" style={{ display: "block", opacity: 0.6, fontSize: 9 }}>{m.note}</span>}
                 </button>
               ))}
             </div>

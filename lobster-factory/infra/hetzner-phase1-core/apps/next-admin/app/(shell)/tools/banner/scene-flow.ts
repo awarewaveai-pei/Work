@@ -22,38 +22,65 @@ import { locateNtd } from "@/lib/studio/locate-product";
 import { friendlyImageError } from "@/lib/studio/image-errors";
 import { MASTER_KEY, MASTER_TARGET, masterPlacements, type PxRect } from "./master-crop";
 
-/** GPT 訂閱 (operator 2026-11-30: 「按鍵 > GPT 生成 > 傳到 banner > 編輯或接受」): one press, the owner's laptop worker
- *  draws on her ChatGPT plan (lib/tarot/codex-bridge.ts; ChatGPT itself cannot be called by a page): 0 NT$, owner only,
- *  one picture at a time, centre-cropped to the asked ratio. */
+/** FREE models: the catalog's operatorOnly rows (image-models.js), drawn by the owner's laptop worker through
+ *  lib/tarot/codex-bridge.ts -- owner only, 0 NT$, one picture at a time (one worker / one GPU), each centre-cropped to the
+ *  asked ratio, a product placed by the layout guide. Two kinds share every rule below and differ in their words only:
+ *  GPT 訂閱 (operator 2026-11-30: 「按鍵 > GPT 生成 > 傳到 banner > 編輯或接受」, codex-image on her ChatGPT plan) and
+ *  筆電 (R4-N, operator 2026-12-03: 「本機生圖的所有模型都要加入, 並註明其特色」, local ComfyUI on her GPU). */
 export const SUBSCRIPTION_MODEL: StudioModel = "codex-image";
 export const SUBSCRIPTION_LABEL = "GPT 訂閱生圖";
 export const SUBSCRIPTION_GROUP = "GPT 訂閱";
-export const isSubscription = (m: StudioModel): boolean => m === SUBSCRIPTION_MODEL;
+/** Banner-only trait under the GPT 訂閱 button (R4-N 2; the catalog's own note serves the other tools). */
+export const SUBSCRIPTION_NOTE = "打光照片、參考圖細節、人像不變最好";
+/** The catalog group of the laptop's local models (image-models.js). */
+export const LAPTOP_GROUP = "筆電（免費）";
 const BANNER_OPTIONS: BannerOption[] = [...STUDIO_MODEL_OPTIONS];
-/** The banner's image models: GPT 訂閱 only for the owner, as its own group listed first. */
-export const bannerModels = (owner: boolean) => BANNER_OPTIONS.filter((m) => owner || !isSubscription(m.value))
-  .map((m) => (isSubscription(m.value) ? { ...m, label: SUBSCRIPTION_LABEL, group: SUBSCRIPTION_GROUP } : m))
-  .sort((a, b) => Number(isSubscription(b.value)) - Number(isSubscription(a.value)));
-export const modelLabel = (m: StudioModel): string => (isSubscription(m) ? SUBSCRIPTION_LABEL : STUDIO_MODEL_OPTIONS.find((o) => o.value === m)?.label ?? m);
-/** The model's reference-picture limit. */
-export const bannerMaxRefs = (model: StudioModel): number => BANNER_OPTIONS.find((m) => m.value === model)?.maxRefs ?? 0;
-/** Only inside the banner is the subscription model a product compositor (PRODUCT_COMPOSITE_MODELS stays as it is for the
- *  other tools). */
-export const bannerComposites = (m: StudioModel): boolean => isSubscription(m) || modelCompositesProduct(m as LibModel);
+const rowOf = (m: StudioModel) => BANNER_OPTIONS.find((o) => o.value === m);
+export const isSubscription = (m: StudioModel): boolean => m === SUBSCRIPTION_MODEL;
+/** Owner only and 0 NT$ (GPT 訂閱 or 筆電). */
+export const isFree = (m: StudioModel): boolean => !!rowOf(m)?.operatorOnly;
+export const isLaptop = (m: StudioModel): boolean => isFree(m) && rowOf(m)?.group === LAPTOP_GROUP;
+/** The word a free model's price / bill is said with. */
+const freeWord = (m: StudioModel): string => (isSubscription(m) ? "訂閱" : "筆電");
+/** The model's reference-picture limits. */
+export const bannerMaxRefs = (model: StudioModel): number => rowOf(model)?.maxRefs ?? 0;
+const minRefs = (model: StudioModel): number => rowOf(model)?.minRefs ?? 0;
+/** Only inside the banner is a free model that takes a reference a product compositor (PRODUCT_COMPOSITE_MODELS stays as
+ *  it is for the other tools). */
+export const bannerComposites = (m: StudioModel): boolean => (isFree(m) && bannerMaxRefs(m) >= 1) || modelCompositesProduct(m as LibModel);
+/** Can `m` draw a candidate here: with a product it must composite it (a free model never falls back to a paid one, so
+ *  one that cannot -- Z-Image -- is not offered); without one it must draw from words alone (Qwen-Image-Edit needs a
+ *  reference). Paid rows that do not composite stay listed: they hand the product to Nano Banana 2, priced on the button. */
+const offered = (m: BannerOption, product: boolean): boolean => (product ? !isFree(m.value) || bannerComposites(m.value) : (m.minRefs ?? 0) === 0);
+const rank = (m: StudioModel) => (isSubscription(m) ? 0 : isLaptop(m) ? 1 : 2);
+/** The banner's image models: the free ones only for the owner, as their own groups listed first (GPT 訂閱, then 筆電),
+ *  each with its trait (`note`); `product` = a product is composited (the candidates' references). */
+export const bannerModels = (owner: boolean, product = false) => BANNER_OPTIONS.filter((m) => (owner || !isFree(m.value)) && offered(m, product))
+  .map((m) => (isSubscription(m.value) ? { ...m, label: SUBSCRIPTION_LABEL, group: SUBSCRIPTION_GROUP, note: SUBSCRIPTION_NOTE } : m))
+  .sort((a, b) => rank(a.value) - rank(b.value));
+export const modelLabel = (m: StudioModel): string => (isSubscription(m) ? SUBSCRIPTION_LABEL : rowOf(m)?.label ?? m);
+/** The 圖片模型 group button `m` sits under. */
+export const modelGroup = (m: StudioModel): string => (isSubscription(m) ? SUBSCRIPTION_GROUP : rowOf(m)?.group ?? "Google+");
+/** The price on a model button: a free model's 「訂閱，0 元」/「筆電，0 元」, else NT$. */
+export const modelPrice = (m: StudioModel): string => (isFree(m) ? `${freeWord(m)}，0 元` : `NT$${rowOf(m)?.costNt ?? 0}`);
+/** Where a model that cannot run a job goes: the same kind (a laptop model to a laptop model, so free stays free), else
+ *  Nano Banana 2. `refs` = the job sends references. */
+const fallbackFor = (m: StudioModel, refs: boolean): StudioModel =>
+  isLaptop(m) ? (refs ? "laptop-qwen-edit" : "laptop-zimage") : refs ? "nano-banana-2" : m;
 
 /** NT$ of one picture from `model` (the 圖片模型 button's price). */
 export const imageNtd = (model: StudioModel): number => BANNER_OPTIONS.find((m) => m.value === model)?.costNt ?? 0;
 /** What a failed picture of `model` cost, in the words of a card / tooltip. */
-const atMostBilled = (model: StudioModel): string => (isSubscription(model) ? "訂閱，未計費" : `最多已計費${ntdLabel(imageNtd(model))}`);
-const pictureBilled = (model: StudioModel): string => (isSubscription(model) ? "圖片 0 元（訂閱）" : `圖片${ntdLabel(imageNtd(model))}`);
+const atMostBilled = (model: StudioModel): string => (isFree(model) ? `${freeWord(model)}，未計費` : `最多已計費${ntdLabel(imageNtd(model))}`);
+const pictureBilled = (model: StudioModel): string => (isFree(model) ? `圖片 0 元（${freeWord(model)}）` : `圖片${ntdLabel(imageNtd(model))}`);
 const maxRefs = bannerMaxRefs;
 
-/** One picture from the studio route at `o.aspect`. The subscription draws its own sizes (1536x1024...): its picture is
+/** One picture from the studio route at `o.aspect`. A free model draws its own sizes (GPT 1536x1024, 筆電 1344x768...): its picture is
  *  centre-cropped to the asked ratio HERE, the one door every banner picture goes through (candidates, sizes drawn on their
  *  own, the single background) -- crop only, never a fill or an outpaint (R4-H). Throws the route's message on failure. */
 export async function generateBgPicture(o: { model: StudioModel; prompt: string; aspect: ModelAspectRatio; refs?: string[] }): Promise<string> {
   const image = await generateRaw(o);
-  if (!isSubscription(o.model)) return image;
+  if (!isFree(o.model)) return image;
   const { w, h } = await pictureSize(image), r = cropToRatio(w, h, ratioOf(o.aspect));
   return r ? cropPicture(image, r) : image;
 }
@@ -63,20 +90,22 @@ async function generateRaw(o: { model: StudioModel; prompt: string; aspect: Mode
     headers: { "Content-Type": "application/json", ...roleHeader("operator") },
     // the banner's references are always what the new picture shows (product, style, the picked scene): never an edit target
     body:    JSON.stringify({ model: o.model, prompt: o.prompt, referenceImages: o.refs ?? [], aspectRatio: o.aspect, refRole: "subject" }),
-  });
+  }, isLaptop(o.model) ? { waitingText: LAPTOP_WAITING } : undefined);
   const data = await res.json() as { ok: boolean; image?: string; error?: string; code?: string };
   // a 4xx without a provider code = the route refused the request itself (bad refs, role...): no model ran, nothing billed
   if (!data.ok || !data.image) throw Object.assign(new Error(data.error ?? "generation_failed"),
     { code: data.code, unbilled: res.status >= 400 && res.status < 500 && !data.code });
   return data.image;
 }
+/** The waiting pill of a laptop picture (the default one says Codex). */
+export const LAPTOP_WAITING = "筆電繪製中…";
 /** A failed picture's own code (the route's `code`, else its message) and what it cost. */
 const codeOf = (err: unknown): string => (err as { code?: string }).code ?? errText(err);
 const billedOf = (err: unknown, model: StudioModel): string => ((err as { unbilled?: boolean }).unbilled ? "未計費" : atMostBilled(model));
-/** The subscription's laptop worker draws one picture at a time and drops a job queued over 4 min (codex-bridge
- *  QUEUE_WAIT_MS): its pictures are sent one after another; paid models in parallel. */
+/** A free model's laptop worker draws one picture at a time (one Codex session / one GPU) and drops a job queued over
+ *  4 min (codex-bridge QUEUE_WAIT_MS): its pictures are sent one after another; paid models in parallel. */
 async function eachPicture<T, R>(model: StudioModel, xs: readonly T[], f: (x: T, i: number) => Promise<R>): Promise<R[]> {
-  if (!isSubscription(model)) return Promise.all(xs.map(f));
+  if (!isFree(model)) return Promise.all(xs.map(f));
   const out: R[] = [];
   for (let i = 0; i < xs.length; i++) out.push(await f(xs[i], i));
   return out;
@@ -95,21 +124,25 @@ export async function drawnAreas(v: State, k: PresetKey, model: StudioModel):
 }
 export type DrawnAreas = typeof drawnAreas;
 
-/** The model a product composite runs on: the picked one when it places a product as an object, else Nano Banana 2. */
-export const compositeModel = (m: StudioModel): StudioModel => (bannerComposites(m) ? m : "nano-banana-2");
+/** The model a product composite runs on: the picked one when it places a product as an object, else fallbackFor (a
+ *  laptop model: Qwen-Image-Edit, still free; any other: Nano Banana 2). */
+export const compositeModel = (m: StudioModel): StudioModel => (bannerComposites(m) ? m : fallbackFor(m, true));
+/** The model the candidates run on: compositeModel with a product; without one, a model that needs a reference
+ *  (Qwen-Image-Edit) hands the words-only picture to its own kind (Z-Image). */
+export const sceneModelOf = (m: StudioModel, product: boolean): StudioModel => (product ? compositeModel(m) : minRefs(m) > 0 ? fallbackFor(m, false) : m);
 
 /** How the other sizes are drawn. "extend" (default): the picked picture + the product as references, the same scene
  *  redrawn at each ratio. "regenerate": the product composited into the scene WORDS again (pre-R4-D) -- kept only for
  *  R4-C to compare both once; the page reads `?otherSizes=regenerate`. */
 export type OtherSizesMode = "extend" | "regenerate";
 /** The model other sizes run on: extending takes two references (picture, product), so a one-reference model
- *  (FLUX Kontext) hands it to Nano Banana 2. */
+ *  (FLUX Kontext) hands it to Nano Banana 2 (a laptop one to Qwen-Image-Edit: fallbackFor). */
 export const otherSizesModel = (model: StudioModel, mode: OtherSizesMode): StudioModel =>
-  mode === "regenerate" || maxRefs(model) >= 2 ? model : "nano-banana-2";
+  mode === "regenerate" || maxRefs(model) >= 2 ? model : fallbackFor(model, true);
 /** The price on 「生成其他 N 個尺寸」: one picture per other size. */
 export const otherSizesNtd = (n: number, model: StudioModel, mode: OtherSizesMode): number => n * imageNtd(otherSizesModel(model, mode));
-/** A price in the words of a button: the subscription's pictures are 0 NT$ and say so. */
-const priceWords = (model: StudioModel, ntd: number): string => (isSubscription(model) ? "訂閱，0 元" : ntdLabel(ntd));
+/** A price in the words of a button: a free model's pictures are 0 NT$ and say so. */
+const priceWords = (model: StudioModel, ntd: number): string => (isFree(model) ? `${freeWord(model)}，0 元` : ntdLabel(ntd));
 export const otherSizesPrice = (n: number, model: StudioModel, mode: OtherSizesMode): string =>
   priceWords(otherSizesModel(model, mode), otherSizesNtd(n, model, mode));
 export const otherSizesLabel = (n: number, model: StudioModel, mode: OtherSizesMode): string => `生成其他 ${n} 個尺寸（${otherSizesPrice(n, model, mode)}）`;
@@ -120,7 +153,7 @@ export interface SceneSource { scene: string; product: string | null; model: Stu
  *  the subscription one differs from a paid one in `model` only. */
 export function sceneSourceOf(st: State): SceneSource {
   const m = mainOf(st);
-  return { scene: sceneTextOf(m), product: m.productImage, model: m.productImage ? compositeModel(m.aiBgModel) : m.aiBgModel, styleRefs: styleRefsOf(m) };
+  return { scene: sceneTextOf(m), product: m.productImage, model: sceneModelOf(m.aiBgModel, !!m.productImage), styleRefs: styleRefsOf(m) };
 }
 /** The style reference the 參考圖 switch holds (product first, so it only rides a model's spare slots: candidateRefs). */
 export const styleRefsOf = (st: State): string[] => (st.aiBgRefMode === "ref" && st.aiBgRefImage ? [st.aiBgRefImage] : []);
@@ -147,11 +180,11 @@ const TEXT_ELEMS = ["headline", "subtext", "price", "trust"] as const;
 export const LOCATE_NTD = locateNtd();
 /** NT$ of one candidate: the picture, + measuring the product when one is composited. */
 export const candidateNtd = (model: StudioModel, composited: boolean): number => imageNtd(model) + (composited ? LOCATE_NTD : 0);
-/** The price on a candidate button for `n` pictures: a paid model's NT$, the subscription's 「訂閱，0 元」 (+ the product
- *  measure, which is billed whatever draws the picture). */
+/** The price on a candidate button for `n` pictures: a paid model's NT$, a free one's 「訂閱，0 元」/「筆電，0 元」 (+ the
+ *  product measure, which is billed whatever draws the picture). */
 export const candidatesLabel = (model: StudioModel, composited: boolean, n = 1): string =>
-  !isSubscription(model) ? ntdLabel(n * candidateNtd(model, composited))
-    : composited ? `訂閱，0 元＋量商品${ntdLabel(n * LOCATE_NTD)}` : "訂閱，0 元";
+  !isFree(model) ? ntdLabel(n * candidateNtd(model, composited))
+    : composited ? `${freeWord(model)}，0 元＋量商品${ntdLabel(n * LOCATE_NTD)}` : `${freeWord(model)}，0 元`;
 
 /** The one wording of a failed candidate step (no provider codes on the card; the code goes to the tooltip). */
 export function plainError(code: string): string {
@@ -160,15 +193,15 @@ export function plainError(code: string): string {
   if (/no_credits|點數不足/.test(code)) return "點數不足";
   if (/content_policy|moderation|refus|safety|內容安全/i.test(code)) return "內容被模型拒絕，請調整描述後再試";
   if (code === "product_not_found") return "圖上找不到商品";
-  // the subscription's own reasons (筆電沒開、額度用完、只限擁有者…) are the operator's to act on: say them
-  if (/^(codex|sub)_/.test(code)) return friendlyImageError(code);
+  // a free model's own reasons (筆電沒開、額度用完、顯示卡忙、記憶體不足、只限擁有者…) are the operator's to act on: say them
+  if (/^(codex|sub|laptop)_/.test(code)) return friendlyImageError(code);
   return "生成失敗";
 }
 
 /** How much taller than asked a model draws the product: Nano Banana / FLUX 2-2.4x (handoffs/2026-11-26-banner-pro-design/
- *  t2/run2/run.json). The subscription (GPT image) does not follow a percentage (banner-design DISTANT): it is asked the
- *  target itself and told the camera distance. The measured box still decides every crop. */
-const overDraw = (model: StudioModel): number => (isSubscription(model) ? 1 : 2.2);
+ *  t2/run2/run.json). A free model (GPT image, the laptop's) gets the layout guide instead (candidateRefsFor): it is asked
+ *  the target itself. The measured box still decides every crop. */
+const overDraw = (model: StudioModel): number => (isFree(model) ? 1 : 2.2);
 /** R4-H: the product area a product candidate ASKS for -- MASTER_TARGET.h / overDraw tall around MASTER_TARGET's centre,
  *  the layout's column kept, so it lands near 45%. The shown band is told the same height x 2 (zoning asks half of it).
  *  The measured box decides every crop. */
@@ -195,7 +228,7 @@ export const withComposition = (prompt: string, i: number): string =>
  *  pictures -- AI 一鍵設計, 畫面「AI 合成進場景」 and 對話調整 all send these; only `src.model` differs between models. */
 export function candidatePrompt(src: SceneSource, a: Awaited<ReturnType<DrawnAreas>>): string {
   return src.product
-    ? compositePrompt({ scene: src.scene, textArea: a.text, ...askedZone(a.product!, a.visible, src.model), guided: isSubscription(src.model) })
+    ? compositePrompt({ scene: src.scene, textArea: a.text, ...askedZone(a.product!, a.visible, src.model), guided: isFree(src.model) })
     : scenePrompt({ subject: src.scene, vibe: "", textArea: a.text, productArea: null });
 }
 export const candidateRefs = (src: SceneSource): string[] => (src.product ? [src.product, ...src.styleRefs].slice(0, maxRefs(src.model)) : []);
@@ -346,10 +379,11 @@ export function sceneFlow(deps: {
   blocked?(src: SceneSource): string | null;
 }) {
   const generate = deps.generate ?? generateBgPicture, areas = deps.areas ?? drawnAreas, pics = deps.pictures ?? browserPictures;
-  /** A candidate's references: GPT gets [product, its layout guide, ...style refs] (it takes no size from words); the others
-   *  candidateRefs as before. A guide that cannot be drawn = the plain refs (the words still ask the place). */
+  /** A candidate's references: a free model (GPT, 筆電) gets [product, its layout guide, ...style refs] up to its limit (it
+   *  takes no size from words); the others candidateRefs as before. A guide that cannot be drawn = the plain refs (the
+   *  words still ask the place). */
   const candidateRefsFor = async (src: SceneSource, aspect: ModelAspectRatio): Promise<string[]> => {
-    if (!src.product || !isSubscription(src.model)) return candidateRefs(src);
+    if (!src.product || !isFree(src.model)) return candidateRefs(src);
     const guide = await pics.layoutGuide(src.product, MASTER_TARGET, aspect).catch(() => null);
     return guide ? [src.product, guide, ...src.styleRefs].slice(0, maxRefs(src.model)) : candidateRefs(src);
   };
@@ -396,13 +430,13 @@ export function sceneFlow(deps: {
       cell(i, await drawCell(src, { prompt: withComposition(prompt, i), aspect: a.aspect, refs }, id));
     });
   }
-  /** One candidate's picture (a subscription one centre-cropped to 16:9), then with a product its measure: the finished cell,
+  /** One candidate's picture (a free model's centre-cropped to 16:9), then with a product its measure: the finished cell,
    *  or an err cell naming what was billed. */
   async function drawCell(src: SceneSource, o: { prompt: string; aspect: ModelAspectRatio; refs: string[] }, id: number): Promise<SceneCell> {
     let image: string;
     try {
       image = await generate({ model: src.model, ...o });
-      if (isSubscription(src.model)) image = await pics.to169(image);
+      if (isFree(src.model)) image = await pics.to169(image);
     } catch (err) { return { state: "err", error: `${plainError(codeOf(err))}（${billedOf(err, src.model)}）`, code: codeOf(err) }; }
     if (!src.product) return { state: "ok", image, product: null, area: null };
     try {
@@ -512,7 +546,7 @@ export function sceneFlow(deps: {
     // what they were paid against changed while they were drawn (master / product replaced, size dropped): those paid
     // pictures are not applied -- say so per size
     const now = deps.current(), live = selectedSizes(now);
-    const om = otherSizesModel(src.model, mode), billed = isSubscription(om) ? "（訂閱，未計費）" : `（已計費${ntdLabel(imageNtd(om))}）`;
+    const om = otherSizesModel(src.model, mode), billed = isFree(om) ? `（${freeWord(om)}，未計費）` : `（已計費${ntdLabel(imageNtd(om))}）`;
     const unused = new Map((Object.keys(drawn) as PresetKey[]).filter((k) => !live.includes(k) || !stillShows(now, cell, k))
       .map((k) => [k, `${live.includes(k) ? "主背景或商品已換" : "這個尺寸已取消"}，這張沒有套用${billed}`]));
     deps.view((v) => ({ ...v, sizeJobs: { ...errs, ...Object.fromEntries(unused) } }));

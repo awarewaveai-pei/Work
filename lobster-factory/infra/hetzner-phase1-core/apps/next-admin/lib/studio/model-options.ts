@@ -78,6 +78,10 @@ export interface ImageModelRow<V extends string = StudioModel | EditTool> {
 export interface StudioModelOption extends ImageModelRow<StudioModel> {
   group: string;
   maxRefs: number;
+  /** References the model needs at least (image-models.js `minRefs`; absent = 0). */
+  minRefs?: number;
+  /** Owner only, drawn through lib/tarot/codex-bridge.ts (image-models.js `operatorOnly`). */
+  operatorOnly?: boolean;
   /** NT$ per image, shown on every model button (nt(usd)). */
   costNt: number;
 }

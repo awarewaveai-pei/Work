@@ -21,8 +21,8 @@
  *
  * Tool "comfy" = the laptop's free local image models (WSL ComfyUI, scripts/local-image-engine/): an image job whose
  * input names an `engine` runs on "comfy", and only on the owner lane (the host has no GPU; never moved to "schedule").
- * Only a worker whose claim lists "comfy" takes one. Its queue / lease / offline codes are the Codex picture ones (the
- * same laptop worker); the engine's own failures come back as laptop_* codes (image-errors.ts words them).
+ * Only a worker whose claim lists "comfy" takes one. Every failure of one is a laptop_* code (queue / lease / offline:
+ * LAPTOP_CODES; the engine's own from the worker), so the pages say 筆電, never Codex (image-errors.ts words them).
  *
  * Kept in process memory on purpose: a restart ends the job and its result together, and nothing was charged
  * (subscriptions cost 0); the poll then answers codex_job_gone. Held on globalThis so every route bundle sees it.
@@ -97,6 +97,7 @@ type JobKind = "image" | "text";
 /** Error codes per kind: the image ones are what callers and pages already know. */
 interface Codes { abort: string; busy: string; offline: string; lease: string }
 const IMAGE_CODES: Codes = { abort: "codex_timeout", busy: "codex_worker_busy", offline: "codex_worker_offline", lease: "codex_worker_timeout" };
+const LAPTOP_CODES: Codes = { abort: "laptop_timeout", busy: "laptop_worker_busy", offline: "laptop_worker_offline", lease: "laptop_worker_timeout" };
 const TEXT_CODES: Codes = { abort: "sub_worker_timeout", busy: "sub_worker_busy", offline: "sub_worker_offline", lease: "sub_worker_timeout" };
 
 interface JobCore {
@@ -240,16 +241,17 @@ export function ownerLane(tool: SubTool, kind: JobKind, now = Date.now()): SubLa
 }
 
 /** Queue one picture of the owner's. Codex: laptop, else host (ownerLane). An `engine` (local ComfyUI): the laptop only.
- *  Resolves at once with codex_worker_offline when no worker that runs the tool is polling, or codex_quota_exhausted
- *  while the tool's allowance is spent. */
+ *  Resolves at once with codex_worker_offline / laptop_worker_offline when no worker that runs the tool is polling, or
+ *  codex_quota_exhausted while the tool's allowance is spent. */
 export function runOnLaptop(input: CodexJobInput, signal: AbortSignal): Promise<CodexOutcome> {
   if (input.engine !== undefined && !COMFY_ENGINES.includes(input.engine)) return Promise.resolve({ ok: false, error: "laptop_engine_failed" });
   const tool = input.engine ? "comfy" : "codex";
   const lane = tool === "comfy" ? "owner" : ownerLane("codex", "image");
-  if (!workerOnline(lane, tool)) return Promise.resolve({ ok: false, error: "codex_worker_offline" });
+  const codes = tool === "comfy" ? LAPTOP_CODES : IMAGE_CODES;
+  if (!workerOnline(lane, tool)) return Promise.resolve({ ok: false, error: codes.offline });
   if (quotaBlocked(lane, tool, Date.now()) !== null) return Promise.resolve({ ok: false, error: "codex_quota_exhausted" });
   return enqueue<CodexOutcome>(signal, (settle) => ({
-    input: { ...input }, kind: "image", lane, tool, codes: IMAGE_CODES,
+    input: { ...input }, kind: "image", lane, tool, codes,
     id: crypto.randomUUID(), claimedAt: null, timer: null,
     resolve: settle, fail: (error) => settle({ ok: false, error }),
   }));
