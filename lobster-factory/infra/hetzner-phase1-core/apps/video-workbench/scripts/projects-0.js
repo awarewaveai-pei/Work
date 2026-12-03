@@ -183,11 +183,15 @@ const shotReferences = (p, shot) => StoryCast.shotReferences(p, shot);
 // VIDEO_SCENE_MODELS), or null = the workbench's own model. A saved model this ratio or this host cannot run is null.
 // One shot picture's US$ before it is drawn: its main-system scene model's price, else the workbench's own image with this
 // shot's reference pictures (shared/paid-price.js imageUsd -- the same sum its 生成畫面 button shows). NaN = unknown.
-function shotImageUsd(p, s) {
-  const m = sceneModel(p, s);
-  const usd = m ? m.usd : window.VideoWorkbenchPrices?.imageUsd(VideoWorkbench.capabilities, StoryCast.shotReferences(p, s).length);
-  return Number.isFinite(usd) ? usd : NaN;
+// 批次生成: the shots it draws (those with a description) and each one's price item (shared/paid-price.js batchUsd):
+// the buttons' data-paid-batch and the confirm's total come from this one list.
+function batchShots(e) {
+  return e.shots.map((s, i) => (s.text?.trim() ? i : -1)).filter((i) => i >= 0);
 }
+function batchItems(p, e) {
+  return batchShots(e).map((i) => { const s = e.shots[i], m = sceneModel(p, s); return m ? "scene:" + m.id : String(StoryCast.shotReferences(p, s).length); });
+}
+const batchAttrs = (p, e) => ` data-paid="video.image" data-paid-batch="${esc(batchItems(p, e).join(","))}"`;
 function sceneModel(p, s) {
   const cap = VideoWorkbench.capabilities?.sceneImage;
   if (!s?.imageModel || !cap?.available || !cap.ratios.includes(p.ratio)) return null;
@@ -273,6 +277,7 @@ document.addEventListener("vw:changed", () => {
   consumeNextIntent();
 });
 let dialog = null;
+const sendingEpisodes = new Set(); // 快速輸出／一鍵成片 being saved (case "quickSend")
 let spineUndrawn = false;
 let selectedFileTarget = null;
 let modalDraft = {};
@@ -342,7 +347,7 @@ function renderWorkbench() {
   const total = e.shots.length;
   const menu = `<div class="row"><button class="btn small outline" data-action="preview">◉　預覽整集</button><button class="btn small outline" data-action="export">↓　匯出片段 · 0</button><button class="btn small outline" data-action="cover">▧　更換封面</button><button class="btn small outline" data-action="settings">☷　生成設定</button></div>`;
   $("workbench").innerHTML = VideoWorkbench.sanitize(
-    `<div class="work-nav"><button class="btn small outline" data-action="backHome">←　專案列表</button><span class="eyebrow" style="color:var(--text-muted)">AWAREWAVE · 專案</span><span class="quiet">本機專案 · AI 依 API 用量計費</span></div><div class="work-grid"><aside class="bible"><div class="eyebrow">— 製作聖經 · BIBLE</div><h2>${esc(p.title)}</h2><div class="quiet">${esc(p.type === "series" ? "短影集" : "單支影片")} · ${p.episodes.length} 集 · ${esc(p.ratio)}</div><div class="fixed">♙　卡司、場景與風格定義一次，在所有鏡頭間保持一致。</div>${["character", "scene", "prop"].map((k) => entityList(k, p)).join("")}<div class="entity-group"><div class="entity-header">◉　風格錨點</div><div class="style-record"><h3>${esc(Styles.name(p.styleId ?? p.style))}</h3><div class="muted">${esc(styleText(p))}</div></div></div><button class="btn" style="width:100%;margin-top:20px" data-action="settings">☷　生成設定　⌃</button><p class="tiny">風格與負面提示詞的專案／本集兩層設定，會合成後用於實際內容。</p></aside><main class="work-content"><div class="work-top"><div><div class="quiet">專案　›　${esc(p.title)}</div><h1>第 ${state.episode + 1} 集 · ${esc(state.episode === 0 ? p.title : e.name)}</h1><div class="tiny">${total} 個鏡頭 · 約 ${e.shots.reduce((v, s) => v + Number(s.seconds || 5), 0)} 秒 · ${esc(p.ratio)} · ${e.shots.filter((s) => s.image).length}/${total} 已生成</div></div><div class="work-actions"><button class="btn primary" data-action="storyboard">✧　AI 分鏡</button><button class="btn" data-paid="video.image" data-action="batch">▤　批次生成</button><button class="btn" data-action="oneClick">✦　一鍵成片</button><button class="btn" data-action="fullVideo">✧　帶入影片生成</button><div style="position:relative"><button class="btn" data-action="toggleMore">⋯　更多</button><div class="panel" id="more-menu" hidden style="position:absolute;right:0;top:43px;z-index:4;width:205px;padding:7px">${menu}</div></div></div></div>${autoRunBanner(e)}${episodeSteps(e)}<div class="outline-box"><label>□ 本集大綱</label><textarea data-bind="episode.outline" placeholder="用幾句話寫下這一集的故事：誰、在哪裡、發生什麼、怎麼收尾">${esc(e.outline)}</textarea><div class="tiny">AI 分鏡會從這裡開始。改了大綱之後可以重新分鏡。</div></div><div class="episode-tabs">${p.episodes.map((x, i) => `<button class="${i === state.episode ? "on" : ""}" data-action="episode" data-index="${i}">EP${i + 1}　${esc(x.name)} ${x.shots.length}</button>`).join("")}<button data-action="addEpisode" aria-label="新增一集">＋</button></div>${total ? `<div class="split" style="margin-bottom:16px"><strong>本集鏡頭 <span class="quiet">${total} 個</span></strong><button class="btn small primary" data-action="addShot">＋　新增鏡頭</button></div><div class="shot-grid">${e.shots.map((s, i) => `<div class="shot"><div class="split"><h3>鏡頭 ${String(i + 1).padStart(2, "0")}</h3><button class="btn small danger" data-action="deleteShot" data-index="${i}" title="刪除鏡頭">×</button></div>${shotMedia(s)}${frameNote(e, s)}<label>畫面描述</label><textarea data-bind="shot.${i}.text" placeholder="描述鏡頭內的動作與構圖">${esc(s.text)}</textarea><label>旁白</label><textarea data-bind="shot.${i}.line" placeholder="這一鏡要念的一句話（配音和字幕照它做）">${esc(s.line || "")}</textarea>${shotControls(p, s, i)}${imageModelRow(p, s, i)}<div class="row"><label style="margin:0">時長 <input aria-label="鏡頭時長" style="width:70px;padding:6px" type="number" min="1" max="120" data-bind="shot.${i}.seconds" value="${esc(s.seconds)}"></label><span class="tiny">秒</span><button class="btn small" data-paid="video.image"${sceneModel(p, s) ? ` data-paid-model="scene:${esc(sceneModel(p, s).id)}"` : ` data-paid-refs="${StoryCast.shotReferences(p, s).length}"`} data-action="shotGenerate" data-index="${i}"${shotJobsNow[s.id]?.image?.busy ? " disabled" : ""}>${shotJobsNow[s.id]?.image?.busy ? "生成中…" : "生成畫面"}</button>${s.image ? `<button class="btn small outline" data-action="fixShot" data-index="${i}">修這張</button>` : ""}</div>${jobNote(shotJobsNow[s.id]?.image, "畫面")}${shotSources(p, s, i)}</div>`).join("")}</div>` : `<div class="work-empty panel"><h3>這一集還沒有鏡頭，從這裡開始</h3><div class="step"><span class="circle">1</span><div><strong>先建立角色與場景</strong><p>每個角色、場景、道具都可以上傳參考圖。鏡頭鎖定它們之後，長相與環境才會每一鏡都一致。</p><button class="btn small outline" data-action="asset" data-kind="character">♧　建立角色</button></div></div><div class="step"><span class="circle">2</span><div><strong>寫下大綱，讓 AI 分鏡</strong><p>AI 導演會先問幾個問題，再把故事拆成一顆一顆鏡頭，你可以逐鏡修改後再建立。</p><button class="btn small outline" data-action="storyboard">✧　AI 分鏡</button></div></div><div class="step"><span class="circle">3</span><div><strong>或者自己加一顆鏡頭</strong><p>想手動控制每一鏡的細節與鏡頭，就直接開始寫。</p><button class="btn small outline" data-action="addShot">＋　新增鏡頭</button></div></div></div>`}</main></div>`,
+    `<div class="work-nav"><button class="btn small outline" data-action="backHome">←　專案列表</button><span class="eyebrow" style="color:var(--text-muted)">AWAREWAVE · 專案</span><span class="quiet">本機專案 · AI 依 API 用量計費</span></div><div class="work-grid"><aside class="bible"><div class="eyebrow">— 製作聖經 · BIBLE</div><h2>${esc(p.title)}</h2><div class="quiet">${esc(p.type === "series" ? "短影集" : "單支影片")} · ${p.episodes.length} 集 · ${esc(p.ratio)}</div><div class="fixed">♙　卡司、場景與風格定義一次，在所有鏡頭間保持一致。</div>${["character", "scene", "prop"].map((k) => entityList(k, p)).join("")}<div class="entity-group"><div class="entity-header">◉　風格錨點</div><div class="style-record"><h3>${esc(Styles.name(p.styleId ?? p.style))}</h3><div class="muted">${esc(styleText(p))}</div></div></div><button class="btn" style="width:100%;margin-top:20px" data-action="settings">☷　生成設定　⌃</button><p class="tiny">風格與負面提示詞的專案／本集兩層設定，會合成後用於實際內容。</p></aside><main class="work-content"><div class="work-top"><div><div class="quiet">專案　›　${esc(p.title)}</div><h1>第 ${state.episode + 1} 集 · ${esc(state.episode === 0 ? p.title : e.name)}</h1><div class="tiny">${total} 個鏡頭 · 約 ${e.shots.reduce((v, s) => v + Number(s.seconds || 5), 0)} 秒 · ${esc(p.ratio)} · ${e.shots.filter((s) => s.image).length}/${total} 已生成</div></div><div class="work-actions"><button class="btn primary" data-action="storyboard">✧　AI 分鏡</button><button class="btn"${batchAttrs(p, e)} data-action="batch">▤　批次生成</button><button class="btn" data-action="oneClick">✦　一鍵成片</button><button class="btn" data-action="fullVideo">✧　帶入影片生成</button><div style="position:relative"><button class="btn" data-action="toggleMore">⋯　更多</button><div class="panel" id="more-menu" hidden style="position:absolute;right:0;top:43px;z-index:4;width:205px;padding:7px">${menu}</div></div></div></div>${autoRunBanner(e)}${episodeSteps(e)}<div class="outline-box"><label>□ 本集大綱</label><textarea data-bind="episode.outline" placeholder="用幾句話寫下這一集的故事：誰、在哪裡、發生什麼、怎麼收尾">${esc(e.outline)}</textarea><div class="tiny">AI 分鏡會從這裡開始。改了大綱之後可以重新分鏡。</div></div><div class="episode-tabs">${p.episodes.map((x, i) => `<button class="${i === state.episode ? "on" : ""}" data-action="episode" data-index="${i}">EP${i + 1}　${esc(x.name)} ${x.shots.length}</button>`).join("")}<button data-action="addEpisode" aria-label="新增一集">＋</button></div>${total ? `<div class="split" style="margin-bottom:16px"><strong>本集鏡頭 <span class="quiet">${total} 個</span></strong><button class="btn small primary" data-action="addShot">＋　新增鏡頭</button></div><div class="shot-grid">${e.shots.map((s, i) => `<div class="shot"><div class="split"><h3>鏡頭 ${String(i + 1).padStart(2, "0")}</h3><button class="btn small danger" data-action="deleteShot" data-index="${i}" title="刪除鏡頭">×</button></div>${shotMedia(s)}${frameNote(e, s)}<label>畫面描述</label><textarea data-bind="shot.${i}.text" placeholder="描述鏡頭內的動作與構圖">${esc(s.text)}</textarea><label>旁白</label><textarea data-bind="shot.${i}.line" placeholder="這一鏡要念的一句話（配音和字幕照它做）">${esc(s.line || "")}</textarea>${shotControls(p, s, i)}${imageModelRow(p, s, i)}<div class="row"><label style="margin:0">時長 <input aria-label="鏡頭時長" style="width:70px;padding:6px" type="number" min="1" max="120" data-bind="shot.${i}.seconds" value="${esc(s.seconds)}"></label><span class="tiny">秒</span><button class="btn small" data-paid="video.image"${sceneModel(p, s) ? ` data-paid-model="scene:${esc(sceneModel(p, s).id)}"` : ` data-paid-refs="${StoryCast.shotReferences(p, s).length}"`} data-action="shotGenerate" data-index="${i}"${shotJobsNow[s.id]?.image?.busy ? " disabled" : ""}>${shotJobsNow[s.id]?.image?.busy ? "生成中…" : "生成畫面"}</button>${s.image ? `<button class="btn small outline" data-action="fixShot" data-index="${i}">修這張</button>` : ""}</div>${jobNote(shotJobsNow[s.id]?.image, "畫面")}${shotSources(p, s, i)}</div>`).join("")}</div>` : `<div class="work-empty panel"><h3>這一集還沒有鏡頭，從這裡開始</h3><div class="step"><span class="circle">1</span><div><strong>先建立角色與場景</strong><p>每個角色、場景、道具都可以上傳參考圖。鏡頭鎖定它們之後，長相與環境才會每一鏡都一致。</p><button class="btn small outline" data-action="asset" data-kind="character">♧　建立角色</button></div></div><div class="step"><span class="circle">2</span><div><strong>寫下大綱，讓 AI 分鏡</strong><p>AI 導演會先問幾個問題，再把故事拆成一顆一顆鏡頭，你可以逐鏡修改後再建立。</p><button class="btn small outline" data-action="storyboard">✧　AI 分鏡</button></div></div><div class="step"><span class="circle">3</span><div><strong>或者自己加一顆鏡頭</strong><p>想手動控制每一鏡的細節與鏡頭，就直接開始寫。</p><button class="btn small outline" data-action="addShot">＋　新增鏡頭</button></div></div></div>`}</main></div>`,
   );
   wireReviewLinks();
   wireStepBookends();
@@ -387,7 +392,7 @@ function episodeSteps(e) {
     "",
     // Card U3: 寫腳本 opens 腳本 for this episode; its 「寫回這一集」 replaces the shots. 腳本 needs the main system.
     button("storyboard", "AI 分鏡") + (VideoWorkbench.capabilities?.mainSystem ? button("writeScript", "寫腳本") : ""),
-    button("batch", "批次生成", ' data-paid="video.image"') + note("每個鏡頭也可以在下方單獨生成。") + (VideoWorkbench.capabilities?.mainSystem ? button("bibleCheck", "一致性比對") + note("鏡頭畫面對核准版的角色參考圖，按下會先顯示費用。") : ""),
+    button("batch", "批次生成", batchAttrs(project(), e)) + note("每個鏡頭也可以在下方單獨生成。") + (VideoWorkbench.capabilities?.mainSystem ? button("bibleCheck", "一致性比對") + note("鏡頭畫面對核准版的角色參考圖，按下會先顯示費用。") : ""),
     note("選用。在鏡頭卡上按『修這張』。"),
     // Card W17: the episode's 片頭／片尾／轉場 are set here first; 快速輸出 and 一鍵成片 open with them (one setting).
     button("bookendSetup", "設定片頭片尾") + note(esc(bookendSummary(e))) +
@@ -1247,14 +1252,15 @@ const STOP_STEP = EpisodeSpine.AUTO_RUN_STEP; // the stopped run's step name (ba
 function autoRunBanner(e) {
   const r = e.autoRun;
   if (!r || r.status === "done") return "";
-  const used = `已用 NT$${r.spentTwd}／上限 NT$${r.budgetTwd}`;
-  if (r.status === "running") return `<div class="panel" style="padding:10px;margin-bottom:12px" data-autorun="running"><div class="row"><strong>一鍵成片進行中</strong><span class="tiny">${used} · 在主機上跑，頁面關掉也會繼續${r.fill !== "ai" ? "（圖庫補畫面要開著頁面）" : ""}</span><button class="btn small outline" data-action="autoRunStop">停止</button></div></div>`;
+  // F7: named after the button pressed (autoRun.kind); a run saved before kind existed = 一鍵成片, as it said then.
+  const name = r.kind === "quick" ? "快速輸出" : "一鍵成片", used = `已用 NT$${r.spentTwd}／上限 NT$${r.budgetTwd}`;
+  if (r.status === "running") return `<div class="panel" style="padding:10px;margin-bottom:12px" data-autorun="running"><div class="row"><strong>${name}進行中</strong><span class="tiny">${used} · 在主機上跑，頁面關掉也會繼續${r.fill !== "ai" ? "（圖庫補畫面要開著頁面）" : ""}</span><button class="btn small outline" data-action="autoRunStop">停止</button></div></div>`;
   const s = EpisodeSpine.readStop(r.stop) || { step: "", reason: "", jobId: null, detail: "" },
     end = s.step === "intro" || s.step === "outro" ? s.step : null,
     // B26: the cut was made from shot pictures that were swapped since; 從這裡繼續 renders again first (EpisodeSpine.autoRunNext).
     // The main system's review stop is written as step "drafts" (its last_error); the only test is the cut, never a step name.
     again = r.until !== "script" && EpisodeSpine.cutOutdated(e);
-  return `<div class="panel" style="padding:10px;margin-bottom:12px" data-autorun="stopped"><strong>一鍵成片停在「${STOP_STEP[s.step] || "這一步"}」</strong><p class="tiny">${esc(s.reason)}（${used}）</p>${again ? `<p class="tiny" data-autorun="rerender">鏡頭已換，會先重新出片再審。</p>` : ""}${!s.jobId && s.detail ? `<details class="tiny"><summary>錯誤原文（給客服看）</summary>${esc(s.detail)}</details>` : ""}<div class="row"><label style="margin:0">上限 NT$ <input id="autorun-budget" aria-label="花費上限" type="number" min="0" step="1" style="width:90px;padding:6px" value="${esc(r.budgetTwd)}"></label><button class="btn small primary" data-action="autoRunResume">${end ? "重試" + END_LABEL[end] : "從這裡繼續"}</button>${end ? `<button class="btn small outline" data-action="autoRunSkipEnd" data-which="${end}">不加${END_LABEL[end]}先出片</button>` : ""}${s.jobId ? `<button class="btn small outline" data-action="autoRunJob" data-job="${esc(s.jobId)}">檢視任務</button>` : ""}<button class="btn small outline" data-action="autoRunClear">關閉</button></div></div>`;
+  return `<div class="panel" style="padding:10px;margin-bottom:12px" data-autorun="stopped"><strong>${name}停在「${STOP_STEP[s.step] || "這一步"}」</strong><p class="tiny">${esc(s.reason)}（${used}）</p>${again ? `<p class="tiny" data-autorun="rerender">鏡頭已換，會先重新出片再審。</p>` : ""}${!s.jobId && s.detail ? `<details class="tiny"><summary>錯誤原文（給客服看）</summary>${esc(s.detail)}</details>` : ""}<div class="row"><label style="margin:0">上限 NT$ <input id="autorun-budget" aria-label="花費上限" type="number" min="0" step="1" style="width:90px;padding:6px" value="${esc(r.budgetTwd)}"></label><button class="btn small primary" data-action="autoRunResume">${end ? "重試" + END_LABEL[end] : "從這裡繼續"}</button>${end ? `<button class="btn small outline" data-action="autoRunSkipEnd" data-which="${end}">不加${END_LABEL[end]}先出片</button>` : ""}${s.jobId ? `<button class="btn small outline" data-action="autoRunJob" data-job="${esc(s.jobId)}">檢視任務</button>` : ""}<button class="btn small outline" data-action="autoRunClear">關閉</button></div></div>`;
 }
 // Card PJ.2: a tool opened for this episode; what it makes comes back here (shared/episode-spine.js settle).
 function openTool(tool, link, asset) {
@@ -1704,27 +1710,38 @@ async function action(a, button) {
       const d = dialog,
         q = d.quote,
         e = ep();
+      if (e.autoRun?.status === "running") { VideoWorkbench.reportError(Error("這一集正在執行，請先停止這趟，再開始新的")); break; }
+      // The dialog is closed before the saves land: a second send meanwhile could rewrite this run's 片頭片尾 (Codex
+      // 2026-12-03) -- one send per episode at a time.
+      if (sendingEpisodes.has(e.id)) { VideoWorkbench.reportError(Error("這一集正在送出，請稍候")); break; }
+      sendingEpisodes.add(e.id);
+      // F7 (DISPATCH 批 8): the dialog closes at once; the two saves below go through the page's save queue (each a whole-
+      // state PUT) and the button stayed grey until both were done. A failure opens the same dialog again with its error --
+      // unless another dialog was opened or another episode shown meanwhile: then only the error shows (reportError).
       d.busy = button.disabled = true;
+      closeDialog();
+      notify(d.oneClick ? "一鍵成片送出中…" : "快速輸出送出中…");
       try {
-        if (e.autoRun?.status === "running") throw Error("這一集正在執行，請先停止這趟，再開始新的");
         await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro"), transition: d.transition, transitionSeconds: d.transitionSeconds });
         await VideoWorkbench.spine.setAutoRun({
           projectId: p.id,
           episodeId: e.id,
           autoRun: {
-            until: d.until, budgetTwd: d.oneClick ? d.budgetTwd : Number(q.totalTwd), fill: d.fill, ratios: d.ratios, tts: d.tts, ...(d.oneClick && d.motion ? { motion: true } : {}),
+            kind: d.oneClick ? "oneClick" : "quick", until: d.until, budgetTwd: d.oneClick ? d.budgetTwd : Number(q.totalTwd), fill: d.fill, ratios: d.ratios, tts: d.tts, ...(d.oneClick && d.motion ? { motion: true } : {}),
             ...(d.music ? { music: d.music } : {}), nativeSound: d.nativeSound,
             embedSiteId: d.until === "drafts" && d.embed ? d.siteId : null,
             prices: { perPictureTwd: q.fill?.perPictureTwd ?? 0, perRatioTwd: q.perRatioTwd, byShotTwd: q.fill?.byShotTwd || {} },
           },
         });
-        closeDialog();
         notify(d.oneClick ? "一鍵成片開始了；在主機上跑，頁面關掉也會繼續做。" : `已開始快速輸出，每個比例一個任務。`);
         driveAutoRuns();
       } catch (err) {
         d.busy = false;
-        renderDialog();
+        // Invariant: a dialog brought back is for the episode on screen and replaces no other dialog; else only the error.
+        if (!dialog && project()?.id === p.id && ep()?.id === e.id) { dialog = d; renderDialog(); }
         VideoWorkbench.reportError(err);
+      } finally {
+        sendingEpisodes.delete(e.id);
       }
       break;
     }
@@ -1861,12 +1878,10 @@ async function action(a, button) {
       break;
     case "batch":
       try {
-        const indices = ep()
-          .shots.map((s, i) => (s.text?.trim() ? i : -1))
-          .filter((i) => i >= 0);
+        const indices = batchShots(ep());
         if (!indices.length) throw Error("請先填寫鏡頭描述");
         // F5: an in-page confirm with the count and the NT$ total, each shot priced like its own 生成畫面 button
-        const usd = indices.reduce((sum, i) => sum + shotImageUsd(p, ep().shots[i]), 0);
+        const usd = window.VideoWorkbenchPrices.batchUsd(VideoWorkbench.capabilities, batchItems(p, ep()));
         if (await VideoWorkbench.confirmSpend({
           title: "批次生成畫面",
           lines: ["將生成 " + indices.length + " 張鏡頭畫面（有描述的鏡頭）。", "價格依各鏡頭的模型與參考圖張數估算，實際依用量計費。"],
@@ -2008,6 +2023,11 @@ document.addEventListener("input", (e) => {
           key === "seconds"
             ? Math.max(1, Math.min(120, Number(target.value) || 5))
             : target.value;
+      // F6: typing a description adds/removes a shot from 批次生成 without a redraw -- its buttons' items follow (Codex
+      // 2026-12-03); paid-price watches no attributes, so it is asked to mark again.
+      const items = batchItems(project(), ep()).join(",");
+      for (const b of document.querySelectorAll('[data-action="batch"]')) b.dataset.paidBatch = items;
+      window.VideoWorkbenchPrices?.mark();
     }
     save();
   }

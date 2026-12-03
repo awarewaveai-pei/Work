@@ -21,9 +21,58 @@ assert.deepEqual(left, [], "native confirm() before something that is not free -
 // 2. 批次生成: the in-page confirm, priced shot by shot like each 生成畫面 button, the shots drawn only on 確定.
 const p0 = read("scripts/projects-0.js"), batch = p0.slice(p0.indexOf('case "batch":'), p0.indexOf("generateShot(i)", p0.indexOf('case "batch":')));
 assert.match(batch, /await VideoWorkbench\.confirmSpend\(/, "批次生成 does not use the in-page confirm");
-assert.match(batch, /shotImageUsd\(p, ep\(\)\.shots\[i\]\)/, "批次生成's total is not the sum of each shot's own price");
+assert.match(batch, /VideoWorkbenchPrices\.batchUsd\(VideoWorkbench\.capabilities, batchItems\(p, ep\(\)\)\)/, "批次生成's total is not batchUsd of the batch's items");
 assert.match(batch, /VideoWorkbenchPrices\.total\(usd\)/);
-console.log("PASS 1 花錢前不再用瀏覽器 confirm（剩下的都是刪除／離開／存核准版）；批次生成用頁內確認框，總價＝各鏡頭按鈕價相加");
+// F6 (2026-12-03 live walk): both 批次生成 buttons said 約 NT$0.24／張 (0 references) while the confirm summed each shot's
+// own price (4 x 0.64). The buttons carry the same items (batchAttrs) and paid-price shows their batchUsd.
+assert.equal((p0.match(/data-action="batch">/g) || []).length, 1);
+assert.match(p0, /<button class="btn"\$\{batchAttrs\(p, e\)\} data-action="batch">/, "top 批次生成 button not priced from the batch items");
+assert.match(p0, /button\("batch", "批次生成", batchAttrs\(project\(\), e\)\)/, "steps 批次生成 button not priced from the batch items");
+const typing = p0.slice(p0.indexOf('document.addEventListener("input"'), p0.indexOf("save();", p0.indexOf('document.addEventListener("input"')));
+assert.match(typing, /b\.dataset\.paidBatch = items;[^]*VideoWorkbenchPrices\?\.mark\(\)/, "typing a shot's description leaves the 批次生成 price stale");
+{
+  const window = {};
+  vm.runInNewContext(read("shared/models.js") + "\n" + read("shared/paid-price.js"), { window, crypto: globalThis.crypto, document: { createElement: () => ({ style: {} }), addEventListener() {} } });
+  const P = window.VideoWorkbenchPrices, caps = { twdRate: 32, prices: { "video.image": { usd: 0.0075, perRefUsd: 0.0124, unit: "張", estimate: true } },
+    sceneImage: { groups: [{ models: [{ id: "flux", usd: 0.05 }] }] } };
+  window.VideoWorkbench = { capabilities: caps };
+  for (const items of [["1", "1", "1", "1"], ["0", "2", "scene:flux"]]) {
+    const span = { textContent: "" }, el = { dataset: { paid: "video.image", paidBatch: items.join(",") }, textContent: "批次生成", querySelector: () => null, append: (s) => Object.assign(span, { textContent: s.textContent }) };
+    P.mark({ querySelectorAll: () => [el] });
+    const confirmTotal = "約 " + P.total(P.batchUsd(caps, items));
+    assert.equal(span.textContent, ` · ${confirmTotal}（${items.length} 張）`, "button price ≠ the confirm's total for " + items);
+  }
+  assert.equal(P.batchUsd(caps, ["1", "1", "1", "1"]).toFixed(4), "0.0796", "4 shots with one reference each");
+  { // no shot to draw: no price at all (not one image's)
+    let added = null;
+    const el = { dataset: { paid: "video.image", paidBatch: "" }, textContent: "批次生成", querySelector: () => null, append: (s) => (added = s) };
+    P.mark({ querySelectorAll: () => [el] });
+    assert.equal(added, null, "an empty batch shows a price");
+  }
+  assert.equal(P.batchUsd(caps, ["scene:unknown"]), null, "an unknown model has no total (not a smaller one)");
+}
+console.log("PASS 1 花錢前不再用瀏覽器 confirm（剩下的都是刪除／離開／存核准版）；批次生成兩顆按鈕的價＝確認框總價（同一份鏡頭清單、同一個 batchUsd）");
+
+// F7: 快速輸出 closes its dialog before it waits on the saves, and its run says 快速輸出 (autoRun.kind), not 一鍵成片.
+{
+  const send = p0.slice(p0.indexOf('case "quickSend": {'), p0.indexOf('case "autoRunStop":'));
+  assert.ok(send.indexOf("closeDialog()") >= 0 && send.indexOf("closeDialog()") < send.indexOf("await "), "quickSend waits before closing its dialog");
+  assert.ok(send.indexOf("sendingEpisodes.has(e.id)") >= 0 && send.indexOf("sendingEpisodes.has(e.id)") < send.indexOf("closeDialog()"), "a second send can start while the first is saving");
+  assert.match(send, /finally \{\s*sendingEpisodes\.delete\(e\.id\);/, "the send lock is never released");
+  assert.match(send, /catch \(err\) \{[^]*if \(!dialog && project\(\)\?\.id === p\.id && ep\(\)\?\.id === e\.id\) \{ dialog = d; renderDialog\(\); \}/, "a failed send brings its dialog back on another episode / over another dialog, or not at all");
+  const S = require("../shared/episode-spine.js");
+  const base = { until: "video", fill: "ai", budgetTwd: 5, ratios: ["16:9"], prices: { perPictureTwd: 0, perRatioTwd: 1 } };
+  assert.equal(S.normalizeAutoRun({ ...base, kind: "quick" }).kind, "quick");
+  assert.equal(S.normalizeAutoRun({ ...base, kind: "x" }).kind, undefined);
+  assert.equal(S.normalizeAutoRun(base).kind, undefined, "an older run keeps no kind");
+  const bannerSrc = p0.slice(p0.indexOf("function autoRunBanner"), p0.indexOf("// Card PJ.2: a tool opened"));
+  const banner = vm.runInNewContext(bannerSrc + "; autoRunBanner", { esc: String, EpisodeSpine: { readStop: () => null, cutOutdated: () => false }, STOP_STEP: {} });
+  const run = { status: "running", spentTwd: 0, budgetTwd: 3, fill: "ai" };
+  assert.match(banner({ autoRun: { ...run, kind: "quick" } }), /<strong>快速輸出進行中<\/strong>/);
+  assert.match(banner({ autoRun: run }), /<strong>一鍵成片進行中<\/strong>/, "older run: as before");
+  assert.match(banner({ autoRun: { ...run, kind: "quick", status: "stopped" } }), /<strong>快速輸出停在「/);
+  console.log("PASS 1b 快速輸出：先關對話框再存（失敗把框開回來）；進行中／停住寫「快速輸出」，舊的趟照舊寫一鍵成片");
+}
 
 // 3. The dialog itself, on a fake DOM: title, lines, 總價, two buttons, 取消 focused; true only on 確定.
 function fakeDom() {

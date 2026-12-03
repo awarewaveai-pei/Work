@@ -16,6 +16,19 @@
     const p = c?.prices?.["video.image"];
     return p && Number.isFinite(p.usd) ? p.usd + Math.max(0, Number(refs) || 0) * (Number(p.perRefUsd) || 0) : null;
   };
+  // One shot's picture in a batch: "scene:<id>" (a main-system scene model, capabilities sceneImage) or its number of
+  // reference pictures. batchUsd = the sum -- the one number the 批次生成 buttons (data-paid-batch) and its confirm show
+  // (DISPATCH 批 8 F6: the button said NT$0.24／張 at 0 references while the confirm summed each shot's own price).
+  const itemUsd = (c, item) => {
+    const s = String(item);
+    if (!s.startsWith("scene:")) return imageUsd(c, Number(s));
+    const m = (c?.sceneImage?.groups || []).flatMap((g) => g.models).find((x) => x.id === s.slice(6));
+    return m && Number.isFinite(m.usd) ? m.usd : null;
+  };
+  const batchUsd = (c, items) => {
+    const each = items.map((item) => itemUsd(c, item));
+    return each.length && each.every(Number.isFinite) ? each.reduce((a, b) => a + b, 0) : null;
+  };
   // model = the video model / 3D way / image-edit row the action runs (data-paid-model; a rerun uses its job's), else the
   // default. size = an image-edit row's resolution (data-paid-size); none = the row's default. refs = data-paid-refs.
   function one(feature, c, model, size, refs) {
@@ -53,7 +66,10 @@
       const own = el.querySelector(":scope > .paid-price");
       // A label that already states its price (a quote's NT$ amount, or 免費 for usd 0) gets none added.
       if (/NT\$|免費/.test(String(el.textContent).replace(own?.textContent || "", ""))) { own?.remove(); continue; }
-      const t = text(el.dataset.paid, caps(), el.dataset.paidModel, el.dataset.paidSize, el.dataset.paidRefs);
+      // A batch button: its items' total; no items (nothing to draw) = no price (Codex 2026-12-03), never one image's.
+      const items = el.dataset.paidBatch === undefined ? null : el.dataset.paidBatch.split(",").filter(Boolean), usd = items?.length ? batchUsd(caps(), items) : null;
+      const t = items ? (Number.isFinite(usd) && total(usd) ? `約 ${total(usd)}（${items.length} 張）` : "")
+        : text(el.dataset.paid, caps(), el.dataset.paidModel, el.dataset.paidSize, el.dataset.paidRefs);
       if (!t) { own?.remove(); continue; }
       if (own?.textContent === " · " + t) continue;
       // pointer-events none: a click still lands on the button itself (handlers test e.target.id).
@@ -67,7 +83,7 @@
   const unit = (price, c = caps()) => { from = c; return c ? unitText(price) : ""; };
   // money(usd) at the capabilities' rate (the batch / sheets totals): "" when unknown.
   const total = (usd, c = caps()) => { from = c; return c && Number.isFinite(usd) ? money(usd) || "" : ""; };
-  window.VideoWorkbenchPrices = { text, mark, unit, imageUsd, total };
+  window.VideoWorkbenchPrices = { text, mark, unit, imageUsd, batchUsd, total };
   if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
   let queued = false;
   const later = () => {

@@ -469,6 +469,8 @@
     return {
       runId: typeof v.runId === "string" && /^[A-Za-z0-9-]{1,64}$/.test(v.runId) ? v.runId : newId(),
       attempt: Number.isSafeInteger(v.attempt) && v.attempt >= 0 ? v.attempt : 0,
+      // F7 (DISPATCH 批 8): which button started it, for the page's 進行中 line; none (older runs) = 一鍵成片.
+      ...(["quick", "oneClick"].includes(v.kind) ? { kind: v.kind } : {}),
       until: v.until, budgetTwd, fill: v.fill, ratios, tts,
       // Card P0-G2/A1: true = shots without a video are made to move (model by style, joined shots in order) before the cut.
       ...(v.motion === true ? { motion: true } : {}),
