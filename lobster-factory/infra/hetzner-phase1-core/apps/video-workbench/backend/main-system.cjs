@@ -22,7 +22,7 @@ const REFUSED = { no_entitlement: "此組織尚未開通此功能，無法執行
 const PAID_ROUTES = Object.freeze({
   "/director/script": "video.script", "/director/chat": "video.script", "/director/shots": "video.script",
   "/tools/short/analyze": "video.script", "/tools/music/lyrics": "video.script", "/tools/subtitles/translate": "video.script",
-  "/assets/describe": "video.script", "/characters/questions": "video.script", "/characters/draft": "video.script",
+  "/assets/describe": "video.script", "/characters/questions": "video.script", "/characters/draft": "video.script", "/characters/look": "video.script",
   "/products/script": "video.script", "/products/proposals": "video.script", "/transcriptions": "video.transcribe",
   "/editor/agent": "video.script", // card ED.13 剪輯 Agent
 });

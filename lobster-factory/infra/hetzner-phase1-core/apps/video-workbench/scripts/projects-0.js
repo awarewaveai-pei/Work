@@ -123,7 +123,34 @@ function shotSources(p, s, i) {
     fromPrev = prev
       ? `<div class="row">${button("prevFrameShot", "接上一鏡的最後一格")}</div><p class="tiny">把鏡頭 ${String(prev.index + 1).padStart(2, "0")} 影片的最後一格放成這一鏡的畫面${s.image ? "（換掉現在的畫面）" : ""}，再按「從這張畫面開始」，兩鏡就接得上。</p>`
       : "";
-  return `<div class="row">${button("swapShot", "換圖")}${VideoWorkbench.capabilities?.mainSystem ? button("stockShot", "圖庫素材") : ""}</div>${fromPrev}<div class="tiny"><strong>讓這鏡動起來</strong></div>${fromFrame}${fromCast}${jobNote(video, "影片")}`;
+  // R42-B: how this shot's 運鏡 gets made with the model the buttons recommend (StoryCast.cameraPlan); a depth move no
+  // measured model makes offers the models measured doing it, priced, as buttons (never switched by itself).
+  const lead = s.image ? frame.find((r) => r.model.id === best("frame")) || frame[0] : cast.rows.find((r) => r.model.id === best("cast")) || cast.rows[0],
+    plan = lead && StoryCast.cameraPlan(lead.model, s.camera, models),
+    swap = plan?.suggest.map((m) => (s.image && frame.find((r) => r.model.id === m.id) ? go("frame", frame.find((r) => r.model.id === m.id)) : cast.rows.find((r) => r.model.id === m.id) ? go("cast", cast.rows.find((r) => r.model.id === m.id)) : "")).join("") || "";
+  // R42-A: the host's person check of the clip on the shot; a changed person offers the same model again (its price).
+  const made = s.video && (ep().steps || []).findLast((st) => st?.output?.url === s.video),
+    again = made && (made.from?.length ? frame.map((r) => ["frame", r]) : cast.rows.map((r) => ["cast", r])).find(([, r]) => r.model.id === made.settings?.model);
+  return `<div class="row">${button("swapShot", "換圖")}${VideoWorkbench.capabilities?.mainSystem ? button("stockShot", "圖庫素材") : ""}</div>${fromPrev}<div class="tiny"><strong>讓這鏡動起來</strong>${VideoWorkbench.capabilities?.personCheckUsd ? `　每支影片做好後自動檢查人物（約 ${esc(VideoWorkbenchMoney(VideoWorkbench.capabilities.personCheckUsd))}，併入影片費用）` : ""}</div>${cameraNote(s.camera, lead?.model, plan, swap)}${fromFrame}${fromCast}${personNote(s.videoCheck, again && go(again[0], again[1]))}${jobNote(video, "影片")}`;
+}
+// R42-B: one line on how the chosen camera move is made (plan = StoryCast.cameraPlan); swap = the buttons of models
+// measured making it.
+function cameraNote(move, model, plan, swap) {
+  if (!plan) return "";
+  const who = esc(model.label), what = plan.support === "no" ? `${who} 實測做不到（會變成${esc(plan.became)}近）` : `${who} 未實測`;
+  if (plan.support === "ok") return `<p class="tiny">運鏡「${esc(move)}」：${who} 實測做得到。</p>`;
+  if (plan.via === "post")
+    return `<p class="tiny">運鏡「${esc(move)}」：${what}，改用後製運鏡：模型拍固定鏡頭，再由系統平滑${esc(move)}（免費、一定做得到；畫面最多放大 ${Math.round((POST_ZOOM - 1) * 100)}%，畫質略降）。</p>`;
+  if (!StoryCast.DEPTH_CAMERA.includes(move)) return `<p class="tiny">運鏡「${esc(move)}」：${what}。</p>`;
+  return `<p class="tiny" role="status">運鏡「${esc(move)}」需要立體視差，後製做不到：${what}。${swap ? "改用實測做得到的模型（按了才生成）：" : "目前沒有任何模型實測做得到，需實測。"}</p>${swap ? `<div class="row">${swap}</div>` : ""}`;
+}
+const POST_ZOOM = 1.15; // backend/post-camera.cjs MAX_ZOOM (tests/r42-camera.cjs keeps them equal)
+// R42-A: the person check's answer under the shot's clip.
+function personNote(check, rerun) {
+  if (!check) return "";
+  if (check.error) return `<p class="tiny" role="status">人物檢查沒做成：${esc(check.error)}</p>`;
+  if (check.same) return `<p class="tiny">人物檢查：和角色圖一致。</p>`;
+  return `<p class="tiny" role="status">人物可能走樣：${esc(check.changes || "和角色圖不一致")}</p>${rerun ? `<div class="row">${rerun.replace(">", ">重生這鏡 · ")}</div>` : ""}`;
 }
 // L4: a source that runs on the owner's laptop (row wake, 筆電（免費）): its note (generation-policy VIDEO_NOTES) under the
 // buttons, and while it is asleep 筆電離線 with the button that starts it (the clip is still sent and waits in the queue).

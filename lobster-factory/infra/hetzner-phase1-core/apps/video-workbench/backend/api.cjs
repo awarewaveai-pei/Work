@@ -19,6 +19,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   const videoEnhance = require("./video-enhance.cjs");
   const replicateRun = require("./replicate-run.cjs");
   const breakout = require("./breakout.cjs");
+  const postCamera = require("./post-camera.cjs"), personCheck = require("./person-check.cjs");
   const costs = require("./provider-cost.cjs");
   const transcribe = require("./transcribe.cjs"), TranscriptWords = require("../shared/transcript-words.js");
   // Speech and speech-to-text: one list each (backend/speech.cjs, transcribe.cjs); every job names its own row (the
@@ -376,7 +377,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         settle(job).catch((e) => console.error("[vw] settle of a completed vendor run after restart:", job.id, e.message));
     for (const job of jobs)
       if (job.status === "running" && job.stage === "finishing") {
-        if (job.finishing?.url && fs.existsSync(path.join(dataDir, job.finishing.url.slice(1)))) finishBreakout(job);
+        if (job.finishing?.url && fs.existsSync(path.join(dataDir, job.finishing.url.slice(1)))) (job.input?.operation === "breakout" ? finishBreakout : finishShot)(job);
         else {
           // job.finishing stays: it records the vendor run that completed and was paid, so settle charges it once.
           delete job.stage;
@@ -538,6 +539,9 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (settings.voiceSpeed !== undefined && (!Number.isFinite(Number(settings.voiceSpeed)) || Number(settings.voiceSpeed) < .25 || Number(settings.voiceSpeed) > 4) || settings.voicePitch !== undefined && (!Number.isFinite(Number(settings.voicePitch)) || Math.abs(Number(settings.voicePitch)) > 12) || settings.voiceGain !== undefined && (!Number.isFinite(Number(settings.voiceGain)) || Number(settings.voiceGain) < -30 || Number(settings.voiceGain) > 12)) throw Error("語音參數超出範圍");
     }
     generationPolicy.validate(input, type, env, who);
+    // R42 (story-cast.js motionJob): a video's post camera move is one post-camera.cjs makes; personCheck is a flag.
+    if (input.postCamera !== undefined && (type !== "video" || !Object.hasOwn(postCamera.MOVES, String(input.postCamera)))) throw Object.assign(Error("不認得的後製運鏡"), { status: 400 });
+    if (input.personCheck !== undefined && (type !== "video" || typeof input.personCheck !== "boolean")) throw Object.assign(Error("人物檢查設定無效"), { status: 400 });
     if (operation === "breakout") prompt = breakout.prepare(input, env);
     if (input.cartoonStyle) prompt += "\n風格：" + String(input.cartoonStyle);
     return { type, prompt };
@@ -1130,6 +1134,53 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       })
       .catch((e) => console.error("[vw] breakout finishing:", job.id, e.message));
   }
+  // R42: a shot clip's finishing (story-cast.js motionJob): the camera move made in post (post-camera.cjs) and the person
+  // check (person-check.cjs, its cost added to the clip's). Neither ever loses the paid clip: a step that fails leaves the
+  // clip as the model made it and says so in result.note / personCheck.error.
+  function finishShot(job) {
+    if (controls.has(job.id)) return;
+    const controller = new AbortController(), made = job.finishing, signal = controller.signal,
+      tmps = [], tmp = (ext) => (tmps.push(path.join(os.tmpdir(), "vw-shot-" + crypto.randomUUID() + "." + ext)), tmps.at(-1));
+    controls.set(job.id, controller);
+    job.deadlineAt = new Date(Math.max(Date.parse(job.deadlineAt) || 0, Date.now() + 600000)).toISOString();
+    persist();
+    const result = { url: made.url, origin: { ...made.origin } }, notes = [];
+    (async () => {
+      if (job.input.postCamera) {
+        const name = crypto.randomUUID() + ".mp4";
+        try {
+          result.postCamera = await postCamera.apply({ src: path.join(dataDir, made.url.slice(1)), dst: path.join(outputs, name), move: job.input.postCamera, run: mediaTools.run, probe: (f, s) => require("./media-inspect.cjs").inspectMedia(f, s), signal });
+          result.url = "/generated/" + name;
+        } catch (e) {
+          fs.rm(path.join(outputs, name), { force: true }, () => {});
+          notes.push((signal.aborted ? "已停止後製運鏡" : "後製運鏡沒有做成（" + publicError(e.message) + "）") + "；這是模型原本的影片（已計費）。");
+        }
+      }
+      if (job.input.personCheck && String(env.GEMINI_API_KEY || "").trim()) {
+        const references = (job.input.references?.images || []).map((r) => localFile(r?.url, { assets: true })).filter((f) => f && fs.existsSync(f));
+        try {
+          const r = await personCheck.check({ file: path.join(dataDir, result.url.slice(1)), seconds: job.video?.seconds || 5, references, env, fetchImpl, signal, run: mediaTools.run, tmp });
+          result.personCheck = { same: r.same, changes: r.changes };
+          result.origin.costUsd = Math.round(((Number(result.origin.costUsd) || 0) + r.usd) * 1e6) / 1e6;
+        } catch (e) {
+          result.personCheck = { error: signal.aborted ? "已停止" : publicError(e.message) };
+        }
+      }
+    })()
+      .catch((e) => notes.push("收尾失敗（" + publicError(e.message) + "）；這是模型原本的影片。"))
+      .finally(() => {
+        for (const f of tmps) fs.rm(f, { force: true }, () => {});
+        controls.delete(job.id);
+        job.result = { ...result, ...(notes.length ? { note: notes.join(" ") } : {}) };
+        delete job.stage;
+        delete job.finishing;
+        job.progress = 100;
+        job.status = "succeeded";
+        persist();
+        return settle(job);
+      })
+      .catch((e) => console.error("[vw] shot finishing:", job.id, e.message));
+  }
   async function refreshOnce(job) {
     const before = job.status;
     const vendor = generationPolicy.videoVendor(job.video?.provider);
@@ -1156,6 +1207,15 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           job.progress = 95;
           persist();
           finishBreakout(job);
+          return job;
+        }
+        // R42: a shot clip's post camera move and person check run after this answer too (finishShot).
+        if (job.input?.postCamera || job.input?.personCheck) {
+          job.stage = "finishing";
+          job.finishing = made;
+          job.progress = 95;
+          persist();
+          finishShot(job);
           return job;
         }
         job.result = made;
@@ -2087,6 +2147,21 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
             input,
           ),
         });
+        return true;
+      }
+      // R42 角色頁「從角色圖重寫外觀」: the description's looks rewritten from the main picture (the picture is what every
+      // video follows); personality and role kept. Only on the person's click (video.script price on the button).
+      if (req.method === "POST" && route === "/characters/look") {
+        const input = await body(req), url = typeof input.url === "string" ? input.url : "";
+        if (!localFile(url, { assets: true })) throw Object.assign(Error("請先放角色主圖（本機素材庫的圖片）"), { status: 400 });
+        const r = await text(
+          "你看一張角色圖。把使用者的角色設定改寫成繁體中文一段（120 字內）：保留身分、個性、年紀等非外觀內容；外觀（髮型髮色、五官、服裝與顏色、配件、畫風）一律照圖片描述，不照原文字。僅輸出 JSON：{\"description\": \"...\"}。",
+          { name: String(input.name ?? "").slice(0, 120), description: String(input.description ?? "").slice(0, 2000) },
+          true,
+          [{ url }],
+        );
+        if (typeof r?.description !== "string" || !r.description.trim()) throw Error("改寫回覆格式無效");
+        json(res, 200, { description: r.description.trim().slice(0, 2000) });
         return true;
       }
       if (req.method === "POST" && route === "/characters/draft") {

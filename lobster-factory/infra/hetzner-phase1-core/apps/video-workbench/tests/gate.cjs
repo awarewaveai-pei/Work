@@ -68,6 +68,7 @@ const tests = [
   "w7-video-frames",
   "l4-laptop-ui",
   "p0-auto-run",
+  "r42-camera",
 ];
 const checks = [
   "server.cjs",

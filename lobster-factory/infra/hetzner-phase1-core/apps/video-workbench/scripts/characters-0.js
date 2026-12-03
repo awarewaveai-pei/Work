@@ -494,11 +494,19 @@ function currentValues() {
   if (d) draft.description = d.value;
   if (t) draft.tags = t.value;
 }
+// R42: with a main picture, every video takes the person's looks from the pictures, not from this text (story-cast.js
+// shotLines named); a description that also describes looks says so, and 「從角色圖重寫外觀」 (paid, on click only) makes
+// the text agree with the picture. Old characters' text is never changed by itself.
+const LOOK_WORDS = /髮|頭髮|瀏海|眼睛|膚|衣|服|裙|褲|鞋|帽|戴|穿|色/;
+function lookControls() {
+  if (!refs[0]) return "";
+  return `${LOOK_WORDS.test(draft.description || "") ? '<p class="muted" role="note">影片以圖為準，文字外觀只在沒有圖時使用。</p>' : ""}<p><button class="btn" id="rewriteLook" data-paid="video.script">從角色圖重寫外觀描述</button></p>`;
+}
 function fullEditor() {
   let nav = `<div class="tabs2"><button data-sub="basic" class="${subtab === "basic" ? "active" : ""}">基本設定</button><button data-sub="wardrobe" class="${subtab === "wardrobe" ? "active" : ""}">服裝與配件 ${garments.length + accessories.length}/20</button><button data-sub="extend" class="${subtab === "extend" ? "active" : ""}">延伸生成</button></div>`;
   let main =
     subtab === "basic"
-      ? `<label>名稱 <span class="muted">0/120</span></label><input id="charName" class="input" maxlength="120" value="${esc(draft.name)}" placeholder="例如：女主角 小美"><label>角色設定 <span class="muted">0/2000</span></label><textarea id="charDescription" class="input" rows="5" maxlength="2000" placeholder="外觀、個性、服裝等，會用於生成">${esc(draft.description)}</textarea><label>風格</label>${styleButtons(style, "style")}<p class="muted">此風格會引導 AI 生成主參考圖、角色表與延伸角度素材；選「預設（寫實）」則使用寫實風格。<br>已有主圖時，角色表與延伸素材也會參考主圖外觀，若主圖風格不同，生成結果可能偏向主圖。</p><label>標籤</label><input id="charTags" class="input" value="${esc(draft.tags)}" placeholder="以逗號分隔，例如：女主角, 現代, 長髮">`
+      ? `<label>名稱 <span class="muted">0/120</span></label><input id="charName" class="input" maxlength="120" value="${esc(draft.name)}" placeholder="例如：女主角 小美"><label>角色設定 <span class="muted">0/2000</span></label><textarea id="charDescription" class="input" rows="5" maxlength="2000" placeholder="外觀、個性、服裝等，會用於生成">${esc(draft.description)}</textarea>${lookControls()}<label>風格</label>${styleButtons(style, "style")}<p class="muted">此風格會引導 AI 生成主參考圖、角色表與延伸角度素材；選「預設（寫實）」則使用寫實風格。<br>已有主圖時，角色表與延伸素材也會參考主圖外觀，若主圖風格不同，生成結果可能偏向主圖。</p><label>標籤</label><input id="charTags" class="input" value="${esc(draft.tags)}" placeholder="以逗號分隔，例如：女主角, 現代, 長髮">`
       : subtab === "wardrobe"
         ? `<p class="muted">獨立保存的服裝與配件，不會改變角色主圖或臉部參考。</p><div class="seg" style="width:max-content"><button data-type="服裝" class="${wardrobeType === "服裝" ? "active" : ""}">服裝</button><button data-type="配件" class="${wardrobeType === "配件" ? "active" : ""}">配件</button></div><div class="thumbs">${(wardrobeType === "服裝" ? garments : accessories).map((src, i) => `<div class="thumb"><img src="${src}"><button data-remove-wardrobe="${i}">×</button></div>`).join("")}<div class="drop" style="width:132px;min-height:175px" data-upload="wardrobe">↑<br>上傳圖片</div></div><div class="box" style="margin-top:20px"><label>描述要生成的物件（白底）</label><textarea id="wardrobePrompt" class="input" rows="3" placeholder="例如：深藍色金邊制服外套，正面平鋪"></textarea><div style="text-align:right"><button class="btn primary" id="wardrobeGenerate" data-paid="video.image">✧ AI 生成白底圖</button></div></div>`
         : `<div class="extensions"><button class="ext" data-extension="ai"><b>✧　AI 生成設定圖　›</b><small>用文字描述，AI 產生人設與參考圖</small></button><button class="ext" data-extension="angles"><b>▦　三視圖＋表情　›</b><small>以主圖為基準生成 2 張：正面／側面／背面全身、三種表情特寫</small></button><button class="ext" data-extension="sheet"><b>▤　角色設定圖　›</b><small>生成一張可下載的角色介紹海報（含資料欄文字）</small></button><button class="ext" data-extension="voice"><b>◉　角色聲音　›</b><small>生成並選定角色的聲音，引用角色時可一起帶入</small></button><button class="ext" data-extension="test"><b>▷　試鏡(測試能否生成影片)　›</b><small>花少量點數實測這個角色能否順利生成影片</small></button></div>`;
@@ -515,6 +523,18 @@ function fullEditor() {
       currentValues();
       subtab = b.dataset.sub;
       fullEditor();
+    } else if (b.id === "rewriteLook") {
+      currentValues();
+      b.disabled = true;
+      try {
+        const r = await VideoWorkbench.request("/characters/look", { url: refs[0], name: draft.name, description: draft.description });
+        draft.description = r.description;
+        fullEditor();
+        toast("已依角色圖改寫外觀描述；按「儲存」才會存下。");
+      } catch (err) {
+        b.disabled = false;
+        VideoWorkbench.reportError(err);
+      }
     } else if (b.dataset.style) {
       style = b.dataset.style;
       selectStyle(b);

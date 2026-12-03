@@ -34,6 +34,13 @@ const VIDEO_NOTES = Object.freeze({
   "laptop-wan22-i2v": "免費（NT$0），只限本人。筆電要開著，一段 5 秒約 3 分鐘。照片當第一格動起來，無聲。",
   "laptop-wan22-flf": "免費（NT$0），只限本人。筆電要開著，一段 5 秒約 3 分鐘。給第一格和最後一格，中間補動作，無聲。",
 });
+// R42-B 運鏡能力表: each model's MEASURED result per camera chip (shared/story-cast.js CAMERA): "ok" = it makes the move;
+// any other value = what it made instead; a chip not listed = 未實測. Only paid runs fill this (tools/ai-models
+// MeasuredRuns / handoffs DISPATCH): Seedance 2.0 Mini 2026-12-03, commit 551da3e0a (推 pushed in; 左右搖 and 環繞 both
+// came out as a push-in). story-cast.js cameraPlan reads it: flat moves a model is not measured doing are made in post.
+const CAMERA_MOVES = Object.freeze({
+  "seedance-2-0-mini": Object.freeze({ 推: "ok", 左右搖: "推", 環繞: "推" }),
+});
 // One line per model under its 破框貼文動畫 button (operator 2026-11-30: 破框要說明特色). From the 2026-11-15/30 breakout runs
 // (next-admin MeasuredRuns.tsx breakout-video). Shown instead of VIDEO_NOTES on that page only.
 const BREAKOUT_NOTES = Object.freeze({
@@ -68,7 +75,7 @@ function toolVideoModels(env, tool, who) {
 function allVideoModels(env, who) {
   // maxImages = the most pictures one run of this model takes (the vendor's own limit, next-admin video-motion-models.ts
   // and gemini-video.cjs MODELS); multiImageDurations = the lengths allowed with more than one (null = any of durations).
-  const row = (id, m, extra) => ({ id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: m.multiImageDurations ? [...m.multiImageDurations] : null, firstFrame: FIRST_FRAME_MODELS.has(id), audio: m.audio, canMute: !!m.canMute, breakout: !!m.breakout, onlyFor: m.onlyFor || null, note: VIDEO_NOTES[id] || "", breakoutNote: BREAKOUT_NOTES[id] || "", usdPerSec: videoUsd(id, 1), estimate: Object.hasOwn(GEMINI_VIDEO_RATES, id), free: false, ...extra });
+  const row = (id, m, extra) => ({ id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: m.multiImageDurations ? [...m.multiImageDurations] : null, firstFrame: FIRST_FRAME_MODELS.has(id), audio: m.audio, canMute: !!m.canMute, breakout: !!m.breakout, onlyFor: m.onlyFor || null, note: VIDEO_NOTES[id] || "", breakoutNote: BREAKOUT_NOTES[id] || "", cameraMoves: { ...(CAMERA_MOVES[id] || {}) }, usdPerSec: videoUsd(id, 1), estimate: Object.hasOwn(GEMINI_VIDEO_RATES, id), free: false, ...extra });
   const rows = [
     ...Object.entries(geminiVideo.MODELS).map(([id, m]) => row(id, m, { label: GEMINI_VIDEO_RATES[id].label, vendor: "Google", provider: "Google", model: id, keyName: "GEMINI_API_KEY", available: !!env.GEMINI_API_KEY })),
     ...Object.entries(replicateVideo.MOTION_MODELS).map(([id, m]) =>
@@ -77,7 +84,7 @@ function allVideoModels(env, who) {
     // wake = how the page starts it (laptop-video.cjs WAKE): a row with wake stays pickable while unavailable (queued).
     ...(laptopVideo.configured(env) && laptopVideo.allowed(who, env) ? Object.entries(laptopVideo.MODELS).map(([id, m]) => ({
       id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: null,
-      firstFrame: true, ...(m.lastFrame ? { lastFrame: true } : {}), audio: m.audio, canMute: m.canMute, breakout: false, onlyFor: null, note: VIDEO_NOTES[id] || "", breakoutNote: "", usdPerSec: 0, estimate: false, free: false,
+      firstFrame: true, ...(m.lastFrame ? { lastFrame: true } : {}), audio: m.audio, canMute: m.canMute, breakout: false, onlyFor: null, note: VIDEO_NOTES[id] || "", breakoutNote: "", cameraMoves: { ...(CAMERA_MOVES[id] || {}) }, usdPerSec: 0, estimate: false, free: false,
       label: m.label, vendor: "筆電", provider: "Laptop", model: id, keyName: "LAPTOP_VIDEO_SECRET", available: laptopVideo.alive(), wake: { ...laptopVideo.WAKE } })) : []),
   ];
   const first = providers.choose(rows.filter((r) => !r.onlyFor), vwEnv(env, "VIDEO_MODEL"));
@@ -139,6 +146,8 @@ function capabilities(env, localTools, who) {
     provider,
     models: models(env),
     videoModels: videoModels(env, who), retiredVideoModels: RETIRED_VIDEO_MODELS,
+    // R42-A: the most one clip's person check adds to its charge (person-check.cjs, a 15 s clip); 0 = no check here.
+    personCheckUsd: String(env.GEMINI_API_KEY || "").trim() ? require("./person-check.cjs").estimateUsd(15) : 0,
     // Per tool: its list including the rows only it may run (toolVideoModels); pages read it through shared/models.js list.
     toolVideoModels: { breakout: toolVideoModels(env, "breakout", who) },
     // The model id each kind of rerun of a retired model runs (replaceRetired): shared/models.js prices and names it.
@@ -199,4 +208,4 @@ function imageDimensions(settings) {
   const dimensions = imageOutputs[settings.quality]?.[settings.ratio];
   if (settings.imageLayout !== 'center-crop' || !Array.isArray(dimensions)) throw Error('圖片輸出設定無效'); return dimensions;
 }
-module.exports = { TWD_RATE, provider, models, IMAGE_QUALITY, videoModels, toolVideoModels, videoVendor, checkVideoImages, referenceList, sentReferences, RETIRED_VIDEO_MODELS, replaceRetired, videoModelOf, toolCosts, capabilities, validate, imageOutputs, imageDimensions };
+module.exports = { TWD_RATE, CAMERA_MOVES, provider, models, IMAGE_QUALITY, videoModels, toolVideoModels, videoVendor, checkVideoImages, referenceList, sentReferences, RETIRED_VIDEO_MODELS, replaceRetired, videoModelOf, toolCosts, capabilities, validate, imageOutputs, imageDimensions };

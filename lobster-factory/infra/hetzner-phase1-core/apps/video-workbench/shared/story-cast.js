@@ -27,6 +27,29 @@
     手持: "Camera: handheld, slight natural shake.",
     緩慢推近: "Camera: very slow, subtle push in for the whole shot.",
   };
+  // R42-B 運鏡要做得到. POST_CAMERA = moves a flat crop + scale can make on the finished clip (backend/post-camera.cjs
+  // MOVES has the geometry; tests/r42-camera.cjs keeps the two lists equal): free and always works, so a model not
+  // measured doing one gets 固定 in its prompt and the move is made in post. DEPTH_CAMERA = moves that need parallax (a
+  // crop cannot fake them): only a model measured doing them (cameraMoves "ok") makes them for sure.
+  const POST_CAMERA = ["推", "拉", "左右搖", "上下搖", "緩慢推近"];
+  const DEPTH_CAMERA = ["環繞", "升", "降", "跟拍"];
+  // A model row's measured result for a move (generation-policy.cjs CAMERA_MOVES): "ok" | "no" | "unverified"; became =
+  // what the model made instead (e.g. 推), when measured.
+  function cameraSupport(model, move) {
+    const v = model?.cameraMoves?.[move];
+    return v === "ok" ? { support: "ok" } : typeof v === "string" && v ? { support: "no", became: v } : { support: "unverified" };
+  }
+  // How shot camera `move` is made with `model` (`models` = the rows the person may switch to): null = no move;
+  // { via: "model" | "post", support, became?, suggest: [rows measured "ok" for it] }.
+  function cameraPlan(model, move, models = []) {
+    if (!Object.hasOwn(CAMERA, String(move ?? ""))) return null;
+    const own = cameraSupport(model, move);
+    if (own.support === "ok") return { via: "model", ...own, suggest: [] };
+    if (POST_CAMERA.includes(move)) return { via: "post", ...own, suggest: [] };
+    const suggest = DEPTH_CAMERA.includes(move) ? (Array.isArray(models) ? models : []).filter((m) => m && m.id !== model?.id && m.available !== false && cameraSupport(m, move).support === "ok") : [];
+    return { via: "model", ...own, suggest };
+  }
+
   // Card P0-A1: how a shot joins the one before it. 接上一鏡 = it starts on that shot's last frame (match on action);
   // 新場景 = its own picture. Absent = 新場景 (old shots, the first shot).
   const CONTINUITY = ["接上一鏡", "新場景"];
@@ -75,7 +98,10 @@
   // cast member, shot size, style, the episode's style, project and episode video settings. `style` = the project's
   // style text (the page's styleText). A shot with no cast bound gives the lines the picture prompt had before W1.
   // `withStyle` false (W9, the cast route) leaves the two style lines out: castPreamble carries them up front instead.
-  function shotLines(p, episode, shot, style, withStyle = true) {
+  // `named` (R42): the ids of cast members a video sees in its pictures -- their line is the name only (「角色：小夜」):
+  // the picture is the one source of how they look, and a description saying otherwise (black hair vs a red paper-cut
+  // picture) made Seedance redraw the person (2026-12-03, DISPATCH R42). Others keep their description.
+  function shotLines(p, episode, shot, style, withStyle = true, named = new Set()) {
     const assets = p?.assets || {},
       scene = (assets.scene || []).find((a) => a.id === shot?.sceneId),
       ids = Array.isArray(shot?.characterIds) ? shot.characterIds : [],
@@ -83,7 +109,7 @@
     return [
       shot?.text,
       scene && "場景：" + [scene.name, scene.descr, scene.time && "時間 " + scene.time].filter(Boolean).join("，"),
-      ...cast.map((a) => "角色：" + [name(a), String(a.descr ?? "").trim()].filter(Boolean).join("，")),
+      ...cast.map((a) => "角色：" + [name(a), !named.has(a.id) && String(a.descr ?? "").trim()].filter(Boolean).join("，")),
       SHOT_SIZES[shot?.shotSize] && "鏡頭：" + SHOT_SIZES[shot.shotSize],
       withStyle && style,
       withStyle && episode?.styleOverride,
@@ -131,14 +157,18 @@
   // The prompt a shot's video sends. Route "cast" = castPreamble (told which of the sent `refs` are the bound cast's and
   // which the scene's, and given the style) then the shot lines without style; route "frame" (the picture is the first
   // frame) = framePreamble then the shot lines without style. The picture prompt (shotPrompt) is not changed by either.
-  function motionPrompt(p, episode, shot, style, route, refs = []) {
-    const camera = CAMERA[shot?.camera] || "";
-    if (route !== "cast") return [framePreamble([style, episode?.styleOverride]), camera, shotLines(p, episode, shot, style, false)].filter(Boolean).join("\n");
-    const urls = new Set((Array.isArray(refs) ? refs : []).map((r) => r?.url)), assets = p?.assets || {},
+  // R42: every video route starts from pictures, so a cast member in them is named only (shotLines `named`): route
+  // "frame" = every bound member (the first frame shows them); route "cast" = the members whose pictures were sent.
+  // `camera` = the camera chip whose sentence goes in (cameraPlan: a move done in post sends 固定 instead).
+  function motionPrompt(p, episode, shot, style, route, refs = [], camera = shot?.camera) {
+    const line = CAMERA[camera] || "", assets = p?.assets || {},
       ids = Array.isArray(shot?.characterIds) ? shot.characterIds : [],
-      has = (list) => list.some((a) => (a.refs || []).some((u) => urls.has(u)));
-    const sent = { cast: has((assets.character || []).filter((a) => ids.includes(a.id))), scene: has((assets.scene || []).filter((a) => a.id === shot?.sceneId)) };
-    return [castPreamble(p?.ratio, sent, [style, episode?.styleOverride]), camera, shotLines(p, episode, shot, style, false)].filter(Boolean).join("\n");
+      bound = (assets.character || []).filter((a) => ids.includes(a.id));
+    if (route !== "cast") return [framePreamble([style, episode?.styleOverride]), line, shotLines(p, episode, shot, style, false, new Set(bound.map((a) => a.id)))].filter(Boolean).join("\n");
+    const urls = new Set((Array.isArray(refs) ? refs : []).map((r) => r?.url)),
+      seen = (a) => (a.refs || []).some((u) => urls.has(u));
+    const sent = { cast: bound.some(seen), scene: (assets.scene || []).filter((a) => a.id === shot?.sceneId).some(seen) };
+    return [castPreamble(p?.ratio, sent, [style, episode?.styleOverride]), line, shotLines(p, episode, shot, style, false, new Set(bound.filter(seen).map((a) => a.id)))].filter(Boolean).join("\n");
   }
 
   // Card P0-G1: the job input of a shot's picture -- the one shape the projects page (生成畫面, 一鍵成片 on the page) and
@@ -201,12 +231,16 @@
     return asCast(rows.find((r) => r.model.id === MOTION_ORDER.photo[0])) || frame() || asCast(rows[0]) || null;
   }
   // The job input of a shot's video (projects page 讓這鏡動起來 and the server runner). `row` = { model, route, refs, seconds }.
+  // R42: personCheck = the host compares the clip's person with the pictures sent (backend/person-check.cjs) and lands
+  // the answer on the shot; postCamera = the camera move made in post (cameraPlan "post"), its prompt says 固定.
   function motionJob(p, episode, shot, style, row, submission = {}) {
-    const cast = row.route === "cast";
+    const cast = row.route === "cast", plan = cameraPlan(row.model, shot.camera), post = plan?.via === "post";
     return {
       type: "video",
       ...submission,
-      prompt: motionPrompt(p, episode, shot, style, cast ? "cast" : "frame", row.refs),
+      personCheck: true,
+      ...(post ? { postCamera: shot.camera } : {}),
+      prompt: motionPrompt(p, episode, shot, style, cast ? "cast" : "frame", row.refs, post ? "固定" : shot.camera),
       model: row.model.id,
       duration: row.seconds,
       ratio: p.ratio,
@@ -335,7 +369,7 @@
     return { index: (episode.shots || []).findIndex((s) => s?.id && s.id === slot) };
   }
 
-  const api = { SHOT_SIZES, MAX_REFS, CAMERA, CONTINUITY, joinsPrev, directorPicks, shotImageJob, styleKind, recommendedMotion, autoMotion, motionJob, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource };
+  const api = { SHOT_SIZES, MAX_REFS, CAMERA, POST_CAMERA, DEPTH_CAMERA, cameraSupport, cameraPlan, CONTINUITY, joinsPrev, directorPicks, shotImageJob, styleKind, recommendedMotion, autoMotion, motionJob, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.StoryCast = api;
 })(typeof self === "undefined" ? globalThis : self);

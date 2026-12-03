@@ -197,8 +197,14 @@
     if (output.kind === "image") {
       shot.image = output.url;
       delete shot.video;
+      delete shot.videoCheck;
     }
-    if (output.kind === "video") shot.video = output.url;
+    if (output.kind === "video") {
+      shot.video = output.url;
+      // R42-A: the host's person check of this clip (backend/person-check.cjs via api.cjs finishShot), or none.
+      if (output.check) shot.videoCheck = output.check;
+      else delete shot.videoCheck;
+    }
   }
   // Card U4: a picture put on a shot without a job (換圖 from the library, 圖庫素材) -- one step without a job (spec §1.2
   // Step.id), landed like a job's. Same in-place contract as settle; false = no such shot.
@@ -228,7 +234,8 @@
     if ((episode.steps || []).some((s) => s.jobId === job.id)) return false;
     const { project: _whole, ...settings } = job.input.settings || {};
     // kind = VideoWorkbench.jobAsset's kind (shared/runtime.js jobAsset), so the step and the asset agree.
-    const output = { url: job.result.url, assetId: "job-" + job.id, kind: job.result.kind || job.type },
+    const check = job.result.personCheck && typeof job.result.personCheck === "object" ? job.result.personCheck : null,
+      output = { url: job.result.url, assetId: "job-" + job.id, kind: job.result.kind || job.type, ...(check ? { check: { ...check } } : {}) },
       target = link.target ?? null,
       from = Array.isArray(link.from) ? link.from : [],
       at = new Date().toISOString();

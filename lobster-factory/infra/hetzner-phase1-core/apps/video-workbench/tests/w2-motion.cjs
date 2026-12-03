@@ -81,7 +81,8 @@ assert.equal(C.motionSeconds(kling, 30), 20, "longer than allowed -> the longest
   const frame = C.motionPrompt(p, e, shot, "Paper-cut art.", "frame", refsOf(shot)).split("\n");
   assert.equal(frame[0], "Art style: Paper-cut art; 紅燈籠.");
   assert.match(frame[1], /keeps that picture's art style/);
-  assert.deepEqual(frame.slice(2), ["阿明推門", "角色：阿明，短髮", "鏡頭：" + C.SHOT_SIZES.近景, "不要文字", "慢動作"]);
+  // R42: a pictured person is named only in a video prompt (the picture is the source of their looks)
+  assert.deepEqual(frame.slice(2), ["阿明推門", "角色：阿明", "鏡頭：" + C.SHOT_SIZES.近景, "不要文字", "慢動作"]);
   assert.equal(frame.filter((l) => /Paper-cut art/.test(l)).length, 1, "style said twice on the frame route");
   assert.doesNotMatch(C.motionPrompt({ ...p, settings: {} }, {}, shot, "  ", "frame", []), /Art style/);
   // cast route: order full-bleed -> style -> pictures' use -> shot words -> character -> shot size -> video settings
@@ -90,7 +91,7 @@ assert.equal(C.motionSeconds(kling, 30), 20, "longer than allowed -> the longest
   assert.equal(lines[1], "Art style: Paper-cut art; 紅燈籠. Every frame of the whole video is drawn in this art style.");
   assert.match(lines[2], /^The character reference images are design sheets: keep .*art style and texture/);
   assert.doesNotMatch(lines.join("\n"), /take only/);
-  assert.deepEqual(lines.slice(3), ["阿明推門", "角色：阿明，短髮", "鏡頭：" + C.SHOT_SIZES.近景, "不要文字", "慢動作"]);
+  assert.deepEqual(lines.slice(3), ["阿明推門", "角色：阿明", "鏡頭：" + C.SHOT_SIZES.近景, "不要文字", "慢動作"]);
   // the style text is said once only
   const all = lines.join("\n");
   assert.equal(all.split("Paper-cut art").length - 1, 1);
