@@ -19,7 +19,7 @@
 - BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=confirmSpend|shot_length|shotLength|IMAGE_RUN_ESTIMATE|_picture_seconds|data-paid-refs | hits=82（全在本次改的檔＋oracle 報告；無文件列 render 聲音欄位）
 - 測試：VW `node tests/gate.cjs` exit 0（新 `tests/b8-spend-confirm.cjs`；`w4-image-price.cjs` 驗按鈕價＝imageUsd 0–4 張、對帳 1 張 US$0.0199／3 張 US$0.04465）；NA `npx tsc --noEmit` exit 0、vitest 17 passed；VS 容器內 88 tests OK（3 skipped）。
 - 突變紅→綠 4 次：paid-price 忽略 perRefUsd；批次改回 confirm；`_shot_seconds` 只看旁白；改回容器長度（10.0 != 6.0）。
-- CI：video-workbench deploy gate、TypeScript typecheck、Deploy scripts tests 綠；Shared asset gates 紅（之前 5 個 commit 就紅，down-migration）；next-admin full suite 紅一項 sidebar-coverage `/ops/search-gaps`（平台線 `7c9a5fb5d`，非本批）→ NA 未部署（R54）。
+- CI：video-workbench deploy gate、TypeScript typecheck、Deploy scripts tests 綠；Shared asset gates 紅（之前 5 個 commit 就紅，down-migration）；next-admin full suite 紅一項 sidebar-coverage `/ops/search-gaps`（平台線 `7c9a5fb5d`，非本批）→ 該線 `e088db3c0` 修好後 NA 13:28Z 部署（`7a71fdb17`，smoke OK，build 含 `shotLength`）。
 - 瀏覽器實看未做：Chrome 擴充未連、內建瀏覽器未登入。
 
 **[避免再發生]** 按鈕價與扣款同一函式（gate w4 鎖住）；花錢前不得再用瀏覽器 confirm（gate b8 掃全部前端檔，只放行刪除／離開／存核准版）。
