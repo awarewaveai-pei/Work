@@ -64,7 +64,7 @@ export const modelGroup = (m: StudioModel): string => (isSubscription(m) ? SUBSC
 /** The price on a model button: a free model's 「訂閱，0 元」/「筆電，0 元」, else NT$. */
 export const modelPrice = (m: StudioModel): string => (isFree(m) ? `${freeWord(m)}，0 元` : `NT$${rowOf(m)?.costNt ?? 0}`);
 /** How a product candidate of `m` takes the layout guide (image-models.js `layoutGuide`): "reference" = [product, guide]
- *  and the `guided` words (GPT); "base" = [guide, product], the guide edited into the scene (guideBasePrompt; the laptop edit models);
+ *  and the `guided` words (GPT); "base" = [guide] alone, edited into the scene (guideBasePrompt; the laptop edit models);
  *  null = no guide (paid rows: a percentage in the words, overDraw). */
 export const guideUse = (m: StudioModel): "reference" | "base" | null => rowOf(m)?.layoutGuide ?? null;
 /** Where a model that cannot run a job goes: the same kind (a laptop model to a laptop model, so free stays free), else
@@ -388,13 +388,13 @@ export function sceneFlow(deps: {
   const generate = deps.generate ?? generateBgPicture, areas = deps.areas ?? drawnAreas, pics = deps.pictures ?? browserPictures;
   /** A product candidate's references by guideUse: "reference" (GPT) = [product, its layout guide, ...style refs] up to
    *  its limit, a guide that cannot be drawn = the plain refs (the words still ask the place); "base" (laptop edit
-   *  models) = [guide, product]: image 1 is the picture its prompt edits (size and place), image 2 the full-detail
-   *  product whose label it copies; no guide = null (nothing can be sent); none = candidateRefs as before. */
+   *  models) = [guide] alone -- the picture its prompt edits (a second picture moves the product, guideBasePrompt), so
+   *  no guide = null (nothing can be sent); none = candidateRefs as before. */
   const candidateRefsFor = async (src: SceneSource, aspect: ModelAspectRatio): Promise<string[] | null> => {
     const use = src.product ? guideUse(src.model) : null;
     if (!src.product || !use) return candidateRefs(src);
     const guide = await pics.layoutGuide(src.product, MASTER_TARGET, aspect).catch(() => null);
-    if (use === "base") return guide ? [guide, src.product] : null;
+    if (use === "base") return guide ? [guide] : null;
     return guide ? [src.product, guide, ...src.styleRefs].slice(0, maxRefs(src.model)) : candidateRefs(src);
   };
   const lane = guardLane<State, GuardResult>({ same: sameDrawInputs, current: deps.current, apply: deps.apply });

@@ -821,7 +821,7 @@ describe("R4-N 筆電本機生圖（操作者 2026-12-03：本機生圖的所有
     const note = (v: string) => bannerModels(true, v !== "laptop-zimage").find((m) => m.value === v)?.note;
     expect(note("laptop-zimage")).toBe("寫實場景最好；只吃文字；圖上可能有字");
     expect(note("laptop-klein")).toBe("顏色接近；放商品照時標籤可能變樣");
-    expect(note("laptop-qwen-edit")).toBe("保留商品與標籤；要參考圖；約2分鐘");
+    expect(note("laptop-qwen-edit")).toBe("位置照規範；標籤小字糊；約2分鐘");
     expect(modelPrice("laptop-klein")).toBe("筆電，0 元");
     expect(candidatesLabel("laptop-klein", false, 3)).toBe("筆電，0 元");
     expect(candidatesLabel("laptop-qwen-edit", true, 3)).toMatch(/^筆電，0 元＋量商品約 NT\$/);
@@ -830,17 +830,17 @@ describe("R4-N 筆電本機生圖（操作者 2026-12-03：本機生圖的所有
     expect(canvas).toContain('{isFree(m.value) && <span data-testid="banner-model-note"');
     expect(canvas).toContain("{modelPrice(m.value)}");
   });
-  it("R4-N3 筆電改圖模型的商品候選：送 [比例位置圖, 商品照]（位置圖當底圖、商品照補標籤細節）、prompt 是「換掉灰底、商品不動、照圖 2 抄標籤」、比例 16:9，只裁成 16:9", async () => {
+  it("R4-N4 筆電改圖模型的商品候選：只送 [比例位置圖] 當底圖（多送商品照會讓商品跑位，實測 63%／54%）、prompt 是「換掉灰底、商品不動」、比例 16:9，只裁成 16:9", async () => {
     for (const model of ["laptop-klein", "laptop-qwen-edit"] as const) {
       const h = harness(design);
       await h.flow.draw(h.state(), 1, { ...src, model });
       const [[o]] = h.generate.mock.calls as unknown as [[{ model: string; refs: string[]; prompt: string; aspect: string }]];
-      expect(o).toMatchObject({ model, refs: [GUIDE, PRODUCT], aspect: "16:9" });
-      expect(o.prompt).toMatch(/^Edit image 1\. It shows one product on a plain flat grey background\. The grey is NOT part of the scene/);
+      expect(o).toMatchObject({ model, refs: [GUIDE], aspect: "16:9" });
+      expect(o.prompt).toMatch(/^Edit this image\. It shows one product on a plain flat grey background\. The grey is NOT part of the scene/);
       expect(o.prompt).toContain("Replace the entire grey background with this scene: spa counter.");
       expect(o.prompt).toContain("the same size, the same position in the frame, the same shape, label, text and colors -- unchanged");
       expect(o.prompt).toContain("soft contact shadow");
-      expect(o.prompt).toContain("Image 2 is the same product photographed at full detail: copy its label, text and colors exactly onto the product in image 1, without moving or resizing it.");
+      expect(o.prompt).not.toContain("Image 2");
       expect(o.prompt).not.toContain("Image 2 is a LAYOUT GUIDE ONLY");
       expect(h.pics.layoutGuide).toHaveBeenCalledWith(PRODUCT, MASTER_TARGET, "16:9");
       expect(h.pics.to169).toHaveBeenCalledTimes(1);
@@ -852,8 +852,7 @@ describe("R4-N 筆電本機生圖（操作者 2026-12-03：本機生圖的所有
     const [[o]] = g.generate.mock.calls as unknown as [[{ refs: string[]; prompt: string; aspect: string }]];
     expect(o).toMatchObject({ refs: [PRODUCT, GUIDE], aspect: "16:9" });
     expect(o.prompt).toContain("Image 2 is a LAYOUT GUIDE ONLY");
-    expect(o.prompt).not.toContain("Edit image 1");
-    expect(o.prompt).not.toContain("photographed at full detail");
+    expect(o.prompt).not.toContain("Edit this image");
     const h = harness(design);
     h.pics.layoutGuide.mockRejectedValueOnce(new Error("canvas"));
     await h.flow.draw(h.state(), 1, { ...src, model: "laptop-qwen-edit" });
