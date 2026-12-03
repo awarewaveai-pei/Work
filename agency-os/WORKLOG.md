@@ -1,4 +1,17 @@
 # Worklog
+## 2026-12-03（續14）U30 後 main CI 紅：/ops/search-gaps 缺側欄入口
+
+**[根因]** U30 `7c9a5fb5d` 新增 `/ops/search-gaps`，沒有在 `app/sidebar-sections.ts` 加入口，所以側欄覆蓋測試紅了。監工整合時只跑了相關資料夾的測試，沒跑 next-admin 全套，CI 紅後主線部署被擋。
+
+**[修正]** 另一個工作階段 `e088db3c0` 補了入口（`app/sidebar-sections.ts:162`）。監工這邊沒改程式碼。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=gh run list --branch main（e088db3c0 next-admin — full test suite success） | exit=0 | ms=1119
+- 本機 origin/main next-admin `npx vitest run`：767 files passed。
+- REVIEW_WAIVED: NA -- 本條無程式改動，修正是另一工作階段的 commit
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=/ops/search-gaps | hits=8 files（程式：page.tsx、sidebar-sections.ts；其餘為卡片、監工台、WORKLOG、tsbuildinfo；products.ts 以 ops/search-gaps 登記）
+
+**[避免再發生]** 推 next-admin 前一律跑全套 `npx vitest run`（監工記憶已加這條；監工台 U30 列）。
 ## 2026-12-03（續13）影片批 8：生圖按鈕價＝實際每張成本、花錢前頁內確認框、快速輸出影片播完
 
 **[任務]** 操作者核准（不做付費測試）：F4 按鈕寫 NT$2.24／張但實扣約 NT$0.64；F5 批次生成跳瀏覽器 confirm；F3 快速輸出把比旁白長的影片剪掉。
