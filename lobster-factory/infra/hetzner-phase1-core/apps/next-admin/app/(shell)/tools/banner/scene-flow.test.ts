@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { INIT, IN_FLIGHT, PRESETS, designSig, enterSize, pushHistory, restoreSnapshot, sceneTextOf, toggleSizePick, variantOf, withSizeBackgrounds, type PresetKey, type State } from "./banner-state";
 import { PRODUCT_COMPOSITE_MODELS } from "@/lib/studio/model-options";
-import { EMPTY_VIEW, bannerModels, candidatesLabel, compositeModel, crop169, cropToRatio, generateBgPicture, plainError, ratioOf, refineSource, imageNtd, modelLabel, otherSizesPrice, sceneSourceOf, otherSizesLabel, otherSizesNtd, sceneFlow, type FlowView, type OkCell, type PictureOps, type SceneSource } from "./scene-flow";
+import { EMPTY_VIEW, bannerModels, candidatesLabel, compositeModel, crop169, cropToRatio, generateBgPicture, plainError, ratioOf, refineSource, imageNtd, modelLabel, modelPrice, otherSizesPrice, sceneSourceOf, otherSizesLabel, otherSizesNtd, sceneFlow, type FlowView, type OkCell, type PictureOps, type SceneSource } from "./scene-flow";
 import { areaOnCanvas, layoutBanner, REF_PX } from "./banner-layout";
 import { applyBannerCanvasReturn } from "./banner-canvas-return";
 import { MASTER_TARGET } from "./master-crop";
@@ -794,5 +794,75 @@ describe("畫面的單張背景也是一張 16:9、不含文字（操作者 2026
     const { scenePrompt } = await import("./banner-design");
     expect(scenePrompt({ subject: "a studio", vibe: "", textArea: null, productArea: null })).toMatch(/no text, no letters/);
     expect(PRESETS.r16x9.aspect).toBe("16:9");
+  });
+});
+
+describe("R4-N 筆電本機生圖（操作者 2026-12-03：本機生圖的所有模型都要加入，並註明其特色）", () => {
+  const LAPTOP = ["laptop-zimage", "laptop-klein", "laptop-qwen-edit"];
+  const ids = (owner: boolean, product: boolean) => bannerModels(owner, product).map((m) => m.value as string);
+  it("非擁有者看不到「筆電（免費）」分組；擁有者看到，排在 GPT 訂閱後面", () => {
+    for (const product of [false, true]) {
+      expect(bannerModels(false, product).some((m) => m.group === "筆電（免費）" || LAPTOP.includes(m.value))).toBe(false);
+    }
+    const owner = bannerModels(true, false);
+    expect(owner.map((m) => m.group).slice(0, 3)).toEqual(["GPT 訂閱", "筆電（免費）", "筆電（免費）"]);
+  });
+  it("有商品照時 Z-Image 不出現（不能放參考圖），Klein／Qwen 出現；沒有商品照時 Qwen 不出現（一定要參考圖）", () => {
+    expect(ids(true, true)).not.toContain("laptop-zimage");
+    expect(ids(true, true)).toEqual(expect.arrayContaining(["laptop-klein", "laptop-qwen-edit"]));
+    expect(ids(true, false)).not.toContain("laptop-qwen-edit");
+    expect(ids(true, false)).toEqual(expect.arrayContaining(["laptop-zimage", "laptop-klein"]));
+    // a free pick never turns into a paid model: an earlier Z-Image pick with a product runs on Qwen, still 0 元
+    expect(compositeModel("laptop-zimage")).toBe("laptop-qwen-edit");
+    expect(sceneSourceOf({ ...design, aiBgModel: "laptop-zimage" }).model).toBe("laptop-qwen-edit");
+    expect(sceneSourceOf({ ...design, productImage: null, aiBgModel: "laptop-qwen-edit" }).model).toBe("laptop-zimage");
+  });
+  it("三顆的特色字出現在按鈕下，價錢寫「筆電，0 元」", () => {
+    const note = (v: string) => bannerModels(true, v !== "laptop-zimage").find((m) => m.value === v)?.note;
+    expect(note("laptop-zimage")).toBe("寫實場景最好；只吃文字；圖上可能有字");
+    expect(note("laptop-klein")).toBe("顏色接近；放商品照時標籤可能變樣");
+    expect(note("laptop-qwen-edit")).toBe("保留商品與標籤；要參考圖；約2分鐘");
+    expect(modelPrice("laptop-klein")).toBe("筆電，0 元");
+    expect(candidatesLabel("laptop-klein", false, 3)).toBe("筆電，0 元");
+    expect(candidatesLabel("laptop-qwen-edit", true, 3)).toMatch(/^筆電，0 元＋量商品約 NT\$/);
+    expect(imageNtd("laptop-qwen-edit")).toBe(0);
+    const canvas = readFileSync(join(__dirname, "steps/StepCanvas.tsx"), "utf8");
+    expect(canvas).toContain('{isFree(m.value) && <span data-testid="banner-model-note"');
+    expect(canvas).toContain("{modelPrice(m.value)}");
+  });
+  it("商品候選：送 [商品照, 比例位置圖]、prompt 帶比例位置圖那段、比例 16:9，筆電圖也只裁成 16:9", async () => {
+    for (const model of ["laptop-klein", "laptop-qwen-edit"] as const) {
+      const h = harness(design);
+      await h.flow.draw(h.state(), 1, { ...src, model });
+      const [[o]] = h.generate.mock.calls as unknown as [[{ model: string; refs: string[]; prompt: string; aspect: string }]];
+      expect(o).toMatchObject({ model, refs: [PRODUCT, GUIDE], aspect: "16:9" });
+      expect(o.prompt).toContain("Image 2 is a LAYOUT GUIDE ONLY");
+      expect(h.pics.layoutGuide).toHaveBeenCalledWith(PRODUCT, MASTER_TARGET, "16:9");
+      expect(h.pics.to169).toHaveBeenCalledTimes(1);
+    }
+  });
+  it("一張顯示卡：筆電的圖一張一張送（付費模型照舊同時送）", async () => {
+    const run = async (model: string) => {
+      const h = harness(design);
+      let now = 0, most = 0;
+      h.generate.mockImplementation((async () => { now++; most = Math.max(most, now); await tick(); now--; return SCENE; }) as never);
+      await h.flow.draw(h.state(), 3, { ...src, model: model as SceneSource["model"] });
+      expect(h.generate).toHaveBeenCalledTimes(3);
+      return most;
+    };
+    expect(await run("laptop-klein")).toBe(1);
+    expect(await run("nano-banana-2")).toBe(3);
+  });
+  it("顯示卡忙／記憶體不足＝格子說筆電的原因＋「筆電，未計費」，不提 Codex", async () => {
+    const h = harness(design);
+    h.generate.mockRejectedValueOnce(Object.assign(new Error("busy"), { code: "laptop_gpu_busy" }));
+    await h.flow.draw(h.state(), 1, { ...src, model: "laptop-klein" });
+    const cell = h.view().cells[0] as { state: string; error: string };
+    expect(cell.state).toBe("err");
+    expect(cell.error).toBe(`${plainError("laptop_gpu_busy")}（筆電，未計費）`);
+    expect(cell.error).toMatch(/^筆電顯示卡/);
+    expect(cell.error).not.toMatch(/Codex|訂閱/);
+    expect(plainError("laptop_worker_offline")).toMatch(/^筆電沒開/);
+    expect(h.state().generating).toBe(false);
   });
 });

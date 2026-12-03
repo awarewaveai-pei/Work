@@ -82,7 +82,6 @@ final class Renderer {
 			'rootId'    => EmbedUrl::ROOT_ID,
 			'minHeight' => self::MIN_HEIGHT,
 			'pages'     => (object) self::pages( $s ),
-			'newTab'    => ! empty( $s['links_new_tab'] ),
 			// Logged-in members only: the framed page asks the parent for a member ticket (Members\Ticket).
 			'ticket'    => is_user_logged_in()
 				? array(
@@ -126,7 +125,6 @@ final class Renderer {
 			'member'       => is_user_logged_in(),
 			'loginUrl'     => wp_login_url( get_permalink() ?: home_url( '/' ) ),
 			'pages'        => (object) self::pages( $s ),
-			'newTab'       => ! empty( $s['links_new_tab'] ),
 		);
 		wp_add_inline_script( self::SCRIPT_CROSS, 'window.AWORACLE=' . wp_json_encode( $config ) . ';', 'before' );
 	}

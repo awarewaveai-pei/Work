@@ -129,6 +129,23 @@ describe("POST /api/internal/video/workbench/scene-image", () => {
     expect(((await call({})), buildSceneAsset.mock.calls[0][1])).not.toHaveProperty("referenceImages"); // none = as before
   });
 
+  it("laptop models: a non-owner is refused before anything runs (laptop_operator_only); the owner is deferred", async () => {
+    for (const model of ["laptop-zimage", "laptop-klein"]) {
+      for (const userId of [undefined, "123e4567-e89b-42d3-a456-426614174077"]) {
+        const r = await call({ imageModel: model, ...(userId ? { userId } : {}) });
+        expect([r.status, (await r.json()).code]).toEqual([403, "laptop_operator_only"]);
+      }
+    }
+    expect(buildSceneAsset).not.toHaveBeenCalled();
+    buildSceneAsset.mockResolvedValueOnce({ ok: false, status: 502, error: "場景 0 圖片生成失敗：laptop_oom" });
+    const r = await call({ imageModel: "laptop-zimage", userId: OWNER });
+    expect(r.status).toBe(202);
+    const { codexJob } = await r.json();
+    const failed = await vi.waitFor(async () => { const r = await poll(codexJob, OWNER); if (r.status === 202) throw new Error("pending"); return r; });
+    expect([failed.status, (await failed.json()).code]).toEqual([502, "laptop_oom"]);
+    expect(runForOrg).toHaveBeenCalledWith(org, "ops:video:" + OWNER, expect.any(Function));
+  });
+
   it("every listed video scene model is one buildSceneAsset keeps (it swaps any other id to flux-schnell after billing)", () => {
     const ids = Object.values(VIDEO_SCENE_MODELS).flat();
     expect(ids.filter((id) => !isTarotModel(id))).toEqual([]);

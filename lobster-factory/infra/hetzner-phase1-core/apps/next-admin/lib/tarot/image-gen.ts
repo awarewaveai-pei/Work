@@ -8,6 +8,7 @@
 //   nano-banana-pro   → Google Gemini Image via Replicate
 //   flux-2-max        → BFL Flux.2 Max via Replicate
 //   codex-image       → the operator's laptop, Codex on her ChatGPT plan (lib/tarot/codex-bridge.ts; free, operator only)
+//   laptop-*          → the operator's laptop GPU, local ComfyUI models through the same bridge (tool "comfy"; free, operator only)
 // Returns uniform `data:image/png;base64,...` so the client treats all models the same.
 // Prompts arrive in English: the studio translates non-English subject/style once per deck (lib/tarot/translate.ts), never here.
 
@@ -20,7 +21,7 @@ import { fetchReplicateOutput } from "@/lib/ai/replicate-output";
 import type { Grant } from "@/lib/entitlements/can";
 import { holdCost, logImageResult } from "@/lib/ai/log-ai-call";
 import { imageCostUsd } from "@/lib/ai/cost-calculator";
-import { CODEX_JOB_MS, codexAllowed, codexDeferred, runOnLaptop, type CodexRef } from "./codex-bridge";
+import { CODEX_JOB_MS, codexAllowed, codexDeferred, runOnLaptop, type CodexRef, type ComfyEngine } from "./codex-bridge";
 import { IMAGE_MODELS, imageRunUsd } from "../../public/editor-shared/image-models.js";
 import { GEMINI_IMAGE_TOKEN_RATES, OPENAI_IMAGE_MODEL, OPENAI_IMAGE_TOKEN_RATES, geminiMediaUsd, type GeminiMediaUsage } from "@/lib/ai/cost-model";
 import { isAspectRatio, modelTakesRatio, VALID_ASPECT_RATIOS, type AspectRatio, type ModelAspectRatio } from "@/lib/studio/model-options";
@@ -54,7 +55,10 @@ export type TarotModel =
   | "nano-banana-2"
   | "nano-banana-pro"
   | "flux-2-max"
-  | "codex-image";
+  | "codex-image"
+  | "laptop-zimage"
+  | "laptop-klein"
+  | "laptop-qwen-edit";
 
 // Ratios: one list, lib/studio/model-options.ts (catalog image-models.js). "2:3" is the traditional tarot portrait format.
 export { isAspectRatio, VALID_ASPECT_RATIOS, type AspectRatio };
@@ -68,7 +72,9 @@ export interface BuildInputParams {
 }
 
 interface ModelConfig {
-  provider: "flux" | "openai" | "replicate" | "gemini" | "codex";
+  provider: "flux" | "openai" | "replicate" | "gemini" | "codex" | "laptop";
+  /** provider "laptop": the local ComfyUI model the worker runs (reference counts: its catalog row's minRefs..maxRefs). */
+  engine?: ComfyEngine;
   /** Gemini model id (provider "gemini"; GEMINI_IMAGE_TOKEN_RATES key). */
   geminiModel?: string;
   /** Replicate slug for legacy flux models (owner/name). */
@@ -282,6 +288,12 @@ export const TAROT_MODELS: Record<TarotModel, ModelConfig> = {
   // The operator's laptop (codex-bridge.ts). Runs only detached from the browser's request (deferCodexWork), so its time
   // is the bridge's queue wait + lease, not Cloudflare's ~100 s: measured 47-83 s to draw, 76-115 s to edit with a reference.
   "codex-image": { provider: "codex", supportsImg2img: true, timeoutMs: CODEX_JOB_MS },
+  // The operator's laptop GPU (WSL ComfyUI, scripts/local-image-engine/), queued on the same bridge as Codex (tool "comfy").
+  // Measured 2026-12-03 at 1344x768: klein 9-15 s, qwen edit 75-141 s. Reference counts: the catalog rows (PLAN §L9):
+  // Z-Image draws from text only, Klein takes up to 2, Qwen-Image-Edit edits 1-2 and needs at least one.
+  "laptop-zimage": { provider: "laptop", engine: "zimage", supportsImg2img: false, timeoutMs: CODEX_JOB_MS },
+  "laptop-klein": { provider: "laptop", engine: "klein", supportsImg2img: true, timeoutMs: CODEX_JOB_MS },
+  "laptop-qwen-edit": { provider: "laptop", engine: "qwen-edit", supportsImg2img: true, timeoutMs: CODEX_JOB_MS },
 };
 
 export function isTarotModel(v: unknown): v is TarotModel {
@@ -730,17 +742,44 @@ async function generateCodex(params: TarotGenParams, signal: AbortSignal, grant:
   // A picture takes up to ~2 min: only a caller that answered the browser already (deferIfCodex) may wait for one.
   if (!codexDeferred()) return { ok: false, error: "codex_not_deferred" };
   if (params.mask) return { ok: false, error: "codex_no_mask" };
-  const refs: CodexRef[] = [];
-  for (const ref of params.referenceImages ?? []) {
-    const own = parseDataUrl(ref) || !isAllowedInputUrl(ref) ? null : await ownDesignUrlToBlob(ref, signal);
-    const parsed = parseDataUrl(ref) ?? (own ? { mime: own.blob.type, buffer: Buffer.from(await own.blob.arrayBuffer()) } : null);
-    if (!parsed) return { ok: false, error: "invalid_reference_image" };
-    refs.push({ mime: parsed.mime, b64: parsed.buffer.toString("base64") });
-  }
+  const refs = await bridgeRefs(params.referenceImages ?? [], signal);
+  if (!refs) return { ok: false, error: "invalid_reference_image" };
   const r = await runOnLaptop({ prompt: params.prompt, aspectRatio: params.aspectRatio ?? "2:3", refs, ...(params.refRole ? { refRole: params.refRole } : {}) }, signal);
   if ("error" in r) return { ok: false, error: r.error };
   if (!parseDataUrl(r.image)) return { ok: false, error: "codex_empty_output" };
   return { ok: true, image: r.image, seed: null, costUsd: 0, logMeta: { ...r.usage, free: true } };
+}
+
+/** A local ComfyUI model on the operator's laptop GPU: free, so never billed; the owner only, deferred only (as Codex).
+ *  A reference count the engine does not take is refused here (laptop_bad_refs), before the laptop is asked. No mask. */
+async function generateLaptop(params: TarotGenParams, config: ModelConfig, signal: AbortSignal, grant: Grant): Promise<TarotGenResult> {
+  if (!codexAllowed(grant.actor)) return { ok: false, error: "laptop_operator_only" };
+  if (!codexDeferred()) return { ok: false, error: "codex_not_deferred" };
+  const row = (IMAGE_MODELS as readonly { value: string; maxRefs: number; minRefs?: number }[]).find((m) => m.value === params.model);
+  if (!config.engine || !row) return { ok: false, error: "model_config_incomplete" };
+  if (params.mask) return { ok: false, error: "laptop_no_mask" };
+  const given = params.referenceImages ?? [];
+  if (given.length < (row.minRefs ?? 0) || given.length > row.maxRefs) return { ok: false, error: "laptop_bad_refs" };
+  const refs = await bridgeRefs(given, signal);
+  if (!refs) return { ok: false, error: "invalid_reference_image" };
+  const r = await runOnLaptop({ prompt: params.prompt, aspectRatio: params.aspectRatio ?? "2:3", refs, engine: config.engine,
+    ...(params.refRole ? { refRole: params.refRole } : {}) }, signal);
+  if ("error" in r) return { ok: false, error: r.error };
+  if (!parseDataUrl(r.image)) return { ok: false, error: "laptop_engine_failed" };
+  return { ok: true, image: r.image, seed: null, costUsd: 0, logMeta: { free: true } };
+}
+
+/** Reference pictures as the bridge carries them (mime + base64): data URLs, or own My Designs URLs fetched through the
+ *  SSRF guard. null = one could not be read. */
+async function bridgeRefs(images: readonly string[], signal: AbortSignal): Promise<CodexRef[] | null> {
+  const refs: CodexRef[] = [];
+  for (const ref of images) {
+    const own = parseDataUrl(ref) || !isAllowedInputUrl(ref) ? null : await ownDesignUrlToBlob(ref, signal);
+    const parsed = parseDataUrl(ref) ?? (own ? { mime: own.blob.type, buffer: Buffer.from(await own.blob.arrayBuffer()) } : null);
+    if (!parsed) return null;
+    refs.push({ mime: parsed.mime, b64: parsed.buffer.toString("base64") });
+  }
+  return refs;
 }
 
 /** Megapixels of images together, read from their own bytes (sharp): a data URL, or an own My Designs URL fetched
@@ -771,6 +810,7 @@ async function runGeneration(params: TarotGenParams, grant: Grant): Promise<Taro
     if (config.provider === "replicate") return await generateReplicate(params, config, controller.signal, grant);
     if (config.provider === "gemini") return await generateGemini(params, config, controller.signal, grant);
     if (config.provider === "codex") return await generateCodex(params, controller.signal, grant);
+    if (config.provider === "laptop") return await generateLaptop(params, config, controller.signal, grant);
     return await generateOpenai(params, config, controller.signal, grant);
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);

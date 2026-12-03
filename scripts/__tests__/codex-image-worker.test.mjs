@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { claimBody, generatedFile, leaks, parseArgs, textCommand, textError, write } from "../codex-image-worker.mjs";
+import { buildPrompt, claimBody, comfyError, detectComfy, drawComfy, generatedFile, imageRunner, leaks, parseArgs, textCommand, textError, write } from "../codex-image-worker.mjs";
 
 const FAKE_TOKEN = "fake-oauth-token-0123456789abcdefXYZ";
 
@@ -82,4 +82,87 @@ test("generatedFile: absolute and ~/.codex-relative replies both find the pictur
   assert.equal(generatedFile(path.join("generated_images", "..", "evil.png"), gen), null);
   assert.equal(generatedFile(path.join(gen, "thread-1", "notes.txt"), gen), null);
   assert.equal(generatedFile("", gen), null);
+});
+
+// ---- L9a: local pictures (tool "comfy"), agency-os/handoffs/2026-12-02-local-video-workbench/PLAN.md §L9 ----
+
+test("comfy is offered only on the owner's Windows laptop where WSL sees image.sh", () => {
+  const sh = String.raw`C:\repo\scripts\local-image-engine\image.sh`;
+  const calls = [];
+  const run = (cmd, args) => { calls.push([cmd, ...args]); return true; };
+  assert.equal(detectComfy({ lane: "owner", platform: "win32", sh, exists: () => true, run }), true);
+  assert.deepEqual(calls[0], ["wsl", "-d", "Ubuntu", "-e", "test", "-f", "/mnt/c/repo/scripts/local-image-engine/image.sh"]);
+  assert.equal(detectComfy({ lane: "owner", platform: "win32", sh, exists: () => false, run }), false);
+  assert.equal(detectComfy({ lane: "owner", platform: "win32", sh, exists: () => true, run: () => false }), false);
+  assert.equal(detectComfy({ lane: "owner", platform: "linux", sh, exists: () => true, run }), false);
+  assert.equal(detectComfy({ lane: "schedule", platform: "win32", sh, exists: () => true, run }), false);
+  assert.deepEqual(claimBody({ codex: true, claude: false, comfy: true }).tools, ["codex", "comfy"]);
+  assert.deepEqual(claimBody({ codex: true, claude: true, comfy: false }).tools, ["codex", "claude"]);
+});
+
+const PNG_B64 = Buffer.from("fake-png-bytes").toString("base64");
+const ENGINE = ["wsl", "-d", "Ubuntu", "-e", "bash", "/mnt/c/repo/scripts/local-image-engine/image.sh"];
+
+/** A fake launcher: records the argv, writes the output picture like image.sh would, exits with `code`. */
+function fakeEngine(code, calls) {
+  return async ({ cmd, args }) => {
+    calls.push([cmd, ...args]);
+    const out = args[args.indexOf("--out") + 1];
+    if (code === 0 && !args.includes("--cancel")) {
+      const win = out.replace(/^\/mnt\/([a-z])\//, (_, d) => `${d.toUpperCase()}:/`);
+      writeFileSync(win, Buffer.from("PNG"));
+    }
+    return { code, stdout: '{"seconds_total":40,"seconds_sampling":9,"seed":3}\n', stderr: "", out: "", timedOut: false };
+  };
+}
+
+test("comfy job → image.sh with its engine, prompt file, refs and aspect; the PNG comes back", async () => {
+  const calls = [];
+  const job = { id: "c1", kind: "image", tool: "comfy", engine: "klein", prompt: "a cat", aspectRatio: "16:9",
+    refRole: "subject", refs: [{ mime: "image/png", b64: PNG_B64 }, { mime: "image/jpeg", b64: PNG_B64 }], timeLeftMs: 60_000 };
+  const r = await drawComfy(job, { run: fakeEngine(0, calls), engine: ENGINE });
+  assert.equal(r.image, `data:image/png;base64,${Buffer.from("PNG").toString("base64")}`);
+  assert.deepEqual(r.usage, { comfy_seconds_total: 40, comfy_seconds_sampling: 9 });
+  const argv = calls[0];
+  assert.deepEqual(argv.slice(0, ENGINE.length), ENGINE);
+  assert.equal(argv[argv.indexOf("--engine") + 1], "klein");
+  assert.equal(argv[argv.indexOf("--aspect") + 1], "16:9");
+  const refs = argv.flatMap((a, i) => (a === "--ref" ? [argv[i + 1]] : []));
+  assert.equal(refs.length, 2);
+  assert.match(refs[0], /^\/mnt\/[a-z]\/.*reference-0\.png$/);
+  assert.match(refs[1], /reference-1\.jpg$/);
+  assert.match(argv[argv.indexOf("--prompt-file") + 1], /^\/mnt\/[a-z]\/.*prompt\.txt$/);
+  assert.equal(argv.some((a) => a.includes("a cat")), false); // the prompt goes in a file, never on the command line
+});
+
+test("image.sh exit codes map to the laptop_* errors", async () => {
+  assert.equal(comfyError(0), null);
+  assert.equal(comfyError(4), "laptop_gpu_busy");
+  assert.equal(comfyError(3), "laptop_oom");
+  for (const c of [1, 2, 130, null]) assert.equal(comfyError(c), "laptop_engine_failed");
+  const job = { id: "c2", kind: "image", tool: "comfy", engine: "zimage", prompt: "p", aspectRatio: "1:1", refs: [] };
+  assert.deepEqual(await drawComfy(job, { run: fakeEngine(4, []), engine: ENGINE }), { error: "laptop_gpu_busy" });
+  assert.deepEqual(await drawComfy(job, { run: fakeEngine(3, []), engine: ENGINE }), { error: "laptop_oom" });
+  // exit 0 without a picture is a failure, not an empty success
+  const noPic = async () => ({ code: 0, stdout: "", stderr: "", out: "", timedOut: false });
+  assert.deepEqual(await drawComfy(job, { run: noPic, engine: ENGINE }), { error: "laptop_engine_failed" });
+});
+
+test("wrong reference count → laptop_bad_refs before the engine starts", async () => {
+  const calls = [];
+  const ref = { mime: "image/png", b64: PNG_B64 };
+  const base = { id: "c3", kind: "image", tool: "comfy", prompt: "p", aspectRatio: "16:9" };
+  for (const [engine, n] of [["zimage", 1], ["klein", 3], ["qwen-edit", 0], ["qwen-edit", 3]]) {
+    const r = await drawComfy({ ...base, engine, refs: Array(n).fill(ref) }, { run: fakeEngine(0, calls), engine: ENGINE });
+    assert.deepEqual(r, { error: "laptop_bad_refs" }, `${engine} with ${n} refs`);
+  }
+  assert.equal(calls.length, 0);
+});
+
+test("Codex picture jobs are unchanged: no tool or tool codex → Codex, only tool comfy → local engine", () => {
+  const runners = { codex: () => "codex", comfy: () => "comfy" };
+  assert.equal(imageRunner({ kind: "image", refs: [] }, runners)(), "codex");
+  assert.equal(imageRunner({ tool: "codex", refs: [] }, runners)(), "codex");
+  assert.equal(imageRunner({ tool: "comfy", engine: "zimage", refs: [] }, runners)(), "comfy");
+  assert.match(buildPrompt({ prompt: "p", aspectRatio: "16:9", refs: [] }), /image_gen tool/);
 });

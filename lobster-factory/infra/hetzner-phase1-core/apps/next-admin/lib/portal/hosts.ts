@@ -23,6 +23,12 @@ export function shopUrl(env: Env = process.env): string {
   return (env.SHOP_URL ?? "").trim() || `https://${baseDomain(env)}/shop/`;
 }
 
+/** Where a manager buys points: the WooCommerce category holding the credit packs (slug `credits`, made on aware-wave.com
+ *  2026-12-04; BUY_CREDITS_URL overrides). A pack is a product with _awarewave_credit_units (store plugin ProductFields.php). */
+export function buyCreditsUrl(env: Env = process.env): string {
+  return (env.BUY_CREDITS_URL ?? "").trim() || `https://${baseDomain(env)}/product-category/credits/`;
+}
+
 export function productHost(p: PortalProduct, env: Env = process.env): string {
   return cleanHost(env[`PRODUCT_HOST_${p.key.toUpperCase()}`]) || `${p.subdomain}.${baseDomain(env)}`;
 }

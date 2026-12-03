@@ -65,6 +65,16 @@ export const IMAGE_MODELS = Object.freeze([
   // (measured 2026-11-14/15, 47-115 s per picture). No mask, so no fill / remove / outpaint.
   { value: "codex-image", label: "Codex 免費生圖", group: "OpenAI", vendor: "Codex（訂閱）", usd: 0, maxRefs: 4, note: "優：免費；缺：限擁有者、要開筆電", uses: ["generate", "edit"], operatorOnly: true },
   { value: "openai-26-edit", label: "GPT-Image-2.6 修圖", group: "OpenAI", vendor: "OpenAI", usd: 0.06, maxRefs: 5, note: "優：條件多、描述長最準；缺：最貴之一", uses: ["generate", "edit", "fill", "outpaint"], zh: "ok", blank: "ok" },
+  // The operator's laptop GPU (WSL ComfyUI), queued on the Codex bridge as tool "comfy" (lib/tarot/codex-bridge.ts): free,
+  // operator only, worker scripts/codex-image-worker.mjs with the local engine. Traits = operator's ranking of 27 measured
+  // pictures, 2026-12-03 (content/model-bakeoff/local-image), corrected by the supervisor's banner run 2026-12-04 (16:9,
+  // 1344x768, lavender product): zimage 35 s painted words though told no text; klein 36 s changed the product's label;
+  // qwen-edit 114 s kept the product and its 「LAVENDER」 label. maxRefs / minRefs = the engine's own limits, the only copy
+  // (lib/tarot/image-gen.ts generateLaptop refuses other counts: laptop_bad_refs); Qwen needs one, so it is no button where
+  // no reference is sent.
+  { value: "laptop-zimage", label: "Z-Image Turbo（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 0, note: "寫實場景最好；只吃文字；圖上可能有字", uses: ["generate"], operatorOnly: true },
+  { value: "laptop-klein", label: "FLUX.2 Klein 4B（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 2, note: "顏色接近；放商品照時標籤可能變樣", uses: ["generate"], operatorOnly: true },
+  { value: "laptop-qwen-edit", label: "Qwen-Image-Edit（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 2, minRefs: 1, note: "保留商品與標籤；要參考圖；約2分鐘", uses: ["generate"], operatorOnly: true },
 ]);
 
 /** The models a video scene / shot picture can be drawn with, by vendor group (the old 快速影片 picker's two levels; the
@@ -75,6 +85,8 @@ export const VIDEO_SCENE_MODELS = Object.freeze({
   Ideogram: Object.freeze(["ideogram-v2a-turbo", "ideogram-v3-balanced", "ideogram-v4-turbo", "ideogram-v4-quality", "ideogram-character"]),
   Google: Object.freeze(["nano-banana-2", "nano-banana-pro"]),
   OpenAI: Object.freeze(["openai-low", "openai-medium", "openai-high", "codex-image"]),
+  // Text only: the scene route sends no reference picture, so laptop-qwen-edit (needs one) is not offered here.
+  "筆電（免費）": Object.freeze(["laptop-zimage", "laptop-klein"]),
 });
 
 /** Card G4: how many of a shot's reference pictures (its cast, then its scene; at most 4) a scene model is sent, by how
