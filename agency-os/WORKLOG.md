@@ -1,4 +1,24 @@
 # Worklog
+## 2026-12-03（續18）影片工作台：教學片重做為 18 章、頁面與章節資料綁定
+
+**[任務]** 監工重做教學片（補「三視圖＋表情」兩段，233 秒、18 章）；頁面章數照 chapters.json，不寫死 16。
+
+**[根因]**
+- 頁面與測試寫死 16 章，沒有東西把頁面綁到影片的章節表。
+- 部署 gate 在 Docker 裡只有執行映像＋`tests/`（`Dockerfile.gate.dockerignore`），第一版把章節表放 `docs/` → 本機與 CI 綠、sg-deploy gate ENOENT，部署中止（線上未動）。
+
+**[已修改]**（main `d62eba354`、`ebfb2b307`；DISPATCH 批 9 G1b、R59–R63）
+- `assets/guides/workflow-2026-12-03.mp4` 同路徑換新檔；`assets/guides/chapters.json`＋`page-captions.json`（帶價格的字幕改寫，以原文為鍵）。
+- `docs/guide-video/make-page.py`（新）：複製影片與章節表、產 `pages/guide.html`，字幕仍含 NT$ 即停；`make.py` 換新版＋檔頭。
+- `tests/g1-guide.cjs`：頁面每章＝chapters.json（秒、標題、改寫後字幕）、章節元素形狀、改寫表無多餘鍵；不寫死章數。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=curl | cmd=curl -sI -H 'Range: bytes=0-1' https://video.aware-wave.com/assets/guides/workflow-2026-12-03.mp4 → 206、video/mp4、bytes 0-1/16512802；curl /pages/guide.html → 200、18 個 guide-chapter、1 個 video、0 個 NT$；sg-deploy video-workbench（37cedf869）gate 內 PASS tests/g1-guide.cjs、smoke OK | exit=0 | ms=2000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/5m/1n（Codex 3 輪 `agency-os/reports/oracle/2026-12-03-review-5ab4732c.md`、`-0e179231.md`、`-2241a597.md`：測試沒綁章節資料、以秒數為鍵會漂移、字幕沒比對、多出章節形狀、重做腳本價格漂移 → 已修；整頁 NT$ 不成立，`tests/paid-price.cjs` 掃 pages/）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=page-captions | hits=13（make-page.py、g1-guide.cjs、DISPATCH、本 WORKLOG、oracle 報告）
+- 測試：VW `node tests/gate.cjs` exit 0；突變（刪一章、改字幕、多一個元素）紅→還原綠；make-page.py 輸出與提交的頁面逐位元相同；CI video-workbench deploy gate 綠兩次。
+
+**[避免再發生]** 測試要讀的資料放執行映像內（`assets/` 等），不放 `docs/`／`handoff/`；已記 DISPATCH R63。
 ## 2026-12-03（續16）影片工作台：側欄「使用教學」影片頁（16 章跳播）
 
 **[任務]** 批 9 G1：新使用者沒有操作說明，每一步要人教 → 側欄放一支 198 秒的製片流程教學影片，按章節直接跳到該段。
