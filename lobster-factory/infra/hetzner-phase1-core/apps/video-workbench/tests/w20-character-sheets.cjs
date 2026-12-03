@@ -22,7 +22,7 @@ for (const { input } of jobs) {
   assert.match(input.prompt, /角色設定：剪紙風小女孩/);
 }
 assert.match(jobs[0].input.prompt, /正面、側面、背面三個全身/);
-assert.match(jobs[1].input.prompt, /三種表情胸上特寫.*平靜、開心、驚訝/);
+assert.match(jobs[1].input.prompt, /6種表情胸上特寫，排成兩排、每排三格.*平靜、開心、驚訝、難過、生氣、害怕/);
 assert.deepEqual(S.jobs({ draft, refs: ["/m.png"], kinds: ["expressions"] }).map((j) => j.kind), ["expressions"], "重生這張 = one job");
 assert.throws(() => S.jobs({ draft, refs: [] }), /主圖/);
 
