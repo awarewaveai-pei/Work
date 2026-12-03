@@ -8,6 +8,26 @@
 - BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory/packages/oracle-wp-plugin | grep=links_new_tab | hits=1（只剩 0.5.6 舊審查紀錄，歷史不改）
 - ORACLE_WAIVED: 純還原到已審過的 0.5.5 程式碼（f545d738e），只改版號
 - 避免再發生：站上可用 Kadence／WordPress 原生設定做到的，不寫外掛程式。
+## 2026-12-04（續4）aware-wave.com 點數包四款＋「購買點數」改連點數包頁
+
+**[任務]** 操作者：點數包先做；1 點＝NT$1；500 點 95 折、1000 點 9 折、2000 點 85 折、3000 點 8 折。
+
+**[已修改]**
+- aware-wave.com（WP-CLI）：`woocommerce_currency` USD→TWD、`woocommerce_price_num_decimals` 2→0；分類 77「購買點數」slug `credits`；商品 162–165（虛擬、simple，regular 500/1000/2000/3000、sale 475/900/1700/2400，`_awarewave_credit_units`＝點數，`_awarewave_plan_key`＝五個 *_credits，照註冊禮商品 40）。
+- next-admin `lib/portal/hosts.ts`：`buyCreditsUrl()`（預設 `/product-category/credits/`，`BUY_CREDITS_URL` 覆寫）；`app/portal/wallet/page.tsx` 改用它；新測試 `lib/portal/__tests__/buy-credits-url.test.ts`。
+
+**[根因]** 之前「購買點數」連 `shopUrl()`（`/shop/`），而商店沒有點數包。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=wp post meta get 162..165（_price 475/900/1700/2400、units 500/1000/2000/3000、_virtual yes、五個方案）＋curl /product-category/credits/ 200 | exit=0 | ms=9000
+- next-admin `npx tsc --noEmit` 0；全套 `npx vitest run` 769 files passed。
+- REVIEW_WAIVED: NA -- 一個網址函式與商品資料；商品欄位逐一讀回
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=shopUrl | hits=2（launcher「了解產品／去了解」仍連商店首頁，正確：那是介紹產品，不是買點數）
+- ORACLE_WAIVED: 無邏輯改動
+
+**[剩餘風險]** 商店仍 `woocommerce_coming_soon=yes`：非管理員看到「即將推出」；也沒有付款方式。打開商店＝開賣，和藍新外掛、結帳前「數位內容不退」勾選（ADR 015 §1）一起等操作者。
+
+**[rollback]** `wp option update woocommerce_currency USD`、`woocommerce_price_num_decimals 2`；`wp post delete 162 163 164 165`；`wp term delete product_cat 77`；app revert 本 commit。
 ## 2026-12-04（續2）影片工作台 G2：讀任務不再寫 state（「建立剪輯檔」停在工具清單）
 
 **[任務]** 監工線上重現：專案「實測｜深夜的塔羅牌」第 6 步「剪輯檔已刪除。」，按「建立剪輯檔」→ 停在應用工具清單／舊工具，重新整理後仍重現。
