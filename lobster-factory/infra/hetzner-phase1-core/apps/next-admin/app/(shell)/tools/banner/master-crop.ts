@@ -17,7 +17,9 @@ export type MasterCrop =
 /** Operator 2026-11-29: on the 16:9 master the product centre sits at x 75% / y 57%. Height 33% (operator 2026-11-30:
  *  「商品尺寸太大」): every size is cut from this one picture without outpainting, so a 3:1 crop (59% of the master's
  *  height) shows the product 1.69x taller -- 45% made it 76% of a 3:1 banner; 33% makes it ~56%. */
-export const MASTER_TARGET = { cx: 0.75, cy: 0.57, h: 0.33 } as const;
+// cy 0.72 (operator 2026-12-03「這版面 不能看」, R4-L): phone sizes are cut at the picture's full height, so the product's
+// top (~55%) leaves the upper half for the words; at 0.57 its top sat at ~40% and the title was squeezed beside it.
+export const MASTER_TARGET = { cx: 0.75, cy: 0.72, h: 0.33 } as const;
 export const MASTER_RATIO = 16 / 9;
 /** Operator 2026-11-29: the product centre's share of the width on the wide sizes cut narrower than the master. */
 export const WIDE_PRODUCT_X: Partial<Record<PresetKey, number>> = { r16x9: 0.75, r16x9hero: 0.75, r3x2: 0.73, r4x3: 0.70 };

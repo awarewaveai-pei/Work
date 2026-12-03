@@ -257,7 +257,9 @@ function breaksAfterMarks(L: BannerLayout): boolean {
 }
 
 /** R4-K: what the automatic layout decided about every element's size -- a drag reuses it, so it moves boxes only. */
-interface Frozen { colW: number; balance: boolean; product: { w: number; h: number } | null; logoH: number | null }
+interface Frozen { colW: number; balance: boolean; product: { w: number; h: number } | null; logoH: number | null; region: Region }
+/** Where the text goes around a product baked into the background: the column beside it, or the band above / below it. */
+type Region = "beside" | "band";
 const FROZEN = new WeakMap<BannerLayout, Frozen>();
 
 /** Invariants (R4-K): (1) a drag changes only the dragged element's place. Every size -- type, wrap width, product,
@@ -269,11 +271,26 @@ export function layoutBanner(f: BannerFields, size: LayoutSize, measure: LayoutM
   const dragged = !!f.positions && Object.keys(f.positions).length > 0;
   const f0 = dragged ? { ...f, positions: {} } : f;
   const own = (k: "priceScale" | "ctaScale") => (clampField(k, f[k]) ?? 1) !== 1;
+  // R4-L (operator 2026-12-03「這版面 不能看」): around a baked product the text takes the region where its title is set
+  // larger -- not the larger AREA, which put 4:5 / 1:1 / 9:16 titles into a
+  // narrow column beside the product (4 lines, small). Tie: the band on phone sizes, the column on wide ones.
+  const baked = !!(() => { const r = reservedProduct(f0, measure, size); return r && "area" in r && r.area; })();
+  const lay = (ff: BannerFields, from?: { hs: number; ss: number; share: number }): BannerLayout => {
+    if (!baked) return sizeLayout(ff, size, measure, from);
+    const band = sizeLayout(ff, size, measure, from, "band"), beside = sizeLayout(ff, size, measure, from, "beside");
+    // a region whose title stays inside its size's range beats one that had to go below it; then the larger title as
+    // drawn (a hand-set size is shrunk to fit too); then fewer title lines
+    // (measured here: belowMin is not set on every path that shrinks the type)
+    const floor = ff.typeAuto ? titleRange(size.w, size.displayW).min : 0;
+    const score = (L: BannerLayout) => (L.headlineSize >= floor ? 1e6 : 0) + L.headlineSize - (L.headline?.lines.length ?? 0) / 100;
+    const d = score(band) - score(beside);
+    return d > 0 || (d === 0 && size.group === "phone") ? band : beside;
+  };
   let A: BannerLayout;
   if (f.typeAuto && (own("priceScale") || own("ctaScale"))) {
-    const at1 = sizeLayout({ ...f0, priceScale: 1, ctaScale: 1 }, size, measure);
-    A = sizeLayout(f0, size, measure, { hs: at1.headlineSize, ss: at1.subtextSize, share: at1.textShare });
-  } else A = sizeLayout(f0, size, measure);
+    const at1 = lay({ ...f0, priceScale: 1, ctaScale: 1 });
+    A = lay(f0, { hs: at1.headlineSize, ss: at1.subtextSize, share: at1.textShare });
+  } else A = lay(f0);
   if (!dragged) return A;
   const fr = FROZEN.get(A)!;
   const L = compose(f, size, measure, A.headlineSize, A.subtextSize, fr.balance, A.textShare, fr).layout;
@@ -281,14 +298,14 @@ export function layoutBanner(f: BannerFields, size: LayoutSize, measure: LayoutM
 }
 
 /** `from`: set the automatic type at these sizes (shrunk only to fit) instead of searching its range. */
-function sizeLayout(f: BannerFields, size: LayoutSize, measure: LayoutMeasure, from?: { hs: number; ss: number; share: number }): BannerLayout {
+function sizeLayout(f: BannerFields, size: LayoutSize, measure: LayoutMeasure, from?: { hs: number; ss: number; share: number }, region: Region = "band"): BannerLayout {
   const W = size.w, baseShare = COMPOSITION[size.group].textShare;
   const fixed = (k: "headlineSize" | "subtextSize") => clampField(k, f[k]) ?? (k === "headlineSize" ? 64 : 32);
   /** The largest title size <= hs (the subtitle, price, button and trust row scaled with it) at which every text block
    *  is inside its room (compose's inRoom) -- a size set by hand too; the layout returns the sizes drawn. */
   const settle = (hs: number, ss: number, balance: boolean, share = baseShare) => {
     const minH: number = FIELD_RANGES.headlineSize.min;
-    const at = (h: number) => compose(f, size, measure, h, Math.max(FIELD_RANGES.subtextSize.min, Math.round((ss * h) / hs)), balance, share);
+    const at = (h: number) => compose(f, size, measure, h, Math.max(FIELD_RANGES.subtextSize.min, Math.round((ss * h) / hs)), balance, share, undefined, region);
     const full = at(hs);
     if (full.inRoom || hs <= minH) return full.layout;
     let lo = minH, hi = hs; // at(hi) does not fit; at(lo) is the floor whether or not it fits
@@ -313,14 +330,14 @@ function sizeLayout(f: BannerFields, size: LayoutSize, measure: LayoutMeasure, f
     for (let sh = baseShare + 0.05; sh < TEXT_SHARE_MAX - 1e-9; sh += 0.05) shares.push(sh);
     shares.push(Math.max(baseShare, TEXT_SHARE_MAX));
   }
-  const share = shares.find((sh) => compose(f, size, measure, range.min, subFor(range.min), true, sh).fits);
+  const share = shares.find((sh) => compose(f, size, measure, range.min, subFor(range.min), true, sh, undefined, region).fits);
   if (share === undefined) {
     const L = settle(range.min, subFor(range.min), true, shares[shares.length - 1]);
     const out = { ...L, belowMin: L.headlineSize < range.min ? range.min : null };
     FROZEN.set(out, FROZEN.get(L)!);
     return out;
   }
-  const at = (hs: number) => compose(f, size, measure, hs, subFor(hs), true, share);
+  const at = (hs: number) => compose(f, size, measure, hs, subFor(hs), true, share, undefined, region);
   // a title with a strong mark (，、。！？；：) is set at the largest size in range whose every line break falls right after one
   // (「用香氣與色彩，／療癒自己」), not at the largest size that merely fits (「用香氣與／色彩，／療癒自己」); none = the rule below
   if (f.headline && Array.from(f.headline).some((c, i, cs) => STRONG_MARK.has(c) && i < cs.length - 1)) {
@@ -351,7 +368,8 @@ function sizeLayout(f: BannerFields, size: LayoutSize, measure: LayoutMeasure, f
  *  within the column (a dragged one within the canvas), the title / subtitle within the height between the margins, the
  *  stack within its free span. `fits` (automatic type) = inRoom and the look: few title lines, room for the product. */
 function compose(f: BannerFields, size: LayoutSize, measure: LayoutMeasure, hs: number, ss: number, balance: boolean, share: number,
-  frozen?: Frozen): { layout: BannerLayout; fits: boolean; inRoom: boolean; orphan: boolean } {
+  frozen?: Frozen, regionIn: Region = "band"): { layout: BannerLayout; fits: boolean; inRoom: boolean; orphan: boolean } {
+  const region = frozen?.region ?? regionIn;
   const W = size.w, H = size.h, short = Math.min(W, H), tall = H / W > 1.1, maxLines = tall ? 3 : 2;
   const comp = COMPOSITION[size.group];
   const pos: ElemPositions = f.positions ?? {};
@@ -474,11 +492,11 @@ function compose(f: BannerFields, size: LayoutSize, measure: LayoutMeasure, hs: 
   // the text column: the margins, minus a product beside the text
   let cx0 = padX, cx1 = W - padX;
   if (baked) {
-    // the text takes the larger free room: beside the product (a narrower column, full height) or above / below it
+    // the text goes in `region` (layoutBanner tries both and keeps the one with the larger title): the column beside the
+    // product (the wider side) or the band above / below it (the product is an obstacle the stack keeps clear of)
     product = { box: baked, reflection: null, drawn: false };
     const left = baked.x - gapX - padX, right = W - padX - (baked.x + baked.w + gapX);
-    const above = baked.y - gapY - safeT, below = safeB - (baked.y + baked.h + gapY);
-    if (Math.max(left, right) * (safeB - safeT) >= (W - 2 * padX) * Math.max(above, below)) {
+    if (region === "beside" && Math.max(left, right) > 0) {
       if (left >= right) cx1 = Math.min(cx1, baked.x - gapX); else cx0 = Math.max(cx0, baked.x + baked.w + gapX);
     } else obstacles.push(baked);
   } else if (product && !pos.product && !pBelow) {
@@ -676,7 +694,7 @@ function compose(f: BannerFields, size: LayoutSize, measure: LayoutMeasure, hs: 
     ...(badge ? { badge } : {}), ...(product ? { product } : {}), ...(logo ? { logo } : {}),
     stack, textTravel: Math.max(0, textTravel), boxes, textShare: share, belowMin: null,
   };
-  FROZEN.set(layout, { colW: wrapW, balance, product: product && nat ? { w: product.box.w, h: product.box.h } : null, logoH: logo?.box.h ?? null });
+  FROZEN.set(layout, { colW: wrapW, balance, product: product && nat ? { w: product.box.w, h: product.box.h } : null, logoH: logo?.box.h ?? null, region });
   return { layout, fits, inRoom, orphan };
 }
 

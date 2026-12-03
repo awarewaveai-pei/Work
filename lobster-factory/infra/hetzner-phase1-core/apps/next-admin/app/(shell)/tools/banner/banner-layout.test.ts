@@ -659,3 +659,30 @@ describe("R4-K element size + position, drag keeps size, CTA spacing", () => {
     expect(readFileSync(join(__dirname, "BannerStudio.tsx"), "utf8")).not.toContain("已微調");
   });
 });
+
+describe("R4-L 合成商品時文字放在標題能最大的位置（不擠進商品旁的窄欄）", () => {
+  // the live 4:5 case (operator 2026-12-03「這版面 不能看」), product where the 16:9 picture now asks it (55-89% high)
+  const pics: Record<string, { w: number; h: number }> = { p45: { w: 1080, h: 1350 } };
+  const m2: LayoutMeasure = { text: measure.text, image: (src) => pics[src] ?? measure.image(src) };
+  const f: BannerFields = {
+    ...base, typeAuto: true, productImage: "product", productPos: "center", textPos: 0, textAlignH: "center",
+    headline: "用香氣與色彩 留點時間給自己", subtext: "精油芳療結合藝術創作，讓忙碌的日常慢下來", ctaText: "立即預約",
+    bgMode: "ai", bgImage: "p45", bgImageHasProduct: true, bgProductArea: { x0: 0.40, y0: 0.555, x1: 0.60, y1: 0.885 }, // MASTER_TARGET cy .72 / h .33
+  };
+  it("4:5: the stack sits above the product, title at most 2 lines, larger than the beside column gave", () => {
+    const L = layoutBanner(f, SIZES.r4x5, m2), p = L.product!.box;
+    const stack = [L.boxes.headline!, L.boxes.subtext!, L.boxes.cta!];
+    for (const b of stack) expect(b.y + b.h).toBeLessThanOrEqual(p.y + 0.5);
+    expect(L.headline!.lines.length).toBeLessThanOrEqual(2);
+    expect(L.headlineSize).toBeGreaterThanOrEqual(80); // was 58 px in 4 lines in the column beside the product
+    // the old rule's column: what the title got when forced beside the product
+    const beside = layoutBanner({ ...f, bgProductArea: { x0: 0.36, y0: 0.05, x1: 0.64, y1: 0.95 } }, SIZES.r4x5, m2);
+    expect(L.headlineSize).toBeGreaterThanOrEqual(beside.headlineSize);
+  });
+  it("16:9 with the product on the right keeps the text in the column beside it", () => {
+    const wide = { ...f, bgImage: "p169", bgProductArea: { x0: 0.62, y0: 0.15, x1: 0.88, y1: 0.95 } };
+    const m3: LayoutMeasure = { text: measure.text, image: (src) => (src === "p169" ? { w: 1920, h: 1080 } : measure.image(src)) };
+    const L = layoutBanner(wide, SIZES.r16x9, m3), p = L.product!.box;
+    for (const b of [L.boxes.headline!, L.boxes.subtext!]) expect(b.x + b.w).toBeLessThanOrEqual(p.x + 0.5);
+  });
+});
