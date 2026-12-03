@@ -15,7 +15,8 @@
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/0n（partialreview-1ee01ebb.md：測試只比頁面和分頁兩份，不比筆電上的執行腳本 → 不另加自動測試：原始檔只在筆電 D:\AI\bench\U1，CI 讀不到；改做一次性 27 筆逐字比對，0 筆不符）
 - REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n（第二輪，partialreview-dbcaa151.md）
 - BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=LOCALIMG_PROMPTS|codexAsk|coverageAbout | hits=6
-- 部署與正式頁檢查：見本則補記。
+- REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh next-admin（deployed 29ad98c86，healthy，HTTP smoke 全過）；playwright smoke 30 passed／0 failed | exit=0 | ms=624430
+- 正式頁：完整頁 1280 寬 18 份完整 prompt、覆蓋表 4 列、31/31 圖載入、無橫向捲動；`?tab=measured&test=local-image` 375 寬 20 個 prompt 區塊、intro 有「Z-Image 不能吃圖」、scrollWidth=375。
 ## 2026-12-03（續3）本機影片加速 S3–S7 定案：一段 664 → 154–167 秒（bench `bb4bc93b7e`）
 
 - 結果（同段 K04→K05、seed 42、832×480×81；D:\AI\bench\results）：S3 常駐 ~357 秒採用；S4 輕量 VAE 319–325 秒不採用（變軟、第 81 格藍 +9）；S5 cu130 347–359 秒採用；S6 SageAttention 生成 −13% 採用；S7 NVFP4 154–167 秒採用，畫質同等級。L8 指令已交影片工作台（repo flf.py engine=fast 與量測流程等價，LoRA 0 被 nodes.py:741 跳過）。
