@@ -1,4 +1,22 @@
 # Worklog
+## 2026-12-03（續12）平台會員線 U30 搜尋缺口＋瀏覽器端不引用產品登記表
+
+**[任務]** 操作者「繼續做 直到完成」：U30（藍圖 §3.6 ④、§13 `search_no_result`）。Codex 寫、Claude 審。
+
+**[已修改]**（RISKS：`agency-os/handoffs/2026-11-22-platform-membership-ux/data.mjs` U30 列）
+- `7c9a5fb5d`（Codex）：0188 `search_gaps`；`lib/portal/search-gaps.ts`；`app/api/search-gaps/route.ts`（PLATFORM_APIS，產品由網址）；SearchBox 需求表單＋1.5 秒記找不到的詞（只在產品頁、客人身分）；員工頁 `/ops/search-gaps` 按月列。
+- `af6a2a57e`（Claude）：瀏覽器端檔案不再引用 `lib/portal/products.ts`（SearchBox、U35 BuyoutsCard、WalletView 改由伺服器傳名稱）；新測試 `lib/portal/__tests__/client-registry-boundary.test.ts` 關掉整類。
+
+**[根因]** 卡片第一版把 API 放 `/portal/api/`，產品頁 `lib/portal/doors.ts:115` 一律 404（Codex 擋下，改卡）。審查抓到 `"use client"` 檔經 import 鏈帶入整份登記表，違反 `app/PlatformFrame.tsx:27`；U35 審查時漏看同一問題。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=node scripts/apply-db-migration.mjs 0188（APPLY_OK 1/1）＋ssh psql search_gaps → count 0、RLS t、request_limit 觸發器 1、no_result_once 索引 1 | exit=0 | ms=3940
+- REVIEW_DONE: critic=Standard | verdict=warn | findings=0c/1m/0n（m＝瀏覽器端帶入登記表，已修 af6a2a57e）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=lib/portal/products | hits=3（"use client" 檔閉包命中 3 個：SearchBox、BuyoutsCard、WalletView，皆已修；邊界測試守）
+- ORACLE_WAIVED: Codex 寫的 U30 由 Claude 審；Claude 的修正以突變驗證（WalletView 加回 PRODUCTS → 邊界測試紅，還原綠）。
+- 測試：next-admin `npx tsc --noEmit` 0；vitest lib/portal、app/api/search-gaps、lib/entitlements、app/portal、ops/clients、buyouts 65 檔全過。
+
+**[避免再發生]** 瀏覽器端引用登記表由 `client-registry-boundary.test.ts` 擋；卡片寫 API 路徑前先查 `doors.ts` 的 `routeOnProductDoor`。
 ## 2026-12-03（續11）平台會員線：U20 收藏、U33 註冊禮點數試用、U29 公開工具頁＋主選單、U35 買斷安裝紀錄
 
 **[任務]** 監工派工（Codex 寫、Claude 審）：U20（0186）、U33、U29、U35；操作者「直接公開」「要加」「可以」。
