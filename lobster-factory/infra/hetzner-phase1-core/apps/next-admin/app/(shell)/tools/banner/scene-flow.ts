@@ -166,9 +166,9 @@ export function plainError(code: string): string {
 }
 
 /** How much taller than asked a model draws the product: Nano Banana / FLUX 2-2.4x (handoffs/2026-11-26-banner-pro-design/
- *  t2/run2/run.json); the subscription (GPT image) draws the asked size (live 2026-11-30: asked 20%, drawn small, so
- *  every size was zoomed ~2.25x and 3:1 cut the product). */
-const overDraw = (model: StudioModel): number => (isSubscription(model) ? 1 : 2.2);
+ *  t2/run2/run.json); the subscription (GPT image) ~1.85x (live 2026-12-03, three 16:9 candidates asked 33%: drawn about
+ *  72%, 67%, 45%). The measured box still decides every crop; this only lands the drawing near MASTER_TARGET.h. */
+const overDraw = (model: StudioModel): number => (isSubscription(model) ? 1.85 : 2.2);
 /** R4-H: the product area a product candidate ASKS for -- MASTER_TARGET.h / overDraw tall around MASTER_TARGET's centre,
  *  the layout's column kept, so it lands near 45%. The shown band is told the same height x 2 (zoning asks half of it).
  *  The measured box decides every crop. */

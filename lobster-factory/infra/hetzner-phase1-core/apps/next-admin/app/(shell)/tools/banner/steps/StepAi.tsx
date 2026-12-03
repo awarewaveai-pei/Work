@@ -93,6 +93,8 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
           brief: s.copyBrief, label: presetLabel(m.preset), w: mp.w, h: mp.h,
           bg: bgForPrompt(bg), palette, brandKit: !!kitColors,
           hasProduct: !!m.productImage, productPos: m.productPos, hasLogo: !!(m.logoImage || kit?.logo),
+          // scenes are drawn from the answer's aiBgSubject: the background now on the page is only a placeholder
+          scenes: scenesWanted > 0,
           ...(chosen.length ? { sizes: [spec(m.preset), ...chosen.filter((c) => c.key !== m.preset)] } : {}),
         };
         // C10: an answer that does not parse is asked once more; still broken = an error naming what was billed

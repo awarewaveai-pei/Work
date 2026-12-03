@@ -761,7 +761,7 @@ describe("GPT 訂閱的場景照規範（操作者 2026-11-30：商品尺寸位�
   it("商品高度：Nano Banana 會畫大 2.2 倍所以要小一點；GPT 照字面畫，直接要目標高度", async () => {
     const { askedProductH } = await import("./scene-flow");
     expect(askedProductH("nano-banana-2")).toBeCloseTo(MASTER_TARGET.h / 2.2);
-    expect(askedProductH("codex-image")).toBeCloseTo(MASTER_TARGET.h);
+    expect(askedProductH("codex-image")).toBeCloseTo(MASTER_TARGET.h / 1.85);
   });
   it("banner 送出的參考圖一律是新畫面的主角，不是要修的照片", () => {
     expect(readFileSync(join(__dirname, "scene-flow.ts"), "utf8")).toContain('aspectRatio: o.aspect, refRole: "subject" })');

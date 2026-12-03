@@ -96,6 +96,10 @@ function bannerColorPart(bg: unknown, palette: unknown, brandKit: unknown): stri
     `\n配色照 60-30-10：背景約 60%、文字等主色約 30%、重點約 10%；CTA 用最搶眼的一色，整張只留一個焦點。` +
     `文字顏色要和它所在那一帶的背景拉開明暗（亮背景用深字、暗背景用淺字）；那一帶很花時把 textScrim 設 true。顏色可填 #rrggbb 或色盤索引。`;
 }
+/** fields.scenes: the page draws scene pictures from aiBgSubject, so the colour now on the page is a placeholder that will
+ *  be replaced -- it must not steer the scene or the colours; contrast is checked on the drawn picture (guardOnDrawn). */
+const BANNER_SCENE_BG = `\n\n【背景】背景會換成依 aiBgSubject 生成的場景照片；目前畫面上的顏色只是暫時的，不要照它設計場景或配色，` +
+  `也不要輸出 bgMode / bgColor / gradFrom / gradTo。文字先用淺色字並把 textScrim 設 true，場景畫好後頁面會依實際照片再檢查對比。`;
 /** How many 標題＋副標 pairs one banner 生成文案 call asks for (operator 2026-11-26: 5 was too few). The button price reads it. */
 export const BANNER_COPY_VARIANTS = 7;
 /** R2-C: AI 一鍵設計 returns this many word sets for its one layout (operator 2026-11-26); the button price reads it. */
@@ -342,10 +346,13 @@ export const FORGE_MODULES: ForgeModule[] = [
           `"trustType":"none|stars|reviews|guarantee","trustStars":5,"trustText":"12,000+ 則好評",` +
           `"textColor":"#rrggbb","accentColor":"#rrggbb","accentHighlight":false,` +
           `"textPos":"top|center|bottom","textAlignH":"left|center|right","textScrim":true,"textOutline":true,` +
-          bannerBgFields(f.bg) +
-          `"aiBgSubject":"英文場景描述：頁面會依此生成背景場景照片供挑選，只寫環境與擺放商品的檯面，不含商品本身、不含任何文字",` +
+          (f.scenes === true ? "" : bannerBgFields(f.bg)) +
+          // operator 2026-12-03: 「只寫環境與擺放商品的檯面」 came back as an empty navy wall, three times alike, no topic
+          `"aiBgSubject":"英文場景描述（頁面依此生成背景照片）：依產品/活動主題設計一個真實的地點，寫出 2-4 個跟主題直接相關的道具` +
+          `（例：芳療＋藝術治療 → 木桌、乾燥花、畫筆與水彩盤）和擺放商品的檯面與材質；不含商品本身、不含任何文字；不要空白牆面或純色背景",` +
           `"aiBgVibe":"英文氛圍（光線、色調）"}\n\n` +
-          `配色和諧、對比足夠、CTA 醒目；文字用繁體中文；只輸出 JSON。` + bannerColorPart(f.bg, f.palette, f.brandKit) +
+          `配色和諧、對比足夠、CTA 醒目；文字用繁體中文；只輸出 JSON。` +
+          (f.scenes === true ? BANNER_SCENE_BG : bannerColorPart(f.bg, f.palette, f.brandKit)) +
           bannerElementsPart(f, !!bannerSizesPart(f.sizes)) + bannerSizesPart(f.sizes),
       },
       copy: {
