@@ -1,4 +1,24 @@
 # Worklog
+## 2026-12-03（續10）影片 R42 上線：圖是人物外觀唯一來源、運鏡真的做得到（後製／建議模型）、每支自動人物檢查
+
+**[任務]** 操作者「都按最高規格」：R42 決定 1–3、5、7 照舊，4、6 升級為 A 人物檢查、B 運鏡能力表＋後製運鏡＋立體運鏡建議、C 付費清單（不跑）。
+
+**[根因]** 圖生影片提示詞帶著角色文字外觀（小夜「黑色齊肩短髮，米白色寬鬆毛衣」）與紅色剪紙角色圖矛盾 → Seedance 第 1 格後照文字改人；左右搖／環繞 Seedance Mini 做不到、變推近（DISPATCH R40／R42）。
+
+**[已修改]**（main `985b80303`，細節與 RISKS R42–R48：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md` 批 7）
+- `shared/story-cast.js`：畫面／角色圖路線只寫有圖角色的名字；cameraSupport／cameraPlan；motionJob 帶 postCamera／personCheck。
+- `backend/post-camera.cjs`（新）：推／拉／左右搖／上下搖／緩慢推近後製，ease-in-out，≤1.15 倍，輸出＝原片尺寸。
+- `backend/person-check.cjs`（新）＋`api.cjs` finishShot：Gemini Flash-Lite 比對參考圖，費用併入影片；失敗或停止保留已付費原片。
+- `generation-policy.cjs` CAMERA_MOVES（Seedance Mini 實測）；角色頁提示行＋「從角色圖重寫外觀描述」（`/characters/look`，video.script 價）；分鏡頁運鏡說明＋人物檢查結果＋「重生這鏡」。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh video-workbench（deployed 985b80303，smoke 8/8 OK）；容器內 node 以線上 env＋線上 state.json 跑 cameraPlan／cameraNote：環繞→需實測、左右搖→後製、推→實測做得到；小夜有圖＋外觀字→提示行；video.script 價 US$0.021 | exit=0 | ms=420000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/0n（Codex `agency-os/reports/oracle/2026-12-03-partialreview-ab0f9e8d.md` 報 3：F2 影格率欄位錯 → 修（突變：讀 info.fps → r42-camera「length kept 2.5」紅，還原綠）；F1 zoompan `it` 實測是秒（4 秒片 t=1 縮放 1.022）→ 誤報；F3 收尾中取消＝設計上保留已付費原片 → 改說「已停止」）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=cameraMoves|personCheck|postCamera|videoCheck|characters/look | hits=9（全在本次改的檔＋oracle 報告，無外部呼叫者）
+- 測試：`node tests/gate.cjs` exit 0；NA `npx tsc --noEmit` exit 0；CI video-workbench deploy gate＋Deploy scripts tests 綠（Shared asset gates 紅是 551da3e0a 起既有）。
+- 瀏覽器實看未做：Chrome 擴充未連、內建瀏覽器未登入（不代輸入密碼）。
+
+**[避免再發生]** 能力表只收實測值（未測＝unverified、頁面說需實測）；後製運鏡測試用真 inspectMedia＋30 fps 片，檢查首／中／末格位置與長度。
 ## 2026-12-03（續8）影片 P0 四項付費驗證：A1／B1／B2 有效，C1 抓到角色描述與畫面不符會讓人物變裝
 
 **[任務]** 操作者核准四項付費驗證（上限 NT$120）。06:28Z 首送 Replicate 402 停下回報；操作者儲值後 07:56Z 重跑。
