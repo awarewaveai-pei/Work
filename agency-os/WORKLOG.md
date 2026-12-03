@@ -9,6 +9,30 @@
   - external oracle = Codex CLI 三輪（2026-12-04-partialreview-14fbb781、-776c12a2）：r1 R2 參考圖不刪→已修；r2 刪除失敗無 log、非圖片位元組→已修；r3 只有檔頭的壞圖→不修（R79，內部呼叫端、供應商拒收不扣錢）
 - BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=sceneRefLimit | hits=15
 - 避免再發生：新增生圖模型時同時填 `VIDEO_SCENE_REFS`（不填＝當不帶圖，按鈕會標「不帶角色圖」，不會誤送）。
+## 2026-12-04（續6）aware-wave.com 改成黑金品牌站（22 頁、佈景、選單、表單、圖與影片）
+
+**[任務]** 操作者：做 AI 科技／電商行銷／內容生成／網站架設的國際品牌網頁；只用 Kadence、Fluent 與站上外掛；可點的全部另開新分頁；工具要好好介紹；6 小時內自己決定。Logo 照造型重畫向量。
+
+**[已修改]**
+- `lobster-factory/sites/aware-wave-com/public-pages/`：`copy.json`（GPT 寫的全部文案）、`build-specs.mjs`（版面 → `pages.json` 22 頁）、`import-assets.php`、`apply-theme.php`、`write-pages.php`（各自有備份與 `rollback`）、`HOW-TO-RUN.md`、`build-specs.test.mjs`。
+- `lobster-factory/sites/aware-wave-com/brand-assets/`：`make_logo.py`＋向量 Logo、8 張主題圖、8 張工具圖、主視覺循環影片（Codex 訂閱製圖＋本機影片引擎，未用付費 API）。
+- wp-bridge 0.25.0／0.25.1（另兩個 commit ea3c1cf3b、ccdb47c3c）：新分頁、區塊背景圖／影片／遮罩、手機背景。只發到 aware-wave.com。
+- 站上：首頁設為新頁；選單 78／79；聯絡表單 4；測試文章 1／62／69 與範例頁 2 改草稿；Logo 與網站圖示。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=node --test build-specs.test.mjs（5 pass）＋瀏覽器實看 `/`、`/tools/video/`、`/tools/cognitive/`（桌機）與 `/`、`/tools/content/`（手機 375 寬）＋8 頁連結稽核（非新分頁只剩 Logo 連結）＋首頁影片 paused=false | exit=0 | ms=104
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/3m/0n（Codex：還原漏摘要、還原後表單不再發布、換圖失敗會丟名稱；三項已修並重新上站，artifact agency-os/reports/oracle/2026-12-04-review-b07e912a.md）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=_aw_brand_asset | hits=3（import-assets.php、apply-theme.php、write-pages.php；無其他讀寫者）
+
+**[剩餘風險]**
+- m1 工具頁用的是示意圖，不是實際畫面截圖（進工具要按登入同意，我不能代按）。
+- m2 沒用管理員身分開過區塊編輯器；頁面由 KadenceValidator 檢過，前台正常。
+- m3 沒有 SEO 外掛，所以沒有 meta description／分享圖設定。
+- m4 聯絡表單只存進 Fluent 與 CRM，沒有寄通知信。
+- m5 wp-bridge 0.25.x 其他站尚未更新（仍 0.24.0）。
+- m6 Logo 連結同分頁開（Kadence 沒有開關）。
+
+**[rollback]** 主機上 `wp eval-file write-pages.php rollback --user=<admin>`、`wp eval-file apply-theme.php rollback --user=<admin>`（`HOW-TO-RUN.md:11`）。
 ## 2026-12-04（續5）aware-wave.com 安裝藍新官方外掛（付款方式關閉）
 
 **[任務]** 操作者：「可以安裝，但我還沒有要跟對方簽約」。

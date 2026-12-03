@@ -7,8 +7,9 @@
 export const CODEX_JOB_HEADER = "X-Codex-Job";
 export const CODEX_JOBS_URL = "/api/tools/codex-laptop/jobs/";
 const POLL_MS = 3000;
-// The server settles every job within its queue wait + lease + backstop (codex-bridge.ts CODEX_JOB_MS, 8.5 min).
-const MAX_WAIT_MS = 12 * 60_000;
+// The server settles every job within its queue wait + lease + backstop (codex-bridge.ts CODEX_JOB_MS 8.5 min, a laptop
+// picture COMFY_JOB_MS 12.5 min).
+const MAX_WAIT_MS = 13 * 60_000;
 
 /**
  * fetch(url, init), but a 202 + X-Codex-Job answer is followed until the job's own response is ready, which is returned.
@@ -49,7 +50,7 @@ export async function fetchAwaitingCodex(url, init, opts = {}) {
       if (r.status === 202 || (r.status >= 502 && r.status <= 504)) continue;
       return r;
     }
-    return new Response(JSON.stringify({ ok: false, error: "Codex 等超過 12 分鐘仍沒有結果，請再按一次。", code: "codex_timeout" }),
+    return new Response(JSON.stringify({ ok: false, error: "等超過 13 分鐘仍沒有結果，請再按一次。", code: "codex_timeout" }),
       { status: 200, headers: { "Content-Type": "application/json" } });
   } finally {
     note.done();

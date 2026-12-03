@@ -21,7 +21,7 @@ import { fetchReplicateOutput } from "@/lib/ai/replicate-output";
 import type { Grant } from "@/lib/entitlements/can";
 import { holdCost, logImageResult } from "@/lib/ai/log-ai-call";
 import { imageCostUsd } from "@/lib/ai/cost-calculator";
-import { CODEX_JOB_MS, codexAllowed, codexDeferred, runOnLaptop, type CodexRef, type ComfyEngine } from "./codex-bridge";
+import { CODEX_JOB_MS, COMFY_JOB_MS, codexAllowed, codexDeferred, runOnLaptop, type CodexRef, type ComfyEngine } from "./codex-bridge";
 import { IMAGE_MODELS, imageRunUsd } from "../../public/editor-shared/image-models.js";
 import { GEMINI_IMAGE_TOKEN_RATES, OPENAI_IMAGE_MODEL, OPENAI_IMAGE_TOKEN_RATES, geminiMediaUsd, type GeminiMediaUsage } from "@/lib/ai/cost-model";
 import { isAspectRatio, modelTakesRatio, VALID_ASPECT_RATIOS, type AspectRatio, type ModelAspectRatio } from "@/lib/studio/model-options";
@@ -291,9 +291,9 @@ export const TAROT_MODELS: Record<TarotModel, ModelConfig> = {
   // The operator's laptop GPU (WSL ComfyUI, scripts/local-image-engine/), queued on the same bridge as Codex (tool "comfy").
   // Measured 2026-12-03 at 1344x768: klein 9-15 s, qwen edit 75-141 s. Reference counts: the catalog rows (PLAN §L9):
   // Z-Image draws from text only, Klein takes up to 2, Qwen-Image-Edit edits 1-2 and needs at least one.
-  "laptop-zimage": { provider: "laptop", engine: "zimage", supportsImg2img: false, timeoutMs: CODEX_JOB_MS },
-  "laptop-klein": { provider: "laptop", engine: "klein", supportsImg2img: true, timeoutMs: CODEX_JOB_MS },
-  "laptop-qwen-edit": { provider: "laptop", engine: "qwen-edit", supportsImg2img: true, timeoutMs: CODEX_JOB_MS },
+  "laptop-zimage": { provider: "laptop", engine: "zimage", supportsImg2img: false, timeoutMs: COMFY_JOB_MS },
+  "laptop-klein": { provider: "laptop", engine: "klein", supportsImg2img: true, timeoutMs: COMFY_JOB_MS },
+  "laptop-qwen-edit": { provider: "laptop", engine: "qwen-edit", supportsImg2img: true, timeoutMs: COMFY_JOB_MS },
 };
 
 export function isTarotModel(v: unknown): v is TarotModel {

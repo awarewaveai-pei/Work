@@ -70,6 +70,13 @@ const EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
+/** Temp cleanup never decides a job: on Windows the WSL engine can still hold the folder for a moment (EBUSY),
+ *  and a throw from a `finally` would replace the finished picture with a failure. */
+export async function dropTemp(target, remove = rm) {
+  try { await remove(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); }
+  catch (e) { log("暫存沒刪掉（不影響結果）", target, e?.code ?? e?.message ?? e); }
+}
+
 async function api(route, body, timeoutMs) {
   const res = await fetch(`${BASE}/api/internal/codex-images/${route}`, {
     method: "POST",
@@ -208,7 +215,7 @@ async function draw(job) {
     const mime = /\.png$/i.test(file) ? "image/png" : /\.webp$/i.test(file) ? "image/webp" : "image/jpeg";
     return { image: `data:${mime};base64,${(await readFile(file)).toString("base64")}`, usage: await usageOf(out) };
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await dropTemp(dir);
   }
 }
 
@@ -247,14 +254,25 @@ export function comfyError(code) {
   return "laptop_engine_failed";
 }
 
+/** Why image.sh failed, safe to send and log: the last `lines` non-empty lines it printed to stderr (it prints the
+ *  ComfyUI log's last 5 on a failure), every file path cut to its file name (paths carry the user's folders), a line
+ *  holding any credential of this machine dropped whole, at most 600 characters. "" when it said nothing. */
+export function engineTail(stderr, secrets = [], lines = 5) {
+  return String(stderr ?? "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+    .filter((l) => !leaks(l, secrets))
+    .map((l) => l.replace(/(?<![\w.~-])(?:[A-Za-z]:[\\/]|~?\/)[^\s"'`:,;()]*[\\/]([^\s"'`:,;()\\/]+)/g, "$1"))
+    .slice(-lines).join(" | ").slice(-600);
+}
+
 /** The engine call for one picture; Windows paths become /mnt/… for WSL. */
 export function comfyCommand(engine, job, { promptFile, refFiles, out }) {
   return [...engine, "--engine", job.engine, "--prompt-file", toWslPath(promptFile),
     ...refFiles.flatMap((f) => ["--ref", toWslPath(f)]), "--aspect", job.aspectRatio, "--out", toWslPath(out)];
 }
 
-/** One comfy picture → { image, usage } or { error }. `run`/`engine` are swappable for tests. */
-export async function drawComfy(job, { run = runCli, engine = comfyEngine() } = {}) {
+/** One comfy picture → { image, usage } or { error, detail? } (detail = engineTail: the reason, kept for the log and the
+ *  job's failure). `run`/`engine`/`secrets` are swappable for tests. */
+export async function drawComfy(job, { run = runCli, engine = comfyEngine(), secrets = () => collectSecrets() } = {}) {
   const allowed = Object.hasOwn(COMFY_REFS, job.engine) ? COMFY_REFS[job.engine] : null;
   if (!allowed || !/^\d{1,2}:\d{1,2}$/.test(String(job.aspectRatio))) return { error: "laptop_engine_failed" };
   const refs = Array.isArray(job.refs) ? job.refs : [];
@@ -271,7 +289,7 @@ export async function drawComfy(job, { run = runCli, engine = comfyEngine() } = 
     await writeFile(files.promptFile, String(job.prompt ?? ""), "utf8");
     const argv = comfyCommand(engine, job, files);
     const timeoutMs = Math.min(COMFY_TIMEOUT_MS, Number.isFinite(job.timeLeftMs) ? Math.max(job.timeLeftMs, 0) : COMFY_TIMEOUT_MS);
-    const { code, stdout, timedOut } = await run({ cmd: argv[0], args: argv.slice(1), env: childEnv(process.env) }, "", dir, timeoutMs);
+    const { code, stdout, stderr, timedOut } = await run({ cmd: argv[0], args: argv.slice(1), env: childEnv(process.env) }, "", dir, timeoutMs);
     if (timedOut) {
       // Killing wsl.exe does not stop what runs inside WSL: the engine's own cancel frees the GPU.
       await run({ cmd: engine[0], args: [...engine.slice(1), "--cancel", "--out", toWslPath(files.out)], env: childEnv(process.env) },
@@ -279,7 +297,10 @@ export async function drawComfy(job, { run = runCli, engine = comfyEngine() } = 
       return { error: "laptop_engine_failed" };
     }
     const error = comfyError(code);
-    if (error) return { error };
+    if (error) {
+      const detail = stderr?.trim() ? engineTail(stderr, await Promise.resolve().then(secrets).catch(() => [])) : "";
+      return detail ? { error, detail } : { error };
+    }
     const png = await readFile(files.out).catch(() => null);
     if (!png?.length) return { error: "laptop_engine_failed" };
     const stats = jsonEvents(stdout).pop() ?? {};
@@ -287,7 +308,7 @@ export async function drawComfy(job, { run = runCli, engine = comfyEngine() } = 
     for (const k of ["seconds_total", "seconds_sampling"]) if (Number.isFinite(stats[k])) usage[`comfy_${k}`] = stats[k];
     return { image: `data:image/png;base64,${png.toString("base64")}`, usage };
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await dropTemp(dir);
   }
 }
 
@@ -442,8 +463,8 @@ export async function write(job, { run = runCli, secrets = collectSecrets, codex
   } finally {
     // A failed or killed Codex run still left its session record (the prompt) on disk.
     if (codexOut !== null) await usageOf(codexOut, path.join(codexHome, "sessions")).catch(() => {});
-    await rm(dir, { recursive: true, force: true });
-    await rm(systemFile, { force: true });
+    await dropTemp(dir);
+    await dropTemp(systemFile);
   }
 }
 
@@ -538,7 +559,7 @@ async function main() {
       const done = await api("complete", body, 60_000).catch((e) => ({ status: 0, json: { error: String(e) } }));
       const q = result.usage?.codex_5h_used_pct;
       const tokens = result.usage?.output_tokens;
-      log(result.image || result.text ? "完成" : `失敗 ${result.error}`, `${Math.round((Date.now() - started) / 1000)} 秒，回報 ${done.status}`,
+      log(result.image || result.text ? "完成" : `失敗 ${result.error}${result.detail ? `（${String(result.detail).slice(0, 600)}）` : ""}`, `${Math.round((Date.now() - started) / 1000)} 秒，回報 ${done.status}`,
         q === undefined ? "" : `，Codex 5 小時額度已用 ${q}%、本週 ${result.usage.codex_week_used_pct}%`,
         tokens === undefined ? "" : `，tokens 輸入 ${result.usage.input_tokens} 輸出 ${tokens}`);
       if (result.error === "codex_quota_exhausted") { console.error("Codex 額度用完，停止（不改用付費 credits）"); process.exit(3); }

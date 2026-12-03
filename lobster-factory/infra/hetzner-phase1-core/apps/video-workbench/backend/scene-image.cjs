@@ -21,7 +21,7 @@ const ROUTE = "/api/internal/video/workbench/scene-image",
   TIMEOUT_MS = 290000, // buildSceneAsset waits on the vendor (Replicate / OpenAI / Google) up to ~280 s
   MAX_DOWNLOAD = 20 * 1024 * 1024,
   CODEX_POLL_MS = 3000, // next-admin answers a Codex (owner-only, laptop) picture 202 {codexJob}; we poll scene-image/jobs/<id>
-  CODEX_WAIT_MS = 8.5 * 60000; // = next-admin lib/tarot/codex-bridge.ts CODEX_JOB_MS (queue 4 min + run 4 min + 30 s)
+  CODEX_WAIT_MS = 12.5 * 60000; // = next-admin lib/tarot/codex-bridge.ts COMFY_JOB_MS, the longest job (queue 4 min + laptop run 8 min + 30 s; Codex 8.5 min)
 const LAPTOP_OFF = "筆電沒開，Codex 免費生圖無法使用";
 const LAPTOP_CODES = new Set(["codex_worker_offline", "codex_worker_timeout", "codex_timeout", "codex_worker_busy"]);
 const RATIOS = { "16:9": "16x9", "9:16": "9x16", "4:5": "4x5" };
