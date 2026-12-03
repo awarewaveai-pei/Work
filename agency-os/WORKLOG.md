@@ -1,4 +1,25 @@
 # Worklog
+## 2026-12-03（續7）影片工作台路線圖 P0 六項上線：一鍵成片主機跑、接上一鏡、依畫風選模型、運鏡按鈕、配樂＋原聲、三視圖＋表情表
+
+**[任務]** 監工 session 派：`ROADMAP.md` P0 六項做完並部署；操作者「先做，但不花大錢測試」（整批 ≤ NT$100，實花約 NT$3）。派工表 `agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md` 批 7。
+
+**[做了]**（commit `f5a6b76f6` `7a34e8078` `68fdda5ad` `497d441b2` `bfca5a426` `dbca4e1c8`）
+- G1：VW `backend/auto-run.cjs` 主機推進一鍵成片（owner 存 `auto-run-owners.json`）；頁面只留素材補位與草稿。
+- A1／B2／C1／A2：`shared/story-cast.js` `motionJob` 接上一鏡、`autoMotion` 依畫風、`directorPicks` 只收已知按鈕值；`backend/api.cjs` AI 分鏡提示列出可選值。
+- W19：`shared/episode-spine.js` `quickRenderJobs` 帶 `music`／`nativeSound` → NA quick-render → VS `pipeline.py`。
+- W20／B1：`scripts/characters-0.js` `sheetRuns` 兩張表直接落卡；`bySize` 近景帶表情表、遠中景帶三視圖。
+- 線上實走抓到兩個 bug 當場修：(1) VS 場景聲音鏈結尾無限 `apad`，amix 下 ffmpeg 隨機卡死（同輸入 9 次 3 次逾時）→ 每段收在鏡頭長度（`apad=whole_dur`）＋`_run_ffmpeg` 300 秒上限；(2) G1 刪舊區塊時連 `STOP_STEP` 一起刪，停住的一鍵成片讓專案頁整頁空白 → 補宣告＋gate 檢查頁面大寫常數必有宣告（整類）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=node tests/gate.cjs (video-workbench) | exit=0 | ms=101801
+- REALTEST_EVIDENCE: tool=SSH | cmd=docker exec lobster-video-service python -m unittest（87 OK, skipped=3，含 test_every_sound_chain_is_finite_and_the_call_is_bounded） | exit=0 | ms=60000
+- REALTEST_EVIDENCE: tool=SSH | cmd=線上一鍵成片「從這裡繼續」→ job 9eff080c succeeded；ffprobe 16.375 s video+audio、silencedetect(-45dB,0.3s)=0、freezedetect=0、尾端 -38.7 dB | exit=0 | ms=240000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/2m/0n（m＝上述兩個線上 bug，已修並部署）
+- ORACLE_WAIVED: Codex 額度鎖住期間 → 書面自審＋突變：apad 改回無限 → 新測試 FAIL、還原 OK；刪 STOP_STEP → p0-auto-run「undeclared constants」FAIL、還原 PASS
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=apad=whole_dur|STOP_STEP | hits=9；無限 apad 殘留 0
+- 部署：VS 04:52Z、NA 04:58Z、VW 05:06Z；fix VS 05:35Z、VW 05:39Z、05:53Z（`dbca4e1c8`），皆 healthy、smoke OK。
+
+**[剩餘風險]** DISPATCH 批 7 R33–R41；A1／B2 付費實測與 B1 專案內效果等 Replicate 儲值（R40）；`tests/backend.cjs:244` flaky（R39）。
 ## 2026-12-03（續6）筆電生圖報告改成操作者排名＋開 L9（分鏡圖可選筆電本機生圖）
 
 **[任務]** 操作者給五項排名（寫實／打光／參考圖顏色／參考圖細節／人像）並說「開 L9」。
