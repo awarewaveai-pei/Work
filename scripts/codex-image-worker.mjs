@@ -84,7 +84,7 @@ export function buildPrompt(job) {
   // without it Codex may repaint the product photo itself (banner 2026-11-30: three near-copies of the photo, theme lost)
   const refs = !job.refs.length ? ""
     : job.refRole === "subject"
-      ? `The ${job.refs.length} attached image(s) are NOT an edit target: draw a completely NEW picture as the description says. Image 1 is the subject/product to place in it, unchanged (same shape, label and colours); any others are style references only.\n`
+      ? `The ${job.refs.length} attached image(s) are NOT an edit target: draw a completely NEW picture as the description says. Image 1 is the subject/product to place in it, unchanged (same shape, label and colours); what any other image is for, the description says.\n`
       : `The ${job.refs.length} attached image(s) are references: follow them as the description says (edit target, style, or subject).\n`;
   return [
     "Use the built-in image_gen tool to generate exactly ONE image.",
