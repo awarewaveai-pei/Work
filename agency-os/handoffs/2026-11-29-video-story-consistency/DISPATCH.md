@@ -143,12 +143,14 @@
 | 卡 | 內容 | 狀態 |
 |---|---|---|
 | G1 | 側欄「資產」最後一顆「使用教學」→ FRAMES 開 `pages/guide.html`：標題「製片流程教學」＋一句說明、`<video controls preload="metadata">`（`assets/guides/workflow-2026-12-03.mp4`，198 秒、15 MB、moov 在前）、16 顆章節鈕（跳到該秒並播放，正在播的章節標色、字幕顯示在影片下）。重做腳本 `docs/guide-video/make.py`（截圖來源寫在檔頭，截圖不進 repo）。gate `tests/g1-guide.cjs` | main `88b5285dd`（合併 `760601ca5`） |
+| G1b | 教學片重做（補「三視圖＋表情」兩段）：233 秒、16.5 MB、18 章，同一路徑換檔。`assets/guides/chapters.json`＋字幕改寫表 `page-captions.json`（以原字幕文字為鍵）跟影片放一起，`docs/guide-video/make-page.py` 產頁面；測試改成頁面每章＝chapters.json（秒、標題、改寫後字幕），不寫死章數 | main `d62eba354`＋`ebfb2b307`，VW 15:47Z（`37cedf869`）。線上：mp4 206（16,512,802 bytes）、頁面 200、18 章、0 個 NT$ |
 
 ### 批 9 RISKS
-- R59 15 MB 影片檔進 repo（每次重錄再加一份）；換版時刪舊檔、改 `pages/guide.html` 的 src。
+- R59 15–16.5 MB 影片檔進 repo（12-03 已換過一次，舊版留在 git 歷史）（每次重錄再加一份）；換版時刪舊檔、改 `pages/guide.html` 的 src。
 - R60 影片裡的金額是 12-03 錄製時的價格；頁首已寫「實際以按鈕上標的為準」，字幕不寫金額（paid-price gate 擋）。
 - R61 06、07 兩段是雲端生圖畫面；L9 筆電本機生圖上線後要重錄（`make.py` 檔頭 TODO）。
-- R62 章節文字由 `chapters.json` 產生後寫死在 HTML；重錄時要一起重產，測試只檢查 16 章依序且都在影片長度內。
+- R62 章節寫死在 HTML，但由 `docs/guide-video/make-page.py` 從 `chapters.json` 產生，測試逐章比對；重錄後新出現帶價格的字幕要加進 `assets/guides/page-captions.json`，否則 make-page.py 直接停（G1b Codex 3 輪：r1 測試沒綁章節資料、r2 以秒數為鍵會漂移＋字幕沒比對、r3 多出章節的形狀——都已修；整頁 NT$ 由 `tests/paid-price.cjs` 擋，不重複）。
+- R63 部署 gate 在 Docker 裡只有執行映像＋`tests/`（`Dockerfile.gate.dockerignore`），測試讀 `docs/` 會在本機與 CI 綠、部署時紅：`d62eba354` 部署因此中止（線上未動），資料改放 `assets/guides/` 後過。測試要讀的資料一律放執行映像內。
 
 ## RISKS 紀錄
 ### 批 5（2026-11-30）— W10＋W11，一起看過
