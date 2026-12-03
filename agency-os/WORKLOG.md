@@ -1,4 +1,18 @@
 # Worklog
+## 2026-12-03（續17）W7 第 2 步工作台 500：伺服器端從 "use client" 檔拿常數
+
+**[根因]** `components/portal/ToolCard.tsx`（由 `app/portal/launcher/page.tsx` 在伺服器畫）從 "use client" 的 `BlockedShown.tsx` 取 `BLOCKED_CODES`；伺服器 import client 模組的值得到的是 client reference 代理，`.has` 丟錯（正式站 digest 3815682731）。自 U23 起就壞，單元測試不經 RSC 邊界所以沒抓到。同類：`app/PlatformFrame.tsx` 從 "use client" 的 `use-client-context.ts` 取 `STAFF_HOST_KEY`。
+
+**[修正]** `54e011366`：`BLOCKED_CODES` → `lib/entitlements/right-label.ts`；`STAFF_HOST_KEY` → `lib/client-context/contract.ts`；新測試 `lib/portal/__tests__/server-client-value-boundary.test.ts`（伺服器入口可達的檔，從 "use client" 模組只能 import 元件）關掉整類。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=docker inspect lobster-next-admin（Created 2026-12-03T15:22:10Z，晚於推送）＋grep launcher page.js "BLOCKED_CODES.has"=0＋docker logs --since 15:22 錯誤 0 | exit=0 | ms=4200
+- next-admin `npx tsc --noEmit` 0；全套 `npx vitest run` 768 files passed。
+- REVIEW_WAIVED: NA -- 監工自寫，未另跑 critic；以突變驗證與全套測試代替（見下行）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=BLOCKED_CODES | hits=3（right-label.ts 定義、ToolCard.tsx 使用、邊界測試；BlockedShown.tsx 已不含）
+- ORACLE_WAIVED: 突變驗證代替——ToolCard 改回從 BlockedShown 取值 → 邊界測試紅，還原 → 綠。
+
+**[避免再發生]** `server-client-value-boundary.test.ts` 守整類；W7 真人走查待操作者從第 2 步繼續。
 ## 2026-12-03（續16）影片工作台：側欄「使用教學」影片頁（16 章跳播）
 
 **[任務]** 批 9 G1：新使用者沒有操作說明，每一步要人教 → 側欄放一支 198 秒的製片流程教學影片，按章節直接跳到該段。
