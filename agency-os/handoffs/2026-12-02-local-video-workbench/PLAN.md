@@ -65,6 +65,7 @@
 - L9a（筆電端，Opus）：`scripts/local-image-engine/`（`image.sh`＋`run.py`＋`graphs/`，自 `D:\AI\bench\graphs` 與 `D:\AI\bench\U1\run.py` 收進 repo；鎖與 ComfyUI 起停照 `scripts/local-video-engine/clip.sh`）；`scripts/codex-image-worker.mjs` 偵測 WSL＋引擎在 → claim 帶 `comfy`，comfy 工作改呼叫 `image.sh`。
 - L9b（主系統端，Opus）：`codex-bridge.ts`（comfy 工具、engine、refRole）、`image-gen.ts`（三個模型）、`image-models.js`（三列＋`VIDEO_SCENE_MODELS` 新組「筆電（免費）」）、`scene-image/route.ts`（擁有者判斷與延後執行改用「訂閱／筆電生圖模型」集合，不再寫死 `"codex-image"`）。
 - L9c（監工）：整合、實跑三模型各一張（等加速監工台空出顯示卡）、部署 next-admin（＋影片工作台若有改）、正式站實走。
+- 給 banner（R4-N，`2026-11-26-banner-pro-design/PLAN-R4.md`；操作者 2026-12-03「本機生圖的所有模型都要加入, 並註明其特色」）：`image-models.js` 三列加 `operatorOnly: true` 與 `note`＝特色（laptop-zimage「寫實照片最好；只能文字生圖，不能放商品照」、laptop-klein「參考圖顏色最接近；可放商品照（參考圖 ≤2）」、laptop-qwen-edit「人像保持好；一定要給參考圖（改圖用）」）；banner 共用同一條 codex-bridge comfy 路，不另開路由。L9 合併後通知 banner 監工接 R4-N。
 
 ## 3. 順序
 B1：L1、L2、L3 同時（檔案不重疊）。B2：L4、L5、L6 同時。B3：L7。L8 等加速監工台。
