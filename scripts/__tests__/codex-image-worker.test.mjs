@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { buildPrompt, claimBody, comfyError, detectComfy, drawComfy, generatedFile, imageRunner, leaks, parseArgs, textCommand, textError, write } from "../codex-image-worker.mjs";
+import { buildPrompt, claimBody, comfyError, detectComfy, drawComfy, dropTemp, generatedFile, imageRunner, leaks, parseArgs, textCommand, textError, write } from "../codex-image-worker.mjs";
 
 const FAKE_TOKEN = "fake-oauth-token-0123456789abcdefXYZ";
 
@@ -182,4 +182,11 @@ test("Codex picture jobs are unchanged: no tool or tool codex → Codex, only to
   assert.equal(imageRunner({ tool: "codex", refs: [] }, runners)(), "codex");
   assert.equal(imageRunner({ tool: "comfy", engine: "zimage", refs: [] }, runners)(), "comfy");
   assert.match(buildPrompt({ prompt: "p", aspectRatio: "16:9", refs: [] }), /image_gen tool/);
+});
+
+test("dropTemp: a locked temp folder (EBUSY) does not throw, so a finished picture is not turned into a failure", async () => {
+  let asked;
+  const busy = async (_t, opts) => { asked = opts; throw Object.assign(new Error("busy"), { code: "EBUSY" }); };
+  await assert.doesNotReject(dropTemp("C:/tmp/comfy-img-x", busy));
+  assert.equal(asked.maxRetries, 5);
 });

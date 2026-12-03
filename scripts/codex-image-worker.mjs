@@ -70,6 +70,13 @@ const EXT = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
+/** Temp cleanup never decides a job: on Windows the WSL engine can still hold the folder for a moment (EBUSY),
+ *  and a throw from a `finally` would replace the finished picture with a failure. */
+export async function dropTemp(target, remove = rm) {
+  try { await remove(target, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }); }
+  catch (e) { log("暫存沒刪掉（不影響結果）", target, e?.code ?? e?.message ?? e); }
+}
+
 async function api(route, body, timeoutMs) {
   const res = await fetch(`${BASE}/api/internal/codex-images/${route}`, {
     method: "POST",
@@ -208,7 +215,7 @@ async function draw(job) {
     const mime = /\.png$/i.test(file) ? "image/png" : /\.webp$/i.test(file) ? "image/webp" : "image/jpeg";
     return { image: `data:${mime};base64,${(await readFile(file)).toString("base64")}`, usage: await usageOf(out) };
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await dropTemp(dir);
   }
 }
 
@@ -301,7 +308,7 @@ export async function drawComfy(job, { run = runCli, engine = comfyEngine(), sec
     for (const k of ["seconds_total", "seconds_sampling"]) if (Number.isFinite(stats[k])) usage[`comfy_${k}`] = stats[k];
     return { image: `data:image/png;base64,${png.toString("base64")}`, usage };
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await dropTemp(dir);
   }
 }
 
@@ -456,8 +463,8 @@ export async function write(job, { run = runCli, secrets = collectSecrets, codex
   } finally {
     // A failed or killed Codex run still left its session record (the prompt) on disk.
     if (codexOut !== null) await usageOf(codexOut, path.join(codexHome, "sessions")).catch(() => {});
-    await rm(dir, { recursive: true, force: true });
-    await rm(systemFile, { force: true });
+    await dropTemp(dir);
+    await dropTemp(systemFile);
   }
 }
 
