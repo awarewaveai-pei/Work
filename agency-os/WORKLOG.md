@@ -58,6 +58,21 @@
 - REALTEST_EVIDENCE: tool=Bash | cmd=powershell -File wr-test.ps1 (check-routine-freshness.ps1 on worktree) | exit=0 | ms=5000
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/0n
 - BUGHUNT_DONE: scope=agency-os,scripts,.claude,runbooks,lobster-factory | grep=check-routine-freshness | hits=18
+## 2026-12-04（續19）A7：worktree-reparse-guard 遇到不存在的路徑不再 fail-open
+
+**[根因]** `findReparsePoint` 直接 `lstatSync(target)`，路徑不存在（已刪的目錄、未展開的 `$W`）丟 ENOENT；runner fail-open 並寫 `verify-gate-failures.log`，同一指令後面的 `worktree remove` 段落也跟著沒檢查。
+
+**[已修改]** `rules/worktree-reparse-guard.js`：`lstatSync(..., {throwIfNoEntry:false})`，不存在＝沒有 link；其他錯誤（EPERM 等）照舊丟出。測試 1 條（含串接第二段仍會擋）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=bash scripts/test-hooks.sh | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n（Codex，agency-os/reports/oracle/2026-12-04-review-97d063a7.md，與 C1 同一包）
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,mcp,tests,lobster-factory | grep=findReparsePoint | hits=規則檔內部使用與匯出，無其他呼叫端
+
+**[剩餘風險]** `git worktree remove "$W"` 的變數 hook 展不開，仍不檢查（修前也沒擋）。
+
+**[rollback]** `git revert` 本 commit。
+
 ## 2026-12-04（續17）客戶看點數第五段：整趟估價＝逐筆扣點加總
 
 **[任務]** 操作者：「整趟估價也要改成逐次呼叫算點數嗎??」→「你決定」。決定：改（客戶看到的點數少於實扣＝報價不實，開放註冊前要修）。

@@ -42,7 +42,11 @@ function resolveTarget(raw, baseDir) {
 }
 
 function findReparsePoint(root) {
-  const rootStat = fs.lstatSync(root);
+  // A path that does not exist holds no link (`worktree remove` of a deleted dir, or an unexpanded $VAR).
+  // Only "missing" is tolerated; EPERM etc. still throws to the runner's fail-open log.
+  const lstat = (p) => fs.lstatSync(p, { throwIfNoEntry: false });
+  const rootStat = lstat(root);
+  if (!rootStat) return null;
   if (rootStat.isSymbolicLink()) return root;
   if (!rootStat.isDirectory()) return null;
 
@@ -52,7 +56,8 @@ function findReparsePoint(root) {
     if (depth >= MAX_DEPTH) continue;
     for (const name of fs.readdirSync(dir)) {
       const child = path.join(dir, name);
-      const stat = fs.lstatSync(child);
+      const stat = lstat(child);
+      if (!stat) continue; // removed since readdir
       if (stat.isSymbolicLink()) return child;
       if (stat.isDirectory()) queue.push({ dir: child, depth: depth + 1 });
     }
