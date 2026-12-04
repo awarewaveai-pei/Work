@@ -1,4 +1,53 @@
 # Worklog
+## 2026-12-05（續1）aware-wave.com 聯絡／服務／關於／7 個分類頁改版＋「300 點可以做什麼」表
+
+**操作者**：「照你建議的順序」（聯絡 → 服務 → 關於 → 分類頁 → 價格表）。
+
+**改了什麼**（`lobster-factory/sites/aware-wave-com/public-pages/`，只用既有 BlockLibrary 磚，wp-bridge 不發版；tabs／table 磚不用：tabs 的錨點去掉中文、配色是 soulful 的，table 是灰框條紋）：
+- 聯絡：左表單、右「送出後會怎麼進行」3 步＋「只想先試工具？」申請試用框；表單下方原本常駐的「已收到…」移除（它是送出後的訊息，`contact_form.after`）。
+- 服務：新增「三種服務一覽」卡片；網站交付清單加標題；流程改直排 4 段；FAQ 換成買方真正要問的 6 題。
+- 關於：數字列（沿用首頁）、故事窄欄首段放大、「選擇適合你的工作方式」＋首頁三種合作；文案重寫。
+- 7 個分類頁：改成工具總覽同款左右交錯（`toolRows` 共用）；分類內全是「即將推出」→ 主鈕改預約（/contact/），不給試用（Codex 第一輪）。
+- 點數方案：「300 點可以做什麼？」表由 app 價目表 `next-admin/public/editor-shared/image-models.js` 的 `creditsForUsd` 算出（build 時讀，app 改價重跑即變）；只收每張固定價的模型（`/Replicate` 且非按百萬像素計），OpenAI／Google 按 token 計價、Codex 第二輪抓到 GPT-Image-2 高 19 點只是預估 → 排除，違反就整批停。現為 FLUX schnell 1 點／300 張、Ideogram v4 Turbo 3／100、FLUX Kontext Pro 4／75、Nano Banana Pro 15／20。
+- 文案：GPT 第七輪（`reports/oracle/2026-12-04-inspect-f74a830c.md`，prompt `D:\tmp\awaudit\gpt-copy-prompt7.md`），中英一起；`en.json` 849 條。
+- 正式站實際扣點紀錄 90 天只有 8 筆（tarot.image 5、studio 3），無法用平均值，故用價目表。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=node --test build-specs.test.mjs（7 pass；新增價格表、分類頁預約兩題）；本機 WP 發布 25 頁＋Playwright 桌機／手機截圖 `D:\tmp\awaudit\v10\`；translate-en pending 只剩本機舊字串 | exit=0 | ms=300000
+- 突變：拿掉分類頁 `soon` 判斷 → 2 題紅；拿掉「每張固定價」檢查 → 1 題紅；還原皆綠。
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/2m/0n（Codex 三輪：`reports/oracle/2026-12-04-review-8635c868.md` 分類頁試用鈕→修；`-813ae1d8.md` 預估價當定價→修；`-ff96d1b9.md` NO FINDINGS）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=imageExamples|toolRows|categoryPage|300 點可以做什麼 | hits=1（DESIGN.md:79 未做清單，同 commit 改）
+
+**上線**（操作者「照你建議的順序」）：
+- DB 備份 `/root/backups/wordpress/lobster-wordpress-pre-aw-pages2-20261204T155522Z.sql`（29.3 MB，Dump completed）。
+- write-pages publish（25 頁）→ apply-theme → translate-en apply（77 條新登記）。
+- REALTEST_EVIDENCE: tool=curl | cmd=28 頁 × 中／英 共 56 個網址全 200；pending `[]`；英文頁 /contact/ /services/ /about/ /pricing/ /tools/category/design/ /tools/category/meeting/ / 中文字元 0；Playwright 截圖 `D:\tmp\awaudit\live2\` | exit=0 | ms=400000
+
+**rollback**：`wp eval-file write-pages.php rollback`（回到第一次受管執行前）或還原上列 DB 備份。
+## 2026-12-04（續50）aware-wave.com 英文版改用 TranslatePress（全站逐頁英文）＋手機價格列修正
+
+**操作者**：問「為什麼不直接用翻譯外掛?」→ 採 TranslatePress；「我也看不懂 你處理就好」＝英文整件含上線授權。
+
+**根因**：舊 `/en/` 是手寫的精簡首頁一頁，其他頁沒英文、內容與中文版各自漂移。改用翻譯外掛：每頁同一份版面，英文只是字串對照。
+
+**改了什麼**（`lobster-factory/sites/aware-wave-com/public-pages/`）：
+- `apply-theme.php`：TranslatePress 設定（預設 zh_TW、加 en_US、網址 `/en/`、浮動切換鈕關、旗子不顯示；改前存備份）；選單 `@language` 項＝TranslatePress 的「另一語言」項（中文頁顯示 English、英文頁顯示 繁體中文，同分頁切換）。手機價格列：價格與按鈕不斷行、窄螢幕換行（原本 NT$50 / 0 斷開、按鈕字斷行，正式站已存在）。
+- 新 `translate-en.php`（`apply` 寫入 `en.json`、狀態「人工審過」；`pending` 列出已收集但沒英文的中文字串）＋ `en.json` 772 條（GPT 三批，`reports/oracle/2026-12-04-inspect-dc022d34.md`、`-aa7e1b19.md`、`-84e2dea8.md`，附用語表）。
+- `build-specs.mjs`／`copy.json`／`pages.json`：刪手寫 `/en/`（25 頁）；`write-pages.php` publish 時把已不在清單的受管頁改草稿（不刪，前狀態進備份）。`HOW-TO-RUN.md` 加英文步驟與例外。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=node --test build-specs.test.mjs（5 pass）；docker php -l 三檔 0 錯；本機 WP 中英手機截圖（價格列修好）；translate-en pending 0 | exit=0 | ms=200000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/5m/0n（Codex 三輪 `reports/oracle/2026-12-04-review-5b921385.md`、`-b716ee77.md`、`-78caae1c.md`：HOW-TO-RUN 沒寫英文步驟→補；語言連結不開新分頁→刻意，文件列為例外；rollback 會丟掉舊 /en/→設計如此（rollback＝回到第一次受管執行前，該頁就是那時建的），程式註解寫明；pending 不查外掛文字→外掛原文即英文，最終檢查改為掃渲染後頁面，文件寫明；同次執行讀舊設定→流程本來就跑兩次 apply-theme，第二次生效）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=english()|/en/|英文 | hits=2（DESIGN.md:47 頁面表、:79 未做清單，同 commit 改）
+- 已知限制：分頁標題 `<title>` 英文頁仍中文（免費版 TranslatePress 不翻 title；正式站無 SEO 外掛）。
+
+**上線**（操作者授權「你處理就好」）：
+- DB 備份 `/root/backups/wordpress/lobster-wordpress-pre-aw-english-20261204T151452Z.sql`（25.9 MB，Dump completed）。
+- `wp plugin install translatepress-multilingual --activate`（3.4.1，active）；import-assets → apply-theme → write-pages publish（25 頁；舊 `/en/` page 186 改草稿）→ apply-theme → translate-en apply（768 條）。
+- 逐頁開 28 個 `/en/...`（含 my-account/shop/cart）→ pending 列出 4 條 WooCommerce 隱私文字 → 補進 en.json（772）→ 再 apply → pending `[]`。
+- REALTEST_EVIDENCE: tool=curl | cmd=28 個 https://aware-wave.com/en/... 全 200；渲染後內文中文字元掃描 27 頁 0、/get-started/ 1（引用中文信件主旨，刻意）；中文首頁選單有 English 連結；無浮動切換鈕；Playwright 截圖 /en/、/en/pricing/、/pricing/ 桌機＋手機 | exit=0 | ms=300000
+
+**rollback**：停用 TranslatePress（中文站不依賴它）＋ `wp eval-file apply-theme.php rollback`；舊 /en/ 頁 186 改回 publish；或還原上列 DB 備份。
 ## 2026-12-04（續49）單一登出：WP 登出＝所有產品門一起登出；登入會過期；WP 登入 CSRF 關閉
 
 - **症狀**：操作者「會自動抓 google 帳號和登入很怪」——10-30 用 Google 註冊的 soulfulexpression01 在產品門的登入一直活著。
@@ -41,6 +90,15 @@
 - BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=crm_low_points|crm/low-points|lowPointsSpec | hits=0（DESIGN.md 已改寫）
 - Codex 第二輪 4 項：F2/F3 成立（同一段 code 第二次被報 → 不變量：「每位已驗證會員的 FluentCRM 聯絡人終究帶『已驗證會員』」：`apply()` 找不到標籤回 false；backfill 只有 FluentCRM 在、且全部成功才標完成；`onVerified` 任何失敗（例外／false／FluentCRM 沒開）刪完成標記 → 下次後台載入重跑，貼標可重複）；F4 成立（既有 SKU 必須在同點數的已發布商品上，否則停）；F1 接受不改：會員 > 500 時每小時排程回 502、/ops/schedules 變紅（看得到），正式站現 3 人。本機實測：SKU 在沒點數的商品上 → 停；補上後 26 頁發布；backfill 重設後 1 位、再跑 0；phpunit 90 OK。
 - 已知：`tests/host-scripts/host-schedules.test.py` 在 Windows 3 fail＋1 error（cp950 讀檔），未改的 origin/main 同樣結果，非本次引入。
+
+**上線（操作者「我點頭」四步）**：
+- 店面外掛 v1.6.4 發版＋rollout（1.6.3→1.6.4，health 200；備份 `lobster-wordpress-pre-awstore-1.6.4-20261204T115646Z.sql`）；backfill 補貼「已驗證會員」5 位。筆電 php.exe 被 Windows 應用程式控制擋 → release 的 `php -l` 改用 Docker php 暫代。
+- next-admin `sg-deploy` 31f04c47c（healthy 15 s、smoke 5/5）。
+- 正式站頁面：DB 備份 `lobster-wordpress-pre-aw-brand-20261204T120604Z.sql`；import-assets → apply-theme → write-pages（26 頁）→ apply-theme。正式站 `/start/` 是舊頁（page 15「客戶建站諮詢」轉 app.aware-wave.com/intake，非本系統）→ 新手頁改 `/get-started/`（5a46316cd）；先建的兩條草稿自動化（0 人）刪掉重建（3、4），表單 5 跳轉改 `/get-started/`。點數包 382/162–165 SKU 由 write-pages 補上；/pricing/ 5 顆購買鈕、/trial/ 表單 5 皆在。
+- FluentCRM 自動化 3、4 已發布，`fluentcrm_funnel_settings` = 標籤加上＋表單送出。首次會員同步前查過：3 位會員中 2 位客戶 0 點且 30 天無花用 → 不寄。
+- 排程：手動 poke exit 0；`install-host-schedules.sh`（只差 crm_member_sync 一行；備份 `.state/cron-backup-20261204T121220Z`）；14:15 自動執行 exit 0。
+- REALTEST_EVIDENCE: tool=SSH | cmd=rollout store 1.6.4；sg-deploy next-admin；write-pages publish；curl /trial/ /get-started/ /pricing/ 200；/var/lib/awarewave/jobs/crm_member_sync.json exit_code 0 | exit=0 | ms=900000
+- 剩：商店仍「即將推出」、付款未開（操作者決定）；wp-bridge `radius` 未發版（不影響，全站圓角已設）。
 
 **rollback**：頁面 `wp eval-file write-pages.php rollback`＋`apply-theme.php rollback`（自動化設回草稿）；外掛 rollout 回 1.6.3；排程 `install-host-schedules.sh --rollback <備份目錄>`；商品 382 `wp post delete 382 --force`。
 ## 2026-12-04（續47）D:\Work next-admin node_modules 被清空：worktree 防護規則擋不到迴圈變數

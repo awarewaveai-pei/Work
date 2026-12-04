@@ -7,7 +7,7 @@
    "工具買斷安裝",
    "其他合作需求"
   ],
-  "after": "送出後，Aware Wave 將依你提供的需求與聯絡方式回覆。"
+  "after": "已收到你的需求說明。Aware Wave 會依你留下的電子郵件回覆。"
  },
  "trial_form": {
   "options": [
@@ -4518,6 +4518,40 @@
           ],
           "align": "center"
          }
+        },
+        {
+         "type": "spacer",
+         "height": 32
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "申請免費試用",
+           "link": "/trial/",
+           "style": "fill",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true,
+           "icon": "fe_arrowRight"
+          },
+          {
+           "text": "查看所有工具",
+           "link": "/tools/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "center",
+          "mobile_align": "center",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
         }
        ]
       }
@@ -4528,65 +4562,236 @@
      "options": {
       "background": "palette9",
       "padding": [
-       0,
+       96,
        24,
-       112,
+       96,
        24
       ],
       "mobile_padding": [
-       72,
+       56,
        20,
-       72,
+       56,
        20
-      ]
+      ],
+      "gap": [
+       64,
+       32
+      ],
+      "valign": "middle"
      },
      "columns": [
       {
        "blocks": [
         {
-         "type": "section",
+         "type": "image",
+         "media": "tool-content",
+         "alt": "內容行銷",
          "options": {
-          "padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "mobile_padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "gap": [
-           24,
-           16
-          ],
-          "equal_height": true
-         },
-         "columns": [
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "內容行銷",
-             "text": "寫 SEO 文章、排題目、發布到你的網站",
-             "link": "/tools/content/",
-             "icon": "fe_edit3",
-             "new_tab": true
-            }
-           ]
-          },
-          {
-           "blocks": []
-          },
-          {
-           "blocks": []
-          }
-         ]
+          "radius": 20,
+          "border": "palette7"
+         }
         }
        ],
-       "style": {}
+       "style": {
+        "valign": "middle"
+       }
+      },
+      {
+       "blocks": [
+        {
+         "type": "paragraph",
+         "text": "內容",
+         "style": {
+          "color": "palette1",
+          "size": [
+           14,
+           13
+          ],
+          "letter_spacing": 3,
+          "weight": "600",
+          "transform": "uppercase",
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "heading",
+         "text": "內容行銷",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           40,
+           28
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "把下一篇文章寫好，存成網站草稿。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 28
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "查看工具",
+           "link": "/tools/content/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "left",
+          "mobile_align": "left",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ],
+       "style": {
+        "valign": "middle"
+       }
+      }
+     ]
+    },
+    {
+     "type": "section",
+     "options": {
+      "background": "palette9",
+      "bg_image": {
+       "media": "cta",
+       "position": "center bottom"
+      },
+      "overlay": {
+       "color": "palette9",
+       "opacity": 35
+      },
+      "padding": [
+       128,
+       24,
+       128,
+       24
+      ],
+      "mobile_padding": [
+       80,
+       20,
+       80,
+       20
+      ],
+      "max_width": 760
+     },
+     "columns": [
+      {
+       "blocks": [
+        {
+         "type": "heading",
+         "text": "從今天的工作開始使用",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           44,
+           30
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "先試用工具；若需要網站架設、代操或買斷安裝，可來信討論。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 32
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "申請免費試用",
+           "link": "/trial/",
+           "style": "fill",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true,
+           "icon": "fe_arrowRight"
+          },
+          {
+           "text": "聯絡我們",
+           "link": "/contact/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "center",
+          "mobile_align": "center",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ]
       }
      ]
     }
@@ -4687,6 +4892,40 @@
           ],
           "align": "center"
          }
+        },
+        {
+         "type": "spacer",
+         "height": 32
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "申請免費試用",
+           "link": "/trial/",
+           "style": "fill",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true,
+           "icon": "fe_arrowRight"
+          },
+          {
+           "text": "查看所有工具",
+           "link": "/tools/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "center",
+          "mobile_align": "center",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
         }
        ]
       }
@@ -4697,83 +4936,498 @@
      "options": {
       "background": "palette9",
       "padding": [
-       0,
+       96,
        24,
-       112,
+       96,
        24
       ],
       "mobile_padding": [
-       72,
+       56,
        20,
-       72,
+       56,
        20
-      ]
+      ],
+      "gap": [
+       64,
+       32
+      ],
+      "valign": "middle"
      },
      "columns": [
       {
        "blocks": [
         {
-         "type": "section",
+         "type": "image",
+         "media": "tool-design",
+         "alt": "設計編輯器",
          "options": {
-          "padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "mobile_padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "gap": [
-           24,
-           16
-          ],
-          "equal_height": true
-         },
-         "columns": [
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "設計編輯器",
-             "text": "畫布、橫幅、模型圖與向量設計",
-             "link": "/tools/design/",
-             "icon": "fe_layout",
-             "new_tab": true
-            }
-           ]
-          },
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "商品設計工作室",
-             "text": "做商品圖、寫商品文案、修圖",
-             "link": "/tools/studio/",
-             "icon": "fe_image",
-             "new_tab": true
-            }
-           ]
-          },
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "塔羅製圖",
-             "text": "生成塔羅牌圖片與提示詞",
-             "link": "/tools/tarot/",
-             "icon": "fe_moon",
-             "new_tab": true
-            }
-           ]
-          }
-         ]
+          "radius": 20,
+          "border": "palette7"
+         }
         }
        ],
-       "style": {}
+       "style": {
+        "valign": "middle"
+       }
+      },
+      {
+       "blocks": [
+        {
+         "type": "paragraph",
+         "text": "設計",
+         "style": {
+          "color": "palette1",
+          "size": [
+           14,
+           13
+          ],
+          "letter_spacing": 3,
+          "weight": "600",
+          "transform": "uppercase",
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "heading",
+         "text": "設計編輯器",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           40,
+           28
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "把活動圖與商品展示圖做到能交件。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 28
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "查看工具",
+           "link": "/tools/design/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "left",
+          "mobile_align": "left",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ],
+       "style": {
+        "valign": "middle"
+       }
+      }
+     ]
+    },
+    {
+     "type": "section",
+     "options": {
+      "background": "palette8",
+      "padding": [
+       96,
+       24,
+       96,
+       24
+      ],
+      "mobile_padding": [
+       56,
+       20,
+       56,
+       20
+      ],
+      "gap": [
+       64,
+       32
+      ],
+      "valign": "middle"
+     },
+     "columns": [
+      {
+       "blocks": [
+        {
+         "type": "paragraph",
+         "text": "設計",
+         "style": {
+          "color": "palette1",
+          "size": [
+           14,
+           13
+          ],
+          "letter_spacing": 3,
+          "weight": "600",
+          "transform": "uppercase",
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "heading",
+         "text": "商品設計工作室",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           40,
+           28
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "把商品照片和介紹準備好上架。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 28
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "查看工具",
+           "link": "/tools/studio/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "left",
+          "mobile_align": "left",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ],
+       "style": {
+        "valign": "middle"
+       }
+      },
+      {
+       "blocks": [
+        {
+         "type": "image",
+         "media": "tool-studio",
+         "alt": "商品設計工作室",
+         "options": {
+          "radius": 20,
+          "border": "palette7"
+         }
+        }
+       ],
+       "style": {
+        "valign": "middle"
+       }
+      }
+     ]
+    },
+    {
+     "type": "section",
+     "options": {
+      "background": "palette9",
+      "padding": [
+       96,
+       24,
+       96,
+       24
+      ],
+      "mobile_padding": [
+       56,
+       20,
+       56,
+       20
+      ],
+      "gap": [
+       64,
+       32
+      ],
+      "valign": "middle"
+     },
+     "columns": [
+      {
+       "blocks": [
+        {
+         "type": "image",
+         "media": "tool-tarot",
+         "alt": "塔羅製圖",
+         "options": {
+          "radius": 20,
+          "border": "palette7"
+         }
+        }
+       ],
+       "style": {
+        "valign": "middle"
+       }
+      },
+      {
+       "blocks": [
+        {
+         "type": "paragraph",
+         "text": "設計",
+         "style": {
+          "color": "palette1",
+          "size": [
+           14,
+           13
+          ],
+          "letter_spacing": 3,
+          "weight": "600",
+          "transform": "uppercase",
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "heading",
+         "text": "塔羅製圖",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           40,
+           28
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "把腦中的牌面做成自己的圖。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 28
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "查看工具",
+           "link": "/tools/tarot/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "left",
+          "mobile_align": "left",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ],
+       "style": {
+        "valign": "middle"
+       }
+      }
+     ]
+    },
+    {
+     "type": "section",
+     "options": {
+      "background": "palette9",
+      "bg_image": {
+       "media": "cta",
+       "position": "center bottom"
+      },
+      "overlay": {
+       "color": "palette9",
+       "opacity": 35
+      },
+      "padding": [
+       128,
+       24,
+       128,
+       24
+      ],
+      "mobile_padding": [
+       80,
+       20,
+       80,
+       20
+      ],
+      "max_width": 760
+     },
+     "columns": [
+      {
+       "blocks": [
+        {
+         "type": "heading",
+         "text": "從今天的工作開始使用",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           44,
+           30
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "先試用工具；若需要網站架設、代操或買斷安裝，可來信討論。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 32
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "申請免費試用",
+           "link": "/trial/",
+           "style": "fill",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true,
+           "icon": "fe_arrowRight"
+          },
+          {
+           "text": "聯絡我們",
+           "link": "/contact/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "center",
+          "mobile_align": "center",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ]
       }
      ]
     }
@@ -4874,6 +5528,40 @@
           ],
           "align": "center"
          }
+        },
+        {
+         "type": "spacer",
+         "height": 32
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "申請免費試用",
+           "link": "/trial/",
+           "style": "fill",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true,
+           "icon": "fe_arrowRight"
+          },
+          {
+           "text": "查看所有工具",
+           "link": "/tools/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "center",
+          "mobile_align": "center",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
         }
        ]
       }
@@ -4884,65 +5572,236 @@
      "options": {
       "background": "palette9",
       "padding": [
-       0,
+       96,
        24,
-       112,
+       96,
        24
       ],
       "mobile_padding": [
-       72,
+       56,
        20,
-       72,
+       56,
        20
-      ]
+      ],
+      "gap": [
+       64,
+       32
+      ],
+      "valign": "middle"
      },
      "columns": [
       {
        "blocks": [
         {
-         "type": "section",
+         "type": "image",
+         "media": "tool-video",
+         "alt": "影片製作",
          "options": {
-          "padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "mobile_padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "gap": [
-           24,
-           16
-          ],
-          "equal_height": true
-         },
-         "columns": [
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "影片製作",
-             "text": "寫腳本、做場景與動態、配旁白",
-             "link": "/tools/video/",
-             "icon": "fe_film",
-             "new_tab": true
-            }
-           ]
-          },
-          {
-           "blocks": []
-          },
-          {
-           "blocks": []
-          }
-         ]
+          "radius": 20,
+          "border": "palette7"
+         }
         }
        ],
-       "style": {}
+       "style": {
+        "valign": "middle"
+       }
+      },
+      {
+       "blocks": [
+        {
+         "type": "paragraph",
+         "text": "影片",
+         "style": {
+          "color": "palette1",
+          "size": [
+           14,
+           13
+          ],
+          "letter_spacing": 3,
+          "weight": "600",
+          "transform": "uppercase",
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "heading",
+         "text": "影片製作",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           40,
+           28
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "把影片從腳本做到有畫面、有聲音。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 28
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "查看工具",
+           "link": "/tools/video/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "left",
+          "mobile_align": "left",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ],
+       "style": {
+        "valign": "middle"
+       }
+      }
+     ]
+    },
+    {
+     "type": "section",
+     "options": {
+      "background": "palette9",
+      "bg_image": {
+       "media": "cta",
+       "position": "center bottom"
+      },
+      "overlay": {
+       "color": "palette9",
+       "opacity": 35
+      },
+      "padding": [
+       128,
+       24,
+       128,
+       24
+      ],
+      "mobile_padding": [
+       80,
+       20,
+       80,
+       20
+      ],
+      "max_width": 760
+     },
+     "columns": [
+      {
+       "blocks": [
+        {
+         "type": "heading",
+         "text": "從今天的工作開始使用",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           44,
+           30
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "先試用工具；若需要網站架設、代操或買斷安裝，可來信討論。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 32
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "申請免費試用",
+           "link": "/trial/",
+           "style": "fill",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true,
+           "icon": "fe_arrowRight"
+          },
+          {
+           "text": "聯絡我們",
+           "link": "/contact/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "center",
+          "mobile_align": "center",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ]
       }
      ]
     }
@@ -5043,6 +5902,40 @@
           ],
           "align": "center"
          }
+        },
+        {
+         "type": "spacer",
+         "height": 32
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "申請免費試用",
+           "link": "/trial/",
+           "style": "fill",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true,
+           "icon": "fe_arrowRight"
+          },
+          {
+           "text": "查看所有工具",
+           "link": "/tools/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "center",
+          "mobile_align": "center",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
         }
        ]
       }
@@ -5053,65 +5946,236 @@
      "options": {
       "background": "palette9",
       "padding": [
-       0,
+       96,
        24,
-       112,
+       96,
        24
       ],
       "mobile_padding": [
-       72,
+       56,
        20,
-       72,
+       56,
        20
-      ]
+      ],
+      "gap": [
+       64,
+       32
+      ],
+      "valign": "middle"
      },
      "columns": [
       {
        "blocks": [
         {
-         "type": "section",
+         "type": "image",
+         "media": "tool-social",
+         "alt": "社群發文",
          "options": {
-          "padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "mobile_padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "gap": [
-           24,
-           16
-          ],
-          "equal_height": true
-         },
-         "columns": [
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "社群發文",
-             "text": "改寫貼文、排程並派送到各社群",
-             "link": "/tools/social/",
-             "icon": "fe_share2",
-             "new_tab": true
-            }
-           ]
-          },
-          {
-           "blocks": []
-          },
-          {
-           "blocks": []
-          }
-         ]
+          "radius": 20,
+          "border": "palette7"
+         }
         }
        ],
-       "style": {}
+       "style": {
+        "valign": "middle"
+       }
+      },
+      {
+       "blocks": [
+        {
+         "type": "paragraph",
+         "text": "社群",
+         "style": {
+          "color": "palette1",
+          "size": [
+           14,
+           13
+          ],
+          "letter_spacing": 3,
+          "weight": "600",
+          "transform": "uppercase",
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "heading",
+         "text": "社群發文",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           40,
+           28
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "把貼文排好，準時送到社群。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 28
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "查看工具",
+           "link": "/tools/social/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "left",
+          "mobile_align": "left",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ],
+       "style": {
+        "valign": "middle"
+       }
+      }
+     ]
+    },
+    {
+     "type": "section",
+     "options": {
+      "background": "palette9",
+      "bg_image": {
+       "media": "cta",
+       "position": "center bottom"
+      },
+      "overlay": {
+       "color": "palette9",
+       "opacity": 35
+      },
+      "padding": [
+       128,
+       24,
+       128,
+       24
+      ],
+      "mobile_padding": [
+       80,
+       20,
+       80,
+       20
+      ],
+      "max_width": 760
+     },
+     "columns": [
+      {
+       "blocks": [
+        {
+         "type": "heading",
+         "text": "從今天的工作開始使用",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           44,
+           30
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "先試用工具；若需要網站架設、代操或買斷安裝，可來信討論。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 32
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "申請免費試用",
+           "link": "/trial/",
+           "style": "fill",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true,
+           "icon": "fe_arrowRight"
+          },
+          {
+           "text": "聯絡我們",
+           "link": "/contact/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "center",
+          "mobile_align": "center",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ]
       }
      ]
     }
@@ -5212,6 +6276,40 @@
           ],
           "align": "center"
          }
+        },
+        {
+         "type": "spacer",
+         "height": 32
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "申請免費試用",
+           "link": "/trial/",
+           "style": "fill",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true,
+           "icon": "fe_arrowRight"
+          },
+          {
+           "text": "查看所有工具",
+           "link": "/tools/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "center",
+          "mobile_align": "center",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
         }
        ]
       }
@@ -5222,65 +6320,236 @@
      "options": {
       "background": "palette9",
       "padding": [
-       0,
+       96,
        24,
-       112,
+       96,
        24
       ],
       "mobile_padding": [
-       72,
+       56,
        20,
-       72,
+       56,
        20
-      ]
+      ],
+      "gap": [
+       64,
+       32
+      ],
+      "valign": "middle"
      },
      "columns": [
       {
        "blocks": [
         {
-         "type": "section",
+         "type": "image",
+         "media": "tool-outreach",
+         "alt": "行銷開發信",
          "options": {
-          "padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "mobile_padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "gap": [
-           24,
-           16
-          ],
-          "equal_height": true
-         },
-         "columns": [
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "行銷開發信",
-             "text": "寫開發信、管名單與追蹤回信",
-             "link": "/tools/outreach/",
-             "icon": "fe_mail",
-             "new_tab": true
-            }
-           ]
-          },
-          {
-           "blocks": []
-          },
-          {
-           "blocks": []
-          }
-         ]
+          "radius": 20,
+          "border": "palette7"
+         }
         }
        ],
-       "style": {}
+       "style": {
+        "valign": "middle"
+       }
+      },
+      {
+       "blocks": [
+        {
+         "type": "paragraph",
+         "text": "開發",
+         "style": {
+          "color": "palette1",
+          "size": [
+           14,
+           13
+          ],
+          "letter_spacing": 3,
+          "weight": "600",
+          "transform": "uppercase",
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "heading",
+         "text": "行銷開發信",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           40,
+           28
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "找到對的人，寫好值得回覆的開發信。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 28
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "查看工具",
+           "link": "/tools/outreach/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "left",
+          "mobile_align": "left",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ],
+       "style": {
+        "valign": "middle"
+       }
+      }
+     ]
+    },
+    {
+     "type": "section",
+     "options": {
+      "background": "palette9",
+      "bg_image": {
+       "media": "cta",
+       "position": "center bottom"
+      },
+      "overlay": {
+       "color": "palette9",
+       "opacity": 35
+      },
+      "padding": [
+       128,
+       24,
+       128,
+       24
+      ],
+      "mobile_padding": [
+       80,
+       20,
+       80,
+       20
+      ],
+      "max_width": 760
+     },
+     "columns": [
+      {
+       "blocks": [
+        {
+         "type": "heading",
+         "text": "從今天的工作開始使用",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           44,
+           30
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "先試用工具；若需要網站架設、代操或買斷安裝，可來信討論。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 32
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "申請免費試用",
+           "link": "/trial/",
+           "style": "fill",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true,
+           "icon": "fe_arrowRight"
+          },
+          {
+           "text": "聯絡我們",
+           "link": "/contact/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "center",
+          "mobile_align": "center",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ]
       }
      ]
     }
@@ -5381,6 +6650,40 @@
           ],
           "align": "center"
          }
+        },
+        {
+         "type": "spacer",
+         "height": 32
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "申請免費試用",
+           "link": "/trial/",
+           "style": "fill",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true,
+           "icon": "fe_arrowRight"
+          },
+          {
+           "text": "查看所有工具",
+           "link": "/tools/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "center",
+          "mobile_align": "center",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
         }
        ]
       }
@@ -5391,65 +6694,236 @@
      "options": {
       "background": "palette9",
       "padding": [
-       0,
+       96,
        24,
-       112,
+       96,
        24
       ],
       "mobile_padding": [
-       72,
+       56,
        20,
-       72,
+       56,
        20
-      ]
+      ],
+      "gap": [
+       64,
+       32
+      ],
+      "valign": "middle"
      },
      "columns": [
       {
        "blocks": [
         {
-         "type": "section",
+         "type": "image",
+         "media": "tool-cognitive",
+         "alt": "AI LEGO Cognitive Engineering OS",
          "options": {
-          "padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "mobile_padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "gap": [
-           24,
-           16
-          ],
-          "equal_height": true
-         },
-         "columns": [
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "AI LEGO Cognitive Engineering OS",
-             "text": "組合認知方法做研究與決策",
-             "link": "/tools/cognitive/",
-             "icon": "fe_compass",
-             "new_tab": true
-            }
-           ]
-          },
-          {
-           "blocks": []
-          },
-          {
-           "blocks": []
-          }
-         ]
+          "radius": 20,
+          "border": "palette7"
+         }
         }
        ],
-       "style": {}
+       "style": {
+        "valign": "middle"
+       }
+      },
+      {
+       "blocks": [
+        {
+         "type": "paragraph",
+         "text": "洞察",
+         "style": {
+          "color": "palette1",
+          "size": [
+           14,
+           13
+          ],
+          "letter_spacing": 3,
+          "weight": "600",
+          "transform": "uppercase",
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "heading",
+         "text": "AI LEGO Cognitive Engineering OS",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           40,
+           28
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "把難決定的事整理成可比較的選項。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 28
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "查看工具",
+           "link": "/tools/cognitive/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "left",
+          "mobile_align": "left",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ],
+       "style": {
+        "valign": "middle"
+       }
+      }
+     ]
+    },
+    {
+     "type": "section",
+     "options": {
+      "background": "palette9",
+      "bg_image": {
+       "media": "cta",
+       "position": "center bottom"
+      },
+      "overlay": {
+       "color": "palette9",
+       "opacity": 35
+      },
+      "padding": [
+       128,
+       24,
+       128,
+       24
+      ],
+      "mobile_padding": [
+       80,
+       20,
+       80,
+       20
+      ],
+      "max_width": 760
+     },
+     "columns": [
+      {
+       "blocks": [
+        {
+         "type": "heading",
+         "text": "從今天的工作開始使用",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           44,
+           30
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "先試用工具；若需要網站架設、代操或買斷安裝，可來信討論。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 32
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "申請免費試用",
+           "link": "/trial/",
+           "style": "fill",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true,
+           "icon": "fe_arrowRight"
+          },
+          {
+           "text": "聯絡我們",
+           "link": "/contact/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "center",
+          "mobile_align": "center",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ]
       }
      ]
     }
@@ -5550,6 +7024,40 @@
           ],
           "align": "center"
          }
+        },
+        {
+         "type": "spacer",
+         "height": 32
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "預約試用",
+           "link": "/contact/",
+           "style": "fill",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true,
+           "icon": "fe_arrowRight"
+          },
+          {
+           "text": "查看所有工具",
+           "link": "/tools/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "center",
+          "mobile_align": "center",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
         }
        ]
       }
@@ -5560,65 +7068,236 @@
      "options": {
       "background": "palette9",
       "padding": [
-       0,
+       96,
        24,
-       112,
+       96,
        24
       ],
       "mobile_padding": [
-       72,
+       56,
        20,
-       72,
+       56,
        20
-      ]
+      ],
+      "gap": [
+       64,
+       32
+      ],
+      "valign": "middle"
      },
      "columns": [
       {
        "blocks": [
         {
-         "type": "section",
+         "type": "image",
+         "media": "tool-meeting",
+         "alt": "會議即時翻譯",
          "options": {
-          "padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "mobile_padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "gap": [
-           24,
-           16
-          ],
-          "equal_height": true
-         },
-         "columns": [
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "會議即時翻譯",
-             "text": "會議工具即將推出，可先預約試用；規劃提供會中翻譯與查詢，以及會後逐字稿、會報、簡報和心智圖。",
-             "link": "/tools/meeting/",
-             "icon": "fe_mic",
-             "new_tab": true
-            }
-           ]
-          },
-          {
-           "blocks": []
-          },
-          {
-           "blocks": []
-          }
-         ]
+          "radius": 20,
+          "border": "palette7"
+         }
         }
        ],
-       "style": {}
+       "style": {
+        "valign": "middle"
+       }
+      },
+      {
+       "blocks": [
+        {
+         "type": "paragraph",
+         "text": "會議 · 即將推出",
+         "style": {
+          "color": "palette1",
+          "size": [
+           14,
+           13
+          ],
+          "letter_spacing": 3,
+          "weight": "600",
+          "transform": "uppercase",
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "heading",
+         "text": "會議即時翻譯",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           40,
+           28
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "跟上跨國會議，留下可用的會後資料。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 28
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "查看工具",
+           "link": "/tools/meeting/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "left",
+          "mobile_align": "left",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ],
+       "style": {
+        "valign": "middle"
+       }
+      }
+     ]
+    },
+    {
+     "type": "section",
+     "options": {
+      "background": "palette9",
+      "bg_image": {
+       "media": "cta",
+       "position": "center bottom"
+      },
+      "overlay": {
+       "color": "palette9",
+       "opacity": 35
+      },
+      "padding": [
+       128,
+       24,
+       128,
+       24
+      ],
+      "mobile_padding": [
+       80,
+       20,
+       80,
+       20
+      ],
+      "max_width": 760
+     },
+     "columns": [
+      {
+       "blocks": [
+        {
+         "type": "heading",
+         "text": "從今天的工作開始使用",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           44,
+           30
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "先試用工具；若需要網站架設、代操或買斷安裝，可來信討論。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 32
+        },
+        {
+         "type": "buttons",
+         "buttons": [
+          {
+           "text": "預約試用",
+           "link": "/contact/",
+           "style": "fill",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true,
+           "icon": "fe_arrowRight"
+          },
+          {
+           "text": "查看所有工具",
+           "link": "/tools/",
+           "style": "outline",
+           "size": "large",
+           "radius": 999,
+           "new_tab": true
+          }
+         ],
+         "options": {
+          "align": "center",
+          "mobile_align": "center",
+          "gap": [
+           "sm",
+           "sm"
+          ]
+         }
+        }
+       ]
       }
      ]
     }
@@ -21584,6 +23263,156 @@
     {
      "type": "section",
      "options": {
+      "background": "palette9",
+      "padding": [
+       0,
+       24,
+       112,
+       24
+      ],
+      "mobile_padding": [
+       0,
+       20,
+       64,
+       20
+      ]
+     },
+     "columns": [
+      {
+       "blocks": [
+        {
+         "type": "paragraph",
+         "text": "合作方式",
+         "style": {
+          "color": "palette1",
+          "size": [
+           14,
+           13
+          ],
+          "letter_spacing": 3,
+          "weight": "600",
+          "transform": "uppercase",
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "heading",
+         "text": "從網站到內容，選你需要的服務",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           48,
+           30
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "你可以委託我們架站、製作電商素材，或持續執行內容工作。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 64
+        },
+        {
+         "type": "section",
+         "options": {
+          "padding": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "mobile_padding": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "gap": [
+           24,
+           16
+          ],
+          "equal_height": true
+         },
+         "columns": [
+          {
+           "blocks": [
+            {
+             "type": "card",
+             "title": "網站架設",
+             "text": "適合需要品牌網站或購物網站，並希望日後自行更新內容的你。",
+             "link": "",
+             "icon": "fe_monitor",
+             "static": true
+            }
+           ]
+          },
+          {
+           "blocks": [
+            {
+             "type": "card",
+             "title": "電商內容",
+             "text": "適合需要商品圖片、文案、文章或短影片的你。",
+             "link": "",
+             "icon": "fe_shoppingBag",
+             "static": true
+            }
+           ]
+          },
+          {
+           "blocks": [
+            {
+             "type": "card",
+             "title": "內容代操",
+             "text": "適合希望由團隊持續製作並發布內容的你。",
+             "link": "",
+             "icon": "fe_users",
+             "static": true
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       "style": {}
+      }
+     ]
+    },
+    {
+     "type": "section",
+     "options": {
       "background": "palette8",
       "padding": [
        140,
@@ -21958,6 +23787,30 @@
         {
          "type": "spacer",
          "height": 48
+        },
+        {
+         "type": "heading",
+         "text": "網站交付內容",
+         "level": 3,
+         "style": {
+          "color": "palette3",
+          "size": [
+           22,
+           20
+          ],
+          "weight": "600",
+          "line_height": 1.4,
+          "margin": [
+           0,
+           0,
+           10,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 8
         },
         {
          "type": "icon_list",
@@ -22685,7 +24538,7 @@
     {
      "type": "section",
      "options": {
-      "background": "palette8",
+      "background": "palette7",
       "padding": [
        140,
        24,
@@ -22697,14 +24550,15 @@
        20,
        72,
        20
-      ]
+      ],
+      "max_width": 960
      },
      "columns": [
       {
        "blocks": [
         {
          "type": "heading",
-         "text": "從需求到網站交接",
+         "text": "從需求到交接",
          "level": 2,
          "style": {
           "color": "palette3",
@@ -22719,35 +24573,54 @@
            0,
            16,
            0
+          ]
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "每一步都先確認你要完成的工作，再進行下一步。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
           ],
-          "align": "center"
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
          }
         },
         {
          "type": "spacer",
-         "height": 40
+         "height": 24
         },
         {
          "type": "section",
          "options": {
+          "background": "palette9",
+          "radius": 20,
           "padding": [
-           0,
-           0,
-           0,
-           0
+           32,
+           40,
+           32,
+           40
           ],
           "mobile_padding": [
-           0,
-           0,
-           0,
-           0
+           22,
+           20,
+           22,
+           20
           ],
           "gap": [
-           24,
-           16
+           48,
+           8
           ],
-          "equal_height": true,
-          "tablet_layout": "two-grid"
+          "layout": "right-golden",
+          "valign": "middle"
          },
          "columns": [
           {
@@ -22773,12 +24646,12 @@
             },
             {
              "type": "heading",
-             "text": "需求訪談",
+             "text": "說明需求",
              "level": 3,
              "style": {
               "color": "palette3",
               "size": [
-               22,
+               24,
                20
               ],
               "weight": "600",
@@ -22786,19 +24659,23 @@
               "margin": [
                0,
                0,
-               10,
+               0,
                0
               ]
              }
-            },
+            }
+           ]
+          },
+          {
+           "blocks": [
             {
              "type": "paragraph",
-             "text": "釐清網站用途、內容與所需功能。",
+             "text": "你提供網站用途、現有內容與想要的功能；我們整理建置方向。",
              "style": {
               "color": "palette4",
               "size": [
-               16,
-               15
+               17,
+               16
               ],
               "line_height": 1.75,
               "margin": [
@@ -22810,7 +24687,38 @@
              }
             }
            ]
-          },
+          }
+         ]
+        },
+        {
+         "type": "spacer",
+         "height": 16
+        },
+        {
+         "type": "section",
+         "options": {
+          "background": "palette9",
+          "radius": 20,
+          "padding": [
+           32,
+           40,
+           32,
+           40
+          ],
+          "mobile_padding": [
+           22,
+           20,
+           22,
+           20
+          ],
+          "gap": [
+           48,
+           8
+          ],
+          "layout": "right-golden",
+          "valign": "middle"
+         },
+         "columns": [
           {
            "blocks": [
             {
@@ -22834,12 +24742,12 @@
             },
             {
              "type": "heading",
-             "text": "規劃與設計",
+             "text": "確認規劃",
              "level": 3,
              "style": {
               "color": "palette3",
               "size": [
-               22,
+               24,
                20
               ],
               "weight": "600",
@@ -22847,19 +24755,23 @@
               "margin": [
                0,
                0,
-               10,
+               0,
                0
               ]
              }
-            },
+            }
+           ]
+          },
+          {
+           "blocks": [
             {
              "type": "paragraph",
-             "text": "安排網站架構與版面方向。",
+             "text": "你確認網站架構與版面方向，再提供建置所需資料。",
              "style": {
               "color": "palette4",
               "size": [
-               16,
-               15
+               17,
+               16
               ],
               "line_height": 1.75,
               "margin": [
@@ -22871,7 +24783,38 @@
              }
             }
            ]
-          },
+          }
+         ]
+        },
+        {
+         "type": "spacer",
+         "height": 16
+        },
+        {
+         "type": "section",
+         "options": {
+          "background": "palette9",
+          "radius": 20,
+          "padding": [
+           32,
+           40,
+           32,
+           40
+          ],
+          "mobile_padding": [
+           22,
+           20,
+           22,
+           20
+          ],
+          "gap": [
+           48,
+           8
+          ],
+          "layout": "right-golden",
+          "valign": "middle"
+         },
+         "columns": [
           {
            "blocks": [
             {
@@ -22895,12 +24838,12 @@
             },
             {
              "type": "heading",
-             "text": "建置與內容",
+             "text": "檢視成果",
              "level": 3,
              "style": {
               "color": "palette3",
               "size": [
-               22,
+               24,
                20
               ],
               "weight": "600",
@@ -22908,19 +24851,23 @@
               "margin": [
                0,
                0,
-               10,
+               0,
                0
               ]
              }
-            },
+            }
+           ]
+          },
+          {
+           "blocks": [
             {
              "type": "paragraph",
-             "text": "建立網站並準備頁面與商品內容。",
+             "text": "我們建立網站與約定的內容，供你檢視並提出修改意見。",
              "style": {
               "color": "palette4",
               "size": [
-               16,
-               15
+               17,
+               16
               ],
               "line_height": 1.75,
               "margin": [
@@ -22932,7 +24879,38 @@
              }
             }
            ]
-          },
+          }
+         ]
+        },
+        {
+         "type": "spacer",
+         "height": 16
+        },
+        {
+         "type": "section",
+         "options": {
+          "background": "palette9",
+          "radius": 20,
+          "padding": [
+           32,
+           40,
+           32,
+           40
+          ],
+          "mobile_padding": [
+           22,
+           20,
+           22,
+           20
+          ],
+          "gap": [
+           48,
+           8
+          ],
+          "layout": "right-golden",
+          "valign": "middle"
+         },
+         "columns": [
           {
            "blocks": [
             {
@@ -22956,12 +24934,12 @@
             },
             {
              "type": "heading",
-             "text": "上線與交接",
+             "text": "上線交接",
              "level": 3,
              "style": {
               "color": "palette3",
               "size": [
-               22,
+               24,
                20
               ],
               "weight": "600",
@@ -22969,19 +24947,23 @@
               "margin": [
                0,
                0,
-               10,
+               0,
                0
               ]
              }
-            },
+            }
+           ]
+          },
+          {
+           "blocks": [
             {
              "type": "paragraph",
-             "text": "完成網站上線，交接後台使用方式。",
+             "text": "網站完成後，我們交接後台使用方式，讓你能自行更新。",
              "style": {
               "color": "palette4",
               "size": [
-               16,
-               15
+               17,
+               16
               ],
               "line_height": 1.75,
               "margin": [
@@ -23051,20 +25033,28 @@
          "type": "accordion",
          "panes": [
           {
-           "title": "可以只做官方網站嗎？",
-           "content": "可以洽談以 WordPress 建置官方網站。"
+           "title": "開始架站前，我需要準備什麼？",
+           "content": "請先說明網站用途、需要的頁面與功能。若已有網站、品牌資料或商品內容，也請一併提供。"
           },
           {
-           "title": "可以建購物網站嗎？",
-           "content": "可以，購物網站使用 WooCommerce。"
+           "title": "交接後，網站和內容由誰管理？",
+           "content": "交接後，你可以在 WordPress 後台管理網站內容。若選擇買斷安裝，工具會裝在你自己的主機。"
           },
           {
-           "title": "之後能自己改內容嗎？",
-           "content": "可以，網站內容與顏色跟著 WordPress 設定走，可在後台修改。"
+           "title": "我可以自己修改網站嗎？",
+           "content": "可以。網站內容與顏色可從 WordPress 後台調整。"
           },
           {
-           "title": "可以請 Aware Wave 持續製作內容嗎？",
-           "content": "可以洽談電商行銷與內容代操。"
+           "title": "AI 助手可以操作我的網站嗎？",
+           "content": "可以透過 WP Bridge 執行指定工作。每個 AI 使用獨立金鑰，請求會經過簽章驗證；文章先存為草稿供人審核。"
+          },
+          {
+           "title": "買斷安裝與內容代操有什麼不同？",
+           "content": "買斷安裝是把工具裝在你自己的主機。內容代操則由 Aware Wave 團隊替你製作內容，並可發布到網站與社群。"
+          },
+          {
+           "title": "可以只委託製作電商內容嗎？",
+           "content": "可以來信說明需要的商品圖片、文案、文章或短影片，再討論工作範圍。"
           }
          ],
          "options": {
@@ -23108,7 +25098,7 @@
        "blocks": [
         {
          "type": "heading",
-         "text": "談談你的網站與內容需求",
+         "text": "說說你需要的網站或內容",
          "level": 2,
          "style": {
           "color": "palette3",
@@ -23129,7 +25119,7 @@
         },
         {
          "type": "paragraph",
-         "text": "來信說明想建的網站或需要代操的工作。",
+         "text": "留下目前的需求，我們會依你想完成的工作回覆。",
          "style": {
           "color": "palette4",
           "size": [
@@ -23947,6 +25937,718 @@
        20,
        72,
        20
+      ],
+      "max_width": 960
+     },
+     "columns": [
+      {
+       "blocks": [
+        {
+         "type": "paragraph",
+         "text": "圖片點數範例",
+         "style": {
+          "color": "palette1",
+          "size": [
+           14,
+           13
+          ],
+          "letter_spacing": 3,
+          "weight": "600",
+          "transform": "uppercase",
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "heading",
+         "text": "300 點可以做什麼？",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           48,
+           30
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "選擇不同圖片模型，每張扣點不同。下表依目前價格估算可製作的張數。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "align": "center"
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 64
+        },
+        {
+         "type": "section",
+         "options": {
+          "padding": [
+           20,
+           28,
+           20,
+           28
+          ],
+          "mobile_padding": [
+           16,
+           16,
+           16,
+           16
+          ],
+          "gap": [
+           24,
+           6
+          ],
+          "valign": "middle",
+          "mobile_layout": "equal"
+         },
+         "columns": [
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "圖片用途",
+             "style": {
+              "color": "palette5",
+              "size": [
+               14,
+               13
+              ],
+              "line_height": 1.75,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ],
+              "weight": "600",
+              "letter_spacing": 1
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          },
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "每張扣點",
+             "style": {
+              "color": "palette5",
+              "size": [
+               14,
+               13
+              ],
+              "line_height": 1.75,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ],
+              "weight": "600",
+              "letter_spacing": 1
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          },
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "300 點可做",
+             "style": {
+              "color": "palette5",
+              "size": [
+               14,
+               13
+              ],
+              "line_height": 1.75,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ],
+              "weight": "600",
+              "letter_spacing": 1
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          }
+         ]
+        },
+        {
+         "type": "section",
+         "options": {
+          "padding": [
+           20,
+           28,
+           20,
+           28
+          ],
+          "mobile_padding": [
+           16,
+           16,
+           16,
+           16
+          ],
+          "gap": [
+           24,
+           6
+          ],
+          "valign": "middle",
+          "mobile_layout": "equal",
+          "background": "palette8",
+          "radius": 14
+         },
+         "columns": [
+          {
+           "blocks": [
+            {
+             "type": "heading",
+             "text": "畫面草稿",
+             "level": 3,
+             "style": {
+              "color": "palette3",
+              "size": [
+               19,
+               17
+              ],
+              "weight": "600",
+              "line_height": 1.4,
+              "margin": [
+               0,
+               0,
+               4,
+               0
+              ]
+             }
+            },
+            {
+             "type": "paragraph",
+             "text": "FLUX schnell",
+             "style": {
+              "color": "palette5",
+              "size": [
+               14,
+               13
+              ],
+              "line_height": 1.75,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          },
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "<strong>1</strong> 點／張",
+             "style": {
+              "color": "palette3",
+              "size": [
+               22,
+               18
+              ],
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          },
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "<strong>300</strong> 張",
+             "style": {
+              "color": "palette3",
+              "size": [
+               22,
+               18
+              ],
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          }
+         ]
+        },
+        {
+         "type": "spacer",
+         "height": 10
+        },
+        {
+         "type": "section",
+         "options": {
+          "padding": [
+           20,
+           28,
+           20,
+           28
+          ],
+          "mobile_padding": [
+           16,
+           16,
+           16,
+           16
+          ],
+          "gap": [
+           24,
+           6
+          ],
+          "valign": "middle",
+          "mobile_layout": "equal",
+          "background": "palette8",
+          "radius": 14
+         },
+         "columns": [
+          {
+           "blocks": [
+            {
+             "type": "heading",
+             "text": "快速生圖",
+             "level": 3,
+             "style": {
+              "color": "palette3",
+              "size": [
+               19,
+               17
+              ],
+              "weight": "600",
+              "line_height": 1.4,
+              "margin": [
+               0,
+               0,
+               4,
+               0
+              ]
+             }
+            },
+            {
+             "type": "paragraph",
+             "text": "Ideogram v4 Turbo",
+             "style": {
+              "color": "palette5",
+              "size": [
+               14,
+               13
+              ],
+              "line_height": 1.75,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          },
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "<strong>3</strong> 點／張",
+             "style": {
+              "color": "palette3",
+              "size": [
+               22,
+               18
+              ],
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          },
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "<strong>100</strong> 張",
+             "style": {
+              "color": "palette3",
+              "size": [
+               22,
+               18
+              ],
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          }
+         ]
+        },
+        {
+         "type": "spacer",
+         "height": 10
+        },
+        {
+         "type": "section",
+         "options": {
+          "padding": [
+           20,
+           28,
+           20,
+           28
+          ],
+          "mobile_padding": [
+           16,
+           16,
+           16,
+           16
+          ],
+          "gap": [
+           24,
+           6
+          ],
+          "valign": "middle",
+          "mobile_layout": "equal",
+          "background": "palette8",
+          "radius": 14
+         },
+         "columns": [
+          {
+           "blocks": [
+            {
+             "type": "heading",
+             "text": "參考圖合成",
+             "level": 3,
+             "style": {
+              "color": "palette3",
+              "size": [
+               19,
+               17
+              ],
+              "weight": "600",
+              "line_height": 1.4,
+              "margin": [
+               0,
+               0,
+               4,
+               0
+              ]
+             }
+            },
+            {
+             "type": "paragraph",
+             "text": "FLUX Kontext Pro",
+             "style": {
+              "color": "palette5",
+              "size": [
+               14,
+               13
+              ],
+              "line_height": 1.75,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          },
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "<strong>4</strong> 點／張",
+             "style": {
+              "color": "palette3",
+              "size": [
+               22,
+               18
+              ],
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          },
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "<strong>75</strong> 張",
+             "style": {
+              "color": "palette3",
+              "size": [
+               22,
+               18
+              ],
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          }
+         ]
+        },
+        {
+         "type": "spacer",
+         "height": 10
+        },
+        {
+         "type": "section",
+         "options": {
+          "padding": [
+           20,
+           28,
+           20,
+           28
+          ],
+          "mobile_padding": [
+           16,
+           16,
+           16,
+           16
+          ],
+          "gap": [
+           24,
+           6
+          ],
+          "valign": "middle",
+          "mobile_layout": "equal",
+          "background": "palette8",
+          "radius": 14
+         },
+         "columns": [
+          {
+           "blocks": [
+            {
+             "type": "heading",
+             "text": "高畫質圖片",
+             "level": 3,
+             "style": {
+              "color": "palette3",
+              "size": [
+               19,
+               17
+              ],
+              "weight": "600",
+              "line_height": 1.4,
+              "margin": [
+               0,
+               0,
+               4,
+               0
+              ]
+             }
+            },
+            {
+             "type": "paragraph",
+             "text": "Nano Banana Pro",
+             "style": {
+              "color": "palette5",
+              "size": [
+               14,
+               13
+              ],
+              "line_height": 1.75,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          },
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "<strong>15</strong> 點／張",
+             "style": {
+              "color": "palette3",
+              "size": [
+               22,
+               18
+              ],
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          },
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "<strong>20</strong> 張",
+             "style": {
+              "color": "palette3",
+              "size": [
+               22,
+               18
+              ],
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          }
+         ]
+        },
+        {
+         "type": "spacer",
+         "height": 24
+        },
+        {
+         "type": "paragraph",
+         "text": "文字、影片與語音依實際用量扣點；圖片數字依工具目前的價格計算。",
+         "style": {
+          "color": "palette5",
+          "size": [
+           15,
+           14
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "align": "center"
+         }
+        }
+       ],
+       "style": {}
+      }
+     ]
+    },
+    {
+     "type": "section",
+     "options": {
+      "background": "palette9",
+      "padding": [
+       140,
+       24,
+       140,
+       24
+      ],
+      "mobile_padding": [
+       72,
+       20,
+       72,
+       20
       ]
      },
      "columns": [
@@ -24362,7 +27064,7 @@
   {
    "path": "/about/",
    "title": "關於 Aware Wave",
-   "description": "Aware Wave 提供 AI 工具、WordPress 網站架設，以及電商行銷與內容代操。",
+   "description": "從製作內容、建立網站到日常更新，你可以自己使用工具，也可以交給團隊執行。",
    "blocks": [
     {
      "type": "section",
@@ -24421,7 +27123,7 @@
         },
         {
          "type": "heading",
-         "text": "讓工具接上實際工作",
+         "text": "讓內容走到發布",
          "level": 1,
          "style": {
           "color": "palette3",
@@ -24447,7 +27149,7 @@
         },
         {
          "type": "paragraph",
-         "text": "Aware Wave 提供 AI 工具、WordPress 網站架設，以及電商行銷與內容代操。",
+         "text": "從製作內容、建立網站到日常更新，你可以自己使用工具，也可以交給團隊執行。",
          "style": {
           "color": "palette4",
           "size": [
@@ -24474,6 +27176,253 @@
     {
      "type": "section",
      "options": {
+      "background": "palette8",
+      "padding": [
+       72,
+       24,
+       72,
+       24
+      ],
+      "mobile_padding": [
+       48,
+       20,
+       48,
+       20
+      ]
+     },
+     "columns": [
+      {
+       "blocks": [
+        {
+         "type": "section",
+         "options": {
+          "padding": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "mobile_padding": [
+           0,
+           0,
+           0,
+           0
+          ],
+          "gap": [
+           24,
+           16
+          ],
+          "equal_height": true,
+          "tablet_layout": "two-grid",
+          "mobile_layout": "two-grid"
+         },
+         "columns": [
+          {
+           "blocks": [
+            {
+             "type": "heading",
+             "text": "9",
+             "level": 3,
+             "style": {
+              "color": "palette3",
+              "size": [
+               64,
+               40
+              ],
+              "weight": "600",
+              "line_height": 1.1,
+              "margin": [
+               0,
+               0,
+               6,
+               0
+              ],
+              "align": "center",
+              "gradient": {
+               "from": "palette2",
+               "to": "palette1",
+               "angle": 100
+              }
+             }
+            },
+            {
+             "type": "paragraph",
+             "text": "項工具：八項開放，一項即將推出",
+             "style": {
+              "color": "palette5",
+              "size": [
+               15,
+               14
+              ],
+              "line_height": 1.75,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ],
+              "align": "center"
+             }
+            }
+           ]
+          },
+          {
+           "blocks": [
+            {
+             "type": "heading",
+             "text": "1",
+             "level": 3,
+             "style": {
+              "color": "palette3",
+              "size": [
+               64,
+               40
+              ],
+              "weight": "600",
+              "line_height": 1.1,
+              "margin": [
+               0,
+               0,
+               6,
+               0
+              ],
+              "align": "center",
+              "gradient": {
+               "from": "palette2",
+               "to": "palette1",
+               "angle": 100
+              }
+             }
+            },
+            {
+             "type": "paragraph",
+             "text": "個帳號，共用同一個點數錢包",
+             "style": {
+              "color": "palette5",
+              "size": [
+               15,
+               14
+              ],
+              "line_height": 1.75,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ],
+              "align": "center"
+             }
+            }
+           ]
+          },
+          {
+           "blocks": [
+            {
+             "type": "heading",
+             "text": "50",
+             "level": 3,
+             "style": {
+              "color": "palette3",
+              "size": [
+               64,
+               40
+              ],
+              "weight": "600",
+              "line_height": 1.1,
+              "margin": [
+               0,
+               0,
+               6,
+               0
+              ],
+              "align": "center",
+              "gradient": {
+               "from": "palette2",
+               "to": "palette1",
+               "angle": 100
+              }
+             }
+            },
+            {
+             "type": "paragraph",
+             "text": "點新會員試用",
+             "style": {
+              "color": "palette5",
+              "size": [
+               15,
+               14
+              ],
+              "line_height": 1.75,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ],
+              "align": "center"
+             }
+            }
+           ]
+          },
+          {
+           "blocks": [
+            {
+             "type": "heading",
+             "text": "300",
+             "level": 3,
+             "style": {
+              "color": "palette3",
+              "size": [
+               64,
+               40
+              ],
+              "weight": "600",
+              "line_height": 1.1,
+              "margin": [
+               0,
+               0,
+               6,
+               0
+              ],
+              "align": "center",
+              "gradient": {
+               "from": "palette2",
+               "to": "palette1",
+               "angle": 100
+              }
+             }
+            },
+            {
+             "type": "paragraph",
+             "text": "點起購，NT$300",
+             "style": {
+              "color": "palette5",
+              "size": [
+               15,
+               14
+              ],
+              "line_height": 1.75,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ],
+              "align": "center"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ],
+       "style": {}
+      }
+     ]
+    },
+    {
+     "type": "section",
+     "options": {
       "background": "palette9",
       "padding": [
        140,
@@ -24487,14 +27436,175 @@
        72,
        20
       ],
-      "max_width": 780
+      "max_width": 760
      },
      "columns": [
       {
        "blocks": [
         {
+         "type": "paragraph",
+         "text": "我們在做的事",
+         "style": {
+          "color": "palette1",
+          "size": [
+           14,
+           13
+          ],
+          "letter_spacing": 3,
+          "weight": "600",
+          "transform": "uppercase",
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
          "type": "heading",
-         "text": "從製作內容到管理網站",
+         "text": "讓製作與發布接在一起",
+         "level": 2,
+         "style": {
+          "color": "palette3",
+          "size": [
+           44,
+           30
+          ],
+          "weight": "600",
+          "line_height": 1.25,
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 16
+        },
+        {
+         "type": "paragraph",
+         "text": "一篇文章、一張商品圖或一支短影片，完成製作後，還需要有地方發布與持續更新。",
+         "style": {
+          "color": "palette3",
+          "size": [
+           23,
+           19
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 24
+        },
+        {
+         "type": "paragraph",
+         "text": "Aware Wave 提供製作內容的工具，也以 WordPress 建置品牌網站與購物網站。網站內容可從後台修改，授權的 AI 助手可透過 WP Bridge 處理指定工作。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 24
+        },
+        {
+         "type": "paragraph",
+         "text": "你可以購買點數自行使用工具，委託團隊代操，或洽談將工具買斷安裝在自己的主機。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           20,
+           17
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 24
+        }
+       ],
+       "style": {}
+      }
+     ]
+    },
+    {
+     "type": "section",
+     "options": {
+      "background": "palette7",
+      "padding": [
+       140,
+       24,
+       140,
+       24
+      ],
+      "mobile_padding": [
+       72,
+       20,
+       72,
+       20
+      ],
+      "gap": [
+       64,
+       32
+      ],
+      "valign": "middle",
+      "layout": "right-golden"
+     },
+     "columns": [
+      {
+       "blocks": [
+        {
+         "type": "paragraph",
+         "text": "合作方式",
+         "style": {
+          "color": "palette1",
+          "size": [
+           14,
+           13
+          ],
+          "letter_spacing": 3,
+          "weight": "600",
+          "transform": "uppercase",
+          "margin": [
+           0,
+           0,
+           16,
+           0
+          ]
+         }
+        },
+        {
+         "type": "heading",
+         "text": "選擇適合你的工作方式",
          "level": 2,
          "style": {
           "color": "palette3",
@@ -24513,12 +27623,8 @@
          }
         },
         {
-         "type": "spacer",
-         "height": 8
-        },
-        {
          "type": "paragraph",
-         "text": "品牌需要持續製作文章、圖片、影片與社群內容。Aware Wave 把這些工作放進同一個帳號，讓使用者依需求選擇工具。",
+         "text": "依照想自行操作的程度，從工具、網站架設與內容代操中選擇。",
          "style": {
           "color": "palette4",
           "size": [
@@ -24533,57 +27639,386 @@
            0
           ]
          }
-        },
-        {
-         "type": "spacer",
-         "height": 20
-        },
-        {
-         "type": "paragraph",
-         "text": "網站以 WordPress 建置，內容與顏色可從後台修改。透過 WP Bridge，經授權的 AI 助手也能處理文章草稿、圖片、商品與客戶資料等工作。",
-         "style": {
-          "color": "palette4",
-          "size": [
-           20,
-           17
-          ],
-          "line_height": 1.75,
-          "margin": [
-           0,
-           0,
-           0,
-           0
-          ]
-         }
-        },
-        {
-         "type": "spacer",
-         "height": 20
-        },
-        {
-         "type": "paragraph",
-         "text": "想自行操作的團隊可購買點數使用工具。需要人手的客戶可委託代操；希望資料留在自己主機上的客戶，則可洽談買斷安裝。",
-         "style": {
-          "color": "palette4",
-          "size": [
-           20,
-           17
-          ],
-          "line_height": 1.75,
-          "margin": [
-           0,
-           0,
-           0,
-           0
-          ]
-         }
-        },
-        {
-         "type": "spacer",
-         "height": 20
         }
        ],
-       "style": {}
+       "style": {
+        "valign": "middle"
+       }
+      },
+      {
+       "blocks": [
+        {
+         "type": "section",
+         "options": {
+          "background": "palette9",
+          "radius": 20,
+          "padding": [
+           36,
+           40,
+           36,
+           40
+          ],
+          "mobile_padding": [
+           24,
+           20,
+           24,
+           20
+          ],
+          "gap": [
+           48,
+           12
+          ],
+          "layout": "right-golden",
+          "valign": "middle"
+         },
+         "columns": [
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "01",
+             "style": {
+              "color": "palette1",
+              "size": [
+               15,
+               14
+              ],
+              "weight": "700",
+              "letter_spacing": 2,
+              "margin": [
+               0,
+               0,
+               14,
+               0
+              ]
+             }
+            },
+            {
+             "type": "heading",
+             "text": "AI 工具平台",
+             "level": 3,
+             "style": {
+              "color": "palette3",
+              "size": [
+               26,
+               21
+              ],
+              "weight": "600",
+              "line_height": 1.4,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          },
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "八個工具共用一個帳號與點數錢包。從文章、圖片到研究與開發信，都能依實際用量使用。",
+             "style": {
+              "color": "palette4",
+              "size": [
+               17,
+               16
+              ],
+              "line_height": 1.75,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            },
+            {
+             "type": "paragraph",
+             "text": "查看工具 →",
+             "style": {
+              "color": "palette1",
+              "size": [
+               16,
+               15
+              ],
+              "weight": "600",
+              "margin": [
+               18,
+               0,
+               0,
+               0
+              ],
+              "link": "/tools/",
+              "new_tab": true,
+              "link_color": "palette1",
+              "link_hover_color": "palette2"
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          }
+         ]
+        },
+        {
+         "type": "spacer",
+         "height": 16
+        },
+        {
+         "type": "section",
+         "options": {
+          "background": "palette9",
+          "radius": 20,
+          "padding": [
+           36,
+           40,
+           36,
+           40
+          ],
+          "mobile_padding": [
+           24,
+           20,
+           24,
+           20
+          ],
+          "gap": [
+           48,
+           12
+          ],
+          "layout": "right-golden",
+          "valign": "middle"
+         },
+         "columns": [
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "02",
+             "style": {
+              "color": "palette1",
+              "size": [
+               15,
+               14
+              ],
+              "weight": "700",
+              "letter_spacing": 2,
+              "margin": [
+               0,
+               0,
+               14,
+               0
+              ]
+             }
+            },
+            {
+             "type": "heading",
+             "text": "網站架設",
+             "level": 3,
+             "style": {
+              "color": "palette3",
+              "size": [
+               26,
+               21
+              ],
+              "weight": "600",
+              "line_height": 1.4,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          },
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "以 WordPress 建置官方網站與購物網站。網站內容與顏色可在後台調整，授權的 AI 助手也能透過 WP Bridge 處理指定工作。",
+             "style": {
+              "color": "palette4",
+              "size": [
+               17,
+               16
+              ],
+              "line_height": 1.75,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            },
+            {
+             "type": "paragraph",
+             "text": "了解架站 →",
+             "style": {
+              "color": "palette1",
+              "size": [
+               16,
+               15
+              ],
+              "weight": "600",
+              "margin": [
+               18,
+               0,
+               0,
+               0
+              ],
+              "link": "/services/",
+              "new_tab": true,
+              "link_color": "palette1",
+              "link_hover_color": "palette2"
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          }
+         ]
+        },
+        {
+         "type": "spacer",
+         "height": 16
+        },
+        {
+         "type": "section",
+         "options": {
+          "background": "palette9",
+          "radius": 20,
+          "padding": [
+           36,
+           40,
+           36,
+           40
+          ],
+          "mobile_padding": [
+           24,
+           20,
+           24,
+           20
+          ],
+          "gap": [
+           48,
+           12
+          ],
+          "layout": "right-golden",
+          "valign": "middle"
+         },
+         "columns": [
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "03",
+             "style": {
+              "color": "palette1",
+              "size": [
+               15,
+               14
+              ],
+              "weight": "700",
+              "letter_spacing": 2,
+              "margin": [
+               0,
+               0,
+               14,
+               0
+              ]
+             }
+            },
+            {
+             "type": "heading",
+             "text": "電商行銷與內容代操",
+             "level": 3,
+             "style": {
+              "color": "palette3",
+              "size": [
+               26,
+               21
+              ],
+              "weight": "600",
+              "line_height": 1.4,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          },
+          {
+           "blocks": [
+            {
+             "type": "paragraph",
+             "text": "由 Aware Wave 團隊製作 SEO 文章、商品素材、社群貼文、短影片與開發信。完成的內容可發布到客戶網站與社群。",
+             "style": {
+              "color": "palette4",
+              "size": [
+               17,
+               16
+              ],
+              "line_height": 1.75,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            },
+            {
+             "type": "paragraph",
+             "text": "洽談代操 →",
+             "style": {
+              "color": "palette1",
+              "size": [
+               16,
+               15
+              ],
+              "weight": "600",
+              "margin": [
+               18,
+               0,
+               0,
+               0
+              ],
+              "link": "/services/",
+              "new_tab": true,
+              "link_color": "palette1",
+              "link_hover_color": "palette2"
+             }
+            }
+           ],
+           "style": {
+            "valign": "middle"
+           }
+          }
+         ]
+        }
+       ],
+       "style": {
+        "valign": "middle"
+       }
       }
      ]
     },
@@ -24677,7 +28112,7 @@
             },
             {
              "type": "heading",
-             "text": "用量清楚",
+             "text": "依用量扣點",
              "level": 3,
              "style": {
               "color": "palette3",
@@ -24697,7 +28132,7 @@
             },
             {
              "type": "paragraph",
-             "text": "自行使用工具時，每次依實際用量扣點。",
+             "text": "自行使用工具時，每次依實際用量從點數錢包扣點。",
              "style": {
               "color": "palette4",
               "size": [
@@ -24755,7 +28190,7 @@
             },
             {
              "type": "heading",
-             "text": "資料可留在自有主機",
+             "text": "網站可自行更新",
              "level": 3,
              "style": {
               "color": "palette3",
@@ -24775,7 +28210,7 @@
             },
             {
              "type": "paragraph",
-             "text": "買斷安裝可將工具部署到客戶自己的主機。",
+             "text": "WordPress 網站的內容與顏色可從後台修改。",
              "style": {
               "color": "palette4",
               "size": [
@@ -24861,7 +28296,7 @@
             },
             {
              "type": "heading",
-             "text": "文章由人審核",
+             "text": "文章先由人審核",
              "level": 3,
              "style": {
               "color": "palette3",
@@ -24939,7 +28374,7 @@
             },
             {
              "type": "heading",
-             "text": "權限逐一控管",
+             "text": "工具可裝在自有主機",
              "level": 3,
              "style": {
               "color": "palette3",
@@ -24959,7 +28394,7 @@
             },
             {
              "type": "paragraph",
-             "text": "每個 AI 使用獨立金鑰，請求經過簽章驗證。",
+             "text": "買斷安裝可將工具部署到你自己的主機。",
              "style": {
               "color": "palette4",
               "size": [
@@ -25032,7 +28467,7 @@
        "blocks": [
         {
          "type": "heading",
-         "text": "選擇適合你的合作方式",
+         "text": "從你眼前的工作開始",
          "level": 2,
          "style": {
           "color": "palette3",
@@ -25053,7 +28488,7 @@
         },
         {
          "type": "paragraph",
-         "text": "自行使用工具，或來信討論網站、代操與買斷安裝。",
+         "text": "想談網站、內容代操或買斷安裝，可以留下需求。",
          "style": {
           "color": "palette4",
           "size": [
@@ -25113,7 +28548,7 @@
   {
    "path": "/contact/",
    "title": "聯絡我們",
-   "description": "無論是網站、內容代操或買斷安裝，都可以來信說明需求。",
+   "description": "想架網站、製作內容，或把工具裝在自己的主機？請說說你的需求。",
    "blocks": [
     {
      "type": "section",
@@ -25163,7 +28598,7 @@
         },
         {
          "type": "heading",
-         "text": "說明你現在需要完成的事",
+         "text": "告訴我們你想完成什麼",
          "level": 1,
          "style": {
           "color": "palette3",
@@ -25189,7 +28624,7 @@
         },
         {
          "type": "paragraph",
-         "text": "無論是網站、內容代操或買斷安裝，都可以來信說明需求。",
+         "text": "想架網站、製作內容，或把工具裝在自己的主機？請說說你的需求。",
          "style": {
           "color": "palette4",
           "size": [
@@ -25226,14 +28661,18 @@
        64,
        20
       ],
-      "max_width": 760
+      "gap": [
+       48,
+       40
+      ],
+      "layout": "left-golden"
      },
      "columns": [
       {
        "blocks": [
         {
          "type": "paragraph",
-         "text": "請留下聯絡方式，並描述想完成的工作與目前使用的網站或工具。",
+         "text": "留下電子郵件，說明你想完成的工作。已有網站的話，也可以附上網址。",
          "style": {
           "color": "palette4",
           "size": [
@@ -25255,28 +28694,6 @@
         },
         {
          "type": "contact_form"
-        },
-        {
-         "type": "spacer",
-         "height": 16
-        },
-        {
-         "type": "paragraph",
-         "text": "送出後，Aware Wave 將依你提供的需求與聯絡方式回覆。",
-         "style": {
-          "color": "palette5",
-          "size": [
-           16,
-           15
-          ],
-          "line_height": 1.75,
-          "margin": [
-           0,
-           0,
-           0,
-           0
-          ]
-         }
         }
        ],
        "style": {
@@ -25296,6 +28713,306 @@
          20
         ]
        }
+      },
+      {
+       "blocks": [
+        {
+         "type": "heading",
+         "text": "送出後會怎麼進行",
+         "level": 3,
+         "style": {
+          "color": "palette3",
+          "size": [
+           26,
+           22
+          ],
+          "weight": "600",
+          "line_height": 1.4,
+          "margin": [
+           0,
+           0,
+           10,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 16
+        },
+        {
+         "type": "paragraph",
+         "text": "01",
+         "style": {
+          "color": "palette1",
+          "size": [
+           15,
+           14
+          ],
+          "weight": "700",
+          "letter_spacing": 2,
+          "margin": [
+           0,
+           0,
+           14,
+           0
+          ]
+         }
+        },
+        {
+         "type": "heading",
+         "text": "閱讀你的需求",
+         "level": 3,
+         "style": {
+          "color": "palette3",
+          "size": [
+           19,
+           17
+          ],
+          "weight": "600",
+          "line_height": 1.4,
+          "margin": [
+           0,
+           0,
+           10,
+           0
+          ]
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "Aware Wave 團隊會查看你選的項目與需求說明。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           16,
+           15
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 20
+        },
+        {
+         "type": "paragraph",
+         "text": "02",
+         "style": {
+          "color": "palette1",
+          "size": [
+           15,
+           14
+          ],
+          "weight": "700",
+          "letter_spacing": 2,
+          "margin": [
+           0,
+           0,
+           14,
+           0
+          ]
+         }
+        },
+        {
+         "type": "heading",
+         "text": "回覆可行方向",
+         "level": 3,
+         "style": {
+          "color": "palette3",
+          "size": [
+           19,
+           17
+          ],
+          "weight": "600",
+          "line_height": 1.4,
+          "margin": [
+           0,
+           0,
+           10,
+           0
+          ]
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "回信會說明可以討論的服務，以及還需要釐清的地方。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           16,
+           15
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 20
+        },
+        {
+         "type": "paragraph",
+         "text": "03",
+         "style": {
+          "color": "palette1",
+          "size": [
+           15,
+           14
+          ],
+          "weight": "700",
+          "letter_spacing": 2,
+          "margin": [
+           0,
+           0,
+           14,
+           0
+          ]
+         }
+        },
+        {
+         "type": "heading",
+         "text": "補充必要資訊",
+         "level": 3,
+         "style": {
+          "color": "palette3",
+          "size": [
+           19,
+           17
+          ],
+          "weight": "600",
+          "line_height": 1.4,
+          "margin": [
+           0,
+           0,
+           10,
+           0
+          ]
+         }
+        },
+        {
+         "type": "paragraph",
+         "text": "如果需要進一步了解網站或內容，我們會請你補充相關資料。",
+         "style": {
+          "color": "palette4",
+          "size": [
+           16,
+           15
+          ],
+          "line_height": 1.75,
+          "margin": [
+           0,
+           0,
+           0,
+           0
+          ]
+         }
+        },
+        {
+         "type": "spacer",
+         "height": 40
+        },
+        {
+         "type": "section",
+         "options": {
+          "background": "palette7",
+          "radius": 16,
+          "padding": [
+           28,
+           28,
+           28,
+           28
+          ],
+          "mobile_padding": [
+           24,
+           20,
+           24,
+           20
+          ]
+         },
+         "columns": [
+          {
+           "blocks": [
+            {
+             "type": "heading",
+             "text": "只想先試工具？",
+             "level": 3,
+             "style": {
+              "color": "palette3",
+              "size": [
+               22,
+               20
+              ],
+              "weight": "600",
+              "line_height": 1.4,
+              "margin": [
+               0,
+               0,
+               10,
+               0
+              ]
+             }
+            },
+            {
+             "type": "paragraph",
+             "text": "你可以申請免費試用。建立帳號並驗證電子郵件後，就能領取 50 點試用點數。",
+             "style": {
+              "color": "palette4",
+              "size": [
+               16,
+               15
+              ],
+              "line_height": 1.75,
+              "margin": [
+               0,
+               0,
+               0,
+               0
+              ]
+             }
+            },
+            {
+             "type": "spacer",
+             "height": 20
+            },
+            {
+             "type": "buttons",
+             "buttons": [
+              {
+               "text": "申請免費試用",
+               "link": "/trial/",
+               "style": "fill",
+               "size": "large",
+               "radius": 999,
+               "new_tab": true,
+               "icon": "fe_arrowRight"
+              }
+             ],
+             "options": {
+              "align": "left",
+              "mobile_align": "left",
+              "gap": [
+               "sm",
+               "sm"
+              ]
+             }
+            }
+           ]
+          }
+         ]
+        }
+       ]
       }
      ]
     }
@@ -26554,1127 +30271,6 @@
         }
        ],
        "style": {}
-      }
-     ]
-    }
-   ]
-  },
-  {
-   "path": "/en/",
-   "title": "Aware Wave — AI tools, websites and managed content",
-   "description": "Use one account and a shared credit wallet across eight AI tools for content, design, video, outreach, and research. Get WordPress site building or managed content services when you need a team.",
-   "blocks": [
-    {
-     "type": "section",
-     "options": {
-      "background": "palette9",
-      "bg_image": {
-       "media": "hero",
-       "position": "right bottom"
-      },
-      "mobile_bg_image": {
-       "media": "hero",
-       "position": "center bottom",
-       "size": "contain",
-       "color": "palette9"
-      },
-      "overlay": {
-       "color": "palette9",
-       "opacity": 25
-      },
-      "min_height": [
-       720,
-       580
-      ],
-      "valign": "middle",
-      "padding": [
-       96,
-       24,
-       96,
-       24
-      ],
-      "mobile_padding": [
-       72,
-       20,
-       220,
-       20
-      ],
-      "layout": "left-golden"
-     },
-     "columns": [
-      {
-       "blocks": [
-        {
-         "type": "paragraph",
-         "text": "Aware Wave",
-         "style": {
-          "color": "palette1",
-          "size": [
-           14,
-           13
-          ],
-          "letter_spacing": 3,
-          "weight": "600",
-          "transform": "uppercase",
-          "margin": [
-           0,
-           0,
-           16,
-           0
-          ]
-         }
-        },
-        {
-         "type": "heading",
-         "text": "Create content. Put it to work.",
-         "level": 1,
-         "style": {
-          "color": "palette3",
-          "size": [
-           56,
-           36
-          ],
-          "weight": "600",
-          "line_height": 1.2,
-          "margin": [
-           0,
-           0,
-           24,
-           0
-          ],
-          "gradient": {
-           "from": "palette3",
-           "to": "palette2",
-           "angle": 100
-          },
-          "max_width": 560
-         }
-        },
-        {
-         "type": "paragraph",
-         "text": "Use one account and a shared credit wallet across eight AI tools for content, design, video, outreach, and research. Get WordPress site building or managed content services when you need a team.",
-         "style": {
-          "color": "palette4",
-          "size": [
-           19,
-           17
-          ],
-          "line_height": 1.75,
-          "margin": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "max_width": 440
-         }
-        },
-        {
-         "type": "spacer",
-         "height": 36
-        },
-        {
-         "type": "buttons",
-         "buttons": [
-          {
-           "text": "Explore Tools",
-           "link": "/tools/",
-           "style": "fill",
-           "size": "large",
-           "radius": 999,
-           "new_tab": true,
-           "icon": "fe_arrowRight"
-          },
-          {
-           "text": "View Services",
-           "link": "/services/",
-           "style": "outline",
-           "size": "large",
-           "radius": 999,
-           "new_tab": true
-          }
-         ],
-         "options": {
-          "align": "left",
-          "mobile_align": "left",
-          "gap": [
-           "sm",
-           "sm"
-          ]
-         }
-        }
-       ],
-       "style": {
-        "valign": "middle"
-       }
-      },
-      {
-       "blocks": []
-      }
-     ]
-    },
-    {
-     "type": "section",
-     "options": {
-      "background": "palette9",
-      "padding": [
-       140,
-       24,
-       140,
-       24
-      ],
-      "mobile_padding": [
-       72,
-       20,
-       72,
-       20
-      ]
-     },
-     "columns": [
-      {
-       "blocks": [
-        {
-         "type": "section",
-         "options": {
-          "padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "mobile_padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "gap": [
-           24,
-           16
-          ],
-          "equal_height": true
-         },
-         "columns": [
-          {
-           "blocks": [
-            {
-             "type": "paragraph",
-             "text": "01",
-             "style": {
-              "color": "palette1",
-              "size": [
-               15,
-               14
-              ],
-              "weight": "700",
-              "letter_spacing": 2,
-              "margin": [
-               0,
-               0,
-               14,
-               0
-              ]
-             }
-            },
-            {
-             "type": "heading",
-             "text": "AI Tools",
-             "level": 3,
-             "style": {
-              "color": "palette3",
-              "size": [
-               22,
-               20
-              ],
-              "weight": "600",
-              "line_height": 1.4,
-              "margin": [
-               0,
-               0,
-               10,
-               0
-              ]
-             }
-            },
-            {
-             "type": "paragraph",
-             "text": "Plan, create, and publish with eight tools that share one account and credit wallet.",
-             "style": {
-              "color": "palette4",
-              "size": [
-               16,
-               15
-              ],
-              "line_height": 1.75,
-              "margin": [
-               0,
-               0,
-               0,
-               0
-              ]
-             }
-            }
-           ],
-           "style": {
-            "background": "palette8",
-            "border": "palette7",
-            "radius": 16,
-            "padding": [
-             32,
-             28,
-             32,
-             28
-            ],
-            "mobile_padding": [
-             24,
-             20,
-             24,
-             20
-            ]
-           }
-          },
-          {
-           "blocks": [
-            {
-             "type": "paragraph",
-             "text": "02",
-             "style": {
-              "color": "palette1",
-              "size": [
-               15,
-               14
-              ],
-              "weight": "700",
-              "letter_spacing": 2,
-              "margin": [
-               0,
-               0,
-               14,
-               0
-              ]
-             }
-            },
-            {
-             "type": "heading",
-             "text": "WordPress Sites",
-             "level": 3,
-             "style": {
-              "color": "palette3",
-              "size": [
-               22,
-               20
-              ],
-              "weight": "600",
-              "line_height": 1.4,
-              "margin": [
-               0,
-               0,
-               10,
-               0
-              ]
-             }
-            },
-            {
-             "type": "paragraph",
-             "text": "Build a company or commerce site with WordPress, WooCommerce, and an authorized AI workflow through WP Bridge.",
-             "style": {
-              "color": "palette4",
-              "size": [
-               16,
-               15
-              ],
-              "line_height": 1.75,
-              "margin": [
-               0,
-               0,
-               0,
-               0
-              ]
-             }
-            }
-           ],
-           "style": {
-            "background": "palette8",
-            "border": "palette7",
-            "radius": 16,
-            "padding": [
-             32,
-             28,
-             32,
-             28
-            ],
-            "mobile_padding": [
-             24,
-             20,
-             24,
-             20
-            ]
-           }
-          },
-          {
-           "blocks": [
-            {
-             "type": "paragraph",
-             "text": "03",
-             "style": {
-              "color": "palette1",
-              "size": [
-               15,
-               14
-              ],
-              "weight": "700",
-              "letter_spacing": 2,
-              "margin": [
-               0,
-               0,
-               14,
-               0
-              ]
-             }
-            },
-            {
-             "type": "heading",
-             "text": "Managed Marketing",
-             "level": 3,
-             "style": {
-              "color": "palette3",
-              "size": [
-               22,
-               20
-              ],
-              "weight": "600",
-              "line_height": 1.4,
-              "margin": [
-               0,
-               0,
-               10,
-               0
-              ]
-             }
-            },
-            {
-             "type": "paragraph",
-             "text": "Have the Aware Wave team create SEO articles, product assets, social posts, short videos, and outreach emails.",
-             "style": {
-              "color": "palette4",
-              "size": [
-               16,
-               15
-              ],
-              "line_height": 1.75,
-              "margin": [
-               0,
-               0,
-               0,
-               0
-              ]
-             }
-            }
-           ],
-           "style": {
-            "background": "palette8",
-            "border": "palette7",
-            "radius": 16,
-            "padding": [
-             32,
-             28,
-             32,
-             28
-            ],
-            "mobile_padding": [
-             24,
-             20,
-             24,
-             20
-            ]
-           }
-          }
-         ]
-        }
-       ],
-       "style": {}
-      }
-     ]
-    },
-    {
-     "type": "section",
-     "options": {
-      "background": "palette8",
-      "padding": [
-       140,
-       24,
-       140,
-       24
-      ],
-      "mobile_padding": [
-       72,
-       20,
-       72,
-       20
-      ]
-     },
-     "columns": [
-      {
-       "blocks": [
-        {
-         "type": "heading",
-         "text": "Tools for each stage of the work",
-         "level": 2,
-         "style": {
-          "color": "palette3",
-          "size": [
-           48,
-           30
-          ],
-          "weight": "600",
-          "line_height": 1.25,
-          "margin": [
-           0,
-           0,
-           16,
-           0
-          ],
-          "align": "center"
-         }
-        },
-        {
-         "type": "paragraph",
-         "text": "Open every tool from My Account and use credits according to actual usage.",
-         "style": {
-          "color": "palette4",
-          "size": [
-           20,
-           17
-          ],
-          "line_height": 1.75,
-          "margin": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "align": "center"
-         }
-        },
-        {
-         "type": "spacer",
-         "height": 48
-        },
-        {
-         "type": "section",
-         "options": {
-          "padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "mobile_padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "gap": [
-           24,
-           16
-          ],
-          "equal_height": true,
-          "tablet_layout": "two-grid"
-         },
-         "columns": [
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "Content Marketing",
-             "text": "Plan topics, write SEO articles, and send drafts to WordPress.",
-             "link": "/tools/content/",
-             "icon": "fe_edit3",
-             "new_tab": true
-            }
-           ]
-          },
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "Design Editor",
-             "text": "Edit canvas and vector designs, export banners, and preview product mockups.",
-             "link": "/tools/design/",
-             "icon": "fe_layout",
-             "new_tab": true
-            }
-           ]
-          },
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "Product Design Studio",
-             "text": "Create product images, edit details, and write product copy.",
-             "link": "/tools/studio/",
-             "icon": "fe_image",
-             "new_tab": true
-            }
-           ]
-          },
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "Video Production",
-             "text": "Develop scripts, scenes, motion, voiceovers, and subtitles.",
-             "link": "/tools/video/",
-             "icon": "fe_film",
-             "new_tab": true
-            }
-           ]
-          }
-         ]
-        },
-        {
-         "type": "spacer",
-         "height": 24
-        },
-        {
-         "type": "section",
-         "options": {
-          "padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "mobile_padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "gap": [
-           24,
-           16
-          ],
-          "equal_height": true,
-          "tablet_layout": "two-grid"
-         },
-         "columns": [
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "Social Publishing",
-             "text": "Adapt posts for different platforms, schedule them, and send them out.",
-             "link": "/tools/social/",
-             "icon": "fe_share2",
-             "new_tab": true
-            }
-           ]
-          },
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "Outreach Emails",
-             "text": "Research prospects, write emails, verify addresses, and classify replies.",
-             "link": "/tools/outreach/",
-             "icon": "fe_mail",
-             "new_tab": true
-            }
-           ]
-          },
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "Tarot Image Maker",
-             "text": "Generate tarot card images and prompts for cards and related products.",
-             "link": "/tools/tarot/",
-             "icon": "fe_moon",
-             "new_tab": true
-            }
-           ]
-          },
-          {
-           "blocks": [
-            {
-             "type": "card",
-             "title": "AI LEGO Cognitive Engineering OS",
-             "text": "Combine research and decision methods into workflows, charts, and briefs.",
-             "link": "/tools/cognitive/",
-             "icon": "fe_compass",
-             "new_tab": true
-            }
-           ]
-          }
-         ]
-        }
-       ],
-       "style": {}
-      }
-     ]
-    },
-    {
-     "type": "section",
-     "options": {
-      "background": "palette9",
-      "padding": [
-       140,
-       24,
-       140,
-       24
-      ],
-      "mobile_padding": [
-       72,
-       20,
-       72,
-       20
-      ],
-      "gap": [
-       64,
-       32
-      ],
-      "valign": "middle"
-     },
-     "columns": [
-      {
-       "blocks": [
-        {
-         "type": "image",
-         "media": "bridge",
-         "alt": "Connect AI work to your website",
-         "options": {
-          "radius": 20,
-          "border": "palette7"
-         }
-        }
-       ],
-       "style": {
-        "valign": "middle"
-       }
-      },
-      {
-       "blocks": [
-        {
-         "type": "heading",
-         "text": "Connect AI work to your website",
-         "level": 2,
-         "style": {
-          "color": "palette3",
-          "size": [
-           48,
-           30
-          ],
-          "weight": "600",
-          "line_height": 1.25,
-          "margin": [
-           0,
-           0,
-           16,
-           0
-          ]
-         }
-        },
-        {
-         "type": "paragraph",
-         "text": "WP Bridge lets authorized AI assistants carry out selected WordPress tasks.",
-         "style": {
-          "color": "palette4",
-          "size": [
-           20,
-           17
-          ],
-          "line_height": 1.75,
-          "margin": [
-           0,
-           0,
-           0,
-           0
-          ]
-         }
-        },
-        {
-         "type": "spacer",
-         "height": 24
-        },
-        {
-         "type": "icon_list",
-         "items": [
-          "Create article drafts for human review.",
-          "Upload images, create products, send newsletters, and update customer lists.",
-          "Give each AI its own key and verify signed requests.",
-          "Validate page formatting before writing to the site."
-         ],
-         "options": {
-          "icon": "fe_check",
-          "columns": 1,
-          "tablet_columns": 1,
-          "mobile_columns": 1
-         }
-        }
-       ],
-       "style": {
-        "valign": "middle"
-       }
-      }
-     ]
-    },
-    {
-     "type": "section",
-     "options": {
-      "background": "palette8",
-      "padding": [
-       140,
-       24,
-       140,
-       24
-      ],
-      "mobile_padding": [
-       72,
-       20,
-       72,
-       20
-      ]
-     },
-     "columns": [
-      {
-       "blocks": [
-        {
-         "type": "heading",
-         "text": "Work the way you prefer",
-         "level": 2,
-         "style": {
-          "color": "palette3",
-          "size": [
-           48,
-           30
-          ],
-          "weight": "600",
-          "line_height": 1.25,
-          "margin": [
-           0,
-           0,
-           16,
-           0
-          ],
-          "align": "center"
-         }
-        },
-        {
-         "type": "spacer",
-         "height": 40
-        },
-        {
-         "type": "section",
-         "options": {
-          "padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "mobile_padding": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "gap": [
-           24,
-           16
-          ],
-          "equal_height": true
-         },
-         "columns": [
-          {
-           "blocks": [
-            {
-             "type": "heading",
-             "text": "Use the tools",
-             "level": 3,
-             "style": {
-              "color": "palette3",
-              "size": [
-               22,
-               20
-              ],
-              "weight": "600",
-              "line_height": 1.4,
-              "margin": [
-               0,
-               0,
-               10,
-               0
-              ]
-             }
-            },
-            {
-             "type": "paragraph",
-             "text": "Buy credits and pay according to actual usage across all eight tools.",
-             "style": {
-              "color": "palette4",
-              "size": [
-               16,
-               15
-              ],
-              "line_height": 1.75,
-              "margin": [
-               0,
-               0,
-               0,
-               0
-              ]
-             }
-            }
-           ],
-           "style": {
-            "background": "palette8",
-            "border": "palette7",
-            "radius": 16,
-            "padding": [
-             32,
-             28,
-             32,
-             28
-            ],
-            "mobile_padding": [
-             24,
-             20,
-             24,
-             20
-            ]
-           }
-          },
-          {
-           "blocks": [
-            {
-             "type": "heading",
-             "text": "Let us run it",
-             "level": 3,
-             "style": {
-              "color": "palette3",
-              "size": [
-               22,
-               20
-              ],
-              "weight": "600",
-              "line_height": 1.4,
-              "margin": [
-               0,
-               0,
-               10,
-               0
-              ]
-             }
-            },
-            {
-             "type": "paragraph",
-             "text": "Ask the Aware Wave team to create and publish your marketing content.",
-             "style": {
-              "color": "palette4",
-              "size": [
-               16,
-               15
-              ],
-              "line_height": 1.75,
-              "margin": [
-               0,
-               0,
-               0,
-               0
-              ]
-             }
-            }
-           ],
-           "style": {
-            "background": "palette8",
-            "border": "palette7",
-            "radius": 16,
-            "padding": [
-             32,
-             28,
-             32,
-             28
-            ],
-            "mobile_padding": [
-             24,
-             20,
-             24,
-             20
-            ]
-           }
-          },
-          {
-           "blocks": [
-            {
-             "type": "heading",
-             "text": "Install on your server",
-             "level": 3,
-             "style": {
-              "color": "palette3",
-              "size": [
-               22,
-               20
-              ],
-              "weight": "600",
-              "line_height": 1.4,
-              "margin": [
-               0,
-               0,
-               10,
-               0
-              ]
-             }
-            },
-            {
-             "type": "paragraph",
-             "text": "Discuss a buyout installation that keeps the data on your own server.",
-             "style": {
-              "color": "palette4",
-              "size": [
-               16,
-               15
-              ],
-              "line_height": 1.75,
-              "margin": [
-               0,
-               0,
-               0,
-               0
-              ]
-             }
-            }
-           ],
-           "style": {
-            "background": "palette8",
-            "border": "palette7",
-            "radius": 16,
-            "padding": [
-             32,
-             28,
-             32,
-             28
-            ],
-            "mobile_padding": [
-             24,
-             20,
-             24,
-             20
-            ]
-           }
-          }
-         ]
-        }
-       ],
-       "style": {}
-      }
-     ]
-    },
-    {
-     "type": "section",
-     "options": {
-      "background": "palette9",
-      "bg_image": {
-       "media": "cta",
-       "position": "center bottom"
-      },
-      "overlay": {
-       "color": "palette9",
-       "opacity": 35
-      },
-      "padding": [
-       128,
-       24,
-       128,
-       24
-      ],
-      "mobile_padding": [
-       80,
-       20,
-       80,
-       20
-      ],
-      "max_width": 760
-     },
-     "columns": [
-      {
-       "blocks": [
-        {
-         "type": "heading",
-         "text": "Start with the work in front of you",
-         "level": 2,
-         "style": {
-          "color": "palette3",
-          "size": [
-           44,
-           30
-          ],
-          "weight": "600",
-          "line_height": 1.25,
-          "margin": [
-           0,
-           0,
-           16,
-           0
-          ],
-          "align": "center"
-         }
-        },
-        {
-         "type": "paragraph",
-         "text": "Try the tools with 50 credits as a new member, or contact us about a site, managed services, or installation.",
-         "style": {
-          "color": "palette4",
-          "size": [
-           20,
-           17
-          ],
-          "line_height": 1.75,
-          "margin": [
-           0,
-           0,
-           0,
-           0
-          ],
-          "align": "center"
-         }
-        },
-        {
-         "type": "spacer",
-         "height": 32
-        },
-        {
-         "type": "buttons",
-         "buttons": [
-          {
-           "text": "Get Started",
-           "link": "/trial/",
-           "style": "fill",
-           "size": "large",
-           "radius": 999,
-           "new_tab": true,
-           "icon": "fe_arrowRight"
-          },
-          {
-           "text": "Contact",
-           "link": "/contact/",
-           "style": "outline",
-           "size": "large",
-           "radius": 999,
-           "new_tab": true
-          }
-         ],
-         "options": {
-          "align": "center",
-          "mobile_align": "center",
-          "gap": [
-           "sm",
-           "sm"
-          ]
-         }
-        }
-       ]
       }
      ]
     }
