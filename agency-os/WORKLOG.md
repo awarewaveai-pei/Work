@@ -1,4 +1,29 @@
 # Worklog
+## 2026-12-04（續9）客戶看點數第二段：編輯器積木、影片工作台、伺服器訊息
+
+**[任務]** 操作者：「接著改」（上一則 [剩餘風險] m1–m3）。
+
+**[根因]** 同上一則：進貨價直接印在畫面。這三處不在 React 外框內（純 JS 積木、另一個 app、伺服器存好的句子），第一段的 `useViewerMoney` 管不到。
+
+**[已修改]**
+- 加價倍數只留一份：`next-admin/public/editor-shared/image-models.js`（`CREDIT_MARKUP`、`creditsForTwd`、`creditsForUsd`）；`lib/entitlements/credit-price.ts` 與 `lib/ai/cost-model.ts` 改轉出口，影片工作台後端也讀這一份。
+- m1 編輯器積木：`block-ui.js` 新 `priceText`（只有 `__proEditor.viewer === "staff"` 才印 `NT$`，其餘印「N 點」）；`blocks/ai-edit.js`、`ai-fill.js`、`genfx.js` 改用它。`ProEditorFrame.tsx` 把身分交給積木；`app/(full)/layout.tsx` 用 `MoneyViewerProvider` 把身分交給沒有外框的全螢幕頁。
+- m2 影片工作台：`backend/generation-policy.cjs` 的 capabilities 多 `viewer`、`creditMarkup`（代理後身分不明＝客戶；沒有代理＝操作者自己的機器＝員工）。`shared/models.js` 的金額函式依身分顯示；批次逐次進位再相加（`VideoWorkbenchMoneyEach`）；花費上限輸入框客戶打點數、存檔仍是成本（`VideoWorkbenchCap`）。`paid-price.js`、`projects-0.js`、`characters-0.js`、`runtime.js` 改走這些函式。
+- m3 伺服器訊息：`ScheduleWorkbench.tsx`、`TopicsBoard.tsx` 的 `last_error`、`api/tools/script-forge/route.ts` 的預算錯誤、工作台的停止原因與錯誤原文，顯示前都把 `NT$N` 換成點數。
+- 檢查 `no-raw-cost-on-tool-screens.test.ts` 加第二條：`public/editor-shared`、`video-workbench/scripts`、`video-workbench/shared` 的 `.js` 任何一行自己寫 `NT$`／`US$` 就紅（只放行 `block-ui.js`、`models.js`、`episode-spine.js` 三個出口檔）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit -p . ＋ npx vitest run（773 檔、6422 通過）＋ node tests/{b8-spend-confirm,l4-laptop-ui,paid-price,p0-auto-run,capabilities-boot,awarewave-files}.cjs | exit=0 | ms=420000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/3m/0n（Codex 兩輪，artifact agency-os/reports/oracle/2026-12-04-review-e8c1bd6d.md、2026-12-04-review-0b47022a.md。錯誤原文 `s.detail` 沒轉換 → 已改 `projects-0.js`；上限顯示進位後原封不動存回會把上限調高 → `VideoWorkbenchCap.shown` 改無條件捨去並加測試；上限用成本擋 → 見剩餘風險 r1。第二輪後的那一處修正未再送審，有測試）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=VideoWorkbenchMoneyText | hits=7（models.js 定義、projects-0.js、runtime.js、b8 測試、檢查測試、oracle 報告；無未轉換的呼叫點）
+
+**[剩餘風險]**
+- r1 一鍵成片的花費上限是用成本擋（`shared/episode-spine.js:541`），錢包是每次呼叫進位到整點。客戶設 30 點，實扣可能略多（每次呼叫最多差 1 點）。畫面上客戶的「已用」已標「約」。要完全一致得把每次呼叫的實扣點數記進這次執行，屬另一件事。
+- r2 沒有用客戶帳號在瀏覽器實看（註冊與付款未開放）。
+- r3 工作台測試 breakout、ed12-effects-ai、music-generation、u3-one-click-runtime、w7-video-frames 在這個 worktree 改動前就跑不起來（環境），未列入驗證。
+- 今晚 03:00 自動部署帶上線。
+
+**[rollback]** `git revert` 本 commit；無資料變更（存檔的上限與花費仍是成本，單位沒變）。
 ## 2026-12-04（續8）工具畫面：客戶看點數、員工看進貨價
 
 **[任務]** 操作者：「目前我們都有標真實成本，這樣使用者不都看到了？」→「好」（照建議做）。
