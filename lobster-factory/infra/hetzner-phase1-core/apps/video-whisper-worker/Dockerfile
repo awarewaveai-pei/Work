@@ -1,4 +1,4 @@
-FROM python:3.12-slim
+FROM python:3.15-slim
 WORKDIR /app
 # requirements.txt = input; requirements.lock = what installs (I7). Regenerate inside this base image:
 #   docker run --rm -v "$PWD:/src" -w /src python:3.12-slim sh -c 'pip install uv && uv pip compile --generate-hashes -o requirements.lock requirements.txt'

@@ -3,7 +3,7 @@
 # Memory budget: ~800MB (Chrome headless rendering)
 
 # ── Stage 1: build (includes devDeps for tsc) ─────────────────────────────────
-FROM node:20-slim AS builder
+FROM node:26-slim AS builder
 
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -12,14 +12,14 @@ COPY . .
 RUN npx tsc -p tsconfig.server.json
 
 # ── Stage 2: prod deps only ────────────────────────────────────────────────────
-FROM node:20-slim AS deps
+FROM node:26-slim AS deps
 
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev
 
 # ── Stage 3: runtime image ─────────────────────────────────────────────────────
-FROM node:20-slim
+FROM node:26-slim
 
 # System packages: Chromium + ffmpeg + CJK fonts + shared libs Chrome needs
 RUN apt-get update && apt-get install -y --no-install-recommends \

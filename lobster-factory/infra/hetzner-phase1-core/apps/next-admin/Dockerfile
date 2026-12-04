@@ -1,10 +1,10 @@
 # Production Next.js (standalone output)
-FROM node:20-alpine AS deps
+FROM node:26-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-FROM node:20-alpine AS builder
+FROM node:26-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -32,7 +32,7 @@ ENV NEXT_TYPECHECK_DONE=$NEXT_TYPECHECK_DONE
 # The cache is not in the image; `docker builder prune` empties it and the next build is a full one again.
 RUN --mount=type=cache,id=next-admin-next-cache,target=/app/.next/cache npm run build
 
-FROM node:20-alpine AS runner
+FROM node:26-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
