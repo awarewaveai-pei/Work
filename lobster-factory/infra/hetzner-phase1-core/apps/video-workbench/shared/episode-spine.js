@@ -494,9 +494,6 @@
     episode.autoRun = run;
     return true;
   }
-  // A vendor refusal of the shot's pictures (Replicate E005 "flagged as sensitive": Seedance refuses a real face): the
-  // next try of that shot skips the model (SC().autoMotion refused), never charged (the vendor ran nothing).
-  const REFUSED = /E005|sensitive/i;
   // The last frame a joined shot's picture must be: its newest step's from key = the video of the shot before.
   const tookFrame = (episode, shot, video) => (episode.steps || []).findLast((s) => s?.target === "shot:" + shot.id && s.output?.url === shot.image)?.from?.[0]?.key === video;
   function motionNext(project, episode, mine, run, ctx) {
@@ -511,11 +508,12 @@
       const tries = mine.filter((j) => j.type === "video" && j.input?.link?.target === "shot:" + s.id && j.input?.operation === undefined),
         last = tries.at(-1);
       if (last && !FAILED_JOB.includes(last.status)) { waiting = true; continue; }
-      const refused = tries.filter((j) => FAILED_JOB.includes(j.status) && REFUSED.test(String(j.error?.message || j.error || ""))).map((j) => j.input?.settings?.model);
-      if (last && !REFUSED.test(String(last.error?.message || last.error || ""))) return { do: "stop", ...autoRunFailure("motion", { shot: i + 1 }, last.error || last.status, last.id) };
-      const row = SC().autoMotion(project, episode, i, ctx.models || [], ctx.kind, refused);
-      if (!row) return { do: "stop", step: "motion", reason: "第 " + (i + 1) + " 個鏡頭沒有可用的影片模型" + (refused.length ? "（" + refused.join("、") + " 拒絕了這個鏡頭的圖）" : "") };
-      todo.push({ shotId: s.id, model: row.model.id, route: row.route, refs: row.refs, seconds: row.seconds, costTwd: Math.round(Number(row.model.usdPerSec || 0) * row.seconds * Number(ctx.twdRate || 0) * 100) / 100 });
+      // Card H2: a known unbilled vendor error (job.errorCode) gets one more try on another model; that try failing, or
+      // any other failure, stops the run.
+      if (last && (!last.errorCode || tries.some((j) => j.input?.resend))) return { do: "stop", ...autoRunFailure("motion", { shot: i + 1 }, last.error || last.status, last.id) };
+      const row = last ? SC().resendRow(project, episode, i, last, ctx.models || [], ctx.kind) : SC().autoMotion(project, episode, i, ctx.models || [], ctx.kind);
+      if (!row) return { do: "stop", step: "motion", reason: "第 " + (i + 1) + " 個鏡頭沒有可用的影片模型" + (last ? "可以改送（" + String(last.error?.message || last.error || "") + "）" : "") };
+      todo.push({ shotId: s.id, model: row.model.id, route: row.route, refs: row.refs, seconds: row.seconds, ...(row.resend ? { resend: row.resend } : {}), costTwd: Math.round(Number(row.model.usdPerSec || 0) * row.seconds * Number(ctx.twdRate || 0) * 100) / 100 });
     }
     if (todo.length) return { do: "motion", shots: todo, costTwd: Math.round(todo.reduce((n, t) => n + t.costTwd, 0) * 100) / 100 };
     return waiting ? { do: "wait" } : null;

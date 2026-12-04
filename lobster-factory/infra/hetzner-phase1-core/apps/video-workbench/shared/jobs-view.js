@@ -436,6 +436,13 @@
         notice.textContent = v.notice;
         result.prepend(notice);
       }
+      const resend = v.input?.resend;
+      if (resend) {
+        const line = document.createElement("p");
+        line.className = "note";
+        line.textContent = "改用 " + resend.label + " 重送（" + (resend.estimate ? "約 " : "") + window.VideoWorkbenchMoney(resend.usd) + "）";
+        result.prepend(line);
+      }
       // A result's own remark (e.g. 破框: finishing stopped, the model's file delivered) is part of what was delivered.
       if (v.result?.note) {
         const note = document.createElement("p");

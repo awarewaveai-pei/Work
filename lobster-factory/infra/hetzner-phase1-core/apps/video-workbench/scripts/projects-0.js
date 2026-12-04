@@ -103,7 +103,9 @@ document.addEventListener("focusout", () =>
     drawJobStates();
   }),
 );
-const jobNote = (state, what) => (state?.busy ? `<p class="tiny" role="status">${what}${state.detail ? VideoWorkbench.jobStatusLabel(state.status, state.detail) : "生成中…"}</p>` : state?.error ? `<p class="tiny" role="status">${what}生成失敗：${esc(state.error)}</p>` : "");
+// Card H2: `state.resend` = this clip is the one automatic retry on another model, with that model's price.
+const resendNote = (r) => (r ? `<p class="tiny" role="status">改用 ${esc(r.label)} 重送（${r.estimate ? "約 " : ""}${esc(VideoWorkbenchMoney(r.usd))}）</p>` : "");
+const jobNote = (state, what) => resendNote(state?.resend) + (state?.busy ? `<p class="tiny" role="status">${what}${state.detail ? VideoWorkbench.jobStatusLabel(state.status, state.detail) : "生成中…"}</p>` : state?.error ? `<p class="tiny" role="status">${what}生成失敗：${esc(state.error)}</p>` : "");
 // Card U4: where else a shot's picture can come from. 圖庫素材 searches through the main system (same origin), so it is
 // offered only when the workbench is connected to it. Card W2: each motion button says its seconds (StoryCast.motionSeconds,
 // from the shot's 時長) and the price of those seconds; data-paid stays for the paid-feature declaration.

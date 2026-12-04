@@ -128,17 +128,24 @@ function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
     w.finish((j) => j.type === "image");
     await w.api.tick();
     const s3 = w.jobs.find((j) => j.type === "video" && j.input.link.shotId === "s3");
+    // The stored job = what the real vendor module answers for this failure (the plain sentence and its code).
+    const answer = await require("../backend/replicate-video.cjs").status({ id: "x", model: s3.input.settings.model, env: { REPLICATE_API_TOKEN: "t" },
+      fetchImpl: async () => ({ ok: true, json: async () => ({ status: "failed", error: "The input or output was flagged as sensitive. (E005)" }) }) });
     s3.status = "failed";
-    s3.error = "Replicate: E005 The input or output was flagged as sensitive";
+    s3.error = answer.error;
+    s3.errorCode = answer.code;
     await w.api.tick();
     const retry = w.sent.filter((j) => j.type === "video" && j.link.shotId === "s3");
     assert.equal(retry.length, 2);
     assert.equal(retry[1].settings.model, "kling-v4-flash", "refused model skipped");
     assert.equal(w.ep().autoRun.status, "running");
-    // Any other failure stops the run at that shot, with the job to look at.
+    assert.equal(retry[1].resend.from, "seedance-2-0-mini");
+    assert.equal(retry[1].resend.usd, 0.47, "the new model's price: 0.094 x 5 s");
+    // Once only: the resent clip failing with a known error stops too. Any other failure stops the run at that shot, with the job to look at.
     const k = w.jobs.find((j) => j.input.settings?.model === "kling-v4-flash");
     k.status = "failed";
-    k.error = "timeout";
+    k.error = "refused again";
+    k.errorCode = "refused";
     await w.api.tick();
     assert.equal(w.ep().autoRun.status, "stopped");
     assert.equal(w.ep().autoRun.stop.step, "motion");

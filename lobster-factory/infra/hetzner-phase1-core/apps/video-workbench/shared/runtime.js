@@ -524,6 +524,15 @@
     })().finally(() => { reconcilePending = null; });
     return reconcilePending;
   }
+  // Card H2: the server resent a failed clip as a new job; put it in this list so it is watched and shown.
+  async function adoptResend(v) {
+    const id = v?.resentJobId, known = () => db.jobs.some((j) => j.id === id);
+    if (!id || known()) return false;
+    const next = await adapter.request("/generations/" + encodeURIComponent(id), "GET").catch(() => null);
+    if (!next || known()) return false;
+    db.jobs.push({ ...next, serverAccepted: true });
+    return true;
+  }
   async function reconcileRound() {
     const unsettled = (j) => j.status === "succeeded" && j.result && ((!j.result.assetId && !j.result.ledger) || !!(j.releaseTextError || j.coverRegisterError));
     const all = db.jobs.filter(
@@ -558,6 +567,7 @@
       const justCompleted = ["queued", "running"].includes(j.status) && v.status === "succeeded";
       Object.assign(j, v);
       changed = true;
+      if (await adoptResend(v)) running = true;
       if (v.status === "succeeded" && v.result?.url && !db.assets.some((a) => a.id === "job-" + j.id))
         db.assets.push(M.asset(jobAsset(v)));
       if (justCompleted) document.dispatchEvent(new CustomEvent("vw:job-completed", { detail: v }));
@@ -809,9 +819,11 @@
         // vw:changed, which drew again -- a state PUT every few seconds that sent every other tab a 409 and a reload.
         const before = cached && JSON.stringify(cached);
         if (cached) Object.assign(cached, job);
-        if (cached && JSON.stringify(cached) !== before) {
+        const resent = await adoptResend(job);
+        if (resent || (cached && JSON.stringify(cached) !== before)) {
           await persist().catch(reportError);
           jobsChanged();
+          if (resent) reconcileJobs().catch(reportError);
         }
         return job;
       },

@@ -240,6 +240,20 @@
       asCast = (r) => r && { model: r.model, route: "cast", refs: r.refs, seconds: r.seconds };
     return asCast(rows.find((r) => r.model.id === MOTION_ORDER.photo[0])) || frame() || asCast(rows[0]) || null;
   }
+  // Card H2: a failed clip whose job carries errorCode (a known, unbilled vendor error) is sent once more on the model
+  // the same style rule picks next. null = no other model can make this shot.
+  function resendRow(p, episode, index, failed, models, kind) {
+    const refused = [failed?.input?.settings?.model], shot = episode?.shots?.[index];
+    let row = autoMotion(p, episode, index, models, kind, refused);
+    if (!row && shot && !shot.image) { // made from the cast's pictures only
+      const rows = castMotion(p, shot, (models || []).filter((m) => !refused.includes(m?.id))).rows,
+        model = recommendedMotion(kind, rows.map((r) => r.model), "cast"), r = rows.find((x) => x.model === model);
+      row = r ? { model: r.model, route: "cast", refs: r.refs, seconds: r.seconds } : null;
+    }
+    if (!row) return null;
+    const usd = Math.round(Number(row.model.usdPerSec || 0) * row.seconds * 1e6) / 1e6;
+    return { ...row, resend: { from: refused[0], label: row.model.label || row.model.id, usd, estimate: !!row.model.estimate } };
+  }
   // The job input of a shot's video (projects page 讓這鏡動起來 and the server runner). `row` = { model, route, refs, seconds }.
   // R42: personCheck = the host compares the clip's person with the pictures sent (backend/person-check.cjs) and lands
   // the answer on the shot; postCamera = the camera move made in post (cameraPlan "post"), its prompt says 固定.
@@ -248,6 +262,7 @@
     return {
       type: "video",
       ...submission,
+      ...(row.resend ? { resend: row.resend } : {}),
       personCheck: true,
       ...(post ? { postCamera: shot.camera } : {}),
       prompt: motionPrompt(p, episode, shot, style, cast ? "cast" : "frame", row.refs, post ? "固定" : shot.camera),
@@ -366,7 +381,8 @@
     for (const [key, j] of Object.entries(newest)) {
       const [id, type] = key.split("|"),
         state = FAILED.includes(j.status) ? { error: String(j.error?.message || j.error || "生成失敗") } : RUNNING_DONE.includes(j.status) ? null : { busy: true, ...(j.vendorDetail ? { status: j.status, detail: shown(j.vendorDetail) } : {}) };
-      if (state) (out[id] ||= {})[type] = state;
+      const resend = j.input?.resend;
+      if (state || resend) (out[id] ||= {})[type] = { ...state, ...(resend ? { resend } : {}) };
     }
     return out;
   }
@@ -396,7 +412,7 @@
   // Card G5: the chips of 時間 and 光線 (buttons, never a dropdown); free text is allowed beside them.
   const TIMES = Object.freeze(["清晨", "上午", "正午", "黃昏", "夜晚", "深夜", "室內"]);
   const LIGHTS = Object.freeze(["自然光", "窗外自然光", "陰天柔光", "檯燈暖光", "霓虹燈光", "燭光"]);
-  const api = { TIMES, LIGHTS, timeLight, SHOT_SIZES, MAX_REFS, CAMERA, POST_CAMERA, DEPTH_CAMERA, cameraSupport, cameraPlan, CONTINUITY, joinsPrev, directorPicks, shotImageJob, styleKind, recommendedMotion, autoMotion, motionJob, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, sceneReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource };
+  const api = { TIMES, LIGHTS, timeLight, SHOT_SIZES, MAX_REFS, CAMERA, POST_CAMERA, DEPTH_CAMERA, cameraSupport, cameraPlan, CONTINUITY, joinsPrev, directorPicks, shotImageJob, styleKind, recommendedMotion, autoMotion, resendRow, motionJob, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, sceneReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.StoryCast = api;
 })(typeof self === "undefined" ? globalThis : self);

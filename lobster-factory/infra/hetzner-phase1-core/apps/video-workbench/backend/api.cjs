@@ -1190,6 +1190,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (job.status === "cancelled") return job; // cancelled while this poll was in flight: the cancel wins
       job.status = result.status === "succeeded" ? "running" : result.status;
       if (result.error) job.error = publicError(result.error);
+      if (result.code) job.errorCode = result.code;
       // A vendor whose clip lives by a lease, not a total time (筆電: laptop-video.cjs status) says how far to keep watching,
       // its progress and its queue place; the others return none of these, so nothing changes for them.
       if (result.watchUntil) job.deadlineAt = new Date(Math.max(Date.parse(job.deadlineAt) || 0, result.watchUntil)).toISOString();
@@ -1294,6 +1295,29 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   }
   // Validates, records and answers 202 before any provider call (runtime.js treats 501/503 as "never sent").
   const submissionLocks = new Map();
+  // Card H2, a shot clip sent by hand (一鍵成片 runs resend in episode-spine.js motionNext, under their spend cap): the
+  // poll that sees a known unbilled failure sends it once more. Whoever polls, it is sent (and paid) as job.resendAs,
+  // the person who sent the first one; resendAs is dropped after the one attempt.
+  const resendable = (input) => !input?.runId && !input?.resend && !input?.operation && input?.type === "video" && String(input?.link?.target || "").startsWith("shot:");
+  async function resendShot(job) {
+    const link = job.input?.link, as = job.resendAs;
+    if (job.status !== "failed" || !job.errorCode || !as) return;
+    const identity = as.userId ? as : undefined; // local mode has no identity
+    const p = state?.projects?.find((x) => x.id === link.projectId), episode = p?.episodes?.find((x) => x.id === link.episodeId),
+      index = episode?.shots?.findIndex((x) => "shot:" + x.id === link.target) ?? -1;
+    const done = () => { delete job.resendAs; persist(); };
+    if (index < 0) return done();
+    const StoryCast = require("../shared/story-cast.js"), style = styleTextOf(p),
+      models = generationPolicy.videoModels(env, identity).filter((m) => m.available !== false && (m.ratios || []).includes(p.ratio));
+    const row = StoryCast.resendRow(p, episode, index, job, models, StoryCast.styleKind(styleRowOf(p), style));
+    if (!row) return done();
+    const next = StoryCast.motionJob(p, episode, episode.shots[index], style, row);
+    // resentJobId: the page tracks only jobs it knows; it adds this one (shared/runtime.js adoptResend).
+    const sink = { writeHead() {}, end(b) { job.resentJobId = JSON.parse(b).id; } };
+    try { await start(next, sink, { idempotencyKey: "resend:" + job.id }, { vwIdentity: identity }); }
+    catch (e) { if (job.resendAs) job.error = publicError(job.error + " 改用 " + row.resend.label + " 重送沒有成功：" + e.message); }
+    done();
+  }
   async function start(input, res, extra, req) {
     const key = extra?.idempotencyKey;
     while (key && submissionLocks.has(key)) await submissionLocks.get(key);
@@ -1384,6 +1408,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         ...(paid ? { paid } : {}),
         ...(paidFeature ? { paidFeature } : {}),
         ...(retired ? { notice: retired.notice } : {}),
+        ...(resendable(input) ? { resendAs: Object.fromEntries(["userId", "orgId", "billingOrgId", "userKind", "role"].filter((k) => req?.vwIdentity?.[k] != null).map((k) => [k, String(req.vwIdentity[k])])) } : {}),
         ...(keptScene ? { finishing: keptScene } : {}),
         ...(keptQuick ? { quickRenderDone: keptQuick } : {}),
       };
@@ -1605,6 +1630,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   // gets 409 and reloads, never overwrites the run).
   const styleCatalog = require("./visual-styles.cjs").catalog;
   const styleRowOf = (p) => styleCatalog.find((s) => (typeof (p.styleId ?? p.style) === "number" ? s.legacyIndex === (p.styleId ?? p.style) : s.id === (p.styleId ?? p.style))) || null;
+  const styleTextOf = (p) => String(p.customStyle ?? "").trim() || styleRowOf(p)?.prompt || "";
   const autoRun = require("./auto-run.cjs").createAutoRun({
     dataDir,
     getState: () => state,
@@ -1629,7 +1655,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     models: (ratio) => generationPolicy.videoModels(env).filter((m) => m.available !== false && (m.ratios || []).includes(ratio)),
     twdRate: generationPolicy.TWD_RATE,
     styleRow: styleRowOf,
-    styleText: (p) => String(p.customStyle ?? "").trim() || styleRowOf(p)?.prompt || "",
+    styleText: styleTextOf,
     sceneModel(p, shot) {
       const cap = sceneImage.capability(main);
       if (!shot?.imageModel || !cap.available || !cap.ratios.includes(p.ratio)) return null;
@@ -1981,7 +2007,9 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           json(res, 200, job);
         } else if (req.method === "GET" && !match[2]) {
           job.deadlineAt ||= new Date(Date.parse(job.createdAt) + jobTimeoutMs(job.input)).toISOString(); // jobs saved before deadlineAt
-          json(res, 200, await refresh(job));
+          const answer = await refresh(job);
+          await resendShot(job);
+          json(res, 200, answer);
         }
         else throw Object.assign(Error("不支援此方法"), { status: 405 });
         return true;

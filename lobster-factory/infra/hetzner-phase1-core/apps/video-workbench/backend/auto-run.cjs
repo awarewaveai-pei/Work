@@ -115,7 +115,7 @@ function createAutoRun(deps) {
         for (const t of next.shots) {
           const shot = e.shots.find((s) => s.id === t.shotId), model = models.find((m) => m.id === t.model);
           if (!shot || !model) continue;
-          await send(p, e, StoryCast.motionJob(p, e, shot, style, { model, route: t.route, refs: t.refs, seconds: t.seconds }, submission(run, "motion:" + t.shotId + ":" + t.model)), identity);
+          await send(p, e, StoryCast.motionJob(p, e, shot, style, { model, route: t.route, refs: t.refs, seconds: t.seconds, resend: t.resend }, submission(run, "motion:" + t.shotId + ":" + t.model)), identity);
         }
       } else if (next.do === "bookend") {
         await send(p, e, { ...next.input, ...submission(run, next.which + ":" + next.ratio) }, identity);
