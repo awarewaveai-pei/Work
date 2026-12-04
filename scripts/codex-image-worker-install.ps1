@@ -1,12 +1,13 @@
 ﻿# One-time laptop setup for the two laptop workers (筆電生圖 scripts/codex-image-worker.mjs, 筆電影片
-# scripts/laptop-video-worker.mjs). Current user only, no admin rights. Run it from the main checkout (D:\Work):
-# the tasks point at the scripts beside this file.
+# scripts/laptop-video-worker.mjs). Current user only, no admin rights. The tasks run the scripts beside this file, so
+# run it from a checkout nothing else edits or switches: the laptop uses D:\Worktrees\laptop-workers (detached on
+# origin/main). To update the workers: git -C D:\Worktrees\laptop-workers fetch origin; ... checkout --detach
+# origin/main; then end both tasks in Task Scheduler (the next 10-minute check starts the new code).
 #  - Two Windows logon tasks keep them running while the operator sleeps or is out (2026-12-04): started at logon,
 #    re-checked every 10 minutes. A running worker is left alone (MultipleInstances IgnoreNew + each worker's own pid
 #    lock); one that died is started again. No window (conhost --headless); output appended to
 #    %LOCALAPPDATA%\awarewave\<worker>.log. Shown on /ops/schedules as 「筆電工人」 (lib/schedules/adapters/laptop-workers.ts).
 #  - The awarewave-codex:// link, so the app's 「啟動筆電」 button can also start them in minimized windows.
-# A running worker keeps the code it started with: after a git pull, end both tasks in Task Scheduler (or reboot).
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\codex-image-worker-install.ps1            # install
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\codex-image-worker-install.ps1 -Uninstall
