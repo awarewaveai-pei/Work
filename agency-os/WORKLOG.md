@@ -1,4 +1,12 @@
 # Worklog
+## 2026-12-04（續43）手動部署 next-admin：產品門換帳號修正提前上線
+
+- **授權**：操作者「先上線」→ 不等 03:00，手動 `sg-deploy.sh next-admin`（c3e9787f4，previous 8e2c8f36c；healthy 15 s，smoke 5/5 OK）。
+- **線上確認**（Chrome，W7 測試會員）：aware-wave.com「我的帳號」按「進入我的工作台」→ portal 工作台顯示點數 45、繼續上次、最近使用，是 W7 自己的資料。門上留有他人登入的換帳號情境，此瀏覽器無他人 session，未能重現；由操作者在原瀏覽器再按一次確認。
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh next-admin + Chrome 走查 | exit=0 | ms=120000
+- REVIEW_WAIVED: NA -- 部署既有已審查提交（續42）
+- BUGHUNT_WAIVED: NA -- 無程式變更
+- **退回**：`sg-deploy` 回 8e2c8f36c。
 ## 2026-12-04（續42）產品門：按「進入」的瀏覽器換掉別人留下的登入；店面外掛 1.6.3 拿掉 !important
 
 - **症狀**（操作者截圖）：用測試帳號在 aware-wave.com 按「進入」，app 顯示「你已經登入：soulfulexpression01@…」，主按鈕「用目前的帳號繼續」→ 進到 Soulful 會員（WP user 8，`soulful-expression`）的空工作台，0 點、全部未開通。
