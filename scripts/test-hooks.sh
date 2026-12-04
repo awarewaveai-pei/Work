@@ -14,7 +14,7 @@
 #                                         (tiers, marker, sliding window, ListAgents non-match)
 #   tests/hooks/normalize-claude-settings.test.mjs — HOOK_EVENTS coverage (all 11 events)
 #   tests/hooks/subagent-charter-rule.test.mjs — charter rule success/fail-open/defensive-ctx paths
-#   tests/hooks/settings-deny-parity.test.mjs — Workflow tool denied on both settings sources (template + remote generator)
+#   tests/hooks/settings-deny-parity.test.mjs — Workflow + MCP side-effect tools denied (template + remote generator)
 #   tests/hooks/codex-adapter.test.mjs — Codex-shaped payloads (--host=codex) reach the same real rules/verdicts
 #   tests/hooks/asset-mcp-refs.test.mjs — every mcp__server__tool ref in the shared Claude+Codex assets names a reachable server
 #   tests/hooks/asset-parity.test.mjs — command/agent/skill parity across Claude+Codex plus index coverage

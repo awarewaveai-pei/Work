@@ -135,7 +135,7 @@ MCP 分工完整表：`docs/operations/cursor-mcp-and-plugin-inventory.md`
 | Telegram bot 無回應 / 沉默 > 30 分鐘 / 使用者說「Telegram 壞了」/「指令沒反應」 | 跑 `/command-plane-verify` |
 | 使用者說「別的 AI 處理好了」/「另一個 session 做了 X」/「之前已經做過」/「似乎完成了」（任何基礎設施 / 安全 / 功能改動）| **🔧 機械閘**（2026-07-02）：`hooks/rules/vbc-reminder.js` 於 UserPromptSubmit 偵測語境自動注入 VBC 提醒。**VBC 協議（強制，R4 SSOT）**：① 先讀 `agency-os/WORKLOG.md` 最近 3 個 `## YYYY-MM-DD` 區塊，找對應 `[已修改]` / `AUTO_TASK_DONE` / `REALTEST_EVIDENCE` → 完整理解「做了什麼、用什麼替代方案」② 才做正向驗證（確認效果符合記錄）③ **禁止**：只查單點系統（CF API / git diff / VPS 單一服務）就宣告「沒做好」— 單層消失可能代表另一層已接手。根因：2026-06-04 CF WAF=0 rules 誤報案例（未讀 WORKLOG 確認 LLAR 已裝） |
 | 使用者說「doc 過時了」/「更新設計文件」/「SDD 跟程式碼不一致」/「文件同步一下」 | 跑 `/sdd-update` |
-| 使用者要任何測試：「跑 QA/找 bug/上線前測試」「幫我測/瀏覽器/Chrome/e2e」「截圖/效能」 | QA 結構化報告 → `/qa-review`；真瀏覽器 e2e（登入態/Canvas/React state）→ `browser-test` skill（先 `list_connected_browsers`）；smoke/完整/截圖/perf → `/playwright smoke\|qa\|screenshot <url>\|perf` |
+| 使用者要任何測試：「跑 QA/找 bug/上線前測試」「幫我測/瀏覽器/Chrome/e2e」「截圖/效能」 | QA 結構化報告 → `/qa-review`；真瀏覽器 e2e（登入態/Canvas/React state）→ `browser-test` skill（先 `list_connected_browsers`）；smoke/完整/截圖/perf → `/playwright smoke\|qa\|screenshot <url>\|perf`；本機 dev server 預覽與一般讀網頁（不需登入態）→ 內建瀏覽器（`preview_start`／`mcp__Claude_Browser__*`）|
 | Repair Center 告警（`/api/ops/repairs/health` 回 503 / `ok: false` / Phase 4 失敗）| 跑 `/phase4-check`；若持續失敗 → 讀 `runbooks/HETZNER-SERVER-502-OOM-EMERGENCY-PLAYBOOK.md` |
 | AO-RESUME 且今日 TASKS 含部署相關任務 | 在 §7 下一步點名今日 deploy flow：`/check-drift` → `/verify` → go-ahead → `/sg-deploy` → `/playwright smoke` |
 | 使用者說「回顧一下」/「今天做了什麼」/「收工前看一下」/「要 close 了嗎」 | 跑 `/recap`（唯讀；確認後才跑 `/ao-close`）；問「任務/還有什麼/今天要做哪些」→ `/tasks` 列 open 待辦 |
@@ -214,7 +214,6 @@ MCP 分工完整表：`docs/operations/cursor-mcp-and-plugin-inventory.md`
 | 指令 | 功能 | 觸發 |
 |------|------|------|
 | `/zoom-out` | 陌生模組地圖（caller/系統層定位）| 🟢 讀 code 碰到陌生區段時 Claude 自動跑，不問 |
-| `/browser-test` | Chrome MCP 真瀏覽器 e2e 測試 | 🟢 「幫我測」「瀏覽器測試」「live test」|
 | `/caveman` | token 壓縮 ~75%（本 project 永久預設）| 🟢 「caveman」「be brief」「less tokens」|
 | `/provision-client` | 一鍵租主機（供應商依客戶而定）+ day-1 硬化 + DNS | 🟢 「一鍵架站」「租主機」「provision」（High 步驟等 go-ahead）|
 | `/wp-bridge-release` | wp-bridge 外掛發版（release repo tag → zip）| 🟢 改 wp-bridge code 且 bump 版號後自動 |

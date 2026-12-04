@@ -38,11 +38,13 @@ mkdir -p "$REPO_ROOT/.claude"
 # (mcp/claude-userlevel/hooks/runner.js + rules.manifest.json) into remote sessions.
 # deny mirrors the Workflow entry of settings.template.json: Workflow fan-out is invisible to PreToolUse hooks
 # (2026-09-03: 99 agents, quota gone). tests/hooks/settings-deny-parity.test.mjs enforces the mirror.
+# mcp__github__merge_pull_request: merging through the github MCP bypasses Bash(gh pr merge *) and verify-gate-commit.
+# server-ssh sftp writes: rewrite prod files past safe-infra-patch.sh; ssh_exec stays, gated by high-risk-bash-warn.
 # No comment keys inside the JSON: the CLI rejects unknown keys and then skips the WHOLE file (2026-10-24).
 cat > "$TARGET" <<JSON
 {
   "permissions": {
-    "deny": [ "Workflow" ]
+    "deny": [ "Workflow", "mcp__github__merge_pull_request", "mcp__server-ssh__sftp_write", "mcp__server-ssh__sftp_rm", "mcp__server-ssh__sftp_mv", "mcp__server-ssh__sftp_mkdir" ]
   },
   "hooks": {
     "UserPromptSubmit": [

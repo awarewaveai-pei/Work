@@ -63,6 +63,30 @@
 - BUGHUNT_DONE: scope=agency-os,scripts,.claude,runbooks | grep=runtime-eol-LATEST | hits=5（讀它的只有 check-smoke-tests.ps1 的 catch 分支，只讀 .red；其餘為產生器、合約檔頭、runbook、WORKLOG）
 
 **[避免再發生]** 合約檔頭寫明非 PowerShell 產生器的義務；runtime-eol 測試守合約三欄。
+## 2026-12-04（續39）E1 工具重疊：MCP 副作用工具 deny 或送進閘（github、work-global、Desktop Commander、server-ssh）
+
+**[任務]** 監工台「系統自我維護」卡 E1。盤點 `agency-os/handoffs/2026-12-04-harness-self-maintenance/progress-tools.md`；監工定不變量：改檔／merge／部署必走 hooks 看得到的路，MCP 能做同樣事就 deny 或讓閘看到。
+
+**[根因]** hooks 只掛 Bash 與 Write/Edit（`hooks/rules.manifest.json` PreToolUse）；同功能 MCP 全繞過：github MCP `merge_pull_request` 繞過 deny `Bash(gh pr merge *)`（逐字稿唯一一次 github MCP 呼叫就是 merge，2026-11-24），`push_files` 可直推 Work main；Desktop Commander `start_process` 188 次／2 session、work-global 寫檔繞過 git-log／verify 閘；server-ssh `ssh_exec`／`sftp_*` 繞過 `high-risk-bash-warn.js` 與 `safe-infra-patch.sh`。
+
+**[已修改]**
+- `mcp/claude-userlevel/settings.template.json` deny：github `merge_pull_request`；server-ssh `sftp_write/rm/mv/mkdir`；work-global 6 個寫入類；Desktop_Commander 10 個寫入／執行類（名稱取自實際工具清單＋逐字稿＋critic 對照 extension manifest）；讀取類保留。`scripts/wire-remote-hooks.sh` 遠端 deny 同步 github merge＋sftp 寫入。
+- 新規則 `hooks/rules/github-mcp-write-guard.js`（matcher `^mcp__github__`）：`push_files`／`create_or_update_file`／`create_branch`／`update_pull_request_branch` 對 repo `Work`（大小寫不分；缺 repo 視同）BLOCK；客戶 repo 放行（site-builder 用）。
+- `^mcp__server-ssh__ssh_exec$` → `dangerous-bash`＋`high-risk-bash-warn`；ssh_exec 的 command 視為 prod 遠端命令。`high-risk-bash-warn.js` 的重啟類動詞改為只看 command position（`runsMutatingVerb`，同 `executesDeployScript` 不變量），補 `docker restart/stop/rm/kill`、`compose up --force-recreate`、`systemctl reload/kill`、`poweroff/halt`；`last reboot`、`cat reboot-required.pkgs`、`grep "systemctl restart"` 這類唯讀放行（原本子字串比對會擋 /ks-aw-01-reboot 自己的檢查步驟）。
+- 刪 `.claude/commands/browser-test.md`＋Codex wrapper（skill 留）；index、`TOOL_TRIGGER_MAP.md` 去該列，`:138` 補內建瀏覽器分工，`gen-trigger-index.mjs --write`；`playwright.md`／其 wrapper、`tool-expert.md` 表格同步。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=bash scripts/test-hooks.sh（33＋419 全綠；新測試：ssh_exec 擋部署／重啟／docker restart／force-recreate／rm -rf、放行 uptime／last reboot／cat pkgs／grep；Bash ssh 同；github 4 寫入工具對 Work 擋、客戶 repo 放行；codex host 同擋；deny 清單本地＋遠端）| exit=0 | ms=97968
+- 突變：拔 ssh_exec 分流 → fail 1；github guard 改恆放行 → fail 1；verb 改回子字串 → fail 2；還原全綠。`verify-asset-parity.mjs`、`verify-governance-pointers.mjs` 綠。
+- REVIEW_DONE: critic=Quick | verdict=warn | findings=0c/3m/3n（M1 sftp、M2 github 直推、M3 唯讀被擋、n1 漏網重啟動詞、n2 /browser-test 殘留、n3 盤點檔未入 git：全數本 commit 修掉）
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,.agents,mcp,tests | grep=browser-test.md|source-command-browser-test|merge_pull_request|ssh_exec|sftp_write|PROD_MUTATING_VERB_RE | hits=35
+
+**[剩餘風險]**
+- 要等操作者 `scripts/sync-claude-userlevel.ps1 -Mode merge` 才生效於 live settings；未 sync。
+- `%APPDATA%\Claude\claude_desktop_config.json`（repo 外）仍帶 work-global、github、airtable、replicate、wordpress，需操作者手刪；Desktop Commander 擴充需在 app 介面停用。
+- ssh_exec 不知道連線主機，一律視為 prod；連非 prod 主機做重啟需 ACK（command 首行 `# CONFIRMED-HIGH-RISK:`）。
+
+**[rollback]** `git revert` 本 commit；live settings 未變。
 ## 2026-12-04（續32）E2：監工台卡標 done 要附跑過的檢查指令
 
 **[任務]** done 原本只要附 commit，由 agent 自己標。改成新標 done 的卡必須有 `verify`。

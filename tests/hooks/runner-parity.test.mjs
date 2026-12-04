@@ -68,6 +68,42 @@ test('parity: scheduled-task mutation and SystemGuard registrar → BLOCK; ACK �
   assert.equal(acknowledged.status, 0);
 });
 
+// server-ssh ssh_exec carries the remote command in tool_input.command; the host (ks-aw-01) is on the connection.
+test('parity: server-ssh ssh_exec deploy/restart → BLOCK; read-only → pass; ACK → pass', () => {
+  const exec = (command, sid) => run('PreToolUse', { session_id: freshSid(sid), tool_name: 'mcp__server-ssh__ssh_exec', tool_input: { connectionId: 'c1', command } });
+  for (const command of [
+    'cd /root/lobster-phase1 && bash scripts/sg-deploy.sh next-admin',
+    'systemctl restart nginx',
+    'docker compose down',
+    'reboot',
+    'sudo docker restart lobster-next-admin',
+    'cd /root/lobster-phase1 && docker compose up -d --force-recreate next-admin',
+    'sudo systemctl reload nginx',
+  ]) {
+    const blocked = exec(command, 'sshx');
+    assert.equal(blocked.status, 2, `should block: ${command}`);
+    assert.match(blocked.stderr, /HIGH-RISK OPERATION BLOCKED/);
+  }
+  // Reads that only MENTION a verb pass -- /ks-aw-01-reboot pre/post-flight steps (ks-aw-01-reboot.md).
+  for (const command of ['uptime', 'tail -n 50 /var/log/sg-deploy-drift.log', 'docker ps',
+    'cat /var/run/reboot-required.pkgs', 'last reboot | head', 'grep -c "systemctl restart" /var/log/syslog']) {
+    assert.equal(exec(command, 'sshx-ok').status, 0, `should pass: ${command}`);
+  }
+  assert.equal(exec('# CONFIRMED-HIGH-RISK: operator go-ahead, rollback = rollback-phase1.sh\nreboot', 'sshx-ack').status, 0);
+  assert.equal(exec('rm -rf /root/lobster-phase1', 'sshx-rm').status, 2, 'dangerous-bash also covers ssh_exec');
+});
+
+test('parity: github MCP writes to this repo → BLOCK; client repo and reads → pass', () => {
+  const gh = (tool_name, tool_input) => run('PreToolUse', { session_id: freshSid('ghw'), tool_name, tool_input });
+  for (const tool of ['mcp__github__push_files', 'mcp__github__create_or_update_file', 'mcp__github__create_branch', 'mcp__github__update_pull_request_branch']) {
+    assert.equal(gh(tool, { owner: 'awarewaveai-pei', repo: 'Work', branch: 'main' }).status, 2, `should block: ${tool} on Work`);
+    assert.equal(gh(tool, { owner: 'awarewaveai-pei', repo: 'work', branch: 'main' }).status, 2, `case-insensitive: ${tool}`);
+    assert.equal(gh(tool, { owner: 'awarewaveai', repo: 'client-acme-site', branch: 'main' }).status, 0, `client repo passes: ${tool}`);
+  }
+  assert.equal(gh('mcp__github__push_files', { owner: 'awarewaveai-pei', branch: 'main' }).status, 2, 'missing repo is treated as protected');
+  assert.equal(gh('mcp__github__get_file_contents', { owner: 'awarewaveai-pei', repo: 'Work', path: 'README.md' }).status, 0);
+});
+
 test('parity: ACK first line → pass', () => {
   const r = run('PreToolUse', { session_id: freshSid('p'), tool_name: 'Bash', tool_input: { command: '# CONFIRMED-HIGH-RISK: t\ndocker compose down' } });
   assert.equal(r.status, 0);
@@ -579,6 +615,13 @@ test('P4-1c: ssh to the LIVE host ks-aw-01 (145.239.195.47, -p 58122, ubuntu+sud
   assert.equal(byName.status, 2, 'ssh-config alias ks-aw-01 must BLOCK too');
   const ro = run('PreToolUse', { session_id: freshSid('p4c'), tool_name: 'Bash', tool_input: { command: "ssh -p 58122 ubuntu@145.239.195.47 'docker ps'" } });
   assert.equal(ro.status, 0, 'read-only ssh to the live host must pass');
+});
+
+test('P4-1c: ssh prod read that mentions a verb → pass; restart in command position → BLOCK', () => {
+  const r = (command) => run('PreToolUse', { session_id: freshSid('p4m'), tool_name: 'Bash', tool_input: { command } });
+  assert.equal(r('ssh -p 58122 root@145.239.195.47 "last reboot | head"').status, 0);
+  assert.equal(r('ssh -p 58122 root@145.239.195.47 "cat /var/run/reboot-required.pkgs"').status, 0);
+  assert.equal(r('ssh -p 58122 root@145.239.195.47 "docker restart lobster-next-admin"').status, 2);
 });
 
 test('P4-1b: ssh prod systemctl restart → BLOCK; non-prod IP → pass', () => {

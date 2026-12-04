@@ -1,6 +1,6 @@
 ---
 name: playwright
-description: Headless Playwright automation: post-deploy smoke, full QA flows, per-client site verification, and delivery screenshots. Complementary to /browser-test, which drives real Chrome.
+description: Headless Playwright automation: post-deploy smoke, full QA flows, per-client site verification, and delivery screenshots. Complementary to the browser-test skill, which drives real Chrome.
 argument-hint: [smoke|qa|client <slug>|screenshot <url>]
 ---
 

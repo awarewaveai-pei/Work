@@ -10,7 +10,6 @@
 // ssh in LOCAL command position (line start or after a chain operator /
 // then / do, past sudo/nohup/exec/command/time/timeout N), then a prod host.
 const PROD_SSH_LINE_RE = /(?:^|&&|\|\||;|\||\(|\bthen\b|\bdo\b)\s*(?:(?:sudo|nohup|exec|command|time)\s+(?:-\S+\s+)*|timeout\s+(?:-\S+\s+)*\S+\s+)*ssh\b[^\n]*?(?:145\.239\.195\.47|ks-aw-01|5\.223\.93\.113|204\.168\.175\.41)/im;
-const PROD_MUTATING_VERB_RE = /systemctl\s+(?:restart|stop)|docker[\s-]+compose\s+(?:down|stop|restart)|\breboot\b|\bshutdown\b/i;
 const DEPLOY_SCRIPT_RE = /^(?:sg-deploy|rollback-phase1|auto-deploy-next-admin|install-host-schedules)(?:\.sh)?$/;
 const SCHEDULED_TASK_MUTATION_RE = /\b(?:Register|Unregister|Start|Stop|Enable|Disable)-ScheduledTask\b|\bschtasks(?:\.exe)?\s+\/(?:create|run|delete|change)\b|\b(?:REGISTER_SYSTEM_GUARD_TASKS|realtest-reg)\.ps1\b/i;
 // Words that run their operand as a command -> their options that take an argument.
@@ -98,6 +97,51 @@ function executesDeployScript(remote) {
     }, { hit: false, upstream: false }).hit);
 }
 
+// True when the remote command text RUNS a restart/stop/reboot verb. Same
+// command-position invariant as executesDeployScript: the verb counts only as
+// the command word (after the same wrappers/options/keywords), so reads that
+// merely mention it -- `last reboot`, `cat /var/run/reboot-required.pkgs`,
+// `grep "systemctl restart" syslog` -- pass (they blocked /ks-aw-01-reboot's own
+// pre-flight once ssh_exec was gated; critic 2026-12-04 M3).
+function headRunsMutatingVerb(words) {
+  const [w0, w1 = '', w2 = ''] = words.map((w) => baseName(w).toLowerCase());
+  if (['reboot', 'shutdown', 'poweroff', 'halt'].includes(w0)) return true;
+  if (w0 === 'systemctl') return ['restart', 'stop', 'reload', 'kill', 'reboot', 'poweroff', 'halt'].includes(w1);
+  if (w0 === 'docker-compose' || (w0 === 'docker' && w1 === 'compose')) {
+    const sub = w0 === 'docker' ? w2 : w1;
+    return ['down', 'stop', 'restart', 'rm', 'kill'].includes(sub) || (sub === 'up' && words.includes('--force-recreate'));
+  }
+  if (w0 === 'docker') return ['restart', 'stop', 'rm', 'kill'].includes(w1);
+  return false;
+}
+
+function runsMutatingVerb(remote) {
+  const flat = String(remote).replace(/["']/g, ' ');
+  return flat.split(/&&|\|\||;|\n|\$\(|`|[(){}|]/).some((seg, segIdx) => {
+    const toks = seg.trim().split(/\s+/).filter(Boolean);
+    let i = 0;
+    if (segIdx === 0) { // ssh options between host and remote command
+      while (i < toks.length && toks[i].startsWith('-')) i += SSH_ARG_OPTS.includes(toks[i]) ? 2 : 1;
+    }
+    let argOpts = [];
+    while (i < toks.length) {
+      const t = toks[i];
+      const w = baseName(t);
+      if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(t) || SHELL_KEYWORDS.includes(t)) i += 1;
+      else if (t.startsWith('-')) i += argOpts.includes(t) ? 2 : 1;
+      else if (w === 'su') {
+        const c = toks.findIndex((x, j) => j > i && SU_CMD_OPTS.includes(x));
+        if (c < 0) return false;
+        argOpts = []; i = c + 1;
+      }
+      else if (Object.prototype.hasOwnProperty.call(EXEC_WRAPPERS, w)) { argOpts = EXEC_WRAPPERS[w]; i += 1; }
+      else if (argOpts === EXEC_WRAPPERS.timeout && /^\d+(?:\.\d+)?[smhd]?$/.test(t)) i += 1;
+      else return headRunsMutatingVerb(toks.slice(i));
+    }
+    return false;
+  });
+}
+
 const HIGH_RISK_PATTERNS = [
   {
     re: SCHEDULED_TASK_MUTATION_RE,
@@ -121,7 +165,7 @@ const HIGH_RISK_PATTERNS = [
     // ssh passes: the script names count only in command position
     // (executesDeployScript) -- a substring match blocked `tail
     // sg-deploy-drift.log` / `grep .. auto-deploy-next-admin.sh` (2026-09-23).
-    // The restart/shutdown verbs are still substring matches after the host.
+    // The restart/shutdown verbs likewise count only in command position (runsMutatingVerb).
     // Retired IPs kept in PROD_SSH_LINE_RE (unreachable, harmless).
     test: (text) => {
       // Whole text, every prod-ssh occurrence: the remote command runs to the
@@ -131,13 +175,24 @@ const HIGH_RISK_PATTERNS = [
       let host;
       while ((host = re.exec(text)) !== null) {
         const remote = text.slice(host.index + host[0].length);
-        if (PROD_MUTATING_VERB_RE.test(remote) || executesDeployScript(remote)) return true;
+        if (runsMutatingVerb(remote) || executesDeployScript(remote)) return true;
       }
       return false;
     },
     label: 'remote deploy/restart on production VPS — deploy flow first: /check-drift → /verify → tsc (if .ts changed) → operator go-ahead (TOOL_TRIGGER_MAP.md 部署流程觸發)',
   },
 ];
+
+// server-ssh MCP ssh_exec (rules.manifest.json routes it here; it cannot be denied --
+// trigger-deploy-agent needs it): its `command` is ALREADY the remote command and
+// the host sits on the connection, invisible here. ks-aw-01 is the only host, so
+// it is treated as production and gets the same remote verb/deploy-script test
+// the `ssh <prod>` pattern applies to the text after the host.
+const SSH_EXEC_TOOL_RE = /^mcp__server-ssh__ssh_exec$/;
+const SSH_EXEC_PATTERN = {
+  test: (text) => runsMutatingVerb(text) || executesDeployScript(text),
+  label: 'deploy/restart sent through server-ssh ssh_exec (host = production) — deploy flow first: /check-drift → /verify → operator go-ahead (TOOL_TRIGGER_MAP.md 部署流程觸發)',
+};
 
 function isLeadingAck(cmd) {
   const firstNonBlank = cmd.split('\n').find((l) => l.trim().length > 0) || '';
@@ -149,7 +204,8 @@ module.exports = {
     if (!ctx.command) return null;
     if (isLeadingAck(ctx.command)) return null;
 
-    const matched = HIGH_RISK_PATTERNS.filter((p) => (p.test ? p.test(ctx.commandExpanded) : p.re.test(ctx.commandExpanded)));
+    const patterns = SSH_EXEC_TOOL_RE.test(ctx.toolName || '') ? [...HIGH_RISK_PATTERNS, SSH_EXEC_PATTERN] : HIGH_RISK_PATTERNS;
+    const matched = patterns.filter((p) => (p.test ? p.test(ctx.commandExpanded) : p.re.test(ctx.commandExpanded)));
     if (!matched.length) return null;
 
     return {

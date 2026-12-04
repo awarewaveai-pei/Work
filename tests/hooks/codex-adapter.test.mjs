@@ -108,6 +108,12 @@ test('codex host: unmarked prod deploy over SSH is BLOCKED (high-risk-bash-warn)
   if (r.stdout.trim()) JSON.parse(r.stdout);
 });
 
+// Codex keeps MCP tool names as-is (codex-adapter.js), so the ssh_exec and github write gates must fire there too.
+test('codex host: server-ssh ssh_exec reboot and github MCP push to this repo are BLOCKED', () => {
+  assertDenied(codex('PreToolUse', { session_id: freshSid('cx'), tool_name: 'mcp__server-ssh__ssh_exec', tool_input: { connectionId: 'c', command: 'sudo reboot' } }));
+  assertDenied(codex('PreToolUse', { session_id: freshSid('cx'), tool_name: 'mcp__github__push_files', tool_input: { owner: 'awarewaveai-pei', repo: 'Work', branch: 'main', files: [] } }));
+});
+
 test('codex host: exec_command alias reaches the same Bash gates', () => {
   const r = codex('PreToolUse', { session_id: freshSid('cx'), tool_name: 'exec_command', tool_input: { cmd: 'rm -rf /tmp/x' } });
   assertDenied(r);

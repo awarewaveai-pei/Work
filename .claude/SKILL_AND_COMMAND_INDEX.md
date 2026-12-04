@@ -87,7 +87,6 @@
 
 | 指令 | 描述 | 路徑 |
 |---|---|---|
-| `/browser-test` | Chrome MCP 真瀏覽器 e2e 測試入口。 | [commands/browser-test.md](commands/browser-test.md) |
 | `/provision-client` | 一鍵租主機（供應商依客戶而定，勿預設 Hetzner）+ day-1 硬化 + DNS。 | [commands/provision-client.md](commands/provision-client.md) |
 | `/wp-bridge-release` | wp-bridge 外掛發版（release repo tag → GitHub Release zip）。 | [commands/wp-bridge-release.md](commands/wp-bridge-release.md) |
 | `/wp-redirect` | WordPress 301/302 轉址（Rank Math）。 | [commands/wp-redirect.md](commands/wp-redirect.md) |

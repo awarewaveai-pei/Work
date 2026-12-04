@@ -29,6 +29,22 @@ test('settings.template.json denies the Workflow tool', () => {
   assert.ok(deny.includes('Workflow'), 'permissions.deny must contain the bare tool name "Workflow"');
 });
 
+// Side effects must take a path the hooks see (progress-tools.md, card E1): an MCP tool that merges, writes files or
+// runs processes outside Bash/Edit is denied; its read tools stay usable.
+test('settings.template.json denies MCP side-effect tools that bypass the Bash/Edit gates, not their read tools', () => {
+  const deny = JSON.parse(fs.readFileSync(TEMPLATE, 'utf8')).permissions.deny;
+  for (const tool of ['mcp__github__merge_pull_request', 'mcp__work-global__write_file', 'mcp__work-global__edit_file',
+    'mcp__work-global__move_file', 'mcp__Desktop_Commander__write_file', 'mcp__Desktop_Commander__edit_block',
+    'mcp__Desktop_Commander__start_process', 'mcp__Desktop_Commander__interact_with_process',
+    'mcp__server-ssh__sftp_write', 'mcp__server-ssh__sftp_rm', 'mcp__server-ssh__sftp_mv', 'mcp__server-ssh__sftp_mkdir']) {
+    assert.ok(deny.includes(tool), `permissions.deny must contain ${tool}`);
+  }
+  for (const tool of ['mcp__work-global__read_text_file', 'mcp__Desktop_Commander__read_file', 'mcp__server-ssh__ssh_exec',
+    'mcp__server-ssh__sftp_read', 'mcp__github__push_files']) {
+    assert.ok(!deny.includes(tool), `${tool} must stay usable`);
+  }
+});
+
 test('wire-remote-hooks.sh generates a settings.local.json that denies Workflow', (t) => {
   if (process.platform === 'win32' && !spawnSync('bash', ['--version']).stdout) {
     t.skip('bash not available');
@@ -45,6 +61,10 @@ test('wire-remote-hooks.sh generates a settings.local.json that denies Workflow'
   const out = JSON.parse(fs.readFileSync(path.join(tmp, '.claude', 'settings.local.json'), 'utf8'));
   assert.ok(Array.isArray(out?.permissions?.deny), 'generated permissions.deny must be an array');
   assert.ok(out.permissions.deny.includes('Workflow'), 'generated settings must deny "Workflow"');
+  assert.ok(out.permissions.deny.includes('mcp__github__merge_pull_request'), 'generated settings must deny the github MCP merge');
+  for (const t of ['sftp_write', 'sftp_rm', 'sftp_mv', 'sftp_mkdir']) {
+    assert.ok(out.permissions.deny.includes(`mcp__server-ssh__${t}`), `generated settings must deny mcp__server-ssh__${t}`);
+  }
   assert.ok(out.hooks?.PreToolUse, 'hook wiring must survive the permissions addition');
   assert.deepEqual(underscoreKeys(out), [], 'generated settings must carry no comment keys');
   fs.rmSync(tmp, { recursive: true, force: true });

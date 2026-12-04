@@ -24,6 +24,19 @@
         ]
       },
       {
+        "matcher": "^mcp__github__",
+        "rules": [
+          "github-mcp-write-guard"
+        ]
+      },
+      {
+        "matcher": "^mcp__server-ssh__ssh_exec$",
+        "rules": [
+          "dangerous-bash",
+          "high-risk-bash-warn"
+        ]
+      },
+      {
         "matcher": "^Agent$",
         "rules": [
           "subagent-budget",

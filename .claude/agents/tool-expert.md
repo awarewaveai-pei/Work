@@ -107,8 +107,8 @@ MCP tools appear as **deferred tools** — you must fetch their schemas before c
 
 | Server prefix | Purpose | Key tools |
 |---------------|---------|-----------|
-| `mcp__server-ssh__` | SSH to the production host ks-aw-01 | `ssh_connect`, `ssh_exec`, `ssh_disconnect`, `sftp_read`, `sftp_write` |
-| `mcp__github__` | GitHub operations | `create_repository`, `push_files`, `create_pull_request`, `get_file_contents`, `search_code` |
+| `mcp__server-ssh__` | SSH to the production host ks-aw-01 | `ssh_connect`, `ssh_exec`, `ssh_disconnect`, `sftp_read` (sftp writes denied; ssh_exec passes the high-risk gate) |
+| `mcp__github__` | GitHub operations (merge denied; writes to this repo blocked -- use git) | `create_repository`, `push_files` (client repos only), `create_pull_request`, `get_file_contents`, `search_code` |
 | `mcp__airtable__` | Airtable data | `list_records`, `create_record`, `update_record`, `search_records` |
 | ~~`mcp__canva__`~~ | Canva design | **Not available** — `enabled: false` in `mcp/registry.template.json`, so `sync-mcp-config.ps1` never emits it into `.mcp.json`. Same for `supabase` and `wordpress`. |
 | `mcp__posthog__` | PostHog analytics | `exec` — one command tool; its `command` parameter description carries the syntax. There is no `authenticate` tool. |

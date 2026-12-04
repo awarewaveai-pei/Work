@@ -31,3 +31,6 @@
 - **A（建議，最小爆炸半徑）**：不合併 next-admin 4 檔；把現有 (a)/(a') 守衛範圍補上 COS、ziwei、codex-oracle.ps1、script_forge_video.jsx；next-admin 7 處散落改 import 既有集中檔（約 8 檔）。不變量＝「每個 id 登記＋產品內只准集中檔寫字面值」。
 - **B（卡片原意）**：拆 6 張子卡，每產品 1 張（next-admin 先合併成 `lib/ai/model-ids.ts`），各自加 lint 式測試。約 30+ 檔。
 - 另案：刪 `__pycache__/*.pyc`；`agency-os/docs/video_generator` 是否仍在用要先問。
+
+## 收尾（2026-12-04）
+- 監工選 A；已上 main（commit 032b08d4f 守衛＋7 處改 import；fdec4f995 banner 改用自己的功能預設 `TEXT_FEATURE_DEFAULTS.bannerCopy/bannerDesign`）。B 未做；pyc 與 video_generator 仍為另案。
