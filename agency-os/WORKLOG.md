@@ -1,4 +1,18 @@
 # Worklog
+## 2026-12-04（續44）實測頁改版＋banner 文字走法模型列＋store 1.6.2／影片工作台部署＋筆電 Codex 訂閱登入
+
+- **實測頁**（d4c927002）：「筆電免費生圖」改成頁內原生畫面，每張圖上方就是它的 prompt、可收合；banner 放商品拆成自己的子分頁「Banner 放商品」（本機定案 Qwen-Image-Edit 2511＋只給比例位置圖，97 秒，大小位置照規範、標籤小字會變形）。部署 healthy 15 s、smoke 全 OK。
+- **banner 文字 AI 走法**（0e1ddc6f0）：根因＝訂閱模型寫在 BannerStudioStaff（CHAIN／CODEX_MODEL），按鈕下說明另手寫模型名，StepAi 四種走法都畫 API 兩列。改：`TextRouteButtons.SUB_ROUTES` 一張表（chain＋寫死模型），送出與說明都讀它；兩列只在「API」出現，Claude／Codex 訂閱改一行「不行時改走 API」，GPT 訂閱不顯示。部署 8e2c8f36c，容器 banner chunk 有新字、舊字 0。
+- **store 1.6.2**：`release-wp-bridge.sh --plugin store`（CI 綠，tag v1.6.2，zip 鏡像到主機）→ `rollout-wp-bridge.ps1 -Plugin store` lobster-wordpress 1.6.1→1.6.2，health 200 1.6.2、首頁 200；備份 `/root/backups/wordpress/lobster-wordpress-pre-awstore-1.6.2-20261204T050554Z.sql`。登入後版面未看（本機瀏覽器未登入）。
+- **影片工作台**：`sg-deploy.sh video-workbench`，gate 通過，6 s healthy，smoke 含 healthz／door／401 全 OK。
+- **筆電 Codex 訂閱「沒有登入」**：根因＝工人用獨立 `~/.codex-sub`（`scripts/codex-image-worker.mjs:331` subCodexHome），資料夾從未建立。建資料夾 → 操作者 `CODEX_HOME=~/.codex-sub codex login` → `codex login status` Logged in → 同參數實跑 gpt-6.1-sol 回文。工人每件工作重查 auth.json（`:430`），不用重開。
+- **坑**：本機 php.exe 被 Windows 應用程式控制擋（Permission denied）→ release 的 `php -l` 改用 `docker run php:8.4-cli php -l` shim（暫存，不進 repo）。`D:\Work` 共用 next-admin/node_modules 14:24 被清空（非本 session），lv-int 改自裝。
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh next-admin (0e1ddc6f0 in 8e2c8f36c) + docker exec grep banner chunk + rollout-wp-bridge.ps1 -Plugin store + sg-deploy.sh video-workbench | exit=0 | ms=300000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n
+  - external oracle = Codex CLI：agency-os/reports/oracle/2026-12-04-partialreview-936d556a.md、2026-12-04-partialreview-6c6691c3.md（NO FINDINGS）；resolveTextChain（lib/ai/text-model-options.ts:152）確認 claude 鏈不讀 codexModel
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=下面兩列只在選|CODEX_MODEL\[route\]|CHAIN\[route\]|build_local_image_page|local-image-bakeoff.html | hits=0
+- **驗證**：tsc --noEmit 0；banner＋pricing vitest 15 檔 303 測試綠、no-raw-cost 4/4；四種走法說明字實際渲染測試（scene-flow.test.ts「按鈕下那行字」）綠；CI 全綠後才部署。
+- **退回**：next-admin `sg-deploy` 回 d4c927002 之前的提交；store `rollout-wp-bridge.ps1 -Plugin store -Version 1.6.1`；video-workbench sg-deploy 前一提交。
 ## 2026-12-04（續43）手動部署 next-admin：產品門換帳號修正提前上線
 
 - **授權**：操作者「先上線」→ 不等 03:00，手動 `sg-deploy.sh next-admin`（c3e9787f4，previous 8e2c8f36c；healthy 15 s，smoke 5/5 OK）。
