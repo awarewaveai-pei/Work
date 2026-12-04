@@ -2,7 +2,10 @@ name: weekly code cleanup
 
 # Once a week: delete unused imports in ONE next-admin directory (scripts/weekly-cleanup.mjs, the TypeScript
 # compiler's own detector and fix -- no AI), prove typecheck + tests, open a DRAFT PR. Never merges.
-# Nothing to clean, or a cleanup PR still open = no new PR. Closing a PR unmerged means "leave that directory alone".
+# Nothing to clean, or a cleanup PR still open = no new PR.
+# One record of "leave that directory alone": a cleanup PR closed unmerged (its body names the directory). A person
+# closing it writes that record; so does this job when the gate is green without the cleanup and red with it. Delete
+# the cleanup-dir line from the PR body to let the directory be picked again.
 # A GITHUB_TOKEN push starts no workflow, so the two next-admin gates are dispatched on the branch.
 
 on:
@@ -66,18 +69,33 @@ jobs:
           echo "dir=$(sed -n 's/^dir=//p' /tmp/cleanup.txt)" >> "$GITHUB_OUTPUT"
 
       - name: Typecheck and test
+        id: gate
         if: steps.clean.outputs.dir != ''
-        working-directory: ${{ env.APP }}
         env:
           NODE_OPTIONS: --max-old-space-size=6144 # tsc runs out of the default heap (next-admin-typecheck.yml)
         run: |
-          npm run typecheck
-          npm test
+          set -euo pipefail
+          failed=""
+          gate() {
+            (cd "$APP" && npm run typecheck) || { failed="型別檢查"; return 1; }
+            (cd "$APP" && npm test) || { failed="測試"; return 1; }
+          }
+          if gate; then echo "broke=" >> "$GITHUB_OUTPUT"; exit 0; fi
+          broke="$failed"
+          # blame the directory only if the same gate is green without the change; a red main records nothing
+          mapfile -t files < <(sed -n 's/^file=//p' /tmp/cleanup.txt)
+          git --literal-pathspecs diff --binary -- "${files[@]}" > /tmp/cleanup.patch
+          git --literal-pathspecs checkout -q -- "${files[@]}"
+          if ! gate; then echo "::error::${failed}不加清理也失敗，不記錄任何資料夾"; exit 1; fi
+          git apply /tmp/cleanup.patch
+          echo "broke=清理後${broke}失敗" >> "$GITHUB_OUTPUT"
 
-      - name: Open a draft PR
+      - name: Open a draft PR (closed at once when the cleanup broke the gate)
+        id: pr
         if: steps.clean.outputs.dir != ''
         env:
           DIR: ${{ steps.clean.outputs.dir }}
+          BROKE: ${{ steps.gate.outputs.broke }}
         run: |
           set -euo pipefail
           branch="$PREFIX$GITHUB_RUN_ID"
@@ -89,13 +107,39 @@ jobs:
           git commit -q -m "chore(cleanup): remove unused imports (weekly bot)" -m "System: harness-self-maintenance"
           git push -q origin "$branch"
           {
-            echo "每週自動清理：刪掉沒用到的 import（TypeScript 編譯器偵測與修法，沒有用 AI）。型別檢查與測試在開 PR 前已通過。"
-            echo "不會自動合併。不想清這個資料夾就直接關閉本 PR，之後不再挑它。合併後 next-admin 當晚自動部署。"
+            echo "每週自動清理：刪掉沒用到的 import（TypeScript 編譯器偵測與修法，沒有用 AI）。"
+            if [ -n "$BROKE" ]; then
+              echo "本 PR 是紀錄，已自動關閉：$BROKE（不加清理時是綠的）。之後不再挑這個資料夾；要重試就刪掉下面的 cleanup-dir 行。"
+              echo "執行紀錄：$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+              echo "cleanup-reason: $BROKE"
+            else
+              echo "型別檢查與測試在開 PR 前已通過。不會自動合併。不想清這個資料夾就直接關閉本 PR，之後不再挑它。合併後 next-admin 當晚自動部署。"
+            fi
             echo
             sed -n 's/^file=/- /p' /tmp/cleanup.txt
             echo
             echo "cleanup-dir: $DIR"
           } > /tmp/body.md
           gh pr create --draft --base main --head "$branch" --title "每週清理：沒用到的 import" --body-file /tmp/body.md
+          if [ -n "$BROKE" ]; then
+            gh pr close "$branch"
+            exit 0
+          fi
           gh workflow run next-admin-test.yml --ref "$branch"
           gh workflow run next-admin-typecheck.yml --ref "$branch"
+
+      - name: Summarize skipped directories
+        if: always() && steps.prs.outcome == 'success'
+        env:
+          DIR: ${{ steps.clean.outputs.dir }}
+          BROKE: ${{ steps.gate.outputs.broke }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### 略過的資料夾"
+            if [ -n "$BROKE" ]; then echo "- $DIR — $BROKE（本次新增）"; fi
+            jq -r '.[] | select((.headRefName | startswith(env.PREFIX)) and .state == "CLOSED")
+              | (.body | capture("cleanup-dir: (?<d>[^\r\n]+)").d) as $d
+              | ((.body | capture("cleanup-reason: (?<r>[^\r\n]+)").r) // "PR 被關閉未合併") as $r
+              | "- \($d) — \($r)"' /tmp/prs.json
+          } >> "$GITHUB_STEP_SUMMARY"

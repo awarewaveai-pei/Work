@@ -29,6 +29,15 @@
 - ORACLE_WAIVED: 只動文件與資料搬移，沒有程式改動
 
 **[避免再發生]** TASKS.md 只放待辦。寫法規則改在 `TASKS_FORMAT.md`；`file_caps_tasks` 超過 500 行會亮紅。
+## 2026-12-04（續38）— 卡 E3 補修：清完測試紅的資料夾記下來並略過
+
+- 缺口：某資料夾清完 gate 紅，workflow 每週重挑同一個並失敗。
+- 修法：gate 紅 → 拿掉清理再跑同一 gate；仍紅＝main 本來就紅，job 失敗、不記錄；轉綠＝清理造成，開清理 PR 後立即關閉（與人工關閉同一紀錄：已關閉未合併、內文 `cleanup-dir:`，另加 `cleanup-reason:`），不派 CI。run summary 列全部略過的資料夾與原因。監工決定：bot 建 `chore/weekly-cleanup-*` 分支允許。
+- [驗證結果] 假 npm／gh 在暫存 repo 跑 workflow 原文兩步：green → `pr create`＋兩次 `workflow run`；broke → `pr create`＋`pr close`、內文兩行紀錄；mainred → exit 1、改動已拿掉、沒呼叫 gh。摘要 jq 以 `gh --jq` 實跑：沒有原因的紀錄顯示「PR 被關閉未合併」。Codex 唯一 finding（該列會消失）以此實測否定。GitHub 上仍未實跑。
+- 限制：偶發不穩的測試也可能讓資料夾被略過；刪 PR 內文 `cleanup-dir:` 行解除。
+- REALTEST_EVIDENCE: tool=Bash | cmd=bash e3-sim.sh (green / broke / mainred) | exit=0 | ms=20000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,.github,lobster-factory | grep=cleanup-dir | hits=6
 ## 2026-12-04（續36）— 卡 E3：每週自動清一小塊程式碼，開草稿 PR（不用 AI）
 
 - 缺口：現有偵測（文件月巡、repo-hygiene、Dependabot）沒有一個會固定清程式碼；repo-hygiene 兩類需要人判斷，不能自動改。
