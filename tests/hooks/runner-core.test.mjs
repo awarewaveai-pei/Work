@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { runNode, makeTmpHome, HOOKS_DIR } from './helpers.mjs';
+import { runNode, makeTmpHome, freshSid, HOOKS_DIR } from './helpers.mjs';
 
 const RUNNER = path.join(HOOKS_DIR, 'runner.js');
 let FIX; // fixture runner-home
@@ -194,4 +194,21 @@ test('runner: real manifest parses and every referenced rule name is unique per 
       assert.equal(new Set(names).size, names.length, `${ev} has duplicate rule in one group`);
     }
   }
+});
+
+test('rule log records a real block without command content, and an unwritable log never changes the verdict', () => {
+  const payload = { session_id: freshSid('rule-log'), tool_name: 'Bash', tool_input: { command: 'rm -rf / # s3cr3t-marker' } };
+
+  const r = runNode(RUNNER, payload, { args: ['PreToolUse'] });
+  assert.equal(r.status, 2, r.stderr);
+  const dir = path.join(r.home, '.claude', 'rule-log');
+  const log = fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), 'utf8')).join('');
+  assert.match(log, /^\S+Z\tdangerous-bash\tclaude\tblock$/m);
+  assert.doesNotMatch(log, /s3cr3t-marker|rm -rf/);
+
+  const home = makeTmpHome();
+  fs.mkdirSync(path.join(home, '.claude'));
+  fs.writeFileSync(path.join(home, '.claude', 'rule-log'), 'a file where the directory should be');
+  const blocked = runNode(RUNNER, payload, { args: ['PreToolUse'], home });
+  assert.equal(blocked.status, 2, blocked.stderr);
 });

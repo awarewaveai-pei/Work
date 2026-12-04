@@ -58,6 +58,21 @@
 - REALTEST_EVIDENCE: tool=Bash | cmd=powershell -File wr-test.ps1 (check-routine-freshness.ps1 on worktree) | exit=0 | ms=5000
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/0n
 - BUGHUNT_DONE: scope=agency-os,scripts,.claude,runbooks,lobster-factory | grep=check-routine-freshness | hits=18
+## 2026-12-04（續20）C1：hook runner 記錄每條規則每次的結果
+
+**[根因]** 沒有任何紀錄能回答哪條規則擋過、哪條從沒觸發。
+
+**[已修改]** `runner.js`：每次執行後寫 `~/.claude/rule-log/<UTC 日期>.tsv`，每行＝時間、規則名、host、block|warn|allow；不存指令或檔案內容；寫檔失敗只進 fail-open log，判斷不變。crash 的規則不記（已在 fail-open log）。測試 1 條。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=bash scripts/test-hooks.sh；另以暫存 HOME 直接餵 rm -rf 給 runner.js PreToolUse（exit 2，紀錄出現 dangerous-bash claude block） | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n（Codex，agency-os/reports/oracle/2026-12-04-review-97d063a7.md）
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,mcp,tests,lobster-factory | grep=writeRuleLog | hits=僅 runner.js
+
+**[剩餘風險]** 紀錄檔沒有保留期限（每個 Bash 呼叫約 1KB 以上）；統計與清理屬 C2。
+
+**[rollback]** `git revert` 本 commit。
+
 ## 2026-12-04（續19）A7：worktree-reparse-guard 遇到不存在的路徑不再 fail-open
 
 **[根因]** `findReparsePoint` 直接 `lstatSync(target)`，路徑不存在（已刪的目錄、未展開的 `$W`）丟 ENOENT；runner fail-open 並寫 `verify-gate-failures.log`，同一指令後面的 `worktree remove` 段落也跟著沒檢查。
