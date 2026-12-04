@@ -260,6 +260,23 @@
           "cmd": "npx tsc --noEmit"
         }
       ]
+    },
+    {
+      "id": "15-w7-my-account-fixes",
+      "file": "cards/15-w7-my-account-fixes.md",
+      "gate": null,
+      "depends": [],
+      "high_stop": false,
+      "check": [
+        {
+          "cwd": "lobster-factory/infra/hetzner-phase1-core/apps/next-admin",
+          "cmd": "npx vitest run lib/entitlements/__tests__/right-label.test.ts lib/auth/__tests__/awarewave-wp.test.ts"
+        },
+        {
+          "cwd": "lobster-factory/infra/hetzner-phase1-core/apps/next-admin",
+          "cmd": "npx tsc --noEmit"
+        }
+      ]
     }
   ]
 }
