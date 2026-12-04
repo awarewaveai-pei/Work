@@ -13,10 +13,11 @@ import {
   BG_PLACE_RESET, PRESETS, aiBgPromptOf, editShown, groundingOn, narrowedSizes, selectedSizes, withSharedBackground,
   type BgMode, type ProductPos, type State,
 } from "../banner-state";
-import { bannerComposites, bannerMaxRefs, bannerModels, candidatesLabel, generateBgPicture, isFree, modelLabel, modelPrice, sceneSourceOf, styleRefsOf } from "../scene-flow";
+import { bannerComposites, bannerMaxRefs, bannerModels, candidateCalls, candidatesLabel, generateBgPicture, isFree, modelLabel, modelPrice, sceneSourceOf, styleRefsOf } from "../scene-flow";
 import type { StepSlot } from "./order";
 import { SceneCountRow, ScenePicker, type SceneFlowHandle } from "./SceneFlow";
 import { AccordionSection, PresetChips, StepCard, SubHead, type StepCtx } from "./ui";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 // Marketing art-direction presets for the AI background (Tier 3 — commercial moods, not fine-art)
 const MARKETING_STYLE_PRESETS: { label: string; kw: string }[] = [
@@ -76,6 +77,7 @@ const STYLE_GROUPS_ALL = Array.from(new Set(STYLE_CATALOG.map((s) => s.group)));
 const BG_MODE_LABEL: Record<BgMode, string> = { color: "純色", gradient: "漸層", upload: "上傳圖", ai: "AI 生成" };
 
 export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slot: StepSlot; flow: SceneFlowHandle }) {
+  const money = useViewerMoney();
   const canvasHref = useDoorHref(CANVAS_STAFF_HREF);
   // the free models (GPT 訂閱, 筆電) are listed for the operator only; with a product only those that composite it
   // (scene-flow.ts bannerModels)
@@ -195,7 +197,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
           </button>
           {s.productOrig && (
             <button className="btn btn-ghost" style={{ fontSize: 12 }} disabled={s.productRemoving} onClick={removeProductBg}>
-              {s.productRemoving ? "去背中…" : s.productImage !== s.productOrig ? "✓ 已去背" : `一鍵去背（${ntdLabel(removeBgNtd())}）`}
+              {s.productRemoving ? "去背中…" : s.productImage !== s.productOrig ? "✓ 已去背" : `一鍵去背（${money.calls(ntdLabel(removeBgNtd()), [removeBgNtd()])}）`}
             </button>
           )}
           {s.productImage && canvasHref && (
@@ -387,7 +389,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
                   style={{ fontSize: 11, padding: "3px 8px" }}
                   onClick={() => set("aiBgModel", m.value)}>
                   {modelLabel(m.value)}
-                  <span style={{ opacity: 0.45, fontSize: 9, marginLeft: 3 }}>{modelPrice(m.value)}</span>
+                  <span style={{ opacity: 0.45, fontSize: 9, marginLeft: 3 }}>{money.text(modelPrice(m.value))}</span>
                   {/* R4-N: each free model says what it is good / bad at under its name */}
                   {isFree(m.value) && <span data-testid="banner-model-note" style={{ display: "block", opacity: 0.6, fontSize: 9 }}>{m.note}</span>}
                 </button>
@@ -570,7 +572,7 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
             )}
           </div>
 
-          {compositing && <SceneCountRow flow={flow} label={(n) => candidatesLabel(s.aiBgModel, true, n)} />}
+          {compositing && <SceneCountRow flow={flow} label={(n) => money.calls(candidatesLabel(s.aiBgModel, true, n), candidateCalls(s.aiBgModel, true, n))} />}
           <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 4 }}>
             <button
               className="btn btn-primary"
@@ -580,8 +582,8 @@ export default function StepCanvas({ slot, s, set, setS, flow }: StepCtx & { slo
               {s.generating || flow.busy
                 ? "生成中…"
                 : compositing
-                  ? `合成產品到場景：候選 ${flow.count} 張（${candidatesLabel(s.aiBgModel, true, flow.count)}）`
-                  : `${s.bgImage && s.bgMode === "ai" ? "重新生成" : "生成背景"}（${candidatesLabel(s.aiBgModel, false)}）`}
+                  ? `合成產品到場景：候選 ${flow.count} 張（${money.calls(candidatesLabel(s.aiBgModel, true, flow.count), candidateCalls(s.aiBgModel, true, flow.count))}）`
+                  : `${s.bgImage && s.bgMode === "ai" ? "重新生成" : "生成背景"}（${money.calls(candidatesLabel(s.aiBgModel, false), candidateCalls(s.aiBgModel, false))}）`}
             </button>
             {s.bgImage && s.bgMode === "ai" && (
               <span className="form-hint" style={{ color: "var(--badge-green-text)" }}>

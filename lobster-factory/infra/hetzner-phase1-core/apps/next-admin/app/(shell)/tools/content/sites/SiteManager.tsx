@@ -29,7 +29,7 @@ const MKT_PRESETS: Record<string, string[]> = {
 const IMAGE_CHOICES = [
   { value: "",     label: "不指定（用 Studio 預設）" },
   { value: "none", label: "None（不生成）" },
-  ...ARTICLE_IMAGE_SOURCES.map((s) => ({ value: s.value, label: articleImageSourceLabel(s) })),
+  ...ARTICLE_IMAGE_SOURCES.map((s) => ({ value: s.value, label: articleImageSourceLabel(s) })), // shown via money.text where it is rendered
 ];
 
 const LANGUAGES = [{ value: "", label: "不指定" }, ...["Traditional Chinese", "Simplified Chinese", "English", "Japanese", "Korean"].map(l => ({ value: l, label: l }))];

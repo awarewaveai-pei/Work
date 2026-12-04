@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { creditsForCost, creditsForTwd } from "@/lib/entitlements/credit-price";
 import { TWD_RATE } from "@/lib/ai/cost-model";
-import { capFromInput, capShown, viewerBatch, viewerText, viewerTwd } from "../viewer-money";
+import { capFromInput, capShown, viewerBatch, viewerCalls, viewerText, viewerTwd } from "../viewer-money";
 
 describe("viewer money", () => {
   it("staff read the cost as written", () => {
@@ -24,6 +24,13 @@ describe("viewer money", () => {
     const per = 0.057 * TWD_RATE;
     expect(viewerBatch("client", per, 3, (3 * per).toFixed(1))).toBe("18 點");
     expect(viewerBatch("staff", per, 3, (3 * per).toFixed(1))).toBe("NT$5.5");
+  });
+  it("calls of different prices behind one button: credits call by call, never from the rounded label", () => {
+    // 3 pictures at NT$0.096: the label rounds the total to 約 NT$0.3 (1 credit); each picture is charged 1 credit
+    expect(viewerCalls("client", "約 NT$0.3", [0.096, 0.096, 0.096])).toBe("3 點");
+    expect(viewerCalls("client", "約 NT$1.4", [1.2, 0.2])).toBe("5 點"); // a picture + measuring it: 4 + 1
+    expect(viewerCalls("staff", "約 NT$0.3", [0.096, 0.096, 0.096])).toBe("約 NT$0.3");
+    expect(viewerCalls("client", "筆電，0 元", [0])).toBe("筆電，0 元"); // nothing paid: the words stay
   });
   it("a cap typed in credits is stored as cost", () => {
     expect(capShown("client", 10)).toBe(30);

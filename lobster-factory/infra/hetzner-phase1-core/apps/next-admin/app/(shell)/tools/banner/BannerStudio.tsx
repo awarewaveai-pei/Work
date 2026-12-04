@@ -24,6 +24,7 @@ import StepCanvas from "./steps/StepCanvas";
 import StepMarketing from "./steps/StepMarketing";
 import StepStyle from "./steps/StepStyle";
 import StepExport from "./steps/StepExport";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 
 // ---------------------------------------------------------------------------
@@ -68,6 +69,7 @@ function useWide(ref: React.RefObject<HTMLElement | null>): boolean {
 }
 
 export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
+  const money = useViewerMoney();
   const [s, setS]         = useState<State>(INIT);
   // 傳回 (C8.3): decide from the latest render and place the image at once (the dock waits ~2 s for the ack).
   const sRef = useRef(s);
@@ -260,7 +262,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
     <div className="page">
       {s.error && (
         <div className="form-message" style={{ marginBottom: 16, color: "var(--badge-red-text)" }}>
-          ⚠ {s.error}
+          ⚠ {money.text(s.error)}
         </div>
       )}
 

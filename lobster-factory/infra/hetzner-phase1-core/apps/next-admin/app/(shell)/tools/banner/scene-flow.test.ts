@@ -828,7 +828,7 @@ describe("R4-N 筆電本機生圖（操作者 2026-12-03：本機生圖的所有
     expect(imageNtd("laptop-qwen-edit")).toBe(0);
     const canvas = readFileSync(join(__dirname, "steps/StepCanvas.tsx"), "utf8");
     expect(canvas).toContain('{isFree(m.value) && <span data-testid="banner-model-note"');
-    expect(canvas).toContain("{modelPrice(m.value)}");
+    expect(canvas).toContain("{money.text(modelPrice(m.value))}");
   });
   it("R4-N4 筆電改圖模型的商品候選：只送 [比例位置圖] 當底圖（多送商品照會讓商品跑位，實測 63%／54%）、prompt 是「換掉灰底、商品不動」、比例 16:9，只裁成 16:9", async () => {
     for (const model of ["laptop-klein", "laptop-qwen-edit"] as const) {

@@ -16,12 +16,13 @@ import {
   COPY_TONES, PRESETS, applyLayout, groundingOn, leaveSize, mainOf, measureBackground, presetLabel, sanitizeDesign, selectedSizes,
   type BannerStaffApi, type CopyVariant, type PresetKey, type SizePatch, type State,
 } from "../banner-state";
-import { SUBSCRIPTION_MODEL, candidatesLabel, guardOnDrawn, modelGroup, modelLabel, sceneModelOf, sceneSourceOf } from "../scene-flow";
+import { SUBSCRIPTION_MODEL, candidateCalls, candidatesLabel, guardOnDrawn, modelGroup, modelLabel, sceneModelOf, sceneSourceOf } from "../scene-flow";
 import type { BannerTextRoute } from "../banner-state";
 import type { BannerModel as StudioModel } from "../banner-state";
 import type { StepSlot } from "./order";
 import { SceneCountRow, ScenePicker, type SceneFlowHandle } from "./SceneFlow";
 import { StepCard, type StepCtx } from "./ui";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 /** The scene model the clicked 一鍵設計 button draws with, kept on the design so 畫面, 對話調整 and other sizes follow it. */
@@ -35,6 +36,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
   slot: StepSlot; flow: SceneFlowHandle; sRef: MutableRefObject<State>; staff: BannerStaffApi; brand: ReturnType<typeof useBrandKit>;
   saveOrg: string | null; saveOrgRef: MutableRefObject<string | null>;
 }) {
+  const money = useViewerMoney();
   const { canUse, why } = usePaidFeatures();
   const p = PRESETS[s.preset];
   const picked = selectedSizes(s);
@@ -53,7 +55,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
   // operator 2026-11-30 (「先按 GPT 訂閱生圖，再按一鍵設計??」): one click draws -- the paid button on the 畫面 step's paid
   // model (Nano Banana 2 when that is the subscription), the owner's own button on her ChatGPT plan; same inputs, model only
   const sceneModel = sceneModelOf(s.aiBgModel, hasProduct);
-  const sceneLabel = candidatesLabel(sceneModel, hasProduct);
+  const sceneLabel = money.calls(candidatesLabel(sceneModel, hasProduct), candidateCalls(sceneModel, hasProduct));
 
   // ── AI 一鍵設計整張：LLM 回傳一個 State patch（renderer 直接吃 → 幾乎零渲染成本）──
   // the lower button is GPT 訂閱 for everything (operator 2026-11-30: 「文案、設計、場景都用 gpt，所有條件都直接套用上面的
@@ -155,7 +157,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
   // 文字 AI 走法 (operator 2026-11-30: 【API】【Claude 訂閱】【Codex 訂閱】【GPT 訂閱】); the owner starts on GPT 訂閱
   const [route, setRoute] = useState<BannerTextRoute>(() => (staff.subscriptionOwner ? "gpt" : "api"));
   const textPrice = (ntd: number, r: BannerTextRoute = route) =>
-    r === "gpt" ? "GPT 訂閱 0 元" : r === "api" ? ntdLabel(ntd) : `${r === "claude" ? "Claude" : "Codex"} 訂閱 0 元，不行才走 API ${ntdLabel(ntd)}`;
+    money.text(r === "gpt" ? "GPT 訂閱 0 元" : r === "api" ? ntdLabel(ntd) : `${r === "claude" ? "Claude" : "Codex"} 訂閱 0 元，不行才走 API ${ntdLabel(ntd)}`);
   const [designModel, setDesignModel] = useState<BannerAiModel>(DEFAULT_DESIGN_MODEL);
   // C10: the AI button whose answer did not parse and is being asked once more
   const [aiRetrying, setAiRetrying] = useState<"copy" | "design" | null>(null);
@@ -165,7 +167,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
       {BANNER_AI_MODELS.map((mo) => (
         <button key={mo.value} type="button" className={value === mo.value ? "btn btn-primary" : "btn btn-ghost"}
           style={{ fontSize: 11, padding: "2px 7px", lineHeight: 1.3 }} onClick={() => onPick(mo.value)} data-testid={`banner-model-${task}-${mo.value}`}>
-          {mo.label}<span style={{ opacity: 0.75, marginLeft: 4 }}>{ntdLabel(bannerCallNtd(mo.value, task, task === "design" ? selectedSizes(s).length : 1))}</span>
+          {mo.label}<span style={{ opacity: 0.75, marginLeft: 4 }}>{money.text(ntdLabel(bannerCallNtd(mo.value, task, task === "design" ? selectedSizes(s).length : 1)))}</span>
         </button>
       ))}
     </div>
@@ -238,7 +240,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
             const ntd = bannerCallNtd(designModel, "design", picked.length);
             const title = needBrief ?? scenesBlocked ?? why("video.script");
             const small = { margin: 0, fontSize: 11 } as const;
-            const measure = hasProduct ? `；量商品${candidatesLabel(SUBSCRIPTION_MODEL, true).split("量商品")[1] ?? ""}` : "";
+            const measure = hasProduct ? money.text(`；量商品${candidatesLabel(SUBSCRIPTION_MODEL, true).split("量商品")[1] ?? ""}`) : "";
             // short button names; what each costs and does is the small note under it (operator 2026-11-30)
             return (<>
               <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -266,10 +268,10 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
         </div>
         {needBrief && <p className="form-hint" style={{ margin: 0, color: "var(--badge-red-text)" }} data-testid="banner-ai-need-brief">{needBrief}。</p>}
         {/* the page's error line is at the top, out of sight from here (operator 2026-11-30: 「按下去 沒有顯示」) */}
-        {s.error && <p className="form-hint" style={{ margin: 0, color: "var(--badge-red-text)" }} data-testid="banner-ai-error">⚠ {s.error}</p>}
+        {s.error && <p className="form-hint" style={{ margin: 0, color: "var(--badge-red-text)" }} data-testid="banner-ai-error">⚠ {money.text(s.error)}</p>}
         {drawsScenes ? (
           <>
-            <SceneCountRow flow={flow} label={(n) => candidatesLabel(sceneModel, hasProduct, n)} />
+            <SceneCountRow flow={flow} label={(n) => money.calls(candidatesLabel(sceneModel, hasProduct, n), candidateCalls(sceneModel, hasProduct, n))} />
             <span className="form-hint" style={{ margin: 0 }}>場景模型：{modelLabel(sceneModel)}（在「畫面」步驟換{hasProduct ? "；有商品圖時用會合成商品的模型" : ""}）</span>
           </>
         ) : (

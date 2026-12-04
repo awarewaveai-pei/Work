@@ -31,7 +31,7 @@ const COPY = {
   codexModels: SUB_CODEX_MODEL_IDS.map((value) => ({ value, label: SUB_TEXT_MODELS[value].label.replace("Codex 訂閱 ", "") })),
   codex: "Codex 訂閱",
   claude: "Claude 訂閱",
-  ok: `可用 · ${SUB_TEXT_COST_LABEL}`,
+  ok: `可用 · ${SUB_TEXT_COST_LABEL}`, // shown via money.text where it is rendered
   offline: { owner: "筆電離線，這一段會跳過", schedule: "主機沒有登入這一家，這一段會跳過" },
   quota: (when: string) => `額度用完，${when} 恢復，這一段會跳過`,
   unreadable: "讀不到訂閱狀態",

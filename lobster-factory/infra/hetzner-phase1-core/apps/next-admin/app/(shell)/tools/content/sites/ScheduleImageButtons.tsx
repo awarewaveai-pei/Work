@@ -12,7 +12,7 @@ import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 const LABEL = "排程文章的圖片來源";
 const OPTIONS = [
-  ...ARTICLE_IMAGE_SOURCES.filter((s) => s.schedule).map((s) => ({ value: s.value, label: articleImageSourceLabel(s) })),
+  ...ARTICLE_IMAGE_SOURCES.filter((s) => s.schedule).map((s) => ({ value: s.value, label: articleImageSourceLabel(s) })), // shown via money.text where it is rendered
   { value: "none", label: "不配圖" },
 ];
 

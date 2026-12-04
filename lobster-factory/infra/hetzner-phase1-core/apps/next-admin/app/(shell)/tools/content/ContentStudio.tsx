@@ -194,7 +194,7 @@ const HOOK_TYPE_LABELS: Record<typeof HOOK_TYPES[number], string> = {
 // K26: this article's image source -- the one list (article-image.ts) with each price, plus no images
 const AI_IMAGE_PROVIDERS: { value: string; label: string; seed: boolean; img2img: boolean }[] = [
   { value: "none", label: "None（不生成）", seed: false, img2img: false },
-  ...ARTICLE_IMAGE_SOURCES.map(src => ({ value: src.value, label: articleImageSourceLabel(src), seed: src.seed, img2img: src.img2img })),
+  ...ARTICLE_IMAGE_SOURCES.map(src => ({ value: src.value, label: articleImageSourceLabel(src), seed: src.seed, img2img: src.img2img })), // shown via money.text where it is rendered
 ];
 
 // Media ratios = flux-schnell aspect_ratio enum values (these are sent through verbatim and actually

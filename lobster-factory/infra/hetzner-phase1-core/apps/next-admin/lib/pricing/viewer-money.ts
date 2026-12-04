@@ -20,6 +20,15 @@ export function viewerBatch(viewer: MoneyViewer, perCallTwd: number, calls: numb
   return viewer === "staff" ? `NT$${staffTotal}` : `${creditsForTwd(perCallTwd) * calls} 點`;
 }
 
+/** Several calls behind one button, each charged on its own (a picture + measuring it, N candidates). Staff read the
+ *  label the screen already built; a customer reads the sum of each call's credits -- never credits worked out from the
+ *  label's rounded total (3 pictures at NT$0.096 are 3 credits, not the 1 that 「約 NT$0.3」 would give). */
+export function viewerCalls(viewer: MoneyViewer, staffText: string, perCallTwd: readonly number[]): string {
+  if (viewer === "staff") return staffText;
+  const paid = perCallTwd.filter((c) => c > 0);
+  return paid.length ? `${paid.reduce((a, c) => a + creditsForTwd(c), 0)} 點` : viewerText(viewer, staffText);
+}
+
 /** A cap the viewer types: staff type NT$ of cost, a customer types credits. Both directions for the input box. */
 export const capShown = (viewer: MoneyViewer, twd: number): number => (viewer === "staff" ? twd : creditsForTwd(twd));
 export const capFromInput = (viewer: MoneyViewer, typed: number): number => (viewer === "staff" ? typed : typed / CREDIT_MARKUP);

@@ -149,6 +149,8 @@ export const otherSizesNtd = (n: number, model: StudioModel, mode: OtherSizesMod
 const priceWords = (model: StudioModel, ntd: number): string => (isFree(model) ? `${freeWord(model)}，0 元` : ntdLabel(ntd));
 export const otherSizesPrice = (n: number, model: StudioModel, mode: OtherSizesMode): string =>
   priceWords(otherSizesModel(model, mode), otherSizesNtd(n, model, mode));
+/** The calls behind 「生成其他 N 個尺寸」, one by one (useViewerMoney calls: a customer is charged per call). */
+export const otherSizesCalls = (n: number, model: StudioModel, mode: OtherSizesMode): number[] => Array(n).fill(imageNtd(otherSizesModel(model, mode)));
 export const otherSizesLabel = (n: number, model: StudioModel, mode: OtherSizesMode): string => `生成其他 ${n} 個尺寸（${otherSizesPrice(n, model, mode)}）`;
 
 /** What the candidates are drawn from. `model` is already the one that runs (compositeModel with a product). */
@@ -186,6 +188,9 @@ export const LOCATE_NTD = locateNtd();
 export const candidateNtd = (model: StudioModel, composited: boolean): number => imageNtd(model) + (composited ? LOCATE_NTD : 0);
 /** The price on a candidate button for `n` pictures: a paid model's NT$, a free one's 「訂閱，0 元」/「筆電，0 元」 (+ the
  *  product measure, which is billed whatever draws the picture). */
+/** The calls behind `n` candidates, one by one: each picture, and each product measure when one is composited. */
+export const candidateCalls = (model: StudioModel, composited: boolean, n = 1): number[] =>
+  [...Array(n).fill(isFree(model) ? 0 : imageNtd(model)), ...(composited ? Array(n).fill(LOCATE_NTD) : [])];
 export const candidatesLabel = (model: StudioModel, composited: boolean, n = 1): string =>
   !isFree(model) ? ntdLabel(n * candidateNtd(model, composited))
     : composited ? `${freeWord(model)}，0 元＋量商品${ntdLabel(n * LOCATE_NTD)}` : `${freeWord(model)}，0 元`;
