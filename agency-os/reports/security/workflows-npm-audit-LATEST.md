@@ -1,6 +1,6 @@
 # Workflows npm audit report
 
-- Generated UTC: 2026-12-04T05:14:10.986Z
+- Generated UTC: 2026-12-04T05:19:27.454Z
 - Path: `lobster-factory/packages/workflows`
 - Total: 7
 - Critical: 0
@@ -31,27 +31,28 @@
 - Shipped dependencies (`npm audit --omit=dev`) high+critical: **0**
 - High/critical advisories with their own CVE: **19** (tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar, tar)
 
-- UNACKNOWLEDGED `tar` GHSA-25mm-r35j-6hgm (advisory 1251052, range `>=7.5.22 <8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-mhqm-9wj8-w7r4 (advisory 1251100, range `<8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-jmj2-9c5q-vw73 (advisory 1251101, range `>=7.5.5 <8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-hqgx-p3r3-2cfg (advisory 1251102, range `<8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-gvrf-jx37-rjv5 (advisory 1251103, range `<8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-6wwr-g865-f46r (advisory 1251104, range `>=7.5.22 <8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-4pf9-5fpx-xmr6 (advisory 1251105, range `>=7.5.5 <8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-3wwj-8j6r-q339 (advisory 1251106, range `>=7.5.5 <8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-98v3-7xjr-fg83 (advisory 1251107, range `>=7.5.22 <8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-wpwg-r92p-fjjh (advisory 1251110, range `<8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-rgjp-p5j7-w36x (advisory 1251111, range `>=7.5.0 <8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-qv2w-fc3h-pm27 (advisory 1251112, range `<8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-mpg7-vg3p-wc3m (advisory 1251114, range `<8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-ffhw-4r4q-5cwv (advisory 1251115, range `<8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-7c32-79xj-j3jp (advisory 1251116, range `<8.0.2`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-72fp-85cc-g945 (advisory 1251117, range `>=7.5.22 <8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-ph3c-p786-j4rp (advisory 1251118, range `>=7.0.0 <7.5.24`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-xm6h-2993-3ch9 (advisory 1251319, range `<8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
-- UNACKNOWLEDGED `tar` GHSA-9hmx-4f52-v64x (advisory 1251320, range `<8.0.0`): fix it, or record a dated acceptance in security-acknowledgements.json.
+Accepted (dated, expiring - not silenced):
+- `tar` GHSA-25mm-r35j-6hgm - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-mhqm-9wj8-w7r4 - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-jmj2-9c5q-vw73 - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-hqgx-p3r3-2cfg - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-gvrf-jx37-rjv5 - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-6wwr-g865-f46r - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-4pf9-5fpx-xmr6 - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-3wwj-8j6r-q339 - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-98v3-7xjr-fg83 - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-wpwg-r92p-fjjh - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-rgjp-p5j7-w36x - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-qv2w-fc3h-pm27 - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-mpg7-vg3p-wc3m - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-ffhw-4r4q-5cwv - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-7c32-79xj-j3jp - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-72fp-85cc-g945 - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-ph3c-p786-j4rp - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-xm6h-2993-3ch9 - accepted until **2027-03-04**, then it fails this gate again.
+- `tar` GHSA-9hmx-4f52-v64x - accepted until **2027-03-04**, then it fails this gate again.
 
-- Gate verdict: **toolchain** (shipped = hard fail; toolchain = unacknowledged or expired; pass = nothing outstanding)
+- Gate verdict: **pass** (shipped = hard fail; toolchain = unacknowledged or expired; pass = nothing outstanding)
 
 ## Remediation playbook
 

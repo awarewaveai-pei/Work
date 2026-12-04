@@ -1,9 +1,9 @@
 {
   "schemaVersion": 2,
-  "generatedAtUtc": "2026-12-04T05:14:10.986Z",
+  "generatedAtUtc": "2026-12-04T05:19:27.454Z",
   "runId": null,
   "runAttempt": null,
-  "verdict": "toolchain",
+  "verdict": "pass",
   "shippedHighCritical": 0,
   "counts": {
     "info": 0,
@@ -167,16 +167,15 @@
       "url": "https://github.com/advisories/GHSA-9hmx-4f52-v64x"
     }
   ],
-  "accepted": [],
-  "expired": [],
-  "unacknowledged": [
+  "accepted": [
     {
       "id": 1251052,
       "ghsa": "GHSA-25mm-r35j-6hgm",
       "package": "tar",
       "range": ">=7.5.22 <8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-25mm-r35j-6hgm"
+      "url": "https://github.com/advisories/GHSA-25mm-r35j-6hgm",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251100,
@@ -184,7 +183,8 @@
       "package": "tar",
       "range": "<8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-mhqm-9wj8-w7r4"
+      "url": "https://github.com/advisories/GHSA-mhqm-9wj8-w7r4",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251101,
@@ -192,7 +192,8 @@
       "package": "tar",
       "range": ">=7.5.5 <8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-jmj2-9c5q-vw73"
+      "url": "https://github.com/advisories/GHSA-jmj2-9c5q-vw73",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251102,
@@ -200,7 +201,8 @@
       "package": "tar",
       "range": "<8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-hqgx-p3r3-2cfg"
+      "url": "https://github.com/advisories/GHSA-hqgx-p3r3-2cfg",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251103,
@@ -208,7 +210,8 @@
       "package": "tar",
       "range": "<8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-gvrf-jx37-rjv5"
+      "url": "https://github.com/advisories/GHSA-gvrf-jx37-rjv5",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251104,
@@ -216,7 +219,8 @@
       "package": "tar",
       "range": ">=7.5.22 <8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-6wwr-g865-f46r"
+      "url": "https://github.com/advisories/GHSA-6wwr-g865-f46r",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251105,
@@ -224,7 +228,8 @@
       "package": "tar",
       "range": ">=7.5.5 <8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-4pf9-5fpx-xmr6"
+      "url": "https://github.com/advisories/GHSA-4pf9-5fpx-xmr6",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251106,
@@ -232,7 +237,8 @@
       "package": "tar",
       "range": ">=7.5.5 <8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-3wwj-8j6r-q339"
+      "url": "https://github.com/advisories/GHSA-3wwj-8j6r-q339",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251107,
@@ -240,7 +246,8 @@
       "package": "tar",
       "range": ">=7.5.22 <8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-98v3-7xjr-fg83"
+      "url": "https://github.com/advisories/GHSA-98v3-7xjr-fg83",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251110,
@@ -248,7 +255,8 @@
       "package": "tar",
       "range": "<8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-wpwg-r92p-fjjh"
+      "url": "https://github.com/advisories/GHSA-wpwg-r92p-fjjh",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251111,
@@ -256,7 +264,8 @@
       "package": "tar",
       "range": ">=7.5.0 <8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-rgjp-p5j7-w36x"
+      "url": "https://github.com/advisories/GHSA-rgjp-p5j7-w36x",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251112,
@@ -264,7 +273,8 @@
       "package": "tar",
       "range": "<8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-qv2w-fc3h-pm27"
+      "url": "https://github.com/advisories/GHSA-qv2w-fc3h-pm27",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251114,
@@ -272,7 +282,8 @@
       "package": "tar",
       "range": "<8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-mpg7-vg3p-wc3m"
+      "url": "https://github.com/advisories/GHSA-mpg7-vg3p-wc3m",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251115,
@@ -280,7 +291,8 @@
       "package": "tar",
       "range": "<8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-ffhw-4r4q-5cwv"
+      "url": "https://github.com/advisories/GHSA-ffhw-4r4q-5cwv",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251116,
@@ -288,7 +300,8 @@
       "package": "tar",
       "range": "<8.0.2",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-7c32-79xj-j3jp"
+      "url": "https://github.com/advisories/GHSA-7c32-79xj-j3jp",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251117,
@@ -296,7 +309,8 @@
       "package": "tar",
       "range": ">=7.5.22 <8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-72fp-85cc-g945"
+      "url": "https://github.com/advisories/GHSA-72fp-85cc-g945",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251118,
@@ -304,7 +318,8 @@
       "package": "tar",
       "range": ">=7.0.0 <7.5.24",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-ph3c-p786-j4rp"
+      "url": "https://github.com/advisories/GHSA-ph3c-p786-j4rp",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251319,
@@ -312,7 +327,8 @@
       "package": "tar",
       "range": "<8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-xm6h-2993-3ch9"
+      "url": "https://github.com/advisories/GHSA-xm6h-2993-3ch9",
+      "reviewBy": "2027-03-04"
     },
     {
       "id": 1251320,
@@ -320,8 +336,11 @@
       "package": "tar",
       "range": "<8.0.0",
       "severity": "high",
-      "url": "https://github.com/advisories/GHSA-9hmx-4f52-v64x"
+      "url": "https://github.com/advisories/GHSA-9hmx-4f52-v64x",
+      "reviewBy": "2027-03-04"
     }
   ],
+  "expired": [],
+  "unacknowledged": [],
   "acknowledgementFileError": null
 }

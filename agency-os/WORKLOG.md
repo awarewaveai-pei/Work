@@ -1,4 +1,19 @@
 # Worklog
+## 2026-12-04（續23）週安全掃描 tar：上游未改 tar 8 → 登記有期限承認（監工台 A4 收尾）
+
+**[決策]** 監工定：上游 4.x 若已改 tar 8 就升級，否則用掃描器的承認機制。查得 `trigger.dev@4.9.1`（最新）仍 `tar ^7.5.13`，`@trigger.dev/core|sdk|build@4.9.1` 不依賴 tar → 登記承認。
+
+**[已修改]**
+- `lobster-factory/packages/workflows/security-acknowledgements.json`：tar 19 條 advisory（id 取自掃描 JSON），scope=dev-only，reviewBy 2027-03-04，理由「僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除」＋實測證據。
+- 掃描報告 `workflows-npm-audit-LATEST.{md,json}`＋`-2026-12-04-051927.md` 重產。
+- shipped 判斷未動：`lobster-factory/scripts/audit-workflows-security.mjs` verdict 先看 `shippedHigh > 0`，承認清單只影響 toolchain。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=node lobster-factory/scripts/audit-workflows-security.mjs → verdict=pass shipped=0 accepted=19 expired=0 unack=0；npm audit --omit=dev --audit-level=high exit 0；npm ls tar --omit=dev 空；npm test 136 pass；npm run typecheck exit 0 | exit=0 | ms=60000
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n（讀回 JSON：19 條 id 與掃描 unacknowledged 一一對應、既有 braces 條目未動）
+- BUGHUNT_WAIVED: NA -- 只新增資料檔條目，無符號改名
+
+**[避免再發生]** 2027-03-04 到期自動再紅；上游 trigger.dev 改 tar 8 時升級並刪這 19 條。
 ## 2026-12-04（續22）CI「Weekly workflows security audit」連紅：ws override 下限過低致正式依賴高危（監工台 A4）
 
 **[根因]**

@@ -42,6 +42,367 @@
         "Deployed worker image on ks-aw-01 (registry:5000/trigger/proj_6c4f24492a705729fc2c:20260930.1.production.6qpj6hef)",
         "listed via docker create + export: 206 node_modules packages, braces/chokidar/trigger.dev = 0. Measured, not inferred."
       ]
+    },
+    {
+      "id": 1251052,
+      "ghsa": "GHSA-25mm-r35j-6hgm",
+      "package": "tar",
+      "range": ">=7.5.22 <8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251100,
+      "ghsa": "GHSA-mhqm-9wj8-w7r4",
+      "package": "tar",
+      "range": "<8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251101,
+      "ghsa": "GHSA-jmj2-9c5q-vw73",
+      "package": "tar",
+      "range": ">=7.5.5 <8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251102,
+      "ghsa": "GHSA-hqgx-p3r3-2cfg",
+      "package": "tar",
+      "range": "<8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251103,
+      "ghsa": "GHSA-gvrf-jx37-rjv5",
+      "package": "tar",
+      "range": "<8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251104,
+      "ghsa": "GHSA-6wwr-g865-f46r",
+      "package": "tar",
+      "range": ">=7.5.22 <8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251105,
+      "ghsa": "GHSA-4pf9-5fpx-xmr6",
+      "package": "tar",
+      "range": ">=7.5.5 <8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251106,
+      "ghsa": "GHSA-3wwj-8j6r-q339",
+      "package": "tar",
+      "range": ">=7.5.5 <8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251107,
+      "ghsa": "GHSA-98v3-7xjr-fg83",
+      "package": "tar",
+      "range": ">=7.5.22 <8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251110,
+      "ghsa": "GHSA-wpwg-r92p-fjjh",
+      "package": "tar",
+      "range": "<8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251111,
+      "ghsa": "GHSA-rgjp-p5j7-w36x",
+      "package": "tar",
+      "range": ">=7.5.0 <8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251112,
+      "ghsa": "GHSA-qv2w-fc3h-pm27",
+      "package": "tar",
+      "range": "<8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251114,
+      "ghsa": "GHSA-mpg7-vg3p-wc3m",
+      "package": "tar",
+      "range": "<8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251115,
+      "ghsa": "GHSA-ffhw-4r4q-5cwv",
+      "package": "tar",
+      "range": "<8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251116,
+      "ghsa": "GHSA-7c32-79xj-j3jp",
+      "package": "tar",
+      "range": "<8.0.2",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251117,
+      "ghsa": "GHSA-72fp-85cc-g945",
+      "package": "tar",
+      "range": ">=7.5.22 <8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251118,
+      "ghsa": "GHSA-ph3c-p786-j4rp",
+      "package": "tar",
+      "range": ">=7.0.0 <7.5.24",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251319,
+      "ghsa": "GHSA-xm6h-2993-3ch9",
+      "package": "tar",
+      "range": "<8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
+    },
+    {
+      "id": 1251320,
+      "ghsa": "GHSA-9hmx-4f52-v64x",
+      "package": "tar",
+      "range": "<8.0.0",
+      "severity": "high",
+      "scope": "dev-only",
+      "acknowledgedOn": "2026-12-04",
+      "reviewBy": "2027-03-04",
+      "reason": [
+        "僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除。",
+        "Reachable only through the devDependency trigger.dev@4.8.1 (deploy/archiveContext.js, deploy/bundleArchive.js) and c12 -> giget@1.2.5 (template download). Fixed only in tar 8.x; trigger.dev 4.9.1 (latest, 2026-12-04) still requires tar ^7.5.13, so a cross-major override would change the deploy path untested."
+      ],
+      "evidence": [
+        "npm audit --omit=dev --audit-level=high in lobster-factory/packages/workflows: exit 0 (2026-12-04).",
+        "npm ls tar --omit=dev: empty - not in the production dependency graph (2026-12-04).",
+        "npm view trigger.dev@4.9.1 dependencies.tar = ^7.5.13; @trigger.dev/core|sdk|build@4.9.1 have no tar dependency (2026-12-04)."
+      ]
     }
   ]
 }
