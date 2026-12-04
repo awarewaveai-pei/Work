@@ -12,6 +12,23 @@
 - BUGHUNT_WAIVED: NA -- 只改正式站 WordPress 選項，repo 無程式與文件字串變更
 - **退回**：佈景設定 `/root/backups/wordpress/theme_mods_kadence-pre-account-20261204T073310Z.json`（`wp option update theme_mods_kadence --format=json < 該檔`）；註冊 `wp option update woocommerce_enable_myaccount_registration no`。
 - **注意**：開放註冊後新會員註冊即送 50 點；藍新未上線前只能用贈點。
+## 2026-12-04（續35）TASKS.md 寫法規則移到 `docs/operations/TASKS_FORMAT.md`，TASKS 511→430 行、上限轉綠（監工台 C3 收尾）
+
+**[根因]** C3 歸檔後 TASKS.md 仍有 511 行（上限 500）。開頭約 107 行是寫法規則，包含待辦原則、狀態詞彙 A–I、舊子區對照、版面規約、分類軸、條目格式，並非待辦本身。repo 裡沒有其他講 TASKS 寫法的治理文件（`neuroinclusive-document-layout.md` 只講版面的研究依據）。
+
+**[已修改]**
+- `agency-os/docs/operations/TASKS_FORMAT.md`（新）：規則原文搬過來，只改了標題層級，並去掉 `<details>` 摺疊外殼。開頭註明哪些標題腳本會依賴、不可改名。已跑 `register-new-governance-doc.ps1`，targets 為 TASKS.md、end-of-day-checklist.md；也跑了 doc-sync。
+- `agency-os/TASKS.md`：開頭改成一行指標，保留「現況快照」。`### 未完成`、`## Next — 未完成（目前正式隊列）`、`## Next — 已完成歷程（查詢用）`、`## Backlog` 這幾個標題都沒動。依賴它們的有 `archive-completed-tasks.ps1:44`、`generate-integrated-status-report.ps1:165-166`、`.claude/commands/ao-close.md:21`、`tomo.md:31`。
+- `neuroinclusive-document-layout.md:108`：「`<details>` 摺疊待辦原則」改成指向新文件。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=powershell check-smoke-tests.ps1 -WorkRoot D:\Worktrees\Work\file-caps3 → file_caps_tasks=ok:lines_430_of_500、file_caps_worklog=ok、file_caps_instructions=warn:lines_429_over_250（交 C4） | exit=0 | ms=18951
+- REALTEST_EVIDENCE: tool=Bash | cmd=python 比對搬前與搬後（TASKS＋TASKS_FORMAT）的非空行：只少了 `<details>`、`<summary>`、`</details>` 3 行外殼，以及「### 條目格式規約」改成「## 條目格式規約」；開放項（含所在區段）搬前 91 條＝搬後 91 條，逐一相同；generate-integrated-status-report 沒有 PARSER MISMATCH | exit=0 | ms=3000
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n（讀回 TASKS 開頭與新文件的標題結構；verify-governance-pointers PASS）
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,mcp,tests | grep=條目格式規約|待辦原則|版面規約|狀態詞彙（|舊子區 → | hits=1（neuroinclusive:108，已改）
+- ORACLE_WAIVED: 只動文件與資料搬移，沒有程式改動
+
+**[避免再發生]** TASKS.md 只放待辦。寫法規則改在 `TASKS_FORMAT.md`；`file_caps_tasks` 超過 500 行會亮紅。
 ## 2026-12-04（續32）E2：監工台卡標 done 要附跑過的檢查指令
 
 **[任務]** done 原本只要附 commit，由 agent 自己標。改成新標 done 的卡必須有 `verify`。

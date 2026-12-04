@@ -468,6 +468,13 @@
                                       "tenants/NEW_TENANT_ONBOARDING_SOP.md",
                                       "docs/operations/RUNNABLE_DEMOS.md"
                                   ]
+                  },
+                  {
+                      "source":  "docs/operations/TASKS_FORMAT.md",
+                      "targets":  [
+                                      "TASKS.md",
+                                      "docs/operations/end-of-day-checklist.md"
+                                  ]
                   }
               ]
 }

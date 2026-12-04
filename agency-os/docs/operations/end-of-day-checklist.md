@@ -85,8 +85,9 @@
 - [ ] 任何機密（token/key）**不得**出現在 repo 內（尤其是 `mcp-backups/`、`.claude.json` 這類）
 
 ## Related Documents (Auto-Synced)
+- `docs/operations/TASKS_FORMAT.md`
 - `docs/overview/EXECUTION_DASHBOARD.md`
 - `docs/overview/REMOTE_WORKSTATION_STARTUP.md`
 
-_Last synced: 2026-10-27 06:08:42 UTC_
+_Last synced: 2026-12-04 07:05:06 UTC_
 
