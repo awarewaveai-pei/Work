@@ -1,4 +1,23 @@
 # Worklog
+## 2026-12-04（續16）— Repair Center：「僅分析」的 issue 在 GitHub 端也擋住（route 選模式，job token 是閘）
+
+- [根因] `.github/workflows/auto-repair-claude.yml` 只看 `auto-repair` 標籤，不看 policy；且 `--allowedTools Edit,Read,Grep,Glob,LS` 不是閘：claude-code-action v1 tag mode 自帶 `--permission-mode acceptEdits|auto`＋自己的工具清單，使用者的 `claude_args` 只是附加（`anthropics/claude-code-action@v1` `src/modes/tag/index.ts:174-176,232-233,255-256`）。`analysis_only` issue 一開，Claude 就能改檔、推分支、開 PR。
+- [不變量] 能產生 PR ⇔ issue 開立事件帶 `auto_repair` 標籤（事後補貼的標籤不算），或觸發的留言含 `/auto-repair-escalate` 且留言者 `author_association` ∈ OWNER/MEMBER/COLLABORATOR。升級在 GitHub 只有一個寫入（一則留言＝觸發＋授權），不存在半套狀態。
+- [棄用的設計] v1「升級時加標籤＋失敗時拿掉」：DB policy 與 GitHub 標籤兩處存同一事實，Codex 連兩輪抓到部分失敗時不一致 → 依 AGENTS §4 改做不變量分析，整個刪掉。
+- [步驟]
+  - workflow：頂層 `permissions: {}`；`route` 輸出 `mode`；`claude-analyze`（`contents: read`、`issues: write`、`actions: read`）；`claude-repair`（原步驟不動）。
+  - `next-admin/lib/repair-center/github.ts`：`AUTO_REPAIR_WRITE_LABEL`、`AUTO_REPAIR_ESCALATION_MARKER`；升級留言首行 `@claude /auto-repair-escalate`；issue 內文依 policy 寫「只分析」或「可開 PR」。`service.ts` 未動。
+  - `RepairActions.tsx`：手動補救文案改成同一句觸發文字。
+  - `workflow-trigger-contract.test.ts`：讀 workflow 驗 route 條件、兩個 job 的 token、issue 標籤與內文、升級只發一則留言、UI 文案與常數一致。
+  - `AUDIT_REGISTRY.md` M6-policy；`TASKS.md` 2026-11-28 待決結案；`systems/registry.json` repair-center 登記兩個 workflow 檔。
+- [驗證] `npx tsc --noEmit` exit 0；`npm test` 775 檔 6452 測試全過（80.9 s）；突變三組各讓指名測試變紅、還原全綠：分析 job 改 `contents: write`／route 拔 `author_association`／升級留言拔標記。
+- [未驗] 未在 GitHub 實跑：`contents: read` 下 claude-code-action 是否正常留言、升級後是否開出 PR（監工台 F2；該 workflow 自 2026-05-22 後沒有非 skipped 的執行，API 金鑰額度未知）。
+- [Codex] 兩輪共 3 個 finding 全修：標籤改成只在 `issues` 事件算數；route 測試改比對整條判斷式（去空白）；兩個 job 的 `if` 改整行比對。對應突變 M4（`&&`→`||`）／M5（標籤不限事件）／M6（`|| true`）各紅。artifact：`agency-os/reports/oracle/2026-12-04-partialreview-c02f9870.md`、`…-1d981c92.md`。
+- [rollback] revert 本 commit（無 migration、無設定變更）。
+- REALTEST_EVIDENCE: tool=Bash | cmd=npm test（next-admin 全套）＋npx tsc --noEmit＋三組突變各紅 | exit=0 | ms=70070
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/3m/0n
+- ORACLE_WAIVED: 第 2 輪唯一 finding（job 條件整行比對）修在最後一份 artifact 之後，只動測試檔兩行，突變 M6 已證；不再跑第 3 輪
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,lobster-factory,.github,runbooks | grep=auto-repair-escalate | hits=5
 ## 2026-12-04（續15）會員「我的帳號」控制台改版（aware-wave-store 1.6.2）
 
 **[任務]** 操作者：「設計太醜 去改到國際頂尖設計師的程度」（附 live /my-account/ 截圖）。

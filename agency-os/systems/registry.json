@@ -3478,6 +3478,8 @@
         "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app/api/webhooks/posthog/",
         "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app/api/webhooks/sentry/",
         "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app/api/webhooks/uptime-kuma/",
+        ".github/workflows/auto-repair-claude.yml",
+        ".github/workflows/auto-repair-pr-notify.yml",
         "tests/repair-health-probes.test.ps1",
         "scripts/apply-repair-center-migration-eu.mjs",
         "scripts/repair-center-smoke.mjs",
