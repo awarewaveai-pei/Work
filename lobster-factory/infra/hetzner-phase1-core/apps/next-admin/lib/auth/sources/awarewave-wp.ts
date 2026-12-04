@@ -33,6 +33,10 @@ import { checkDoorAccount, mintDoorLink } from "@/lib/auth/door-link";
 import { BIND_HASH } from "@/lib/auth/door-bind";
 import { portalHost, productHost, servedNextAdminProducts, type NextAdminProduct } from "@/lib/portal/doors";
 import type { heldDoors } from "@/lib/portal/held-doors";
+import { isAccountManager } from "@/lib/entitlements/account-manager";
+import { canTopUp } from "@/lib/portal/can-top-up";
+import { buyCreditsUrl } from "@/lib/portal/hosts";
+import { PRODUCTS } from "@/lib/portal/products";
 
 /** product_key for the member's workspace (the portal launcher: every product, held or not): no product can take this
  *  key (RESERVED_SUBDOMAINS), and only aware-wave.com members have a workspace here -- a seller's members buy from the
@@ -143,12 +147,16 @@ export interface WpSummaryProduct {
   right: { kind: RightKind; label: string | null; until?: string; counts: RightCounts };
   /** = held (heldDoors). 「進入」 asks wp-handoff with `key` for the one-time link; `url` is the door, only when held. */
   can_enter: boolean;
+  opens_by_credits?: boolean;
   url?: string;
 }
 export interface WpSummary {
   ok: true;
   unit: { name: string };
   wallet: { balance: number; frozen: boolean };
+  role: "manager" | "member";
+  buy_url: string | null;
+  ledger?: Array<{ at: string; units: number; label: string }>;
   /** Every served door that takes aware-wave.com sign-ins (opensTo), registry order; not held = kind "none", can_enter false. */
   products: WpSummaryProduct[];
   fetched_at: string;
@@ -160,6 +168,9 @@ export interface SummaryDeps extends MemberDeps {
   account: typeof billingAccount;
   /** createEntitlementStore().listActiveEntitlements: one read for every held product. */
   entitlements: (input: { organizationId: string; productKeys: readonly string[]; now: number }) => Promise<EntitlementRecord[]>;
+  manager: typeof isAccountManager;
+  canTopUp: typeof canTopUp;
+  plans: (db: SupabaseClient) => Promise<Array<{ product_key: string; kind: string; features: string[]; limits: Record<string, { pay?: string }> }>>;
 }
 
 export async function wpSummary(rawBody: string, signature: string | null, env: Env, deps: SummaryDeps): Promise<SummaryOutcome> {
@@ -179,13 +190,17 @@ export async function wpSummary(rawBody: string, signature: string | null, env: 
   // billing_account resolves a brand to its root; a brand's member is not a member (ADR 021 D1: member links join root
   // organizations only), and the root's name and wallet are not theirs to see.
   if (account.organization_id !== orgId) return { ok: false, status: 403, error: "brand_unit_unsupported" };
+  const manager = await deps.manager(deps.db, orgId, v.account.userId);
+  const buyUrl = await deps.canTopUp() ? buyCreditsUrl(env) : null;
+  const plans = await deps.plans(deps.db);
   const doors = servedNextAdminProducts().filter((p) => opensTo("awarewave-wp", p));
   const held = new Set((await deps.held(orgId, undefined, v.now)).map((p) => p.key).filter((k) => doors.some((p) => p.key === k)));
   const records = held.size ? await deps.entitlements({ organizationId: orgId, productKeys: [...held], now: v.now }) : [];
   const products = doors.map((p): WpSummaryProduct => {
     if (!held.has(p.key)) {
       const l = rightLabel({ entry: null, door: "not_held", source: null, viewer: "manager", mode: "enforce", productName: p.name });
-      return { key: p.key, name: p.name, right: { kind: "none", label: l.label, counts: { covered: 0, gift: 0, credits: 0, locked: p.features.length } }, can_enter: false };
+      return { key: p.key, name: p.name, right: { kind: "none", label: l.label, counts: { covered: 0, gift: 0, credits: 0, locked: p.features.length } }, can_enter: false,
+        opens_by_credits: plans.some((plan) => plan.product_key === p.key && plan.kind === "addon" && plan.features.length > 0 && plan.features.every((f) => plan.limits[f]?.pay === "credits")) };
     }
     const right = heldProductRight(p, account, records, { organizationId: orgId, now: v.now });
     return { key: p.key, name: p.name, right, can_enter: true, url: `https://${productHost(p, env)}/` };
@@ -194,6 +209,14 @@ export async function wpSummary(rawBody: string, signature: string | null, env: 
     ok: true,
     unit: { name: account.name },
     wallet: { balance: account.balance, frozen: account.hold !== null },
+    role: manager ? "manager" : "member",
+    buy_url: buyUrl,
+    ...(manager ? { ledger: account.ledger.map((row) => {
+      const feature = row.reference_type === "entitlement" ? PRODUCTS.flatMap((p) => p.features.map((f) => ({ product: p.name, feature: f.name, key: f.feature_key }))).find((f) => f.key === row.reference_id) : undefined;
+      const label = row.entry_type === "grant" ? (row.reference_type === "payment" ? "購買點數" : "贈送點數")
+        : row.entry_type === "debit" && row.reference_type === "entitlement" ? (feature ? `${feature.product}・${feature.feature}` : "使用點數") : "點數調整";
+      return { at: row.at, units: row.units, label };
+    }) } : {}),
     products,
     fetched_at: new Date(v.now * 1000).toISOString(),
   };

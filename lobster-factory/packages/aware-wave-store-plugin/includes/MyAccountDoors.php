@@ -110,7 +110,7 @@ final class MyAccountDoors {
 
 	// The buttons look like buttons on a theme without .button styles (W5: a bare <button> is 13px): :where() = zero
 	// specificity, so a theme's own .button rules still win. The status label sits right after the name; the 進入 goes right.
-	const CSS = '.awbridge-doors{list-style:none;margin:0 0 12px;padding:0}.awbridge-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 8px}.awbridge-name{flex:0 1 auto}.awbridge-doors form{margin:0}.awbridge-doors .awbridge-row form{margin:0 0 0 auto}.awbridge-actions{display:flex;flex-wrap:wrap;gap:8px}.awbridge-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;box-sizing:border-box}:where(.awbridge-btn){font:inherit;font-weight:600;line-height:1.2;padding:.5em 1.2em;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;text-decoration:none;cursor:pointer}';
+	const CSS = '.awbridge-doors{list-style:none;margin:0 0 12px;padding:0}.awbridge-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 8px}.awbridge-name{flex:0 1 auto}.awbridge-doors form{margin:0}.awbridge-doors .awbridge-row form{margin:0 0 0 auto}.awbridge-actions{display:flex;flex-wrap:wrap;gap:8px}.awbridge-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;box-sizing:border-box}:where(.awbridge-btn){font:inherit;font-weight:600;line-height:1.2;padding:.5em 1.2em;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;text-decoration:none;cursor:pointer}:where(.awbridge-ledger){width:100%;border-collapse:collapse}:where(.awbridge-ledger th,.awbridge-ledger td){padding:.5em;border-bottom:1px solid currentColor;text-align:left}';
 
 	private static function e( string $text ): string {
 		return htmlspecialchars( $text, ENT_QUOTES, 'UTF-8' );
@@ -159,18 +159,23 @@ final class MyAccountDoors {
 		}
 		$out = $style . '<h3>我的 AwareWave 產品</h3>';
 		if ( $data['unit'] !== '' ) {
-			$out .= '<p class="awbridge-unit">' . self::e( $data['unit'] ) . '　點數 ' . self::e( number_format( (float) $data['balance'] ) ) . ( $data['frozen'] ? '（凍結中）' : '' ) . '</p>';
+			$out .= '<p class="awbridge-unit">單位：' . self::e( $data['unit'] ) . '　點數 ' . self::e( number_format( (float) $data['balance'] ) ) . ( $data['frozen'] ? '（凍結中）' : '' ) . '</p>';
+		}
+		if ( ( $data['role'] ?? '' ) === 'manager' && ! empty( $data['buy_url'] ) ) {
+			$out .= '<a class="button awbridge-btn" href="' . self::e( $data['buy_url'] ) . '">購買點數</a>';
+		} elseif ( ( $data['role'] ?? '' ) === 'member' ) {
+			$out .= '<p>點數不夠時，請通知單位管理者購買</p>';
+		}
+		if ( $ctx['workspace'] ) {
+			$out .= '<div class="awbridge-actions">' . self::pressForm( $ctx['form'], $ctx['nonce'], self::WORKSPACE, '進入我的工作台' ) . '</div><p>所有產品、作品和點數都在這裡</p>';
 		}
 		$out .= '<ul class="awbridge-doors">';
 		foreach ( $data['products'] as $p ) {
 			$out .= '<li class="awbridge-row"><span class="awbridge-name">' . self::e( $p['name'] ) . '</span>'
 				. ( $p['label'] !== '' ? ' <span class="awbridge-label">' . self::e( $p['label'] ) . '</span>' : '' )
-				. ( $p['can_enter'] ? self::pressForm( $ctx['form'], $ctx['nonce'], $p['key'], '進入' ) : '' ) . '</li>';
+				. ( $p['can_enter'] ? self::pressForm( $ctx['form'], $ctx['nonce'], $p['key'], '進入' ) : ( ( $data['role'] ?? '' ) === 'manager' && ! empty( $data['buy_url'] ) && ! empty( $p['opens_by_credits'] ) ? '<a class="button awbridge-btn" href="' . self::e( $data['buy_url'] ) . '">購買點數開通</a>' : ( empty( $p['opens_by_credits'] ) ? '<span>尚未開放購買</span>' : '' ) ) ) . '</li>';
 		}
 		$out .= '</ul>';
-		if ( $ctx['workspace'] ) {
-			$out .= self::pressForm( $ctx['form'], $ctx['nonce'], self::WORKSPACE, '進入我的工作台' );
-		}
 		return $out;
 	}
 

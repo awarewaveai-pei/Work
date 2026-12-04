@@ -128,9 +128,25 @@ final class Summary {
 			if ( $label !== null && ! is_string( $label ) ) {
 				return null;
 			}
-			$products[] = array( 'key' => $p['key'], 'name' => $p['name'], 'label' => (string) $label, 'can_enter' => $p['can_enter'] );
+			$products[] = array( 'key' => $p['key'], 'name' => $p['name'], 'label' => (string) $label, 'can_enter' => $p['can_enter'], 'opens_by_credits' => ( $p['opens_by_credits'] ?? false ) === true );
 		}
-		return array( 'unit' => $unit, 'balance' => $balance, 'frozen' => $wallet['frozen'], 'products' => $products );
+		$data = array( 'unit' => $unit, 'balance' => $balance, 'frozen' => $wallet['frozen'], 'products' => $products );
+		if ( in_array( $json['role'] ?? null, array( 'manager', 'member' ), true ) ) {
+			$data['role'] = $json['role'];
+		}
+		if ( is_string( $json['buy_url'] ?? null ) && filter_var( $json['buy_url'], FILTER_VALIDATE_URL ) && parse_url( $json['buy_url'], PHP_URL_SCHEME ) === 'https' ) {
+			$data['buy_url'] = $json['buy_url'];
+		}
+		if ( ( $data['role'] ?? '' ) === 'manager' && is_array( $json['ledger'] ?? null ) ) {
+			$data['ledger'] = array();
+			foreach ( array_slice( $json['ledger'], 0, 20 ) as $row ) {
+				if ( ! is_array( $row ) || ! is_string( $row['at'] ?? null ) || ! is_numeric( $row['units'] ?? null ) || ! is_string( $row['label'] ?? null ) ) {
+					return null;
+				}
+				$data['ledger'][] = array( 'at' => $row['at'], 'units' => $row['units'], 'label' => $row['label'] );
+			}
+		}
+		return $data;
 	}
 
 	/** @return array<string,string> product_key => name of every product the member can enter (the buttons' list). */

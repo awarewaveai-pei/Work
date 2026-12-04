@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { outcomeLabel, rightLabel, SHADOW_NOTE, type RightInput } from "../right-label";
+import { outcomeLabel, productRightLabel, rightLabel, SHADOW_NOTE, type RightInput } from "../right-label";
+
+it("a product right discloses features that still debit (W7: 塔羅 read 方案內 while each image cost a point)", () => {
+  const base = { entry: { allowed: true, verdict: true, reason: null }, door: "open", viewer: "member", mode: "enforce", productName: "塔羅製圖" } as const;
+  const contract = rightLabel({ ...base, source: "contract" });
+  expect(productRightLabel(contract, { credits: 2 })).toMatchObject({ label: "方案內（2 項功能扣點）", text: "方案內，其中 2 項功能每次扣點" });
+  expect(productRightLabel(contract, { credits: 0 })).toEqual(contract);
+  expect(productRightLabel(rightLabel({ ...base, source: "comp" }), { credits: 1 }).label).toBe("贈送（1 項功能扣點）");
+  const credits = rightLabel({ ...base, source: "credits" });
+  expect(productRightLabel(credits, { credits: 3 })).toEqual(credits);   // already says 扣點
+});
 
 const ok = { allowed: true, verdict: true, reason: null };
 const no = (reason: string) => ({ allowed: false, verdict: false, reason });

@@ -9,7 +9,7 @@ import { shopUrl } from "@/lib/portal/hosts";
 import { doorHref } from "@/lib/portal/door-href";
 import { heldDoors } from "@/lib/portal/held-doors";
 import { LogoutButton } from "@/app/LogoutButton";
-import { rightLabel, type RightLabel } from "@/lib/entitlements/right-label";
+import { productRightLabel, rightLabel, type RightLabel } from "@/lib/entitlements/right-label";
 import { ToolCard } from "@/components/portal/ToolCard";
 import { billingAccount, createEntitlementStore } from "@/lib/entitlements/tables";
 import { heldRightInput } from "@/lib/entitlements/product-right";
@@ -49,7 +49,10 @@ async function getRights(organizationId: string, held: readonly NextAdminProduct
     const account = await billingAccount(organizationId);
     if (!account) return out;
     const records = await createEntitlementStore().listActiveEntitlements({ organizationId, productKeys: held.map((p) => p.key), now });
-    for (const p of held) out.set(p.key, rightLabel({ ...heldRightInput(p, account, records, { organizationId, now }).input, viewer: "member" }));
+    for (const p of held) {
+      const { input, counts } = heldRightInput(p, account, records, { organizationId, now });
+      out.set(p.key, productRightLabel(rightLabel({ ...input, viewer: "member" }), counts));
+    }
   } catch (error) {
     console.error("[portal/launcher] right read failed", { organizationId, error: error instanceof Error ? error.message : String(error) });
   }

@@ -103,6 +103,14 @@ export function rightLabel(input: RightInput): RightLabel {
   return input.viewer === "staff" && input.mode === "shadow" && r.code !== null ? { ...r, note: SHADOW_NOTE } : r;
 }
 
+/** A whole product's right (My Account row, launcher card): 方案內 (S3) or 贈送 (S4) must not hide features that still
+ *  debit the wallet -- W7 2026-12-04, 塔羅 read 「方案內，不另外扣點」 while tarot.image cost a point each time. */
+export function productRightLabel(r: RightLabel, counts: { credits: number }): RightLabel {
+  const n = counts.credits;
+  if (n <= 0 || (r.code !== "S3" && r.code !== "S4")) return r;
+  return { ...r, label: `${r.label}（${n} 項功能扣點）`, text: r.code === "S3" ? `方案內，其中 ${n} 項功能每次扣點` : `${r.text}；其中 ${n} 項功能每次扣點` };
+}
+
 /** After an operation or a purchase (S16a–c, S18): fixed sentences with the numbers filled in. */
 export type RightOutcome =
   | { kind: "refunded" }

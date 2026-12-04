@@ -131,6 +131,9 @@ final class StoreModule {
 		( new GoogleSignup() )->register();
 		( new WelcomeGift( $settings->welcomeProductId, $shop ) )->register();
 		( new CheckoutGate( $shop, $settings ) )->register();
-		( new MyAccountDoors( $settings, $shop, $http, new Summary( $settings, $http, new TransientSummaryCache() ) ) )->register();
+		$summary = new Summary( $settings, $http, new TransientSummaryCache() );
+		( new MyAccountDoors( $settings, $shop, $http, $summary ) )->register();
+		( new AccountMenu() )->register();
+		( new CreditsPage( $summary ) )->register();
 	}
 }
