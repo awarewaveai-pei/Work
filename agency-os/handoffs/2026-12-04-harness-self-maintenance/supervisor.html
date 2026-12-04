@@ -1,0 +1,443 @@
+<title>系統自我維護監工台</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700&family=IBM+Plex+Mono:wght@400&display=swap">
+<style>
+/* 左側欄＋右側單欄內容；手機時側欄在上。顏色只載意義：有／沒有、狀態、風險。 */
+:root{
+  --bg:#f4f5f7; --paper:#ffffff; --ink:#1b2230; --muted:#5d6878; --line:#d8dde5; --accent:#2b4ea2; --rail:#e9ecf1;
+  --todo:#8b95a5; --doing:#c2410c; --done:#1f7a3a; --no:#b42318; --high:#b42318; --med:#9a6700; --low:#1f7a3a; --onDot:#ffffff;
+  --display:"Noto Serif TC","Songti TC",serif; --body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif; --mono:"IBM Plex Mono",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#121722;--paper:#1b2231;--ink:#e7eaf1;--muted:#9aa5b6;--line:#2c3547;--accent:#92a9ea;--rail:#171d2a;--todo:#7c8698;--doing:#f49c5c;--done:#62c983;--no:#f0776b;--high:#f0776b;--med:#e4b84a;--low:#62c983;--onDot:#121722;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121722;--paper:#1b2231;--ink:#e7eaf1;--muted:#9aa5b6;--line:#2c3547;--accent:#92a9ea;--rail:#171d2a;--todo:#7c8698;--doing:#f49c5c;--done:#62c983;--no:#f0776b;--high:#f0776b;--med:#e4b84a;--low:#62c983;--onDot:#121722;color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);line-height:1.6;font-size:16px}
+.shell{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100%}
+@media (max-width:820px){.shell{grid-template-columns:1fr}}
+aside{background:var(--rail);border-right:1px solid var(--line);padding-block:24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:16px}
+@media (max-width:820px){aside{border-right:0;border-bottom:1px solid var(--line);padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px}}
+aside .in{position:sticky;top:calc(env(safe-area-inset-top,0px) + 16px)}
+@media (max-width:820px){aside .in{position:static}}
+aside h1{font-family:var(--display);font-size:20px;margin:0 0 4px;text-wrap:balance}
+aside .upd{color:var(--muted);font-size:12.5px;margin:0 0 14px}
+.bar{display:flex;height:8px;border-radius:999px;overflow:hidden;background:var(--line);margin:0 0 16px}
+.bar i{display:block;height:100%}.bar .d{background:var(--done)}.bar .g{background:var(--doing)}
+nav{display:grid;gap:2px}
+@media (max-width:820px){nav{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}}
+nav a{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:7px 10px;border-radius:8px;color:var(--ink);text-decoration:none;font-size:15px}
+nav a:hover,nav a:focus-visible{background:var(--paper);outline:none}
+nav a small{color:var(--muted);font-size:12.5px;white-space:nowrap}
+main{min-width:0;max-width:820px;padding-block:24px 56px;padding-left:24px;padding-right:max(16px,env(safe-area-inset-right,0px))}
+@media (max-width:820px){main{padding-left:max(16px,env(safe-area-inset-left,0px))}}
+.sub{color:var(--muted);margin:0 0 24px;font-size:15px}
+section{margin-bottom:36px;scroll-margin-top:16px}
+section>h2{font-family:var(--display);font-size:21px;margin:0 0 4px}
+section>.lead{color:var(--muted);margin:0 0 14px;font-size:15px}
+.sub-h{font-size:15px;margin:14px 0 8px;color:var(--muted);font-weight:500}
+code{font-family:var(--mono);font-size:12.5px;background:var(--bg);border-radius:4px;padding:1px 5px;color:var(--muted)}
+small{display:block;color:var(--muted);font-size:13px;font-weight:400}
+ul.yn{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+ul.yn li{display:grid;grid-template-columns:64px 1fr;gap:10px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+ul.yn li.yes b{color:var(--done)}ul.yn li.no b{color:var(--no)}
+ul.yn li span{min-width:0}
+ul.yn.rules li{grid-template-columns:130px 1fr}ul.yn.rules li b{color:var(--accent)}
+ul.yn.rules small a{color:var(--accent)}
+ol.steps{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+ol.steps li.grp{color:var(--muted);font-size:13.5px;padding:4px 2px 0}
+ol.steps li.grp a{color:var(--accent)}
+ol.open{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+ol.steps li.step,ol.open li{display:grid;grid-template-columns:34px 1fr;gap:12px;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0;scroll-margin-top:16px}
+ol.steps .n,ol.open .n{width:30px;height:30px;border-radius:50%;background:var(--todo);color:var(--onDot);text-align:center;line-height:30px;font-weight:700;font-size:14px}
+.step.doing .n{background:var(--doing)}.step.done .n{background:var(--done)}
+ol.open .n{background:var(--accent)}
+.b{min-width:0}
+.plain{margin:0 0 6px;font-size:16px;font-weight:500}
+.meta{margin:0 0 6px;display:flex;flex-wrap:wrap;gap:6px 10px;font-size:13px;align-items:center}
+.pill{border-radius:999px;padding:1px 9px;border:1px solid currentColor;white-space:nowrap}
+.st-todo{color:var(--todo)}.st-doing{color:var(--doing)}.st-done{color:var(--done)}
+.risk-high{color:var(--high)}.risk-med{color:var(--med)}.risk-low{color:var(--low)}
+.who{color:var(--muted)} a.who{color:var(--accent)} .wait{color:var(--med)}
+.donewhen{margin:0 0 6px;font-size:14px}
+details{font-size:13.5px;color:var(--muted)}
+details summary{cursor:pointer;color:var(--accent)}
+details p{margin:6px 0 0}
+details a{color:var(--accent)}
+details code{font-size:12px;word-break:break-all}
+.paths{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13.5px}
+.paths div{display:grid;grid-template-columns:130px 1fr;gap:8px;padding:5px 0;border-top:1px solid var(--line);min-width:0}
+.paths div:first-child{border-top:0}
+.paths code{word-break:break-all}
+@media (max-width:560px){.paths div{grid-template-columns:1fr}}
+:target{box-shadow:0 0 0 2px var(--accent)}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+ul.opts{list-style:none;margin:4px 0 6px;padding:0;display:grid;gap:4px;font-size:14px}
+ul.opts li{display:grid;grid-template-columns:auto 1fr;gap:8px;min-width:0;color:var(--muted)} ul.opts li b{color:var(--todo);white-space:nowrap}
+ul.opts li.pick{color:var(--ink)} ul.opts li.pick b{color:var(--done)}
+ol.rl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+ol.rl li{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 14px;min-width:0;display:grid;grid-template-columns:1fr auto;gap:2px 14px;align-items:baseline}
+ol.rl .p{margin:0;min-width:0} ol.rl code{font-family:var(--mono);font-size:12px;color:var(--muted);display:block;overflow-wrap:anywhere}
+ol.rl .k{font-size:13px;color:var(--muted);white-space:nowrap} ol.rl .k.b{color:var(--ink)}
+ol.rl .m{grid-column:1/-1;margin:0;font-size:13px;color:var(--muted)} ol.rl li.zero .m{color:var(--todo)}
+</style>
+<div class="shell">
+<aside><div class="in">
+  <h1>系統自我維護監工台</h1>
+  <p class="upd">更新於 <span data-computed>2026-12-04</span></p>
+  <div class="bar" data-computed><i class="d" style="width:43.47826086956522%"></i><i class="g" style="width:4.3478260869565215%"></i></div>
+  <nav><a href="#now"><span>現況</span><small></small></a><a href="#design"><span>設計</span><small><span data-computed>5</span> 條</small></a><a href="#steps"><span>要做的卡</span><small><span data-computed>10</span>／<span data-computed>23</span> 完成</small></a><a href="#rules"><span>每條規則有沒有觸發</span><small><span data-computed>40</span> 條</small></a><a href="#open"><span>要你做的事</span><small><span data-computed>6</span> 件</small></a><a href="#safe"><span>怎麼還原</span><small></small></a><a href="#paths"><span>檔案</span><small></small></a></nav>
+</div></aside>
+<main>
+<p class="sub">目標：系統能一直進化並穩定運行 30 年。盤點結果：偵測幾乎都有了，缺的是紅燈亮了有人收。共 <span data-computed>23</span> 張卡，先把現在的紅燈修掉，再補機制。</p>
+<section id="now"><h2>現況</h2><p class="lead">2026-12-04 實際查到的狀態。「還沒」就是現在的紅燈或缺口。</p><ul class="yn"><li class="yes"><b>是</b><span>每天的備份有跑，而且驗證通過。<small>三組備份 2026-12-03 凌晨都跑完，驗證結果 PASSED。來源：備份報告。</small></span></li><li class="yes"><b>是</b><span>每月會把備份真的還原一次來檢查。<small>backup-restore-drill.py：還原到拋棄式容器，逐表比對筆數。</small></span></li><li class="no"><b>還沒</b><span>最近一次還原演練通過。<small>失敗兩處：trigger-db 的 TaskSchedule 表在備份裡不見或是空的；lobster-wordpress-db 最新異地備份已 28 小時。</small></span></li><li class="no"><b>還沒</b><span>所有資料卷都在備份清單裡。<small>不在清單的：aw-image-probe 的 /data/inbox、lobster-remotion-service 的 /app/data、lobster-video-whisper 的一個卷。</small></span></li><li class="no"><b>還沒</b><span>CI 全部是綠的。<small>兩個都在 2026-12-04 修了根因（卡 A3、A4），等 GitHub 上下一次執行轉綠。</small></span></li><li class="yes"><b>是</b><span>每週回顧排程有在跑。<small>一直有跑，11-30 有產出。「17 天」是檢查讀本機落後的舊檔造成的誤報，2026-12-04 改成看 GitHub 上的 main（卡 A5）。</small></span></li><li class="yes"><b>是</b><span>本機和 origin/main 同步。<small>2026-12-04 對齊（卡 A6），沒有丟任何未提交的工作；新版的閘已裝到本機。</small></span></li><li class="no"><b>還沒</b><span>閘沒有故障。<small>故障紀錄共 60 筆。最新幾筆都是 worktree-reparse-guard：路徑不存在時它自己當掉，然後直接放行（最新 2026-11-22）。</small></span></li><li class="yes"><b>是</b><span>每個紅燈都知道紅了幾天。<small>2026-12-04（卡 B1）：主機每天 09:00 的日報算天數，筆電關著也會跑。閘故障還沒有偵測器（卡 B2）。</small></span></li><li class="yes"><b>是</b><span>紅燈超過期限會一直提醒到有人處理。<small>紅超過 7 天每天在 Telegram 日報列出，直到修好或在 red-acceptances.json 寫明接受到哪天。今晚 03:00 部署後生效。第一天就會列出：安全稽核紅 11 天、筆電狀態報告 35 天沒推。</small></span></li><li class="yes"><b>是</b><span>知道每條規則有沒有被用到。<small>2026-12-04 起規則執行器每天記一個檔（卡 C1）。累積到 180 天才能判斷哪些沒用。</small></span></li><li class="no"><b>還沒</b><span>只增不減的檔案有大小上限。<small>WORKLOG.md 35,447 行；TASKS.md 2,082 行；每輪載入的指令檔合計 428 行（AGENTS.md 221、CLAUDE.md 62、記憶索引 145）。</small></span></li><li class="yes"><b>是</b><span>套件會自動更新。<small>2026-12-04 加 Dependabot（卡 D1）：npm、Docker 映像、GitHub 工具每週開 PR，不自動合併。第一個 PR 還沒出現。</small></span></li><li class="no"><b>還沒</b><span>修復中心的「自動修程式」流程最近有實際跑過。<small>2026-12-04 實跑失敗：API 金鑰不能用（卡 F2）。之前：GitHub 上那個 Claude 工作流程最後一次真的執行是 2026-05-22，之後全部是略過。修復紀錄總共 10 筆，最後一筆在 7 月；有開 GitHub issue 的只有 2 筆，都是演練。</small></span></li><li class="yes"><b>是</b><span>「只分析、不准改程式」在 GitHub 那一端也有擋。<small>2026-12-04 補上（卡 F1）：僅分析的 issue 跑的工作只有讀取權，推不了分支。用測試驗過，還沒在 GitHub 上真的跑（卡 F2）。來源：.github/workflows/auto-repair-claude.yml 的 route 工作。</small></span></li><li class="no"><b>還沒</b><span>筆電沒開的時候，巡檢照樣會跑。<small>巡檢彙整只在筆電開工時跑（scripts/ao-resume.ps1 第 939 行）；GitHub 和主機的排程裡都沒有它。筆電關兩週，就沒有人算紅燈。</small></span></li><li class="no"><b>還沒</b><span>執行環境快過期會先知道。<small>沒有任何檢查在看到期日。例：next-admin 的 Dockerfile 第 2 行用 node:20，官方已在 2026-04 停止維護；主機 docker-compose.yml 第 787 行用 postgres:15.8。</small></span></li><li class="yes"><b>是</b><span>AI 模型代號集中在一處。<small>2026-12-04（卡 D3）：next-admin 只准 lib/ai 的集中檔寫代號；COS、紫微、兩支腳本也納入登記檢查。模型退役時，改登記表，測試會列出每個用到的檔。meeting、video 三個服務還各自多檔，之後再收。</small></span></li><li class="no"><b>還沒</b><span>主機整台壞掉時，只靠異地備份重建，有演練過。<small>每月演練只還原資料庫（backup-restore-drill.py 第 5–11 行）。換機手冊的做法是從舊機複製過去（runbooks/KS-AW-01-HOST-SWITCH-RUNBOOK.md §4），舊機死了就不能用。</small></span></li><li class="no"><b>還沒</b><span>筆電壞掉時，新筆電能照腳本裝回來，有演練過。<small>有一鍵安裝腳本 scripts/bootstrap-mcp-machine.ps1，但金鑰只在這台筆電，沒有實際在乾淨環境跑過的紀錄。</small></span></li><li class="yes"><b>是</b><span>規則名單只有一份。<small>rules.manifest.json 是唯一名單，全部經過 runner.js 一個入口。</small></span></li></ul></section>
+
+<section id="design"><h2>設計</h2><p class="lead">不新增系統，只在現有的彙整層加幾樣東西。</p><ul class="yn rules"><li><b>紅燈有年齡</b><span>巡檢彙整時記下每個紅燈第一次出現的日期。超過 7 天每天發 Telegram，直到修好，或寫明「接受到哪一天」。<small>例：備份測試紅了 12 天，現在沒有人收到提醒。</small></span></li><li><b>規則有命中紀錄</b><span>在規則執行器記下每條規則擋了幾次、提醒幾次。半年沒觸發的列為刪除候選，你看過才刪。<small>只改執行器一個地方，因為全部規則都經過它。</small></span></li><li><b>每個零件都有到期日</b><span>主機、作業系統、Node、資料庫、AI 模型、GitHub 的工具，30 年內每一樣都會換好幾次。把每樣的版本和官方到期日放在一個清單，離到期 180 天就亮紅燈。<small>例：node:20 已過期 7 個月，現在沒有任何提醒。</small></span></li><li><b>少了任何一樣都活得下來</b><span>主機、筆電各演練一次「整個不見了，只靠備份裝回來」。演練過才算有備份。<small>現在只演練過資料庫。</small></span></li><li><b>檔案有上限</b><span>會一直變長的檔案超過上限就亮紅燈，舊內容按年歸檔。<small>例：WORKLOG.md 現在 35,447 行。</small></span></li></ul></section>
+
+<section id="steps"><h2>要做的卡</h2><p class="lead">順序：先修現在的紅燈（A），再讓紅燈有人收（B），再讓系統會變小（C），再補「零件會過期、東西會壞」這兩件事和先前的缺口（D、E），以及修到一半的自動修程式流程（F）。</p><ol class="steps"><li class="grp">可同時做：<a href="#A1">A1</a>、<a href="#A2">A2</a>、<a href="#A3">A3</a>、<a href="#A4">A4</a>、<a href="#A5">A5</a>、<a href="#A6">A6</a>、<a href="#A7">A7</a></li><li class="step todo" id="A1">
+    <div class="n">1</div>
+    <div class="b">
+      <p class="plain">有 3 個資料卷不在備份清單。逐一看裡面放什麼，決定要備份，還是寫明「可重建，不備份」。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-high">風險 High</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>備份報告的清單檢查不再列出這 3 個卷。</p>
+      <details><summary>細節：A1 3 個資料卷：備份或寫明不備份</summary>
+        <p>清單在 lobster-factory/infra/hetzner-phase1-core/scripts/backup-inventory.json。只能是「加入清單」或「在清單裡寫明排除理由」，不能讓檢查閉嘴。</p>
+        <p><b>需先完成：</b>無；待決 1</p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+      </details>
+    </div></li><li class="step todo" id="A2">
+    <div class="n">2</div>
+    <div class="b">
+      <p class="plain">還原演練說 trigger-db 的 TaskSchedule 表不見或是空的。查清楚是備份漏了，還是這張表現在本來就該是空的。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-high">風險 High</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>還原演練重跑後通過，或演練的期待清單改成符合現況並寫明原因。</p>
+      <details><summary>細節：A2 還原演練失敗：查出根因</summary>
+        <p>先看正式資料庫這張表現在有幾筆，再看備份檔。另一處 lobster-wordpress-db 異地備份 28 小時，一起查上傳排程。</p>
+        <p><b>需先完成：</b>無</p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+      </details>
+    </div></li><li class="step done" id="A3">
+    <div class="n">3</div>
+    <div class="b">
+      <p class="plain">備份腳本的測試在 CI 連續失敗 6 次，已 12 天。讀失敗紀錄，修到綠。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-med">風險 Medium</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>CI 報告這一列變成 success。</p>
+      <details><summary>細節：A3 CI「Backup scripts tests」修綠</summary>
+        <p><b>需先完成：</b>無</p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+        <p><b>完成於：</b><code>25ced4486</code></p>
+      </details>
+    </div></li><li class="step done" id="A4">
+    <div class="n">4</div>
+    <div class="b">
+      <p class="plain">每週的安全稽核在 CI 失敗，已 11 天。讀失敗紀錄，修到綠。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-med">風險 Medium</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>CI 報告這一列變成 success。</p>
+      <details><summary>細節：A4 CI「Weekly workflows security audit」修綠</summary>
+        <p>正式依賴的高危漏洞 5 → 0。tar 只在部署工具用、上游還沒換新版，登記承認到 2027-03-04。正式環境要等 Trigger.dev 下次重新部署才吃到修正。</p>
+        <p><b>需先完成：</b>無</p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+        <p><b>完成於：</b><code>52b101821</code></p>
+      </details>
+    </div></li><li class="step done" id="A5">
+    <div class="n">5</div>
+    <div class="b">
+      <p class="plain">每週回顧已 17 天沒產出。查它是停了、沒權限，還是來源檔改了。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-low">風險 Low</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>排程新鮮度報告這一列變成 OK。</p>
+      <details><summary>細節：A5 每週回顧排程恢復</summary>
+        <p><b>需先完成：</b>無；待決 2</p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+        <p><b>完成於：</b><code>dfb033d46</code></p>
+      </details>
+    </div></li><li class="step done" id="A6">
+    <div class="n">6</div>
+    <div class="b">
+      <p class="plain">本機落後 318 個 commit。把擋住的 13 個本機修改逐檔合併，再快轉。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-med">風險 Medium</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>巡檢的 mainline_parity 變成 ok。</p>
+      <details><summary>細節：A6 本機追上 origin/main</summary>
+        <p>用 scripts/git-parity-merge.py，逐檔看完才合併，不用整批覆蓋。</p>
+        <p><b>需先完成：</b>無</p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+        <p><b>完成於：</b><code>ba5504472</code></p>
+      </details>
+    </div></li><li class="step done" id="A7">
+    <div class="n">7</div>
+    <div class="b">
+      <p class="plain">worktree-reparse-guard 遇到不存在的路徑會自己當掉，然後放行。改成路徑不存在時正常判斷。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-low">風險 Low</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>測試通過；故障紀錄不再新增這一條。</p>
+      <details><summary>細節：A7 修好會當掉的那條閘</summary>
+        <p>加一個測試：路徑不存在時規則不丟例外。</p>
+        <p><b>需先完成：</b>無</p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+        <p><b>完成於：</b><code>2d30b4180</code></p>
+      </details>
+    </div></li><li class="grp">可同時做：<a href="#B1">B1</a>、<a href="#B2">B2</a></li><li class="step done" id="B1">
+    <div class="n">8</div>
+    <div class="b">
+      <p class="plain">巡檢彙整時記下每個紅燈第一次出現的日期，報告裡顯示紅了幾天。超過 7 天每天發 Telegram。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-med">風險 Medium</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>巡檢報告每個紅燈都有天數；筆電關著時，拿一個超過 7 天的紅燈實測收到 Telegram。</p>
+      <details><summary>細節：B1 紅燈計齡與到期提醒</summary>
+        <p>CI 檢查已經會算天數，把同一套算法搬到彙整層讓全部檢查共用，不是每個檢查各寫一份。「接受到哪一天」寫在一個檔，到期自動失效。計齡和發提醒要在 GitHub 的排程跑，不靠筆電開著。</p>
+        <p><b>需先完成：</b><a href="#A3">A3</a></p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+        <p><b>完成於：</b><code>779849140</code></p>
+      </details>
+    </div></li><li class="step todo" id="B2">
+    <div class="n">9</div>
+    <div class="b">
+      <p class="plain">閘當掉時只寫進一個沒人看的紀錄檔。把它接進巡檢，開工報告就看得到。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>故意讓一條測試用的規則當掉，下一次巡檢報告出現它。</p>
+      <details><summary>細節：B2 閘的故障進巡檢</summary>
+        <p><b>需先完成：</b><a href="#B1">B1</a></p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+      </details>
+    </div></li><li class="grp">可同時做：<a href="#C1">C1</a>、<a href="#C2">C2</a>、<a href="#C3">C3</a>、<a href="#C4">C4</a></li><li class="step done" id="C1">
+    <div class="n">10</div>
+    <div class="b">
+      <p class="plain">在規則執行器記下每條規則每次的結果：擋下、提醒、放行。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-low">風險 Low</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>實際觸發一條會擋的規則，紀錄裡出現那一筆。</p>
+      <details><summary>細節：C1 記錄每條規則的命中</summary>
+        <p>只改 runner.js 一處。每天一個小檔，只存規則名和結果，不存指令內容。</p>
+        <p><b>需先完成：</b><a href="#A7">A7</a></p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+        <p><b>完成於：</b><code>1b2f56bc1</code></p>
+      </details>
+    </div></li><li class="step todo" id="C2">
+    <div class="n">11</div>
+    <div class="b">
+      <p class="plain">「每條規則有沒有觸發」那張表從命中紀錄自動產生，沒觸發的排最上面。滿 180 天後，沒觸發的列為刪除候選。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>這一頁的表顯示真實次數和上次觸發日期。</p>
+      <details><summary>細節：C2 這一頁的規則表自動填數字</summary>
+        <p><b>需先完成：</b><a href="#C1">C1</a>；待決 3</p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+      </details>
+    </div></li><li class="step todo" id="C3">
+    <div class="n">12</div>
+    <div class="b">
+      <p class="plain">WORKLOG.md、TASKS.md、每輪載入的指令檔各訂一個行數上限，超過就亮紅燈。WORKLOG 舊內容按年搬到歸檔檔。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>巡檢報告多一列檔案大小；WORKLOG.md 低於上限且舊條目在歸檔檔裡找得到。</p>
+      <details><summary>細節：C3 檔案大小上限與按年歸檔</summary>
+        <p>歸檔只搬不刪；續號和搜尋腳本要能讀歸檔檔。</p>
+        <p><b>需先完成：</b><a href="#B1">B1</a></p>
+        <p><b>決定：</b>你 2026-12-04 說「你決定」：採建議值——指令檔合計 250 行、WORKLOG.md 只留當年、TASKS.md 500 行。</p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+      </details>
+    </div></li><li class="step todo" id="C4">
+    <div class="n">13</div>
+    <div class="b">
+      <p class="plain">每輪載入的指令檔現在 428 行。先砍重複和過期的；之後依 C2 的數字，把沒觸發的規則對應的條文移出。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">建議模型：Fable 5.1</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>每輪載入的行數低於 C3 訂的上限；治理指標檢查通過。</p>
+      <details><summary>細節：C4 指令檔瘦身</summary>
+        <p><b>需先完成：</b><a href="#C2">C2</a>、<a href="#C3">C3</a></p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+      </details>
+    </div></li><li class="grp">可同時做：<a href="#D1">D1</a>、<a href="#D2">D2</a>、<a href="#D3">D3</a>、<a href="#D4">D4</a>、<a href="#D5">D5</a></li><li class="step done" id="D1">
+    <div class="n">14</div>
+    <div class="b">
+      <p class="plain">裝一個自動更新工具，每週開更新用的 PR。只開 PR，不自動合併，測試綠了才合。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-low">風險 Low</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>第一個自動開的更新 PR 出現，而且 CI 有跑。</p>
+      <details><summary>細節：D1 套件自動更新</summary>
+        <p><b>需先完成：</b><a href="#A3">A3</a></p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+        <p><b>完成於：</b><code>c72d18a4b</code></p>
+      </details>
+    </div></li><li class="step todo" id="D2">
+    <div class="n">15</div>
+    <div class="b">
+      <p class="plain">把每個執行環境的版本和官方到期日放進一個清單。離到期 180 天亮紅燈，進 B1 的計齡。先處理已過期的 node:20。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>巡檢報告多一列到期日；node:20 那一列是紅的，升級後變綠。</p>
+      <details><summary>細節：D2 零件到期日清單與提醒</summary>
+        <p>清單從 Dockerfile 和 docker-compose 自動抓版本，不手抄。D1 的自動更新工具同時管套件、Docker 映像、GitHub 工具三種，不另裝一套。升級 node 是另一個 commit，走平常的部署閘。</p>
+        <p><b>需先完成：</b><a href="#B1">B1</a>、<a href="#D1">D1</a></p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+      </details>
+    </div></li><li class="step done" id="D3">
+    <div class="n">16</div>
+    <div class="b">
+      <p class="plain">模型代號現在散在 58 個檔。改成每個產品只有一個檔寫代號，其他地方用名字引用。再加一個檢查：別處出現代號就擋。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-med">風險 Medium</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>檢查通過；故意在別的檔寫一個模型代號，檢查會紅。</p>
+      <details><summary>細節：D3 AI 模型代號集中一處</summary>
+        <p>先盤點哪些是程式、哪些只是文件或測試；只收程式。不改任何功能現在用的模型。</p>
+        <p><b>需先完成：</b>無</p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+        <p><b>完成於：</b><code>fdec4f995</code></p>
+      </details>
+    </div></li><li class="step todo" id="D4">
+    <div class="n">17</div>
+    <div class="b">
+      <p class="plain">租一台臨時機器，只用異地備份和 repo 把整套服務裝起來，確認網站開得起來，然後退租。每年一次。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-high">風險 High</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>臨時機器上主要服務的健康檢查通過；缺口清單寫進換機手冊；記下花了幾小時。</p>
+      <details><summary>細節：D4 主機整台重建演練</summary>
+        <p>不碰正式主機，不改 DNS。演練中缺的每一樣東西（沒備份到的檔、手動設定）寫回備份清單和換機手冊。</p>
+        <p><b>需先完成：</b><a href="#A1">A1</a>、<a href="#A2">A2</a>；待決 5</p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+      </details>
+    </div></li><li class="step todo" id="D5">
+    <div class="n">18</div>
+    <div class="b">
+      <p class="plain">在一個乾淨的 Windows 環境照一鍵安裝腳本裝一次，看缺什麼。同時確認金鑰有一份加密的副本不在這台筆電上。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>乾淨環境裡開工報告跑得出來；缺的步驟補進安裝腳本。</p>
+      <details><summary>細節：D5 筆電重建演練</summary>
+        <p>金鑰的內容全程不印出來、不進 git。</p>
+        <p><b>需先完成：</b><a href="#A6">A6</a>；待決 6</p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+      </details>
+    </div></li><li class="grp">可同時做：<a href="#F1">F1</a>、<a href="#F2">F2</a></li><li class="step done" id="F1">
+    <div class="n">19</div>
+    <div class="b">
+      <p class="plain">例：監控說網站掛了，這類告警只該分析原因，不該自動改程式。以前 GitHub 那一端沒擋。現在僅分析的 issue 跑的那個工作只有讀取權，推不了分支，所以開不出 PR；按了「升級」才換成能開 PR 的工作。</p>
+      <p class="meta"><span class="pill st-done">完成</span><span class="pill risk-med">風險 Medium</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>測試鎖住流程檔的判斷式和兩個工作的權限；故意放寬任一處，指名的測試會變紅。GitHub 上實跑留給 F2。</p>
+      <details><summary>細節：F1 「只分析」的告警在 GitHub 端也擋住</summary>
+        <p>升級在 GitHub 上只有一則留言，同時是觸發也是授權，不會做到一半。事後自己貼標籤不算數。原本想用換標籤的做法，審查連兩輪抓到會不一致，已整個刪掉。</p>
+        <p><b>需先完成：</b>無</p>
+        <p><b>決定：</b>你 2026-12-04 說「你決定」：留著現在的流程，補上「只分析」的閘。</p>
+        <p><b>檔案：</b><code>.github/workflows/auto-repair-claude.yml</code> <code>lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib/repair-center/github.ts</code> <code>lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib/repair-center/__tests__/workflow-trigger-contract.test.ts</code></p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+        <p><b>完成於：</b><code>8577361c2</code></p>
+      </details>
+    </div></li><li class="step doing" id="F2">
+    <div class="n">20</div>
+    <div class="b">
+      <p class="plain">這條流程從 5 月後沒真的跑過，不知道金鑰和額度還能不能用。用一個測試告警從頭跑到尾，再關掉 5 月留下的兩個測試 issue。</p>
+      <p class="meta"><span class="pill st-doing">進行中</span><span class="pill risk-med">風險 Medium</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>測試告警 → issue → Claude 留言或開 PR，每一步都有紀錄；GitHub 上不再有 5 月的測試 issue。</p>
+      <details><summary>細節：F2 整條流程實跑一次，清掉舊的測試 issue</summary>
+        <p>上次那個雲端 session 沒辦法在正式站按「升級」，這一步補上。F1 只用測試驗過，還沒在 GitHub 上真的跑；這一步會在公開的 repo 開一個測試 issue，並用到 API 金鑰的額度。</p>
+        <p><b>需先完成：</b><a href="#F1">F1</a>；待決 7</p>
+        <p><b>決定：</b>2026-12-04 實跑第 1 步（issue 36）：分流正確選了「只分析」，但 Claude 0.15 秒就失敗、花費 0。GitHub 上的 ANTHROPIC_API_KEY 最後更新 2026-05-13，最可能是額度用完或失效。換好金鑰後從 issue 36 接著跑。</p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+      </details>
+    </div></li><li class="grp">可同時做：<a href="#E1">E1</a>、<a href="#E2">E2</a>、<a href="#E3">E3</a></li><li class="step todo" id="E1">
+    <div class="n">21</div>
+    <div class="b">
+      <p class="plain">檔案操作、GitHub、瀏覽器各有兩三套工具。列出重疊的，每一類留一套，其餘關掉。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">建議模型：Fable 5.1</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>每一類只剩一套；工具路由文件同步更新。</p>
+      <details><summary>細節：E1 工具重疊盤點</summary>
+        <p><b>需先完成：</b>無</p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+      </details>
+    </div></li><li class="step todo" id="E2">
+    <div class="n">22</div>
+    <div class="b">
+      <p class="plain">監工台的卡現在是 agent 自己標完成。改成「完成的樣子」那條檢查真的跑過才能標完成。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">建議模型：Fable 5.1</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>一張沒附檢查指令的卡標成完成時，檢查會擋。</p>
+      <details><summary>細節：E2 完成狀態綁測試</summary>
+        <p>在共用的監工台檢查裡加：完成的卡必須附一條跑得出結果的指令。</p>
+        <p><b>需先完成：</b>無</p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+      </details>
+    </div></li><li class="step todo" id="E3">
+    <div class="n">23</div>
+    <div class="b">
+      <p class="plain">每週自動挑一小塊程式碼做清理，開一個小 PR。現在只有文件的月巡和手動的衛生檢查。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">建議模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>第一個清理 PR 出現，改動小於一個檔案群組。</p>
+      <details><summary>細節：E3 每週小型清理</summary>
+        <p><b>需先完成：</b><a href="#D1">D1</a></p>
+        <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+      </details>
+    </div></li></ol></section>
+
+<section id="rules"><h2>每條規則有沒有觸發</h2><p class="lead">全部規則都列在這裡。現在沒有任何命中紀錄，所以每條都標「還沒開始記」。C1 做完後這張表自動填數字；沒觸發的會排在最上面。刪任何一條之前，先在這裡給你看。</p><ol class="rl"><li class="zero">
+    <p class="p">把 Claude 的禁止清單套用到 Codex。<code>permission-deny-mirror</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">擋 rm -rf 和跳過檢查的 commit。<code>dangerous-bash</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">移除工作副本前，擋掉會連帶刪到主目錄的情況。<code>worktree-reparse-guard</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">保護 main 等分支不被危險操作。<code>branch-protection</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">commit 前擋除錯語句和寫死的密鑰。<code>commit-quality</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">改過的程式還沒驗證就不准 commit。<code>verify-gate-commit</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">正式環境的高風險指令要先確認。<code>high-risk-bash-warn</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">記下這個 session 自己加進 commit 的檔。<code>git-add-scope-tracker</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">commit 內容含別的 session 的檔就擋。<code>git-commit-scope-guard</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">WORKLOG、TASKS 只能用專用方式 commit。<code>git-shared-file-guard</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">同一個指令失敗第三次就擋。<code>repeat-failure-guard</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">別的 session 正在改的檔不准同時改。<code>file-claim-guard</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">限制短時間內開太多小幫手。<code>subagent-budget</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">每個小幫手都帶上同一份工程準則。<code>subagent-charter</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">擋寫入 .env、金鑰這類檔。<code>sensitive-file-block</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">第一次改檔前先看 git 紀錄。<code>git-log-injector</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">擋 WORKLOG 的重複編號。<code>worklog-entry-number-guard</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">改自動修復的程式前先停一下確認。<code>auto-repair-guard</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">不准為了過檢查去改檢查工具的設定。<code>config-protection</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">依檔案路徑提示該找哪個專門的小幫手。<code>file-path-router</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">外部工具連續失敗時暫停呼叫。<code>mcp-health</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">讀太大的檔先警告，超大就擋。<code>large-file-warner</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">讀了很多檔時提醒改交給 Codex。<code>read-sweep-to-codex</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">把工具錯誤記下來。<code>log-error</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">記下每個執行過的指令，密鑰自動遮掉。<code>audit-log</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">commit 後檢查文件裡的連結有沒有斷。<code>doc-link-commit-check</code></p><span class="k b">會擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">收集改過的程式檔，收尾時一起排版和檢查。<code>accumulator</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">前端改得像套版時提醒。<code>design-quality</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">改完程式自動跑旁邊的測試。<code>test-runner</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">記下改過的程式檔，之後要求驗證。<code>code-change-tracker</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">記下這個 session 改過哪些檔。<code>session-edit-tracker</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">記下派出去的小幫手。<code>agent-dispatch-log</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">收尾時把改過的程式排版並檢查型別。<code>batch-format</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">收尾時找遺留的除錯輸出。<code>check-console</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">記每次回覆用了多少額度。<code>cost-tracker</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">收尾時寫一份 session 摘要。<code>session-summary</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">收尾時還有沒驗證的程式就提醒。<code>verify-gate-stop</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">開場時顯示有幾條規則在作用。<code>session-banner</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">快下結論時提醒先查證。<code>vbc-reminder</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li><li class="zero">
+    <p class="p">對話快滿時提醒壓縮。<code>suggest-compact</code></p><span class="k">不擋</span>
+    <p class="m">擋下或提醒的次數：還沒開始記　上次觸發：還沒開始記</p></li></ol></section>
+
+<section id="open"><h2>要你做的事</h2><p class="lead">只有這幾件需要你，做到那一步才問。</p><ol class="open"><li><div class="n">1</div><div class="b"><p class="plain">同意動正式主機的備份設定。動手前會先列出 3 個卷各放什麼、建議備份還是排除，以及怎麼退回。</p><p class="meta"><a href="#A1" class="who">在 <span data-computed>A1</span> 之前</a><span class="who">出處：正式環境的備份屬於高風險</span></p></div></li><li><div class="n">2</div><div class="b"><p class="plain">如果查出來是排程的 GitHub 授權過期，要請你到 claude.ai/code/routines 重新授權。查完才知道需不需要。</p><p class="meta"><a href="#A5" class="who">在 <span data-computed>A5</span> 之前</a><span class="who">出處：授權只有你能按</span></p></div></li><li><div class="n">3</div><div class="b"><p class="plain">刪規則之前，看這一頁的規則表，逐條同意才刪。</p><p class="meta"><a href="#C2" class="who">在 <span data-computed>C2</span> 之前</a><span class="who">出處：你 2026-12-04：要給我看什麼沒觸發</span></p></div></li><li><div class="n">7</div><div class="b"><p class="plain">到 Anthropic Console 確認 API 額度或換一把新金鑰，再到 GitHub repo 的 Settings → Secrets 更新 ANTHROPIC_API_KEY。金鑰只有你能碰，不要貼給我。做完說一聲，我接著跑 F2。</p><p class="meta"><a href="#F2" class="who">在 <span data-computed>F2</span> 之前</a><span class="who">出處：自動修程式從 2026-05-22 起一直不能用</span></p></div></li><li><div class="n">5</div><div class="b"><p class="plain">同意租一台臨時機器做重建演練。動手前會先報價（NT$）和預計幾小時。</p><p class="meta"><a href="#D4" class="who">在 <span data-computed>D4</span> 之前</a><span class="who">出處：要花錢</span></p></div></li><li><div class="n">6</div><div class="b"><p class="plain">決定金鑰的加密副本放哪裡（例如你的密碼管理器）。放的動作由你做。</p><p class="meta"><a href="#D5" class="who">在 <span data-computed>D5</span> 之前</a><span class="who">出處：金鑰只有你能碰</span></p></div></li></ol></section>
+
+<section id="safe"><h2>怎麼還原</h2><p class="lead">每張卡都能退回。</p><ul class="yn rules"><li><b>A 的修復</b><span>每個修復一個 commit，退回就是還原那個 commit。備份設定改之前先存一份原檔。</span></li><li><b>B、C 的機制</b><span>都是加在彙整層的新檢查。拿掉那一段，舊的報告照常產生。</span></li><li><b>歸檔</b><span>只搬不刪。歸檔檔和原檔合起來等於搬之前的內容。</span></li><li><b>D 的演練</b><span>演練都在臨時環境做，不碰正式主機和這台筆電。做完就刪。</span></li><li><b>F 的修改</b><span>工作流程檔和 app 各一個 commit，還原即可；沒有資料庫變更。</span></li><li><b>刪規則</b><span>從規則名單拿掉一行即可停用，規則檔留在 git 歷史裡，加回一行就恢復。</span></li></ul></section>
+
+<section id="paths"><h2>檔案</h2><div class="paths"><div><b>規則名單</b><code>mcp/claude-userlevel/hooks/rules.manifest.json</code></div><div><b>規則執行器</b><code>mcp/claude-userlevel/hooks/runner.js</code></div><div><b>巡檢彙整</b><code>agency-os/reports/status/smoke-LATEST.json</code></div><div><b>備份報告</b><code>agency-os/reports/status/backup-health-LATEST.md</code></div><div><b>CI 報告</b><code>agency-os/reports/status/ci-LATEST.md</code></div><div><b>閘的故障紀錄</b><code>~/.claude/verify-gate-failures.log</code></div><div><b>本頁來源</b><span><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/</code><br>改 data.mjs 後執行 node build.mjs 和 node check.mjs，再發布到同一個網址。</span></div></div></section>
+</main>
+</div>
