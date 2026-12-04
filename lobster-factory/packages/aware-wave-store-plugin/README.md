@@ -14,6 +14,7 @@ of them breaks queued events, sent verification links, or stored settings.
 
 While wp-bridge <= 0.18.3 is installed (it still carries this code) the plugin stays dormant and says so in wp-admin.
 
+- Logout sent at once (1.6.6): `member_logged_out` goes out inside the logout request (3 s), not via Action Scheduler -- on aware-wave.com WP-Cron runs only on visitor page views, so the queued event waited minutes. Anything but done falls back to the queue.
 - Single logout + login origin (1.6.5, `MemberEvents::onLogout`, `LoginOriginGuard`): `wp_logout` sends a signed `member_logged_out`; the app ends the member's logins on every door made up to then (needs next-admin with migration 0189 live first: an older one answers 400 unknown_kind, final, so nothing is retried). A password login POSTed from another site is refused. Rollback = 1.6.4.
 - FluentCRM 已驗證會員 (1.6.4, `CrmMemberTag`): at email verification (the gift moment) the member's FluentCRM contact gets the tag 已驗證會員 (a new contact is `transactional`); the trial-application automation's reminder skips tagged contacts. Does nothing without FluentCRM.
 - Daily reconciliation (1.3.1, `Reconcile`): signed read-only `GET /wp-json/aware-wave-store/v1/reconcile` lists the paid AwareWave orders of a window for next-admin `/ops/billing` (lib/payments/woo-reconcile.ts); signed with the payment secret under its own label.

@@ -22,6 +22,8 @@ final class MemberEvents {
 	const GROUP        = 'aware-wave-member-events';
 	const PATH         = '/api/webhooks/awarewave-wp-member';
 	const MAX_ATTEMPTS = PaymentSender::MAX_ATTEMPTS;
+	/** seconds the logout page waits for the app (same host, ~0.1 s); longer = the queue retries it */
+	const LOGOUT_TIMEOUT = 3;
 
 	/** @var Settings */
 	private $settings;
@@ -81,9 +83,14 @@ final class MemberEvents {
 		);
 	}
 
+	/** @return array{event_id:string,body:string,attempt:int} */
+	private static function job( array $body ): array {
+		return array( 'event_id' => $body['event_id'], 'body' => (string) json_encode( $body, JSON_UNESCAPED_SLASHES ), 'attempt' => 0 );
+	}
+
 	/** @return bool false = the scheduler refused (a void test callable counts as scheduled) */
 	private function queue( array $body ): bool {
-		return false !== call_user_func( $this->schedule, 0, array( 'event_id' => $body['event_id'], 'body' => (string) json_encode( $body, JSON_UNESCAPED_SLASHES ), 'attempt' => 0 ) );
+		return false !== call_user_func( $this->schedule, 0, self::job( $body ) );
 	}
 
 	/**
@@ -126,9 +133,11 @@ final class MemberEvents {
 	/** wp_logout (WordPress 5.5+ passes the id): the member's app logins on every door and device end too (W8 single
 	 *  logout; next-admin 0189). The app ends exactly the logins made before occurred_at, so the stamp carries
 	 *  microseconds, the precision of auth.sessions.created_at: anything coarser keeps a login made just before the
-	 *  logout or ends one made just after it (Codex 2026-12-04, rounds 1, 2 and 4). Queued while the switch is off like every member event (off = rollback, nothing is
-	 *  sent): sent once it is on. Meanwhile a door login still in daily use lives up to the GoTrue timebox, 30 days
-	 *  (accepted residual, WORKLOG 2026-12-04). */
+	 *  logout or ends one made just after it (Codex 2026-12-04, rounds 1, 2 and 4).
+	 *  Sent at once, inside the logout request (LOGOUT_TIMEOUT): queued, it waited for the next WP-Cron tick, which on
+	 *  aware-wave.com runs only on a visitor's page view (2 min in the live test, 2026-12-04). deliver() keeps the queue's
+	 *  rules for anything but done: a retryable answer is rescheduled, the switch off holds it (off = rollback, nothing
+	 *  is sent; meanwhile a door login still in daily use lives up to the GoTrue timebox, 30 days -- accepted residual). */
 	public function onLogout( $userId ): void {
 		$uid = (int) $userId;
 		if ( $uid < 1 ) {
@@ -138,14 +147,14 @@ final class MemberEvents {
 		$sec  = (int) floor( $now );
 		$body = $this->stamp( 'member_logged_out', $uid );
 		$body['occurred_at'] = gmdate( 'Y-m-d\TH:i:s', $sec ) . sprintf( '.%06dZ', min( 999999, (int) floor( ( $now - $sec ) * 1000000 ) ) );
-		$this->queue( $body );
+		$this->deliver( self::job( $body ), self::LOGOUT_TIMEOUT );
 	}
 
 	/**
-	 * One send. @param array{event_id:string,body:string,attempt:int} $job
+	 * One send. @param array{event_id:string,body:string,attempt:int} $job  $timeout = seconds the request may wait
 	 * @return string done | retry | final | gave_up | disabled
 	 */
-	public function deliver( array $job ): string {
+	public function deliver( array $job, int $timeout = 15 ): string {
 		$eventId = (string) ( $job['event_id'] ?? '' );
 		$attempt = (int) ( $job['attempt'] ?? 0 );
 		if ( ! $this->settings->enabled || ! $this->settings->paymentsReady() ) {
@@ -158,7 +167,7 @@ final class MemberEvents {
 			return 'disabled';
 		}
 		$body = (string) ( $job['body'] ?? '' );
-		$res  = $this->http->post( $this->settings->target . self::PATH, $this->settings->paymentHeaders( $body ), $body );
+		$res  = $this->http->post( $this->settings->target . self::PATH, $this->settings->paymentHeaders( $body ), $body, $timeout );
 		$out  = PaymentSender::classify( $res['status'] );
 		if ( $out === 'done' ) {
 			return 'done';

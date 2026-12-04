@@ -88,13 +88,15 @@ final class MemberEventsTest extends TestCase {
 		$this->assertSame( Signature::sign( $req['body'], self::SECRET ), $req['headers'][ Signature::PAYMENT_HEADER ] );
 	}
 
-	public function test_a_logout_is_one_signed_member_logged_out_event_and_no_user_is_none(): void {
+	public function test_a_logout_is_one_signed_member_logged_out_event_sent_at_once_and_no_user_is_none(): void {
 		$http = new FakeHttp( 200, '{"ok":true,"result":"logged_out","sessions_ended":2}' );
 		$ev   = $this->events( $http );
 		$ev->onLogout( 0 );
-		$this->assertSame( array(), $this->queued, 'wp_logout without a user id sends nothing' );
+		$this->assertSame( array(), $http->requests, 'wp_logout without a user id sends nothing' );
 		$ev->onLogout( 42 );
-		$sent = $this->drain( $ev, $http );
+		$this->assertSame( array(), $this->queued, 'sent inside the logout request, not left for WP-Cron' );
+		$this->assertSame( MemberEvents::LOGOUT_TIMEOUT, $http->requests[0]['timeout'] );
+		$sent = array_map( function ( $r ) { return json_decode( $r['body'], true ); }, $http->requests );
 		$this->assertCount( 1, $sent );
 		$this->assertMatchesRegularExpression( '/^member_logged_out:42:[0-9a-f]{24}$/', $sent[0]['event_id'] );
 		$this->assertSame( array( 'kind' => 'member_logged_out', 'wp_user_id' => 42, 'occurred_at' => '2025-11-25T10:00:00.000000Z' ),
@@ -107,11 +109,24 @@ final class MemberEventsTest extends TestCase {
 		$ev        = $this->events( $http );
 		$this->now = 1764064800.25;
 		$ev->onLogout( 42 );
-		$sent = $this->drain( $ev, $http );
-		$this->assertSame( '2025-11-25T10:00:00.250000Z', $sent[0]['occurred_at'] );
+		$this->assertSame( '2025-11-25T10:00:00.250000Z', json_decode( $http->requests[0]['body'], true )['occurred_at'] );
 		$this->now = 1764064800.9999995;   // float rounding never carries into the next second
 		$ev->onLogout( 42 );
-		$this->assertMatchesRegularExpression( '/^2025-11-25T10:00:0[01]\.\d{6}Z$/', json_decode( $this->queued[0][1]['body'], true )['occurred_at'] );
+		$this->assertMatchesRegularExpression( '/^2025-11-25T10:00:0[01]\.\d{6}Z$/', json_decode( $http->requests[1]['body'], true )['occurred_at'] );
+	}
+
+	public function test_a_logout_the_app_does_not_take_now_is_queued_as_the_same_event_and_held_while_off(): void {
+		$http = new FakeHttp( null, '' );   // timeout
+		$ev   = $this->events( $http );
+		$ev->onLogout( 42 );
+		$this->assertCount( 1, $this->queued, 'retried by the queue' );
+		$this->assertSame( 1, $this->queued[0][1]['attempt'] );
+		$this->assertSame( $http->requests[0]['body'], $this->queued[0][1]['body'], 'the same event, the same stamp' );
+		$this->queued = array();
+		$off          = $this->events( new FakeHttp( 200, '{}' ), false );
+		$off->onLogout( 42 );
+		$this->assertCount( 1, $this->queued, 'switch off: held, not dropped' );
+		$this->assertTrue( \AwareWave\Store\HeldDelivery::isHeld( $this->queued[0][1] ) );
 	}
 
 	public function test_an_email_change_is_one_event_with_both_addresses_and_no_change_is_none(): void {
