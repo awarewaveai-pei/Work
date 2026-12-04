@@ -76,7 +76,7 @@
 - 已改、未 commit：`public-pages/build-specs.mjs`（首頁／點數方案／工具總覽／工具頁版型、PACKS 改 SKU）、`pages.json`、`copy.json`（`home.stats`，暫由 Claude 寫，待 GPT 潤）、`apply-theme.php`（襯線標題、圓角 999、頁首鈕「免費試用」、Additional CSS 一段 `aw-brand`）、`write-pages.php`（外框鈕金框）、`wp-bridge-plugin/includes/Content/BlockLibrary.php`（buttons 磚加 `radius`；上線需 bridge 發版）。
 - 點數包用 `[add_to_cart sku="aw-credits-N"]`：上線前正式站 382/162–165 要設 SKU `aw-credits-300…3000`。
 - 捨棄：工具實際畫面（app 是淺色空白工作台，放上去比現在差）；改為需要操作者提供成品範例。
-- 未做：服務／關於／聯絡／分類頁只吃到全站字體與按鈕；我的帳號（本機沒有 app，無法預覽）；「300 點可以做什麼」表（沒有查證過的扣點數字）。
+- 未做：我的帳號（本機沒有 app，無法預覽）。服務／關於／聯絡／分類頁／「300 點可以做什麼」已於 2026-12-05 續1 改版上線（表格由 app 價目表 `image-models.js` 算出，只收每張固定價的模型）。
 - 截圖：`D:\tmp\awaudit\v2\`。
 
 ## 8. 進度（2026-12-04 深夜）

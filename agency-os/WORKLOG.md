@@ -1,4 +1,29 @@
 # Worklog
+## 2026-12-05（續1）aware-wave.com 聯絡／服務／關於／7 個分類頁改版＋「300 點可以做什麼」表
+
+**操作者**：「照你建議的順序」（聯絡 → 服務 → 關於 → 分類頁 → 價格表）。
+
+**改了什麼**（`lobster-factory/sites/aware-wave-com/public-pages/`，只用既有 BlockLibrary 磚，wp-bridge 不發版；tabs／table 磚不用：tabs 的錨點去掉中文、配色是 soulful 的，table 是灰框條紋）：
+- 聯絡：左表單、右「送出後會怎麼進行」3 步＋「只想先試工具？」申請試用框；表單下方原本常駐的「已收到…」移除（它是送出後的訊息，`contact_form.after`）。
+- 服務：新增「三種服務一覽」卡片；網站交付清單加標題；流程改直排 4 段；FAQ 換成買方真正要問的 6 題。
+- 關於：數字列（沿用首頁）、故事窄欄首段放大、「選擇適合你的工作方式」＋首頁三種合作；文案重寫。
+- 7 個分類頁：改成工具總覽同款左右交錯（`toolRows` 共用）；分類內全是「即將推出」→ 主鈕改預約（/contact/），不給試用（Codex 第一輪）。
+- 點數方案：「300 點可以做什麼？」表由 app 價目表 `next-admin/public/editor-shared/image-models.js` 的 `creditsForUsd` 算出（build 時讀，app 改價重跑即變）；只收每張固定價的模型（`/Replicate` 且非按百萬像素計），OpenAI／Google 按 token 計價、Codex 第二輪抓到 GPT-Image-2 高 19 點只是預估 → 排除，違反就整批停。現為 FLUX schnell 1 點／300 張、Ideogram v4 Turbo 3／100、FLUX Kontext Pro 4／75、Nano Banana Pro 15／20。
+- 文案：GPT 第七輪（`reports/oracle/2026-12-04-inspect-f74a830c.md`，prompt `D:\tmp\awaudit\gpt-copy-prompt7.md`），中英一起；`en.json` 849 條。
+- 正式站實際扣點紀錄 90 天只有 8 筆（tarot.image 5、studio 3），無法用平均值，故用價目表。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=node --test build-specs.test.mjs（7 pass；新增價格表、分類頁預約兩題）；本機 WP 發布 25 頁＋Playwright 桌機／手機截圖 `D:\tmp\awaudit\v10\`；translate-en pending 只剩本機舊字串 | exit=0 | ms=300000
+- 突變：拿掉分類頁 `soon` 判斷 → 2 題紅；拿掉「每張固定價」檢查 → 1 題紅；還原皆綠。
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/2m/0n（Codex 三輪：`reports/oracle/2026-12-04-review-8635c868.md` 分類頁試用鈕→修；`-813ae1d8.md` 預估價當定價→修；`-ff96d1b9.md` NO FINDINGS）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=imageExamples|toolRows|categoryPage|300 點可以做什麼 | hits=1（DESIGN.md:79 未做清單，同 commit 改）
+
+**上線**（操作者「照你建議的順序」）：
+- DB 備份 `/root/backups/wordpress/lobster-wordpress-pre-aw-pages2-20261204T155522Z.sql`（29.3 MB，Dump completed）。
+- write-pages publish（25 頁）→ apply-theme → translate-en apply（77 條新登記）。
+- REALTEST_EVIDENCE: tool=curl | cmd=28 頁 × 中／英 共 56 個網址全 200；pending `[]`；英文頁 /contact/ /services/ /about/ /pricing/ /tools/category/design/ /tools/category/meeting/ / 中文字元 0；Playwright 截圖 `D:\tmp\awaudit\live2\` | exit=0 | ms=400000
+
+**rollback**：`wp eval-file write-pages.php rollback`（回到第一次受管執行前）或還原上列 DB 備份。
 ## 2026-12-04（續50）aware-wave.com 英文版改用 TranslatePress（全站逐頁英文）＋手機價格列修正
 
 **操作者**：問「為什麼不直接用翻譯外掛?」→ 採 TranslatePress；「我也看不懂 你處理就好」＝英文整件含上線授權。

@@ -5,11 +5,14 @@
 //     and resolved to media-library items by write-pages.php.
 // Every link a visitor can click opens in a new tab (operator rule 2026-12-04), through Kadence's own switches.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const catalogFile = resolve(here, '../../../infra/hetzner-phase1-core/apps/next-admin/lib/portal/catalog.json');
+const appDir = resolve(here, '../../../infra/hetzner-phase1-core/apps/next-admin');
+const catalogFile = resolve(appDir, 'lib/portal/catalog.json');
+// The app's own price list (what a customer is charged per picture): the pricing page's examples are computed from it.
+const imageModelsFile = resolve(appDir, 'public/editor-shared/image-models.js');
 const copyFile = resolve(here, 'copy.json');
 const outputFile = resolve(here, 'pages.json');
 
@@ -145,19 +148,40 @@ function packs() {
 /** The pack sizes only (home page): prices live on the pricing page. */
 const packSizes = () => ({ type: 'section', options: { padding: [0, 0, 0, 0], mobile_padding: [0, 0, 0, 0], gap: [16, 12], tablet_layout: 'two-grid', mobile_layout: 'two-grid' }, columns: PACKS.map(n => stat(Number(n).toLocaleString('en-US'), '點')) });
 
-function toolsIndex(c, list, cats) {
-  const t = c.tools_index;
+/** One tool per band, picture and text alternating sides (the tools index and every category page). */
+function toolRows(c, tools, anchors = false) {
   const toolText = Object.fromEntries(c.home.tools.items.map(i => [i.key, i.text]));
-  const out = [split([eyebrow(t.eyebrow), h1(t.title, { size: [52, 32] }), lead(t.sub), gap(32), buttons([btn(c.home.final.cta_primary, TRIAL), btn(c.home.pricing.cta, '/pricing/', 'outline')])], [picture('content', t.title)], { padding: [112, 24, 80, 24] })];
   const seen = new Set();
-  list.forEach((p, i) => {
+  return tools.map((p, i) => {
     const text = [eyebrow(p.status ? `${p.categoryName} · ${p.status}` : p.categoryName), h2(p.name, { size: [40, 28] }), lead(toolText[p.key] ?? p.blurb), gap(28), buttons([btn(c.home.pillars.items[0].link_label, `/tools/${p.key}/`, 'outline')])];
     const pic = [picture(`tool-${p.key}`, p.name)];
-    out.push(split(i % 2 ? text : pic, i % 2 ? pic : text, { background: i % 2 ? 'palette8' : 'palette9', padding: [96, 24, 96, 24], mobile_padding: [56, 20, 56, 20], ...(seen.has(p.category) ? {} : { anchor: p.category }) }));
+    const anchor = anchors && !seen.has(p.category) ? { anchor: p.category } : {};
     seen.add(p.category);
+    return split(i % 2 ? text : pic, i % 2 ? pic : text, { background: i % 2 ? 'palette8' : 'palette9', padding: [96, 24, 96, 24], mobile_padding: [56, 20, 56, 20], ...anchor });
   });
-  out.push(finalCta(c.home.final.title, c.home.final.sub, [btn(c.home.final.cta_primary, TRIAL), btn(c.home.final.cta_secondary, '/contact/', 'outline')]));
-  return out;
+}
+const toolsFinal = c => finalCta(c.home.final.title, c.home.final.sub, [btn(c.home.final.cta_primary, TRIAL), btn(c.home.final.cta_secondary, '/contact/', 'outline')]);
+
+function toolsIndex(c, list) {
+  const t = c.tools_index;
+  return [
+    split([eyebrow(t.eyebrow), h1(t.title, { size: [52, 32] }), lead(t.sub), gap(32), buttons([btn(c.home.final.cta_primary, TRIAL), btn(c.home.pricing.cta, '/pricing/', 'outline')])], [picture('content', t.title)], { padding: [112, 24, 80, 24] }),
+    ...toolRows(c, list, true),
+    toolsFinal(c),
+  ];
+}
+
+/** A category page: its intro, then its tools laid out like the tools index. */
+function categoryPage(c, key, name, tools) {
+  const intro = c.tools_index.category_intro[key] ?? '';
+  // A category whose every tool is not open yet (e.g. 即將推出) offers its tool's reservation, as the tool page does.
+  const soon = tools.length > 0 && tools.every(p => p.status);
+  const start = soon ? btn(tools[0].cta ?? c.home.final.cta_secondary, '/contact/') : btn(c.home.final.cta_primary, TRIAL);
+  return [
+    pageHero({ eyebrow: c.tools_index.eyebrow, title: name, sub: intro }, [gap(32), buttons([start, btn(c.tools_index.all_tools, '/tools/', 'outline')], 'center')]),
+    ...toolRows(c, tools),
+    soon ? finalCta(c.home.final.title, c.home.final.sub, [start, btn(c.tools_index.all_tools, '/tools/', 'outline')]) : toolsFinal(c),
+  ];
 }
 
 function toolPage(c, p) {
@@ -175,27 +199,56 @@ function toolPage(c, p) {
   ];
 }
 
+/** A step of a process: one raised strip, number and title left, text right. */
+const timelineRow = (n, title, text, colors = {}) => ({ type: 'section', options: { background: 'palette9', radius: 20, padding: [32, 40, 32, 40], mobile_padding: [22, 20, 22, 20], gap: [48, 8], layout: 'right-golden', valign: 'middle' }, columns: [{ blocks: [num(n, colors.kick), h3(title, { size: [24, 20], margin: [0, 0, 0, 0], ...(colors.head ? { color: colors.head } : {}) })] }, { blocks: [body(text, { size: [17, 16], ...(colors.text ? { color: colors.text } : {}) })] }] });
+
 function services(c) {
   const s = c.services;
   const pointBoxes = list => rows(list.map(p => box(h3(p.title), body(p.text))), 2);
+  const icons = ['fe_monitor', 'fe_shoppingBag', 'fe_users'];
   return [
     split([eyebrow(s.hero.eyebrow), h1(s.hero.title, { size: [52, 32] }), lead(s.hero.sub), gap(32), buttons([btn(s.hero.cta, '/contact/')])], [picture('website', s.hero.title)], { padding: [112, 24, 96, 24] }),
-    band([...head(s.website, 'left'), ...pointBoxes(s.website.points), gap(48), points(s.website.deliverables, 2)], { background: 'palette8', anchor: 'website' }),
+    band([...head(s.overview), ...rows(s.overview.items.map((x, i) => ({ blocks: [{ type: 'card', title: esc(x.title), text: esc(x.text), link: '', icon: icons[i] ?? 'fe_star', static: true }] })), 3)], { padding: [0, 24, 112, 24], mobile_padding: [0, 20, 64, 20] }),
+    band([...head(s.website, 'left'), ...pointBoxes(s.website.points), gap(48), h3(s.website.deliverables_title), gap(8), points(s.website.deliverables, 2)], { background: 'palette8', anchor: 'website' }),
     split([picture('commerce', s.commerce.title)], [eyebrow(s.commerce.eyebrow), h2(s.commerce.title), lead(s.commerce.sub), gap(24), points(s.commerce.points.map(p => `${p.title}：${p.text}`))], { anchor: 'commerce' }),
     band([...head(s.managed), ...rows(s.managed.points.map((p, i) => box(num(i + 1), h3(p.title), body(p.text))), 4)], { background: 'palette8', anchor: 'managed' }),
     split([eyebrow(s.bridge.eyebrow), h2(s.bridge.title), lead(s.bridge.sub), gap(24), points(s.bridge.can_do), gap(24), points(s.bridge.safeguards)], [picture('bridge', s.bridge.title)], { anchor: 'bridge' }),
-    band([h2(s.process.title, { align: 'center' }), gap(40), ...rows(s.process.steps.map((p, i) => ({ blocks: [num(i + 1), h3(p.title), body(p.text)] })), 4)], { background: 'palette8' }),
+    band([h2(s.process.title, { color: LIFT.head }), ...(s.process.sub ? [lead(s.process.sub, { color: LIFT.text })] : []), gap(24), ...s.process.steps.flatMap((p, i) => [...(i ? [gap(16)] : []), timelineRow(i + 1, p.title, p.text, { kick: LIFT.kick })])], { background: LIFT.bg, max_width: 960 }),
     centered([h2(c.home.faq.title, { align: 'center' }), gap(32), faq(s.faq)]),
     finalCta(s.final.title, s.final.sub, [btn(s.final.cta, '/contact/')]),
   ];
 }
 
-function pricing(c) {
+/** 「300 點可以做什麼」: points per picture for a few image models, from the app's own price list (creditsForUsd is what
+ *  the wallet is charged), so a price change in the app shows here on the next build. Text and video are charged by
+ *  their real length, so they are a note, not a row. */
+export function imageExamples(models, creditsForUsd, wanted, budget = 300) {
+  return Object.entries(wanted).map(([value, label]) => {
+    const m = models.find(x => x.value === value);
+    if (!m || !(m.usd > 0) || !(m.uses ?? []).includes('generate') || m.operatorOnly) throw new Error(`Pricing example: no billable generate model ${value}`);
+    // Only a fixed price per picture may be printed as one: OpenAI/Google rows are token-billed (usd is an estimate,
+    // image-models.js header) and per-megapixel rows depend on size. A Replicate per-picture row is the fixed kind.
+    if (!/\/Replicate$/.test(m.vendor ?? '') || m.usdPerRun != null || m.usdPerInputMp != null || m.usdPerOutputMp != null) throw new Error(`Pricing example: ${value} has no fixed price per picture`);
+    const each = creditsForUsd(m.usd);
+    return { label, model: m.label, each, count: Math.floor(budget / each) };
+  });
+}
+function examples(e, prices) {
+  const cell = (text, extra = {}) => ({ blocks: [body(text, { size: [17, 16], ...extra })], style: { valign: 'middle' } });
+  const figure = (n, unit) => ({ blocks: [{ type: 'paragraph', text: `<strong>${n.toLocaleString('en-US')}</strong> ${esc(unit)}`, style: { color: 'palette3', size: [22, 18], margin: [0, 0, 0, 0] } }], style: { valign: 'middle' } });
+  const line = (cols, header) => ({ type: 'section', options: { padding: [20, 28, 20, 28], mobile_padding: [16, 16, 16, 16], gap: [24, 6], valign: 'middle', mobile_layout: 'equal', ...(header ? {} : { background: 'palette8', radius: 14 }) }, columns: cols });
+  const headRow = line(e.columns.map(t => cell(t, { color: 'palette5', size: [14, 13], weight: '600', letter_spacing: 1 })), true);
+  const body_ = prices.map(r => line([{ blocks: [h3(r.label, { size: [19, 17], margin: [0, 0, 4, 0] }), body(r.model, { color: 'palette5', size: [14, 13] })], style: { valign: 'middle' } }, figure(r.each, e.unit_each), figure(r.count, e.unit_count)]));
+  return band([...head(e, 'center'), headRow, ...body_.flatMap((r, i) => [...(i ? [gap(10)] : []), r]), gap(24), body(e.note, { color: 'palette5', align: 'center', size: [15, 14] })], { max_width: 960 });
+}
+
+function pricing(c, prices) {
   const p = c.pricing;
   return [
     pageHero(p.hero),
     band(packs(), { padding: [0, 24, 140, 24], mobile_padding: [0, 20, 72, 20], max_width: 860 }),
     band([h2(p.how.title, { align: 'center', color: LIFT.head }), gap(40), ...rows(p.how.items.map((i, n) => ({ blocks: [num(n + 1, LIFT.kick), h3(i.title, { color: LIFT.head }), body(i.text, { color: LIFT.text })] })), 3)], { background: LIFT.bg }),
+    examples(p.examples, prices),
     band([h2(p.other.title, { align: 'center' }), gap(40), ...rows(p.other.items.map(i => box(h3(i.title), body(i.text), gap(24), buttons([btn(i.cta, '/contact/', 'outline')]))), 2)]),
     centered([h2(c.home.faq.title, { align: 'center' }), gap(32), faq(p.faq)], { background: 'palette8' }),
     finalCta(c.home.final.title, c.home.final.sub, [btn(c.home.final.cta_primary, TRIAL), btn(c.home.final.cta_secondary, '/contact/', 'outline')]),
@@ -206,7 +259,9 @@ function about(c) {
   const a = c.about;
   return [
     { type: 'section', options: { background: 'palette9', bg_image: { media: 'about', position: 'center bottom' }, overlay: { color: 'palette9', opacity: 45 }, min_height: [560, 440], valign: 'middle', padding: [112, 24, 112, 24], mobile_padding: [72, 20, 72, 20], max_width: 860 }, columns: [{ blocks: [eyebrow(a.hero.eyebrow, 'center'), h1(a.hero.title, { align: 'center', size: [56, 34] }), lead(a.hero.sub, { align: 'center' })], style: { valign: 'middle' } }] },
-    band([h2(a.story.title), gap(8), ...a.story.paragraphs.flatMap(t => [lead(t), gap(20)])], { max_width: 780 }),
+    band(rows(c.home.stats.map(x => stat(x.figure, x.label)), 4, { mobile_layout: 'two-grid' }), { background: 'palette8', padding: [72, 24, 72, 24], mobile_padding: [48, 20, 48, 20] }),
+    band([eyebrow(a.story.eyebrow ?? ''), h2(a.story.title, { size: [44, 30] }), gap(16), ...a.story.paragraphs.flatMap((t, i) => [lead(t, i === 0 ? { size: [23, 19], color: 'palette3' } : {}), gap(24)])], { max_width: 760 }),
+    split([eyebrow(a.ways.eyebrow, undefined, LIFT.kick), h2(a.ways.title, { color: LIFT.head }), lead(a.ways.sub, { color: LIFT.text })], [...c.home.pillars.items.flatMap((p, i) => [...(i ? [gap(16)] : []), stripRow(i + 1, p.title, p.text, p.link_label, ['/tools/', '/services/', '/services/'][i])])], { layout: 'right-golden', background: LIFT.bg }),
     band([h2(a.principles.title, { align: 'center' }), gap(40), ...rows(a.principles.items.map((i, n) => box(num(n + 1), h3(i.title), body(i.text))), 2)], { background: 'palette8' }),
     finalCta(a.final.title, a.final.sub, [btn(a.final.cta, '/contact/'), btn(c.home.hero.cta_primary, '/tools/', 'outline')]),
   ];
@@ -214,9 +269,16 @@ function about(c) {
 
 function contact(c) {
   const k = c.contact;
+  const form = { blocks: [lead(k.form_intro), gap(24), { type: 'contact_form' }], style: BOX }; // k.after is the form's own message once sent
+  const side = { blocks: [
+    h3(k.receive.title, { size: [26, 22] }), gap(16),
+    ...k.receive.items.flatMap((x, i) => [...(i ? [gap(20)] : []), num(i + 1), h3(x.title, { size: [19, 17] }), body(x.text)]),
+    gap(40),
+    { type: 'section', options: { background: LIFT.bg, radius: 16, padding: [28, 28, 28, 28], mobile_padding: [24, 20, 24, 20] }, columns: [{ blocks: [h3(k.alt.title, { color: LIFT.head }), body(k.alt.text, { color: LIFT.text }), gap(20), buttons([btn(k.alt.cta, TRIAL)])] }] },
+  ] };
   return [
     pageHero(k.hero),
-    band([lead(k.form_intro), gap(24), { type: 'contact_form' }, gap(16), body(k.after, { color: 'palette5' })], { padding: [0, 24, 112, 24], mobile_padding: [0, 20, 64, 20], max_width: 760 }, BOX),
+    { type: 'section', options: { background: 'palette9', padding: [0, 24, 112, 24], mobile_padding: [0, 20, 64, 20], gap: [48, 40], layout: 'left-golden' }, columns: [form, side] },
   ];
 }
 
@@ -251,7 +313,7 @@ function start(c, list) {
   ];
 }
 
-export function buildSpecs(catalog, copy) {
+export function buildSpecs(catalog, copy, prices = []) {
   const c = copy;
   // extra_tools (copy.json): a tool shown on the site before it is a product in the app catalog. It carries
   // `status` (e.g. 即將推出) and its buttons go to the contact page instead of the account.
@@ -260,12 +322,12 @@ export function buildSpecs(catalog, copy) {
   const k_trial = c.trial;
   const pages = [
     { path: '/', slug: 'home', title: `Aware Wave｜${c.site.tagline}`, description: c.site.meta_description, blocks: home(c, list) },
-    { path: '/tools/', title: 'AI 工具', description: c.tools_index.sub, blocks: toolsIndex(c, list, cats) },
+    { path: '/tools/', title: 'AI 工具', description: c.tools_index.sub, blocks: toolsIndex(c, list) },
     { path: '/tools/category/', title: '工具分類', description: c.tools_index.sub, blocks: [pageHero(c.tools_index), band(rows(cats.map(([key, name]) => cardCell(name, c.tools_index.category_intro[key] ?? name, `/tools/category/${key}/`, 'fe_grid')), 3), { padding: [0, 24, 112, 24] })] },
-    ...cats.map(([key, name]) => ({ path: `/tools/category/${key}/`, title: name, description: c.tools_index.category_intro[key] ?? name, blocks: [pageHero({ eyebrow: c.tools_index.eyebrow, title: name, sub: c.tools_index.category_intro[key] ?? '' }), band(rows(list.filter(p => p.category === key).map(p => cardCell(p.name, p.blurb, `/tools/${p.key}/`, TOOL_ICON[p.key] ?? 'fe_star')), 3), { padding: [0, 24, 112, 24] })] })),
+    ...cats.map(([key, name]) => ({ path: `/tools/category/${key}/`, title: name, description: c.tools_index.category_intro[key] ?? name, blocks: categoryPage(c, key, name, list.filter(p => p.category === key)) })),
     ...list.map(p => ({ path: `/tools/${p.key}/`, title: p.name, description: c.tool_pages[p.key]?.sub ?? p.blurb, blocks: toolPage(c, p) })),
     { path: '/services/', title: '網站架設與代操服務', description: c.services.hero.sub, blocks: services(c) },
-    { path: '/pricing/', title: '點數方案', description: c.pricing.hero.sub, blocks: pricing(c) },
+    { path: '/pricing/', title: '點數方案', description: c.pricing.hero.sub, blocks: pricing(c, prices) },
     { path: '/about/', title: '關於 Aware Wave', description: c.about.hero.sub, blocks: about(c) },
     { path: '/contact/', title: '聯絡我們', description: c.contact.hero.sub, blocks: contact(c) },
     { path: '/trial/', title: k_trial.hero.title, description: k_trial.hero.sub, blocks: trial(c) },
@@ -285,8 +347,11 @@ export function linksWithoutNewTab(node, out = []) {
   return out;
 }
 
-export function generate(catalogPath = catalogFile, targetPath = outputFile, copyPath = copyFile) {
-  const specs = buildSpecs(JSON.parse(readFileSync(catalogPath, 'utf8')), JSON.parse(readFileSync(copyPath, 'utf8')));
+export async function generate(catalogPath = catalogFile, targetPath = outputFile, copyPath = copyFile) {
+  const copy = JSON.parse(readFileSync(copyPath, 'utf8'));
+  const { IMAGE_MODELS, creditsForUsd } = await import(pathToFileURL(imageModelsFile).href);
+  const prices = imageExamples(IMAGE_MODELS, creditsForUsd, copy.pricing.examples.rows);
+  const specs = buildSpecs(JSON.parse(readFileSync(catalogPath, 'utf8')), copy, prices);
   const missing = linksWithoutNewTab(specs.pages);
   if (missing.length) throw new Error(`Links without new_tab: ${missing.join(', ')}`);
   const result = JSON.stringify(specs, null, 1) + '\n';
@@ -294,4 +359,4 @@ export function generate(catalogPath = catalogFile, targetPath = outputFile, cop
   return result;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) generate();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await generate();
