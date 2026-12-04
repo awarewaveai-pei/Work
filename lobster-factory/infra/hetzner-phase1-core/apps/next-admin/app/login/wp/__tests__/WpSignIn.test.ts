@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { readWpNext, readWpUid, sameAccount } from "../WpSignIn";
+import { AuthRetryableFetchError, AuthSessionMissingError } from "@supabase/supabase-js";
+import { noSession, pressedByThisBrowser, readWpBind, readWpNext, readWpUid, sameAccount } from "../WpSignIn";
 
 describe("readWpNext (where the door lands after the one-time exchange)", () => {
   it.each([
@@ -28,5 +29,29 @@ describe("a door already signed in (screenshot 2026-10-30: the same member was a
     expect(sameAccount("11111111-1111-4111-8111-111111111111", readWpUid(`#token_hash=t&type=recovery&uid=${U}`))).toBe(false);
     expect(sameAccount(U, readWpUid("#token_hash=t&type=recovery"))).toBe(false);   // a link naming no account asks
     expect(readWpUid("#uid=not-an-id")).toBe("");
+  });
+});
+
+describe("direct entry (operator 2026-12-04: 按進入就直達) -- only the browser that pressed skips the questions", () => {
+  const B = "b".repeat(64);
+  it("goes straight in when the page's press hash equals the link's bind", () => {
+    expect(pressedByThisBrowser(B, readWpBind(`#token_hash=t&type=recovery&bind=${B}`))).toBe(true);
+  });
+  it("asks when the link was not pressed here, names no bind, or names a malformed one", () => {
+    expect(pressedByThisBrowser(null, readWpBind(`#token_hash=t&bind=${B}`))).toBe(false);          // forwarded link
+    expect(pressedByThisBrowser("c".repeat(64), readWpBind(`#token_hash=t&bind=${B}`))).toBe(false); // another press
+    expect(pressedByThisBrowser(B, readWpBind("#token_hash=t&type=recovery"))).toBe(false);         // old link
+    expect(readWpBind("#bind=XYZ")).toBe("");
+  });
+});
+
+describe("direct entry never replaces a session it could not see (Codex oracle 2026-12-04)", () => {
+  it("goes straight in only when the door answered: no session", () => {
+    expect(noSession(null)).toBe(true);
+    expect(noSession(new AuthSessionMissingError())).toBe(true);
+  });
+  it("a failed lookup (network, server) asks the questions instead", () => {
+    expect(noSession(new AuthRetryableFetchError("fetch failed", 0))).toBe(false);
+    expect(noSession(new Error("boom"))).toBe(false);
   });
 });

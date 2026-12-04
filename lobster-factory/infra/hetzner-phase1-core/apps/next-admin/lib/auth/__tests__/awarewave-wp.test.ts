@@ -56,6 +56,23 @@ describe("WordPress one-time sign-in into a product door (ADR 015 order 1, 4b-4)
     expect(d.find).toHaveBeenCalledWith(d.db, { provider: "awarewave-wp", siteId: "site-awc", externalId: "57" });
   });
 
+  it("a signed bind (sha256 hex) rides into the link; a malformed one is refused before the nonce is spent", async () => {
+    const B = "d".repeat(64);
+    const { d } = deps();
+    await expect(call(req({ bind: B, nonce: "n-bind-0123456789abcdef" }), d)).resolves.toEqual(
+      { ok: true, url: `https://tarot.aware-wave.com/login/wp#token_hash=tok%2F%2B%3D&type=recovery&uid=user-1&bind=${B}` });
+    const bad = req({ bind: "not-hex", nonce: "n-bind-bad-0123456789ab" });
+    await expect(call(bad, deps().d)).resolves.toMatchObject({ status: 400, error: "invalid_bind" });
+    await expect(call(req({ nonce: "n-bind-bad-0123456789ab" }), deps().d)).resolves.toMatchObject({ ok: true });
+  });
+
+  it("a reseller's bind is never put in the link (only aware-wave.com can set the press cookie)", async () => {
+    const shop = req({ key_id: "shop-b", product_key: "social", bind: "e".repeat(64), nonce: "n-shop-bind-0123456789" });
+    const out = await call(shop, deps().d, signShop(shop));
+    expect(out).toMatchObject({ ok: true });
+    expect(out.ok && out.url).not.toContain("bind=");
+  });
+
   it("a legacy wp-handoff without key_id still signs in", async () => {
     // the plugin before 1.1.0 sends no key_id: it is aware-wave.com, on AUTH_WP_HANDOFF_SECRET as before 4c-2
     const { d } = deps();

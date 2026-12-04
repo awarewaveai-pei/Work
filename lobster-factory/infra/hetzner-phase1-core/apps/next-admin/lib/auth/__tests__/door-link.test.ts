@@ -23,6 +23,14 @@ describe("mintDoorLink (the one place a door sign-in link is minted)", () => {
     expect(generateLink).toHaveBeenCalledWith({ type: "recovery", email: "a@b.tw" });
   });
 
+  it("a bind (sha256 hex) rides after next; anything else is dropped", async () => {
+    const B = "a".repeat(64);
+    const out = await mintDoorLink(db().client, ACCOUNT, "tarot.aware-wave.com", "/works", B);
+    expect(out.ok && out.url).toBe(`https://tarot.aware-wave.com/login/wp#token_hash=tok%2F%2B%3D&type=recovery&uid=user-1&next=%2Fworks&bind=${B}`);
+    const bad = await mintDoorLink(db().client, ACCOUNT, "tarot.aware-wave.com", undefined, "x&next=//evil");
+    expect(bad.ok && bad.url).not.toContain("bind=");
+  });
+
   it("next is appended encoded; absent next adds nothing", async () => {
     expect(await mintDoorLink(db().client, ACCOUNT, "tarot.aware-wave.com", "/works")).toEqual(
       { ok: true, url: "https://tarot.aware-wave.com/login/wp#token_hash=tok%2F%2B%3D&type=recovery&uid=user-1&next=%2Fworks" });

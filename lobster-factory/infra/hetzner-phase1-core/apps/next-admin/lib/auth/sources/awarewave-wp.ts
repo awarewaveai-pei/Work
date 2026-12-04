@@ -2,13 +2,13 @@
 // 「進入」 for a product they hold, or for their workspace (WORKSPACE_KEY, the portal launcher); the WordPress server (wp-bridge plugin) asks here, server to server, for a one-time
 // sign-in link, and sends the browser to it. Nothing about WordPress leaves this file.
 //
-// Request: POST /api/auth/wp-handoff, body {wp_user_id, product_key, ts, nonce, key_id?}, header
+// Request: POST /api/auth/wp-handoff, body {wp_user_id, product_key, ts, nonce, key_id?, bind?}, header
 // X-AwareWave-Handoff-Signature = the site's hand-off signature over the raw body (4c-2, lib/payments/sites.ts): key_id
 // names a seller_sites row and its handoff key verifies (ed25519); no key_id = aware-wave.com, base64(HMAC-SHA256(raw
 // body, AUTH_WP_HANDOFF_SECRET)). Its own key, not the payments one: a leaked login key must not record payments and
 // the other way round. A site with no hand-off key (or the env secret under 32 characters) = the source is off for it.
 // key_id is read before the signature is checked only to choose which key checks it.
-// Answer: {ok:true, url:"https://<door>/login/wp#token_hash=…&type=recovery&uid=…"}. The token is GoTrue's own one-time
+// Answer: {ok:true, url:"https://<door>/login/wp#token_hash=…&type=recovery&uid=…[&bind=…]"} (bind: lib/auth/door-bind.ts). The token is GoTrue's own one-time
 // recovery token (the type every invite link uses, lib/accounts/client-invite.ts header: "recovery" never creates a
 // user; each new link replaces the account's outstanding one, mailed set-password link included, and lives for GoTrue's
 // OTP expiry -- the 60 s below bound the request, not the link). Replay: ts within ±60 s and each nonce once. The nonce memory is this process's (one next-admin container,
@@ -30,6 +30,7 @@ import type { EntitlementRecord } from "@/lib/entitlements/can";
 import { rightLabel } from "@/lib/entitlements/right-label";
 import { heldProductRight, type RightCounts, type RightKind } from "@/lib/entitlements/product-right";
 import { checkDoorAccount, mintDoorLink } from "@/lib/auth/door-link";
+import { BIND_HASH } from "@/lib/auth/door-bind";
 import { portalHost, productHost, servedNextAdminProducts, type NextAdminProduct } from "@/lib/portal/doors";
 import type { heldDoors } from "@/lib/portal/held-doors";
 
@@ -110,11 +111,15 @@ async function verifySignedMember(rawBody: string, signature: string | null, env
 
 export async function wpHandoff(rawBody: string, signature: string | null, env: Env, deps: HandoffDeps): Promise<HandoffOutcome> {
   let product: NextAdminProduct | null = null;
+  let bind: string | undefined;
   const v = await verifySignedMember(rawBody, signature, env, deps, (body, site) => {
     const workspace = body.product_key === WORKSPACE_KEY;
     product = workspace ? null : servedNextAdminProducts().find((p) => p.key === body.product_key) ?? null;
     if (!workspace && !product) return { ok: false, status: 400, error: "unknown_product" };
     if (!opensTo(siteIdentityProvider(site), product)) return { ok: false, status: 403, error: "login_source_not_allowed" };
+    if (body.bind !== undefined && (typeof body.bind !== "string" || !BIND_HASH.test(body.bind))) return { ok: false, status: 400, error: "invalid_bind" };
+    // only aware-wave.com can set the press cookie on the base domain; a reseller's bind is never used (critic S1)
+    bind = siteIdentityProvider(site) === "awarewave-wp" ? body.bind as string | undefined : undefined;
     return null;
   });
   if (v.ok === false) return v;
@@ -122,7 +127,7 @@ export async function wpHandoff(rawBody: string, signature: string | null, env: 
   if (door && !(await deps.holds({ organizationId: v.account.organizationId, productKey: door.key, now: v.now }))) {
     return { ok: false, status: 403, error: "product_not_held" };
   }
-  return mintDoorLink(deps.db, v.account, door ? productHost(door, env) : portalHost(env));
+  return mintDoorLink(deps.db, v.account, door ? productHost(door, env) : portalHost(env), undefined, bind);
 }
 
 // ---------- wp-summary ----------

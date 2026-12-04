@@ -30,6 +30,21 @@
 - 今晚 03:00 自動部署帶上線。
 
 **[rollback]** `git revert` 本 commit；無資料變更。
+## 2026-12-04（續11）W7 第 4 步核對＋「按進入直達」產品頁（防轉傳仍在）
+
+- **第 4 步**：TEST 單位 37fdf3e3… 塔羅 tarot.image 扣 5 筆各 −1（50→45，media_credit_ledger）；ops_audit_events 5 筆 actor=client:37fdf3e3…:3af98e1d…。按鈕寫幾點操作者沒說。
+- **根因（步驟太多）**：`app/login/wp/WpSignIn.tsx` 對每個一次性連結都問兩題（「進入」→「已登入：email／繼續」），防 login fixation（critic 2026-10-25 M）；按的人自己也每次多按兩下。
+- **做了什麼**：按壓者綁定——按「進入」時設 `__Secure-aw_door_bind`（HttpOnly、Secure、Lax、Domain=基底網域、Path=/login/wp、120 s），已簽章的 hand-off body／連結帶 `bind=sha256(nonce)`；門頁伺服器只在帶此 cookie 且 Sec-Fetch-Site same-site/same-origin 時把 hash 交給 WpSignIn，相符且確認門上沒 session 才自動交換，顯示「已登入：email」1.5 秒＋「不是我的帳號」後進入。
+  - next-admin：新 `lib/auth/door-bind.ts`；`lib/auth/door-link.ts`（bind 白名單）；`lib/auth/sources/awarewave-wp.ts` wpHandoff（bind 格式、轉售商不用）；`app/portal/api/door/route.ts`（工作台按壓也設 cookie）；`app/login/wp/page.tsx`、`WpSignIn.tsx`。
+  - 店面外掛：新 `includes/DoorBind.php`；`MyAccountDoors.php` body()/handle()（只有站在門網域底下才帶 bind）。版本未升，和第 15 卡一起發。
+- **審查**：Codex oracle 1m（getUser 失敗時直達會換掉別人的 session）→ 已修（只在「確認無 session」時直達）；critic M1（http 塞 cookie）→ `__Secure-` 前綴；M2（客戶站可在基底網域底下）／M3（wp-login.php 登入 CSRF）→ 不靜默直達、保留 email 顯示；S1 轉售商 bind 忽略。
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit && npx vitest run（next-admin 全套 6438 passed／60 skipped）; plugin phpunit in php:8.3-cli（83 tests） | exit=0 | ms=103000
+- 突變：拔 pressedHere 的 Sec-Fetch-Site 檢查 → door-bind.test 3 紅；pressedByThisBrowser 改 `!!pressed` → WpSignIn.test 1 紅；noSession 恆 true → 1 紅；全部還原轉綠。
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/4m/2n（複審 v2：四項修正正確、無新 Critical/High；L 計時器與「不是我的帳號」競態已補 notMine）
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=aw_door_bind | hits=8
+- ORACLE: agency-os/reports/oracle/2026-12-04-review-3244fe33.md
+- **剩餘風險**：建站流程仍可在基底網域底下開客戶站；wp-login.php 無跨站防護——兩者只剩畫面顯示 email 一層（監工台 W7 風險列）。
+- **退回**：revert 本 commit（兩個畫面照舊；cookie 2 分鐘自然過期）。
 ## 2026-12-04（續9）客戶看點數第二段：編輯器積木、影片工作台、伺服器訊息
 
 **[任務]** 操作者：「接著改」（上一則 [剩餘風險] m1–m3）。

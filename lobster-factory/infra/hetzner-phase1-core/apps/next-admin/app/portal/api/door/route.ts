@@ -4,6 +4,8 @@
 // (a relative Location under /portal: right with nginx's idempotent rewrite and without it).
 import { holdsProduct } from "@/lib/entitlements/door-holds";
 import { mintDoorLink } from "@/lib/auth/door-link";
+import { bindHash, doorBindCookie, newBindNonce } from "@/lib/auth/door-bind";
+import { baseDomain } from "@/lib/portal/hosts";
 import { productHost, servedNextAdminProducts } from "@/lib/portal/doors";
 import { getSupabaseWriteClient } from "@/lib/supabase-server";
 import { PortalAccessError, requireClientOrg } from "@/lib/tenant-guard";
@@ -37,9 +39,13 @@ export async function POST(req: Request): Promise<Response> {
     const next = typeof asked === "string" && allowed.includes(asked) ? asked : "/";
     const db = getSupabaseWriteClient();
     if (!db) return refuse("auth_unavailable");
-    const out = await mintDoorLink(db, { userId, organizationId: orgId }, productHost(product), next);
+    const nonce = newBindNonce();
+    const out = await mintDoorLink(db, { userId, organizationId: orgId }, productHost(product), next, bindHash(nonce));
     if (out.ok === false) return refuse(out.error);
-    return see(out.url);
+    // this browser pressed: it walks straight in (lib/auth/door-bind.ts); the link alone still asks
+    const res = see(out.url);
+    res.headers.append("Set-Cookie", doorBindCookie(nonce, baseDomain()));
+    return res;
   } catch (error) {
     console.error("[portal/api/door] failed", String(error).slice(0, 200));
     return refuse("auth_unavailable");

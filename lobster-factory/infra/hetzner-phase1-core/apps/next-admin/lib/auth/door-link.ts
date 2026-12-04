@@ -3,6 +3,7 @@
 // lib/auth/sources/awarewave-wp.ts) and POST /portal/api/door (the person's own portal session). The checks after the
 // proof are the same for both, so there is exactly one copy of them.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { BIND_HASH } from "@/lib/auth/door-bind";
 
 export type DoorLinkOutcome =
   | { ok: true; url: string }
@@ -30,15 +31,16 @@ export async function checkDoorAccount(db: SupabaseClient, account: { userId: st
   return { ok: true, email: got.user.email };
 }
 
-/** `next`: where the door's /login/wp page sends the person after the exchange; the caller has already restricted it. */
-export async function mintDoorLink(db: SupabaseClient, account: { userId: string; organizationId: string }, host: string, next?: string): Promise<DoorLinkOutcome> {
+/** `next`: where the door's /login/wp page sends the person after the exchange; the caller has already restricted it.
+ *  `bind`: sha256 of the press's cookie nonce (lib/auth/door-bind.ts), so the pressing browser walks straight in. */
+export async function mintDoorLink(db: SupabaseClient, account: { userId: string; organizationId: string }, host: string, next?: string, bind?: string): Promise<DoorLinkOutcome> {
   const checked = await checkDoorAccount(db, account);
   if (checked.ok === false) return checked;
   const { data: link, error: linkErr } = await db.auth.admin.generateLink({ type: "recovery", email: checked.email });
   const hashed = link?.properties?.hashed_token;
   // generateLink goes by email; it must have resolved the same account (an email changed in between is not this member).
   if (linkErr || !hashed || link.user?.id !== account.userId) return { ok: false, status: 503, error: "link_failed" };
-  const target = next ? `&next=${encodeURIComponent(next)}` : "";
+  const target = (next ? `&next=${encodeURIComponent(next)}` : "") + (bind && BIND_HASH.test(bind) ? `&bind=${bind}` : "");
   // uid: the account the link signs in to, so a door already signed in to that same account just continues (WpSignIn).
   return { ok: true, url: `https://${host}/login/wp#token_hash=${encodeURIComponent(hashed)}&type=recovery&uid=${encodeURIComponent(account.userId)}${target}` };
 }
