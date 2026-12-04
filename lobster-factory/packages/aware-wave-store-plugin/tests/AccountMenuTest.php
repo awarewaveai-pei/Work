@@ -16,4 +16,11 @@ final class AccountMenuTest extends TestCase {
 		$this->assertStringContainsString( '+50', $html );
 		$this->assertStringContainsString( '點數紀錄只有單位管理者看得到', CreditsPage::html( array( 'ok' => true, 'data' => array( 'role' => 'member' ) ) ) );
 	}
+
+	public function test_dashboard_template_is_shipped_inside_includes(): void {
+		$path = ( new \AwareWave\Store\AccountMenu() )->template( '/wc/dashboard.php', 'myaccount/dashboard.php', '' );
+		$this->assertFileExists( $path );
+		$this->assertStringContainsString( DIRECTORY_SEPARATOR . 'includes' . DIRECTORY_SEPARATOR, str_replace( '/', DIRECTORY_SEPARATOR, $path ) );   // the release zip ships includes/ only
+		$this->assertSame( '/wc/orders.php', ( new \AwareWave\Store\AccountMenu() )->template( '/wc/orders.php', 'myaccount/orders.php', '' ) );
+	}
 }
