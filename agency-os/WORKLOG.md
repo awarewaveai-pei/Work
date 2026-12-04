@@ -1,4 +1,16 @@
 # Worklog
+## 2026-12-04（續47）D:\Work next-admin node_modules 被清空：worktree 防護規則擋不到迴圈變數
+
+- **元凶**：「系統功能範圍」session 06:22:51Z 用迴圈 `git worktree remove /d/Worktrees/Work/$w` 刪 5 個 worktree，順著 node_modules junction 清空 `D:\Work` 共用那份（mtime 14:24；`~/.claude/bash-commands.log`）。受害：A5 session `tsc: No such file`。
+- **根因**：`mcp/claude-userlevel/hooks/rules/worktree-reparse-guard.js` 兩個洞：迴圈本體段落以 `do` 開頭，不認得是 git；`$w` 目標當成「不存在」放行（2d30b4180 起連 fail-open 紀錄都不留）。
+- **修**（da6c8c065）：不變量＝只放行實際檢查過的字面路徑。略過 do/then/else；目標含 `$ % \` * ? [ ] { }`、開頭 `~` 或無法解析 → 擋，請逐一寫出路徑。
+- **補裝**：`D:\Work` next-admin `npm ci`（.bin/tsc、.bin/vitest 在）。
+- REALTEST_EVIDENCE: tool=Bash | cmd=node --test tests/hooks/worktree-reparse-guard.test.mjs + bash scripts/test-hooks.sh | exit=0 | ms=89074
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/0n
+  - external oracle = Codex CLI：agency-os/reports/oracle/2026-12-04-partialreview-ee806dd3.md；m1 字面路徑含 `$` 也被擋＝偏安全誤擋，46 個 worktree 無一含 `$`，接受不改
+- BUGHUNT_DONE: scope=agency-os,scripts,mcp,tests | grep=worktree-reparse-guard | hits=8
+- **突變**：拿掉 UNSEEN 或 do/then/else，新測試各自變紅；還原 4/4 綠。
+- **退回**：`git revert da6c8c065`。
 ## 2026-12-04（續46）每月系統檢討 11-01／12-01 失敗：排程工作目錄 = System32
 
 - **根因**：`AgencyOS-MonthlySystemReview` 排程沒設工作目錄 → 從 `C:\Windows\System32` 起跑 → `scripts/check-compose-invariants.py` 的 `git rev-parse --show-toplevel` exit 128 → `verify-build-gates.ps1` FAIL → monthly-system-review 中止。log `%LOCALAPPDATA%\AgencyOS\scheduled-logs\MonthlySystemReview-20261201-223213.log`；11-01 同樣。手動在 D:\Work 跑一直是綠的，所以沒被發現。
