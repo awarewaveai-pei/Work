@@ -7,11 +7,13 @@ const MAX_VIDEO_BYTES = 80 * 1024 * 1024; // same cap as replicate-video.cjs
 // Omni takes any whole second 3-15 (default 10) and 16:9 or 9:16; output always has native audio (no way to turn it off).
 // Pictures (aistudio.google.com/docs/omni "Image inputs", read 2026-11-27): "up to 6 reference images per request (up to
 // 3 images per character for up to 2 characters)". The model reads one picture by the prompt; two could also be read as
-// first and last frame, so two or more go with task "reference_to_video" (the workbench has no last-frame control).
+// first and last frame, so two or more references go with task "reference_to_video". Last frame (api-reference
+// interactions-api video_config.task "image_to_video": "the optional second image defines the ending frame", read
+// 2026-12-04): first + last go with that task; two frames allow 3-10 s only (lastFrameDurations).
 // breakout: may run 破框 (next-admin video-motion-models.ts header): given the post as its one picture it started on the
 // post in both 2026-11-30 runs; finishing checks that per job (backend/breakout.cjs firstFrameError).
 const MODELS = Object.freeze({
-  "gemini-omni-1.2-flash": Object.freeze({ defaultDurationSec: 8, durations: Object.freeze([4, 6, 8, 10, 15]), ratios: Object.freeze(["16:9", "9:16"]), requiresImage: false, maxReferenceImages: 6, audio: true, canMute: false, breakout: true }),
+  "gemini-omni-1.2-flash": Object.freeze({ defaultDurationSec: 8, durations: Object.freeze([4, 6, 8, 10, 15]), ratios: Object.freeze(["16:9", "9:16"]), requiresImage: false, maxReferenceImages: 6, audio: true, canMute: false, breakout: true, lastFrame: true, lastFrameDurations: Object.freeze([4, 6, 8, 10]) }),
 });
 
 // 503 = nothing was sent (shared/runtime.js treats it as a safe rejection).
@@ -31,9 +33,11 @@ async function call(fetchImpl, env, url, init = {}) {
   return value;
 }
 
-/** Starts one background interaction; returns its id. imageUrl = one data URL; referenceImageUrls = two or more (subject references). */
-async function create({ model, prompt, imageUrl, referenceImageUrls, ratio, seconds, env, fetchImpl, signal }) {
-  const urls = referenceImageUrls?.length ? [...referenceImageUrls] : imageUrl ? [imageUrl] : [];
+/** Starts one background interaction; returns its id. imageUrl = one data URL; referenceImageUrls = two or more (subject references);
+ *  endImageUrl = the last frame, beside imageUrl only. */
+async function create({ model, prompt, imageUrl, endImageUrl, referenceImageUrls, ratio, seconds, env, fetchImpl, signal }) {
+  if (endImageUrl && (!imageUrl || referenceImageUrls?.length)) throw Object.assign(Error("尾幀只能配一張首幀（從這張畫面開始），不能和角色參考圖一起送。"), { status: 400 });
+  const urls = referenceImageUrls?.length ? [...referenceImageUrls] : imageUrl ? [imageUrl, ...(endImageUrl ? [endImageUrl] : [])] : [];
   const images = urls.map((url) => {
     const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(url);
     if (!m) throw Error("參考圖格式無效");
@@ -45,7 +49,7 @@ async function create({ model, prompt, imageUrl, referenceImageUrls, ratio, seco
       model,
       input: images.length ? [...images, { type: "text", text: prompt }] : prompt,
       response_format: { type: "video", aspect_ratio: ratio, duration: seconds + "s", resolution: "720p" },
-      ...(images.length > 1 ? { generation_config: { video_config: { task: "reference_to_video" } } } : {}),
+      ...(images.length > 1 ? { generation_config: { video_config: { task: endImageUrl ? "image_to_video" : "reference_to_video" } } } : {}),
       background: true,
     }),
     signal,

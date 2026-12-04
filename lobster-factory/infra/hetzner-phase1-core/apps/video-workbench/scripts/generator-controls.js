@@ -255,7 +255,7 @@ function generatorValidation(input) {
     if (input.referenceMode === "motion" && !caps.motionReference) throw Error("動作參考服務尚未接入；素材與設定可保存為草稿。");
     if (input.referenceMode === "first" && !input.references?.firstFrame?.length) throw Error("首尾幀參考必須先選擇首幀。");
     // 尾幀 = the model's own lastFrame (capabilities videoModels; the server's validate is the same rule).
-    if (vm.lastFrame && !input.references?.lastFrame?.length) throw Error(vm.label + " 要有尾幀：請在「首尾幀」放一張尾幀，或改用只要首幀的模型。");
+    if (vm.lastFrameRequired && !input.references?.lastFrame?.length) throw Error(vm.label + " 要有尾幀：請在「首尾幀」放一張尾幀，或改用只要首幀的模型。");
     if (input.references?.lastFrame?.length && !vm.lastFrame) {
       const can = VideoWorkbenchVideoModels.list(caps).filter((m) => m.lastFrame && VideoWorkbenchVideoModels.runnable(m)).map((m) => m.label);
       throw Error(vm.label + " 不收尾幀；" + (can.length ? "要用尾幀，請把模型換成 " + can.join("、") + "。" : "請移除尾幀。"));

@@ -167,9 +167,10 @@ function wakeNotes(models) {
   const woken = models.filter((m) => m.wake), asleep = woken.find((m) => VideoWorkbenchVideoModels.asleep(m));
   return woken.map((m) => `<p class="tiny"><b>${esc(m.label)}</b>：${esc(m.note)}</p>`).join("") + (asleep ? `<p class="tiny" role="status">${esc(asleep.wake.offline)}：按了一樣會送出，先排隊，筆電開著才開始。${VideoWorkbenchVideoModels.wakeButton(asleep, "btn small outline", esc)}</p>` : "");
 }
-// L4 首尾幀: on a host with a last-frame model in 「從這張畫面開始」, the shot's last frame (shot.endFrame { url, shotId }) is
+// L4 / C2 首尾幀: on a host with a last-frame model in 「從這張畫面開始」, the shot's last frame (shot.endFrame { url, shotId }) is
 // the next shot's storyboard picture, taken with one click; the button shows only while the next shot has a picture. The
-// URL is kept as taken: a later new picture on the next shot is said, never swapped in silently.
+// URL is kept as taken: a later new picture on the next shot is said, never swapped in silently. The models in that row
+// that take no last frame are named (their clip is sent without it).
 function endFrameRow(e, s, i, frame) {
   if (!frame.some((r) => r.model.lastFrame)) return "";
   const next = StoryCast.nextFrame(e, i), end = s.endFrame?.url ? s.endFrame : null,
@@ -178,8 +179,9 @@ function endFrameRow(e, s, i, frame) {
   const take = next ? `<button class="btn small outline" data-action="endFrameShot" data-index="${i}">用下一鏡的分鏡圖當尾幀</button>` : "";
   const now = end
     ? `<img src="${esc(end.url)}" alt="尾幀" style="width:96px;max-height:60px;object-fit:contain"><span class="tiny">尾幀：${from >= 0 ? name(from) + " 的分鏡圖" : "已刪除鏡頭的分鏡圖"}${next && from === next.index && next.image !== end.url ? "（那一鏡的畫面換過了，再按一次換成新的）" : ""}</span><button class="btn small outline" data-action="clearEndFrame" data-index="${i}">拿掉尾幀</button>`
-    : `<span class="tiny">首尾幀要有尾幀${next ? "" : "：下一鏡有分鏡圖後才能帶入"}</span>`;
-  return `<div class="row" role="group" aria-label="尾幀">${take}${now}</div>`;
+    : `<span class="tiny">${frame.some((r) => r.model.lastFrameRequired) ? "首尾幀要有尾幀" : "尾幀（選填）：這鏡結尾停在下一鏡的畫面"}${next ? "" : "：下一鏡有分鏡圖後才能帶入"}</span>`;
+  const without = frame.filter((r) => !r.model.lastFrame).map((r) => r.model.label);
+  return `<div class="row" role="group" aria-label="尾幀">${take}${now}</div>${without.length ? `<p class="tiny">${esc(without.join("、"))} 不收尾幀：用它${end ? "不會帶上這張尾幀" : "時沒有尾幀"}。</p>` : ""}`;
 }
 // Card W5: a picture taken from a shot's last frame says so under the shot's picture (it was not generated).
 function frameNote(e, s) {
@@ -1004,7 +1006,7 @@ async function motionShot(index, modelId, route, shown) {
   if (!shot.text?.trim()) throw Error("請先填寫鏡頭畫面描述");
   if (!row) throw Error(cast ? "這個影片模型不能用這個鏡頭的角色圖，請換一個" : "這個影片模型不能從這張圖開始，請換一個");
   // L4: a last-frame model draws from this picture to shot.endFrame (endFrameRow); without one it is refused here.
-  if (row.model.lastFrame && !cast && !shot.endFrame?.url) throw Error(row.model.label + " 要有尾幀：先按「用下一鏡的分鏡圖當尾幀」");
+  if (row.model.lastFrameRequired && !cast && !shot.endFrame?.url) throw Error(row.model.label + " 要有尾幀：先按「用下一鏡的分鏡圖當尾幀」");
   // The button's seconds and price were drawn before the 時長 was edited (Codex W2 r1 F1): redraw and ask for a new click.
   if (Number.isFinite(shown) && shown !== row.seconds) {
     renderWorkbench();

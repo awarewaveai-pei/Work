@@ -28,9 +28,9 @@ const RETIRED_VIDEO_MODELS = Object.freeze({ "sora-2": "Sora 2", "sora-2-pro": "
 // One line per video model under its button, for someone choosing for the first time (operator 2026-11-10: 「當作使用者是第一次使用」).
 // The 聲音 setting: 靜音 = the model's sound switched off (canMute), else a model that can (scripts/index-0.js).
 const VIDEO_NOTES = Object.freeze({
-  "gemini-omni-1.2-flash": "預設。真人風最好，影片自帶現場聲音（關不掉），有聲音的模型裡最便宜。剪紙等插畫風會變得比較柔和。會自己分成幾個鏡頭；要一個鏡頭拍到底，請在描述寫「一鏡到底，不要切鏡頭」。",
-  "seedance-2-0-mini": "有聲音，也可以把聲音選「靜音」關掉（要配自己的旁白或音樂時用）。插畫風（例如剪紙）最照角色圖的畫風，人物前後一致。最多放 9 張角色圖。不接受看起來像真人的角色圖；真人請用 Gemini Omni 或 Kling。",
-  "kling-v4-flash": "有聲音（關不掉）。人物前後一致、動作最自然；畫風偏一般動畫，不照剪紙。最多放 10 張角色圖。真人可以，但開頭會照抄角色圖的姿勢。",
+  "gemini-omni-1.2-flash": "預設。真人風最好，影片自帶現場聲音（關不掉），有聲音的模型裡最便宜。剪紙等插畫風會變得比較柔和。會自己分成幾個鏡頭；要一個鏡頭拍到底，請在描述寫「一鏡到底，不要切鏡頭」。可以放尾幀（從這張畫面開始時，最長 10 秒）。",
+  "seedance-2-0-mini": "有聲音，也可以把聲音選「靜音」關掉（要配自己的旁白或音樂時用）。可以放尾幀（從這張畫面開始時）。插畫風（例如剪紙）最照角色圖的畫風，人物前後一致。最多放 9 張角色圖。不接受看起來像真人的角色圖；真人請用 Gemini Omni 或 Kling。",
+  "kling-v4-flash": "有聲音（關不掉）。人物前後一致、動作最自然；畫風偏一般動畫，不照剪紙。最多放 10 張角色圖。真人可以，但開頭會照抄角色圖的姿勢。不收尾幀。",
   "laptop-wan22-i2v": "免費（NT$0），只限本人。筆電要開著，一段 5 秒約 3 分鐘。照片當第一格動起來，無聲。",
   "laptop-wan22-flf": "免費（NT$0），只限本人。筆電要開著，一段 5 秒約 3 分鐘。給第一格和最後一格，中間補動作，無聲。",
 });
@@ -64,18 +64,23 @@ const videoVendor = (provider) => (Object.hasOwn(VIDEO_VENDORS, provider) ? VIDE
 // A row with onlyFor (Seedance 2.0 Fast: 破框) is in no list but its tool's: videoModels = every other tool's list,
 // toolVideoModels(env, tool) = that list plus the tool's own rows.
 // who = the signed identity of the person asking (req.vwIdentity): the 筆電（免費）rows (laptop-video.cjs) are in the
-// list only for the owner (laptopVideo.allowed) on a server with LAPTOP_VIDEO_SECRET; no who = not in it. lastFrame: true
-// = the model takes a last frame (only those rows; any other row has no such field).
+// list only for the owner (laptopVideo.allowed) on a server with LAPTOP_VIDEO_SECRET; no who = not in it.
+// Card C2 尾幀, only on a row whose model takes one (any other row has none of these fields): lastFrame: true = takes a
+// last frame beside one first frame (the vendor module's own flag: video-motion-models.ts / gemini-video.cjs /
+// laptop-video.cjs MODELS); lastFrameDurations = the lengths allowed with one (null = any of durations);
+// lastFrameRequired = cannot run without one (筆電 flf).
 function videoModels(env, who) {
   return allVideoModels(env, who).filter((m) => !m.onlyFor);
 }
 function toolVideoModels(env, tool, who) {
   return allVideoModels(env, who).filter((m) => !m.onlyFor || m.onlyFor === tool);
 }
+const lastFrameFields = (m, required = false) =>
+  m.lastFrame ? { lastFrame: true, lastFrameDurations: m.lastFrameDurations ? [...m.lastFrameDurations] : null, ...(required ? { lastFrameRequired: true } : {}) } : {};
 function allVideoModels(env, who) {
   // maxImages = the most pictures one run of this model takes (the vendor's own limit, next-admin video-motion-models.ts
   // and gemini-video.cjs MODELS); multiImageDurations = the lengths allowed with more than one (null = any of durations).
-  const row = (id, m, extra) => ({ id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: m.multiImageDurations ? [...m.multiImageDurations] : null, firstFrame: FIRST_FRAME_MODELS.has(id), audio: m.audio, canMute: !!m.canMute, breakout: !!m.breakout, onlyFor: m.onlyFor || null, note: VIDEO_NOTES[id] || "", breakoutNote: BREAKOUT_NOTES[id] || "", cameraMoves: { ...(CAMERA_MOVES[id] || {}) }, usdPerSec: videoUsd(id, 1), estimate: Object.hasOwn(GEMINI_VIDEO_RATES, id), free: false, ...extra });
+  const row = (id, m, extra) => ({ id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: m.multiImageDurations ? [...m.multiImageDurations] : null, firstFrame: FIRST_FRAME_MODELS.has(id), audio: m.audio, canMute: !!m.canMute, breakout: !!m.breakout, onlyFor: m.onlyFor || null, note: VIDEO_NOTES[id] || "", breakoutNote: BREAKOUT_NOTES[id] || "", cameraMoves: { ...(CAMERA_MOVES[id] || {}) }, usdPerSec: videoUsd(id, 1), estimate: Object.hasOwn(GEMINI_VIDEO_RATES, id), free: false, ...lastFrameFields(m), ...extra });
   const rows = [
     ...Object.entries(geminiVideo.MODELS).map(([id, m]) => row(id, m, { label: GEMINI_VIDEO_RATES[id].label, vendor: "Google", provider: "Google", model: id, keyName: "GEMINI_API_KEY", available: !!env.GEMINI_API_KEY })),
     ...Object.entries(replicateVideo.MOTION_MODELS).map(([id, m]) =>
@@ -84,7 +89,7 @@ function allVideoModels(env, who) {
     // wake = how the page starts it (laptop-video.cjs WAKE): a row with wake stays pickable while unavailable (queued).
     ...(laptopVideo.configured(env) && laptopVideo.allowed(who, env) ? Object.entries(laptopVideo.MODELS).map(([id, m]) => ({
       id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: null,
-      firstFrame: true, ...(m.lastFrame ? { lastFrame: true } : {}), audio: m.audio, canMute: m.canMute, breakout: false, onlyFor: null, note: VIDEO_NOTES[id] || "", breakoutNote: "", cameraMoves: { ...(CAMERA_MOVES[id] || {}) }, usdPerSec: 0, estimate: false, free: false,
+      firstFrame: true, ...lastFrameFields(m, true), audio: m.audio, canMute: m.canMute, breakout: false, onlyFor: null, note: VIDEO_NOTES[id] || "", breakoutNote: "", cameraMoves: { ...(CAMERA_MOVES[id] || {}) }, usdPerSec: 0, estimate: false, free: false,
       label: m.label, vendor: "筆電", provider: "Laptop", model: id, keyName: "LAPTOP_VIDEO_SECRET", available: laptopVideo.alive(), wake: { ...laptopVideo.WAKE } })) : []),
   ];
   const first = providers.choose(rows.filter((r) => !r.onlyFor), vwEnv(env, "VIDEO_MODEL"));
@@ -193,9 +198,13 @@ function validate(input, type, env = process.env, who) {
   if (typeof asked === "string" && Object.hasOwn(laptopVideo.MODELS, asked) && !videoModels(env, who).some((m) => m.id === asked))
     throw Object.assign(Error("筆電（免費）只限擁有者使用，且這台伺服器要已設定筆電來源。"), { status: 403 });
   const vm = videoModelOf(input, env, who), seconds = Number(input.duration || settings.duration || 8), ratio = settings.ratio || input.ratio || "16:9";
-  if (input.references?.lastFrame?.length && !vm.lastFrame) throw Error("尾幀控制需要專用服務，尚未接入。");
+  if (input.references?.lastFrame?.length && !vm.lastFrame) throw Error(vm.label + " 不收尾幀；請拿掉尾幀，或換成可以放尾幀的模型。");
   if (refs.some((r) => /^(audio|video)\//.test(r?.type || "") || ["audio", "video"].includes(r?.kind))) throw Error("目前影片服務僅支援圖片參考，影片／音訊參考需要專用服務。");
   checkVideoImages(vm, sentReferences(input, vm).length, seconds, input.referenceMode);
+  if (vm.lastFrame && input.references?.lastFrame?.length) {
+    if (sentReferences(input, vm).length !== 1) throw Error("尾幀只能配一張首幀（從這張畫面開始），不能和角色參考圖一起送。");
+    if (vm.lastFrameDurations && !vm.lastFrameDurations.includes(seconds)) throw Error(vm.label + " 有尾幀時只能做 " + vm.lastFrameDurations.join("、") + " 秒；請調整影片長度。");
+  }
   if (!vm.durations.includes(seconds)) throw Error(vm.label + " 支援 " + vm.durations.join("、") + " 秒；請調整影片長度後送出。");
   if (!vm.ratios.includes(ratio)) throw Error("目前影片服務支援 16:9 或 9:16");
   if (vm.requiresImage && !refs.length) throw Error(vm.label + " 需要一張參考圖當第一格畫面；請先加入圖片。");

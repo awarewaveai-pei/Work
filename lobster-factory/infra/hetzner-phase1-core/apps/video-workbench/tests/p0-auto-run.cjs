@@ -172,7 +172,7 @@ function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
     assert.equal(C.autoMotion(p, e, 1, models, "photo").model.id, "kling-v4-flash", "no cast pictures: start from the picture");
     assert.equal(C.recommendedMotion("drawn", models, "frame").id, "seedance-2-0-mini");
     // L4 筆電 (free, needs a last frame) is never the automatic pick: the runner sets no 尾幀.
-    const laptop = { id: "laptop-wan", firstFrame: true, lastFrame: true, maxImages: 1, available: true, usdPerSec: 0, durations: [5], defaultDurationSec: 5 };
+    const laptop = { id: "laptop-wan", firstFrame: true, lastFrame: true, lastFrameRequired: true, maxImages: 1, available: true, usdPerSec: 0, durations: [5], defaultDurationSec: 5 };
     assert.equal(C.recommendedMotion("drawn", [laptop, ...models], "frame").id, "seedance-2-0-mini");
     assert.equal(C.autoMotion(p, e, 1, [laptop], "drawn"), null, "only a last-frame model: nothing picked");
   }

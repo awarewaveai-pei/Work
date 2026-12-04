@@ -53,6 +53,10 @@ describe("video-motion-models", () => {
     expect(MOTION_MODELS["seedance-2-0-mini"].buildInput({ ...base, imageUrl: "u" })).toEqual({ image: "u", prompt: "p", aspect_ratio: "16:9", duration: 5, resolution: "720p", generate_audio: true });
     expect(MOTION_MODELS["kling-v4-flash"].buildInput(both)).toEqual({ reference_images: ["a", "b"], prompt: "@image_1 @image_2 are the character reference images.\np", aspect_ratio: "16:9", duration: 5 });
     expect(MOTION_MODELS["kling-v4-flash"].buildInput({ ...base, imageUrl: "u" })).toEqual({ start_image: "u", prompt: "p", aspect_ratio: "16:9", duration: 5 });
+    // C2: last frame only beside a first frame on a model with lastFrame (Seedance); Kling has no such field.
+    expect(MOTION_MODELS["seedance-2-0-mini"].buildInput({ ...base, imageUrl: "u", endImageUrl: "e" })).toMatchObject({ image: "u", last_frame_image: "e" });
+    expect(MOTION_MODELS["seedance-2-0-mini"].buildInput({ ...both, endImageUrl: "e" })).not.toHaveProperty("last_frame_image");
+    expect(Object.entries(MOTION_MODELS).filter(([, m]) => m.lastFrame).map(([id]) => id)).toEqual(["seedance-2-0-mini", "seedance-2-0-fast"]);
     for (const id of ["seedance-2-0-mini", "kling-v4-flash"] as const) expect(MOTION_MODELS[id].audio).toBe(true);
   });
 });

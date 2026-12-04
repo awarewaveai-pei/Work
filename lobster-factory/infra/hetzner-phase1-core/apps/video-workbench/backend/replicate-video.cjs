@@ -28,18 +28,21 @@ async function call(fetchImpl, env, url, init = {}) {
   return r.json();
 }
 
-/** Starts one prediction; returns its id. imageUrl = one data URL (the first frame); referenceImageUrls = two or more (subject references).
- *  audio false = 靜音 (read only by a model with canMute). */
-async function create({ model, prompt, imageUrl, referenceImageUrls, ratio, seconds, audio, env, fetchImpl, signal }) {
+/** Starts one prediction; returns its id. imageUrl = one data URL (the first frame); referenceImageUrls = two or more (subject references);
+ *  endImageUrl = the last frame, beside imageUrl only (a model with lastFrame). audio false = 靜音 (read only by a model with canMute). */
+async function create({ model, prompt, imageUrl, endImageUrl, referenceImageUrls, ratio, seconds, audio, env, fetchImpl, signal }) {
   const config = MOTION_MODELS[model];
+  // Refused, never dropped: a clip sent without its last frame would be charged and not end where the shot said.
+  if (endImageUrl && !(config.lastFrame && imageUrl && !referenceImageUrls?.length))
+    throw Object.assign(Error(config.lastFrame ? "尾幀只能配一張首幀（從這張畫面開始），不能和角色參考圖一起送。" : "這個影片模型不收尾幀。"), { status: 400 });
   // A picture type the vendor refuses is refused here, before anything is sent or charged (Kling: png / jpeg only).
   const types = config.imageTypes || ["png", "jpeg", "webp"];
-  for (const url of [imageUrl, ...(referenceImageUrls || [])].filter(Boolean)) {
+  for (const url of [imageUrl, endImageUrl, ...(referenceImageUrls || [])].filter(Boolean)) {
     const type = /^data:image\/([a-z]+);/.exec(url)?.[1];
     if (type && !types.includes(type))
       throw Object.assign(Error("這個影片模型只接受 " + types.map((t) => t.toUpperCase()).join("、") + " 圖片；請把 " + type.toUpperCase() + " 圖片換成 PNG 或 JPEG 再送出。"), { status: 400 });
   }
-  const input = config.buildInput({ imageUrl, referenceImageUrls, prompt, aspectRatio: ratio, durationSec: seconds, resolution: "720p", audio });
+  const input = config.buildInput({ imageUrl, endImageUrl, referenceImageUrls, prompt, aspectRatio: ratio, durationSec: seconds, resolution: "720p", audio });
   const prediction = await call(fetchImpl, env, API + "/models/" + config.slug + "/predictions", { method: "POST", body: JSON.stringify({ input }), signal });
   if (typeof prediction.id !== "string") throw Error("Replicate 沒有回傳任務編號");
   return prediction.id;

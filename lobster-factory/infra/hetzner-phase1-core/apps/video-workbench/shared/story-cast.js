@@ -220,7 +220,7 @@
   // The one recommended model of a route ("frame" = first-frame models only; "cast" = several pictures) or null.
   function recommendedMotion(kind, models, route) {
     // A model that needs a last frame (L4 筆電) is never picked for the person: it waits on 「用下一鏡的分鏡圖當尾幀」.
-    const list = (Array.isArray(models) ? models : []).filter((m) => m && m.available !== false && !m.lastFrame && (route === "frame" ? m.firstFrame : Number(m.maxImages) > 1));
+    const list = (Array.isArray(models) ? models : []).filter((m) => m && m.available !== false && !m.lastFrameRequired && (route === "frame" ? m.firstFrame : Number(m.maxImages) > 1));
     return byOrder(list, MOTION_ORDER[kind] || MOTION_ORDER.drawn)[0] || list[0] || null;
   }
   // Card P0-A1/B2 一鍵成片 「動起來」: how shot `index` is made to move, with no click. { model, route, refs, seconds } | null.
@@ -229,11 +229,11 @@
   // cast's pictures to Gemini when there are any (best for real people), else starts from the picture.
   // `refused` = model ids the vendor already refused for this shot (E005): never picked again.
   function autoMotion(p, episode, index, models, kind, refused = []) {
-    const shot = episode?.shots?.[index], usable = (Array.isArray(models) ? models : []).filter((m) => !refused.includes(m?.id) && !m?.lastFrame);
+    const shot = episode?.shots?.[index], usable = (Array.isArray(models) ? models : []).filter((m) => !refused.includes(m?.id) && !m?.lastFrameRequired);
     if (!shot?.image) return null;
     const frame = () => {
       const m = recommendedMotion(kind, usable, "frame");
-      return m ? { model: m, route: "frame", refs: [{ url: shot.image }], seconds: motionSeconds(m, shot.seconds, 1) } : null;
+      return m ? { model: m, route: "frame", refs: [{ url: shot.image }], seconds: frameSeconds(m, shot) } : null;
     };
     if (joinsPrev(episode, index) || kind !== "photo") return frame();
     const rows = castMotion(p, shot, usable).rows,
@@ -314,8 +314,10 @@
   // Card W2: the seconds a video model makes for a shot -- the smallest length the model allows that is at least the
   // shot's own 時長, else its longest; with more than one picture only multiImageDurations (backend generation-policy.cjs
   // checkVideoImages). A shot without a 時長 gets the model's default, as before W2. The button's seconds and price use this.
-  function motionSeconds(m, wanted, count = 1) {
-    const allowed = (count > 1 && Array.isArray(m?.multiImageDurations) && m.multiImageDurations.length ? m.multiImageDurations : m?.durations || [])
+  // last = the run carries a last frame (C2): its lengths are the model's lastFrameDurations when it has them.
+  function motionSeconds(m, wanted, count = 1, last = false) {
+    const own = last && Array.isArray(m?.lastFrameDurations) && m.lastFrameDurations.length ? m.lastFrameDurations : count > 1 && Array.isArray(m?.multiImageDurations) && m.multiImageDurations.length ? m.multiImageDurations : null;
+    const allowed = (own || m?.durations || [])
       .map(Number).filter((s) => Number.isFinite(s) && s > 0).sort((a, b) => a - b);
     const fallback = m?.defaultDurationSec || m?.durations?.[0], n = Number(wanted), target = Number.isFinite(n) && n > 0 ? n : fallback;
     if (!allowed.length) return fallback;
@@ -324,8 +326,10 @@
 
   // Card W2 「從這張畫面開始」: the models that start from the shot's picture (firstFrame); none without a picture.
   // `models` = the ones this host can run at this ratio.
+  // C2: a shot with a last frame (shot.endFrame) sends it to a model that takes one (motionJob), so its seconds fit that.
+  const frameSeconds = (m, shot) => motionSeconds(m, shot?.seconds, 1, !!(m?.lastFrame && shot?.endFrame?.url));
   const frameMotion = (shot, models) =>
-    shot?.image ? (Array.isArray(models) ? models : []).filter((m) => m?.firstFrame).map((m) => ({ model: m, seconds: motionSeconds(m, shot.seconds, 1) })) : [];
+    shot?.image ? (Array.isArray(models) ? models : []).filter((m) => m?.firstFrame).map((m) => ({ model: m, seconds: frameSeconds(m, shot) })) : [];
 
   // Card W2 「用角色圖直接生」: models taking more than one picture, sent the bound cast's and scene's pictures (at most the
   // model's maxImages). A first-frame model reads one picture as its first frame, so it needs two here. Nothing bound
@@ -373,7 +377,7 @@
     const shots = Array.isArray(episode?.shots) ? episode.shots : [], before = index > 0 ? shots[index - 1] : null;
     return typeof before?.video === "string" && before.video ? { index: index - 1, video: before.video } : null;
   }
-  // L4 尾幀: shot `index` can take the next shot's storyboard picture as its last frame (a model with lastFrame):
+  // L4 / C2 尾幀: shot `index` can take the next shot's storyboard picture as its last frame (a model with lastFrame):
   // { index: <next shot's index>, image } | null when there is no next shot or it has no picture yet.
   function nextFrame(episode, index) {
     const next = (Array.isArray(episode?.shots) ? episode.shots : [])[index + 1];

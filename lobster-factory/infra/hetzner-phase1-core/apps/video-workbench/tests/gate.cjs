@@ -71,6 +71,7 @@ const tests = [
   "u9-bible",
   "w7-video-frames",
   "l4-laptop-ui",
+  "c2-last-frame",
   "p0-auto-run",
   "r42-camera",
 ];
