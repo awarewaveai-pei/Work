@@ -111,7 +111,9 @@ document.addEventListener("focusout", () =>
 );
 // Card H2: `state.resend` = this clip is the one automatic retry on another model, with that model's price.
 const resendNote = (r) => (r ? `<p class="tiny" role="status">改用 ${esc(r.label)} 重送（${r.estimate ? "約 " : ""}${esc(VideoWorkbenchMoney(r.usd))}）</p>` : "");
-const jobNote = (state, what) => resendNote(state?.resend) + (state?.busy ? `<p class="tiny" role="status">${what}${state.detail ? VideoWorkbench.jobStatusLabel(state.status, state.detail) : "生成中…"}</p>` : state?.error ? `<p class="tiny" role="status">${what}生成失敗：${esc(state.error)}</p>` : "");
+// Card B3: `state.regen` = this clip is the one automatic re-make of a clip the person check called low: why, and its price.
+const regenNote = (r) => (r ? `<p class="tiny" role="status">自動重生 1 次：${esc(r.reason)}（${esc(r.label)}，${r.estimate ? "約 " : ""}${esc(VideoWorkbenchMoney(r.usd))}）</p>` : "");
+const jobNote = (state, what) => resendNote(state?.resend) + regenNote(state?.regen) + (state?.busy ? `<p class="tiny" role="status">${what}${state.detail ? VideoWorkbench.jobStatusLabel(state.status, state.detail) : "生成中…"}</p>` : state?.error ? `<p class="tiny" role="status">${what}生成失敗：${esc(state.error)}</p>` : "");
 // Card U4: where else a shot's picture can come from. 圖庫素材 searches through the main system (same origin), so it is
 // offered only when the workbench is connected to it. Card W2: each motion button says its seconds (StoryCast.motionSeconds,
 // from the shot's 時長) and the price of those seconds; data-paid stays for the paid-feature declaration.
@@ -145,10 +147,7 @@ function shotSources(p, s, i) {
   const lead = s.image ? frame.find((r) => r.model.id === best("frame")) || frame[0] : cast.rows.find((r) => r.model.id === best("cast")) || cast.rows[0],
     plan = lead && StoryCast.cameraPlan(lead.model, s.camera, models),
     swap = plan?.suggest.map((m) => (s.image && frame.find((r) => r.model.id === m.id) ? go("frame", frame.find((r) => r.model.id === m.id)) : cast.rows.find((r) => r.model.id === m.id) ? go("cast", cast.rows.find((r) => r.model.id === m.id)) : "")).join("") || "";
-  // R42-A: the host's person check of the clip on the shot; a changed person offers the same model again (its price).
-  const made = s.video && (ep().steps || []).findLast((st) => st?.output?.url === s.video),
-    again = made && (made.from?.length ? frame.map((r) => ["frame", r]) : cast.rows.map((r) => ["cast", r])).find(([, r]) => r.model.id === made.settings?.model);
-  return `<div class="row">${button("swapShot", "換圖")}${VideoWorkbench.capabilities?.mainSystem ? button("stockShot", "圖庫素材") : ""}</div>${fromPrev}<div class="tiny"><strong>讓這鏡動起來</strong>${VideoWorkbench.capabilities?.personCheckUsd ? `　每支影片做好後自動檢查人物（約 ${esc(VideoWorkbenchMoney(VideoWorkbench.capabilities.personCheckUsd))}，併入影片費用）` : ""}</div>${cameraNote(s.camera, lead?.model, plan, swap)}${fromFrame}${fromCast}${personNote(s.videoCheck, again && go(again[0], again[1]))}${jobNote(video, "影片")}`;
+  return `<div class="row">${button("swapShot", "換圖")}${VideoWorkbench.capabilities?.mainSystem ? button("stockShot", "圖庫素材") : ""}</div>${fromPrev}<div class="tiny"><strong>讓這鏡動起來</strong>${VideoWorkbench.capabilities?.personCheckUsd ? `　每支影片做好後自動檢查人物（約 ${esc(VideoWorkbenchMoney(VideoWorkbench.capabilities.personCheckUsd))}，併入影片費用）` : ""}</div>${cameraNote(s.camera, lead?.model, plan, swap)}${fromFrame}${fromCast}${personNote(s.videoCheck, rerunButton(p, ep(), s, i))}${jobNote(video, "影片")}`;
 }
 // R42-B: one line on how the chosen camera move is made (plan = StoryCast.cameraPlan); swap = the buttons of models
 // measured making it.
@@ -162,12 +161,21 @@ function cameraNote(move, model, plan, swap) {
   return `<p class="tiny" role="status">運鏡「${esc(move)}」需要立體視差，後製做不到：${what}。${swap ? "改用實測做得到的模型（按了才生成）：" : "目前沒有任何模型實測做得到，需實測。"}</p>${swap ? `<div class="row">${swap}</div>` : ""}`;
 }
 const POST_ZOOM = 1.15; // backend/post-camera.cjs MAX_ZOOM (tests/r42-camera.cjs keeps them equal)
-// R42-A: the person check's answer under the shot's clip.
+// R42-A: the person check's answer under the shot's clip (B3: a picture in the picture counts as low too).
 function personNote(check, rerun) {
   if (!check) return "";
   if (check.error) return `<p class="tiny" role="status">人物檢查沒做成：${esc(check.error)}</p>`;
-  if (check.same) return `<p class="tiny">人物檢查：和角色圖一致。</p>`;
-  return `<p class="tiny" role="status">人物可能走樣：${esc(check.changes || "和角色圖不一致")}</p>${rerun ? `<div class="row">${rerun.replace(">", ">重生這鏡 · ")}</div>` : ""}`;
+  if (!EpisodeSpine.checkLow(check)) return `<p class="tiny">人物檢查：和角色圖一致。</p>`;
+  return `<p class="tiny" role="status">${check.same === false ? "人物可能走樣" : "畫面可能有問題"}：${esc(EpisodeSpine.checkWhy(check))}</p>${rerun ? `<div class="row">${rerun}</div>` : ""}`;
+}
+// R42-A / B3: the clip on shot i made again the same way (the model and route of the step that put it there), priced;
+// "" when no step of this episode made it. Under a low person check and under a W7 「不像」 (scripts/projects-bible.js).
+function rerunButton(p, e, s, i) {
+  const made = s.video && (e.steps || []).findLast((st) => st?.output?.url === s.video), models = motionModels(p);
+  const [route, r] = (made && (made.from?.length ? StoryCast.frameMotion(s, models).map((x) => ["frame", x]) : StoryCast.castMotion(p, s, models).rows.map((x) => ["cast", x]))
+    .find(([, x]) => x.model.id === made.settings?.model)) || [];
+  if (!r) return "";
+  return `<button class="btn small outline" data-action="motionShot" data-index="${i}" data-route="${route}" data-value="${esc(r.model.id)}" data-seconds="${esc(r.seconds)}" data-paid="video.motion" data-paid-model="${esc(r.model.id)}"${shotJobsNow[s.id]?.video?.busy ? " disabled" : ""}>重生這鏡 · ${esc(r.model.label)} · ${esc(r.seconds)} 秒 · ${esc(VideoWorkbenchVideoModels.priceText(r.model, r.seconds))}</button>`;
 }
 // L4: a source that runs on the owner's laptop (row wake, 筆電（免費）): its note (generation-policy VIDEO_NOTES) under the
 // buttons, and while it is asleep 筆電離線 with the button that starts it (the clip is still sent and waits in the queue).

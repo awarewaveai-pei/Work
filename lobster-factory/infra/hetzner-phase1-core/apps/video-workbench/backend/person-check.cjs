@@ -20,7 +20,9 @@ const INSTRUCTIONS = [
   "The first pictures are the reference design of the character(s) (or the video's first frame). Then comes the video.",
   "Question: does every person in the video keep the reference look for the WHOLE video -- hairstyle and hair colour, outfit and its colours, face, and the art style of the person?",
   "Camera moves, poses, lighting and the background changing are fine. A person who changes hair colour, clothes, face or art style partway is NOT fine.",
-  'Answer only JSON, no code fence: {"same": true|false, "changes": "<what changed, Traditional Chinese, under 40 characters; empty when same>"}',
+  // Card B3 (H1 ruling C): picture-in-picture asked in this same call, no second one.
+  "Second question: is there a picture inside the picture at any moment -- a smaller framed image, an inset, a screen or the reference design itself shown inside the video frame, that is not part of the scene?",
+  'Answer only JSON, no code fence: {"same": true|false, "pip": true|false, "changes": "<what changed or what the inset shows, Traditional Chinese, under 40 characters; empty when same and no pip>"}',
 ].join("\n");
 
 function parse(text) {
@@ -28,11 +30,12 @@ function parse(text) {
   let v;
   try { v = JSON.parse(raw); } catch { throw Object.assign(Error("人物檢查回覆不是 JSON"), { status: 502 }); }
   if (typeof v?.same !== "boolean") throw Object.assign(Error("人物檢查回覆缺少 same"), { status: 502 });
-  return { same: v.same, changes: v.same ? "" : String(v.changes ?? "").trim().slice(0, 60) };
+  if (typeof v?.pip !== "boolean") throw Object.assign(Error("人物檢查回覆缺少 pip"), { status: 502 });
+  return { same: v.same, pip: v.pip, changes: v.same && !v.pip ? "" : String(v.changes ?? "").trim().slice(0, 60) };
 }
 
 // file = the clip; references = local picture files (first MAX_REFS used); run = media.cjs ffmpeg runner; tmp(ext) = a
-// temp path the caller removes. Answers { same, changes, usd }.
+// temp path the caller removes. Answers { same, pip, changes, usd }.
 async function check({ file, seconds, references, env, fetchImpl = fetch, signal, run, tmp }) {
   const apiKey = key(env), refs = references.filter((f) => MIME[path.extname(f).toLowerCase()]).slice(0, MAX_REFS);
   if (!refs.length) throw Error("沒有可比對的參考圖");

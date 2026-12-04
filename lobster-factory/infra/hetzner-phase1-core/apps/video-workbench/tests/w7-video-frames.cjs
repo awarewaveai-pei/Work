@@ -57,6 +57,8 @@ function page({ approved = true, approveStatus = 200, confirms = [] } = {}) {
       },
     },
     VideoWorkbenchMoney: (usd) => "NT$" + (usd * 32).toFixed(2),
+    // card B3: projects-0.js rerunButton (the same model again, priced); drawn only under a 不像
+    rerunButton: (p, e, shot, i) => `<button data-action="motionShot" data-index="${i}">重生這鏡 · NT$9</button>`,
     confirm: (text) => (state.confirms.push(text), confirms.length ? confirms.shift() : true),
   };
   // the spend confirm is the in-page one (F5, shared/assets-ui.js); recorded as its lines + total
@@ -196,6 +198,8 @@ const project = (series = "series_1") => ({ id: "p1", storyBibleSeries: series, 
     const out = many.draw(project(), e);
     // serial 13 = the 13th pair = shot 7's picture (shots 1-6 have two frames each): the one answered 不像.
     assert.match(out, /鏡頭 07　<a href="\/s6\.png"[^]*畫面：不像（髮色變金）/);
+    assert.deepEqual([...out.matchAll(/data-index="(\d+)">重生這鏡 · NT\$9/g)].map((m) => m[1]), ["6"], "card B3: 重生這鏡 under the 不像 shot only, never sent by itself");
+    assert.equal(runs.length, 2, "drawing the button spends nothing");
     assert.match(out, /鏡頭 06　[^]*影片中段 2\.5 秒：像｜[^]*影片結尾 4\.95 秒：像/);
     assert.match(out, /沒比到：鏡頭 08（沒綁角色）/);
     console.log("PASS 3 有影片的鏡頭送中段＋結尾、不送畫面；13 組分 2 批，確認框寫組數／鏡頭數／批數與兩批報價相加；流水號對回鏡頭與格");

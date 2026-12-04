@@ -1166,7 +1166,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         const references = (job.input.references?.images || []).map((r) => localFile(r?.url, { assets: true })).filter((f) => f && fs.existsSync(f));
         try {
           const r = await personCheck.check({ file: path.join(dataDir, result.url.slice(1)), seconds: job.video?.seconds || 5, references, env, fetchImpl, signal, run: mediaTools.run, tmp });
-          result.personCheck = { same: r.same, changes: r.changes };
+          result.personCheck = { same: r.same, pip: r.pip, changes: r.changes };
           result.origin.costUsd = Math.round(((Number(result.origin.costUsd) || 0) + r.usd) * 1e6) / 1e6;
         } catch (e) {
           result.personCheck = { error: signal.aborted ? "已停止" : publicError(e.message) };

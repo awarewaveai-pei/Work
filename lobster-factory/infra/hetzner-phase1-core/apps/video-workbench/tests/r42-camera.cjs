@@ -49,7 +49,11 @@ assert.doesNotMatch(job.prompt, /horizontal pan/, "never both");
 assert.equal(SC.motionJob(p, ep, { ...shot, camera: "推" }, "", { model: seed, route: "frame", refs: [], seconds: 5 }).postCamera, undefined, "measured ok: no post");
 
 // --- (4) the person check's answer lands on the shot; a new picture clears it ---
-assert.deepEqual(personCheck.parse('{"same": false, "changes": "頭髮變黑、毛衣變米白"}'), { same: false, changes: "頭髮變黑、毛衣變米白" });
+assert.deepEqual(personCheck.parse('{"same": false, "pip": false, "changes": "頭髮變黑、毛衣變米白"}'), { same: false, pip: false, changes: "頭髮變黑、毛衣變米白" });
+// card B3: the picture-in-picture answer comes in the same reply; a reply without it is not read as "no"
+assert.deepEqual(personCheck.parse('{"same": true, "pip": true, "changes": "右上角有角色設定圖"}'), { same: true, pip: true, changes: "右上角有角色設定圖" });
+assert.throws(() => personCheck.parse('{"same": true, "changes": ""}'), /pip/);
+assert.match(personCheck.INSTRUCTIONS, /picture inside the picture/);
 assert.throws(() => personCheck.parse("yes"), /JSON/);
 const projects = [{ id: "p", episodes: [{ id: "e", shots: [{ id: "s", image: "/generated/a.png" }], steps: [] }] }];
 const done = (id, url, check) => ({ id, status: "succeeded", type: "video", input: { link: { projectId: "p", episodeId: "e", target: "shot:s", from: [{ slot: "shot:s", key: "/generated/a.png" }] } }, result: { url, ...(check ? { personCheck: check } : {}) } });

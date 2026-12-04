@@ -113,6 +113,52 @@ function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
     await w.api.tick();
     assert.equal(w.sent.length, before);
   }
+  // Card B3: a clip the host's person check calls low (person changed, or a picture in the picture) is made once more
+  // the same way, under the cap, marked with why and its price; the joined shot waits for the new clip; low again stops
+  // the run for a person (never a third clip); 從這裡繼續 keeps that clip and goes on.
+  {
+    const w = world(), low = (shotId, check) => { for (const j of w.jobs) if (j.input.link?.shotId === shotId && j.type === "video" && j.status === "succeeded" && !j.result.personCheck) j.result.personCheck = check; };
+    await w.api.tick();
+    w.finish((j) => j.type === "image");
+    await w.api.tick();
+    w.finish((j) => j.input.link?.shotId === "s1");
+    low("s1", { same: false, pip: false, changes: "髮色變了" });
+    await w.api.tick();
+    const s1 = () => w.jobs.filter((j) => j.type === "video" && j.input.link?.shotId === "s1");
+    assert.equal(s1().length, 2, "one re-make of the low clip");
+    const [first, again] = s1();
+    assert.deepEqual(again.input.regen, { from: first.id, reason: "髮色變了", label: "seedance-2-0-mini", usd: 0.45, estimate: false });
+    assert.match(again.idempotencyKey, /^run-1:regen:s1:/, "its own key: the first clip's key would only return the first clip");
+    assert.deepEqual([again.input.settings, again.input.references], [first.input.settings, first.input.references], "same model, seconds and references");
+    assert.equal(w.ep().shots[1].image, undefined, "s2 (接上一鏡) does not take the low clip's last frame");
+    assert.equal(C.shotJobs(w.jobs, ["s1"]).s1.video.regen.reason, "髮色變了", "the shot card says 自動重生 1 次 and why");
+    assert.equal(runSpent(w.ep().autoRun, w.jobs, 32, models), Math.round((2 * 0.04 * 32 + 2 * 0.45 * 32 + 0.45 * 32) * 100) / 100, "the re-make counts in the run's spend");
+    w.finish((j) => j.id === again.id);
+    low("s1", { same: true, pip: true, changes: "右上角有角色設定圖" });
+    await w.api.tick();
+    const stop = w.ep().autoRun;
+    assert.equal(stop.status, "stopped");
+    assert.match(stop.stop.reason, /第 1 個鏡頭自動重生 1 次後仍不一致：右上角有角色設定圖/);
+    assert.equal(stop.stop.jobId, again.id);
+    assert.equal(s1().length, 2, "never a third clip");
+    Spine.setAutoRun(w.state.projects, { projectId: "p1", episodeId: "e1", autoRun: { ...stop, status: "running", attempt: (stop.attempt || 0) + 1, stop: null } });
+    await w.api.tick();
+    assert.equal(s1().length, 2, "從這裡繼續 keeps the clip");
+    assert.equal(w.ep().shots[1].image, "/generated/frame-of-" + again.id + ".mp4.png", "s2 starts on the kept clip's last frame");
+  }
+  // B3: the re-make is priced against the cap before it is sent: over the cap = stop, nothing sent.
+  {
+    const w = world({ budgetTwd: 40 });
+    await w.api.tick();
+    w.finish((j) => j.type === "image");
+    await w.api.tick();
+    w.finish((j) => j.input.link?.shotId === "s1");
+    w.jobs.find((j) => j.input.link?.shotId === "s1" && j.type === "video").result.personCheck = { same: false, pip: false, changes: "臉變了" };
+    await w.api.tick();
+    assert.equal(w.jobs.filter((j) => j.type === "video" && j.input.link?.shotId === "s1").length, 1, "no re-make past the cap");
+    assert.equal(w.ep().autoRun.status, "stopped");
+    assert.match(w.ep().autoRun.stop.reason, /已到上限 NT\$40，下一步要 NT\$14\.4/);
+  }
   // No owner: the server does not move the run (the page's wake records one).
   {
     const w = world({ owner: false });
