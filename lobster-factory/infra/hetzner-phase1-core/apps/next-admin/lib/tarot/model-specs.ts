@@ -38,7 +38,7 @@ export interface ModelSpec {
   sources: string[];
 }
 
-const LOCAL_BAKEOFF = "content/model-bakeoff/local-image/index.html"; // operator ranking 2026-12-03, served by next-admin
+const LOCAL_BAKEOFF = "content/model-bakeoff/local-image/runs.json"; // operator ranking 2026-12-03, drawn on /tools/ai-models?tab=measured&test=local-image
 const BFL_T5 = "https://raw.githubusercontent.com/black-forest-labs/flux/main/src/flux/cli.py";
 const BFL_NEG = "https://docs.bfl.ai/guides/prompting_guide_t2i_negative";
 const IDEO_PROMPT = "https://docs.ideogram.ai/using-ideogram/getting-started/prompting-guide/3-prompt-structure";

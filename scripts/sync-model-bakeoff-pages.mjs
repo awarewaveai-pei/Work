@@ -6,15 +6,16 @@
 //   node scripts/sync-model-bakeoff-pages.mjs --check  exit 1 when a file differs from what this script would write
 // The article page fetch()es articles.json next to it; a sandboxed iframe has no same-origin sibling to fetch, so the
 // JSON is inlined here. Pages published as claude.ai artifacts have no doctype/charset: a minimal skeleton is prepended.
-// A page generated from data (local-image: runs.json) needs its own build --check in bakeoff-pages.test.ts; this check
-// only compares the copy with the built page.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+// The laptop image test (2026-12-local-image) has no page: the 實測紀錄 tab draws it itself (LocalImageModes.tsx), so
+// its runs.json goes to content/model-bakeoff/local-image/ (imported at build) and its img/*.webp to public/guides/local-image/.
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = path.join(ROOT, "agency-os/reports/model-bakeoff");
-const OUT = path.join(ROOT, "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/content/model-bakeoff");
+const APP = path.join(ROOT, "lobster-factory/infra/hetzner-phase1-core/apps/next-admin");
+const OUT = path.join(APP, "content/model-bakeoff");
 const SCRIPT = "scripts/sync-model-bakeoff-pages.mjs";
 
 // slug -> source page; the slugs are the fixed list in app/(shell)/tools/ai-models/bakeoff-pages.ts
@@ -22,8 +23,15 @@ const PAGES = {
   article: "2026-11-article/article-bakeoff.html",
   copy: "2026-11-copy/copy-bakeoff.html",
   image: "2026-11-article-image/image-bakeoff.html",
-  "local-image": "2026-12-local-image/local-image-bakeoff.html",
 };
+
+// source file -> app file, copied byte for byte (the laptop image test's data and pictures)
+const LOCAL = path.join(SRC, "2026-12-local-image");
+const FILES = [
+  [path.join(LOCAL, "runs.json"), path.join(OUT, "local-image/runs.json")],
+  ...readdirSync(path.join(LOCAL, "img")).filter((f) => f.endsWith(".webp"))
+    .map((f) => [path.join(LOCAL, "img", f), path.join(APP, "public/guides/local-image", f)]),
+];
 
 const FETCH_CALL = 'fetch("articles.json").then((r) => r.json())';
 
@@ -47,16 +55,17 @@ function build(slug) {
 
 const check = process.argv.includes("--check");
 let stale = 0;
-for (const slug of Object.keys(PAGES)) {
-  const html = build(slug);
-  const target = path.join(OUT, slug, "index.html");
+const outputs = [
+  ...Object.keys(PAGES).map((slug) => [path.join(OUT, slug, "index.html"), Buffer.from(build(slug), "utf8")]),
+  ...FILES.map(([from, to]) => [to, readFileSync(from)]),
+];
+for (const [target, bytes] of outputs) {
   if (check) {
-    const same = existsSync(target) && readFileSync(target, "utf8") === html;
-    if (!same) { stale += 1; console.error(`stale: ${path.relative(ROOT, target)} -- run node ${SCRIPT}`); }
+    if (!existsSync(target) || !readFileSync(target).equals(bytes)) { stale += 1; console.error(`stale: ${path.relative(ROOT, target)} -- run node ${SCRIPT}`); }
     continue;
   }
   mkdirSync(path.dirname(target), { recursive: true });
-  writeFileSync(target, html, "utf8");
-  console.log(`wrote ${path.relative(ROOT, target)} (${Buffer.byteLength(html)} bytes)`);
+  writeFileSync(target, bytes);
+  console.log(`wrote ${path.relative(ROOT, target)} (${bytes.length} bytes)`);
 }
-if (check) { if (stale) process.exit(1); console.log(`ok: ${Object.keys(PAGES).length} pages match their source`); }
+if (check) { if (stale) process.exit(1); console.log(`ok: ${outputs.length} files match their source`); }

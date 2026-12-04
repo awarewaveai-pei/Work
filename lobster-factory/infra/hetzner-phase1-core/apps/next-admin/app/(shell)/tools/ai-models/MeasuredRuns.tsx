@@ -7,6 +7,7 @@ import { MUSIC_RATES, musicUsd } from "@/lib/ai/cost-model";
 import { nt } from "@/lib/studio/model-options";
 import { bakeoffHref, type BakeoffSlug } from "./bakeoff-pages";
 import BannerCopyBakeoff from "./BannerCopyBakeoff";
+import LocalImageModes from "./LocalImageModes";
 
 /** NT$ of one song from the app's own music price table, so a list price here cannot drift from the app. */
 const songNt = (id: keyof typeof MUSIC_RATES) => `NT$${nt(musicUsd(id)).toFixed(2)}`;
@@ -16,6 +17,7 @@ type Row = { date: string; model: string; asked: string; money: string; result: 
   /** A control run (old method on a model already listed): shown, but not counted as a model. */
   control?: boolean };
 type CategoryKey = "text" | "image" | "video" | "audio";
+type Shot = { img: string; model: string; how: string; facts: string; result: string; verdict?: Verdict; prompt?: string; promptNote?: string };
 type Group = {
   key: string; category: CategoryKey; title: string; subtitle?: string;
   /** The one question the test answers, and what was decided — shown on the overview card and the test header. */
@@ -25,8 +27,14 @@ type Group = {
   /** What one counted row is (default 個模型); e.g. the ElevenLabs rows are API features, not distinct models. */
   unit?: string;
   intro?: string; rows: Row[];
-  /** A test that renders its own results (it carries its own summary, so the header shows no facts/conclusion). */
+  /** A test that renders its own results, drawn under the header. */
   body?: React.ReactNode;
+  /** The body carries its own summary, so the header shows no facts/conclusion/method. */
+  ownSummary?: true;
+  /** Other tests or tools this one belongs with, linked under the header. */
+  related?: { label: string; href: string }[];
+  /** Runs with a picture: one card each (picture, method, result, the prompt sent), in collapsible sections. */
+  shots?: { title: string; note?: string; open?: boolean; items: Shot[] }[];
   image?: { src: string; alt: string; caption: string };
   /** The exact prompts sent, shown in collapsed blocks under the rows. */
   prompts?: { label: string; text: string }[];
@@ -50,32 +58,18 @@ const ART = "agency-os/reports/model-bakeoff/2026-11-article/（key.json、edito
 const ARTIMG = "agency-os/reports/model-bakeoff/2026-11-article-image/（runs.json、image-bakeoff.html）";
 
 const BANNERIMG = "banner 實測：agency-os/handoffs/2026-11-26-banner-pro-design/PLAN-R4.md（R4-N）、commit 4791f386a／362a2a0ea；監工 2026-12-03／12-04 正式站與筆電實跑";
-const LOCALIMG = "agency-os/reports/model-bakeoff/2026-12-local-image/（runs.json、local-image-bakeoff.html）；原始檔筆電 D:\\AI\\bench\\U1";
-// Every prompt of the 2026-12-03 laptop image test, verbatim: D:\AI\bench\U1\prompts.json (local models get scene + mode
-// sentence as is; Qwen negative prompt empty) and ask() in D:\AI\bench\U1\codex.mjs (the text Codex received).
-const LI_SCENES = [
-  ["夜市", "A young East Asian woman with shoulder-length black hair, wearing a red raincoat, walks through a busy night market with paper lanterns and food stalls, warm lantern light, wide shot."],
-  ["辦公室", "A young East Asian woman with shoulder-length black hair, wearing a white blouse, works on a laptop at a desk in a bright modern office, morning window light, medium shot."],
-  ["海灘", "A young East Asian woman with shoulder-length black hair, wearing a blue sundress, laughs on a sandy beach at sunset, wind in her hair, medium shot."],
-] as const;
-const LI_MODES = [
-  ["文字生圖", "", false],
-  ["參考圖生圖", " Use the art style, colors and texture of the reference image.", true],
-  ["人像不變生圖", " She is the same person as in the reference photo: keep her face exactly.", true],
-] as const;
-const liCodex = (text: string, ref: boolean) => ["Use the built-in image_gen tool to generate exactly ONE image.",
-  "Aspect ratio 16:9 (landscape), highest available resolution.",
-  (ref ? "The attached image is the reference image.\n" : "") + "Do not run shell commands and do not call any MCP tools.",
-  "When it is generated, reply with only the saved file path.", "", "Image description:", text].join("\n");
-const LOCALIMG_PROMPTS = [
-  { label: "參考圖生圖給的圖：畫它的 prompt（Z-Image Turbo）", text: "A watercolor and ink illustration of a quiet harbor town at dusk, loose soft washes, visible paper texture, muted teal and orange palette, hand-drawn lines." },
-  { label: "人像不變生圖給的臉：畫它的 prompt（Z-Image Turbo，虛構人物）", text: "Studio portrait photo of a fictional woman in her early 30s, East Asian, shoulder-length black hair with a side part, small mole under the left eye, light freckles, neutral expression, looking at the camera, plain light-grey background, soft even light, sharp focus, photographic." },
-  ...LI_MODES.flatMap(([mode, add, ref]) => LI_SCENES.flatMap(([scene, text]) => [
-    { label: `${mode}・${scene}・本機模型（seed 42、1344×768）`, text: text + add },
-    { label: `${mode}・${scene}・Codex（從標準輸入送出${ref ? "，-i 附上同一張圖" : ""}）`, text: liCodex(text + add, ref) },
-  ])),
-];
-
+const LOCALIMG = "agency-os/reports/model-bakeoff/2026-12-local-image/（runs.json、img/）；原始檔筆電 D:\\AI\\bench\\U1";
+// The banner prompts the laptop runs were sent, verbatim: D:\tmp\l9run\scene.txt, product.txt, edit.txt (R4-N2),
+// edit-r4n4.txt (R4-N4 = the live guideBasePrompt for this scene, no text area); R4-N3 = guideBasePrompt at 4f41ac3ba.
+const BN_SCENE = "Photorealistic advertising photo, 16:9: a sunlit aromatherapy and art therapy studio, wooden table with dried lavender, a watercolor palette and brushes, plants by the window, the left half calm for a headline, no text, no letters, no logos.";
+const BN_PHOTO = "Photorealistic advertising photo, 16:9: place the dropper bottle from the reference image, unchanged (same shape, label and colours), standing on a wooden table at the right third of the picture, about one third of the picture height tall, in a sunlit aromatherapy and art therapy studio with dried lavender, a watercolor palette and plants; the left half calm for a headline; no text, no letters, no logos.";
+const BN_EDIT_HEAD = "It shows one product on a plain flat grey background. The grey is NOT part of the scene and NOT a wall or a backdrop: it is only an empty placeholder, replace ALL of it. Replace the entire grey background with this scene: A sunlit aromatherapy and art therapy studio: wooden table with dried lavender, a watercolor palette and brushes, plants by the window. Keep the product exactly as it is: the same size, the same position in the frame, the same shape, label, text and colors -- unchanged, not moved, not resized, not redrawn, not relabeled. ";
+const BN_R4N2 = `Edit this image. ${BN_EDIT_HEAD}Make it stand on a real surface of the scene with a soft contact shadow beneath it, and light it to match the scene. Photorealistic advertising photo; add no text, letters or logos anywhere.`;
+const BN_TAIL = "Make it stand on a real surface of the scene -- a table, counter or shelf -- with a soft contact shadow beneath it, and light it to match the scene's light direction and color temperature. Photorealistic advertising photo; add no text, letters or logos anywhere. Keep clean negative space for a headline.";
+const BN_R4N4 = `Edit this image. ${BN_EDIT_HEAD}${BN_TAIL}`;
+const BN_R4N3 = `Edit image 1. ${BN_EDIT_HEAD}Image 2 is the same product photographed at full detail: copy its label, text and colors exactly onto the product in image 1, without moving or resizing it. Image 2 is only that detail source -- draw nothing else from it. ${BN_TAIL}`;
+const BN_GUIDED = "Image 2 is a LAYOUT GUIDE ONLY: it shows this same product at the exact size and position it must have in the new picture. Match that size and position precisely. Render a completely new photorealistic scene around it; do NOT copy the guide's grey background, flat lighting or empty look.";
+const BN = (f: string) => `/guides/banner-laptop/${f}.webp`;
 // Prompts of the 2026-11-30 story-video runs, verbatim from the run scripts (D:\tmp\video-story-test\prompts\run4.py, real2.py, real1.py).
 const PAPERCUT_STYLE = "Hand-cut paper art, single sheet scissored and knifed into flat silhouettes and hollowed lattice patterns, tiny fibers feathering the cut edges, layers casting faint shadow. Flat folk ornament built from interlocking solids and holes. Cinnabar red, paper white, black, gold, blue-green. Folk-inspired, flat, decorative.";
 const PAPERCUT_PROMPT = [
@@ -104,6 +98,8 @@ const STORY_SRC_L = "監工直呼 API，D:\\tmp\\video-story-test\\real-test\\ru
 const STORY_ASK_P = "專案「實測｜深夜的塔羅牌」鏡頭 2（小夜拿塔羅牌近胸前、金星飄出窗外），兩張角色圖（立繪＋剪紙風），同一段英文提示詞，5 秒、720p、16:9、要求有聲";
 const STORY_ASK_L = "同一鏡頭，只用一張真人照片立繪當角色圖，真人風英文提示詞，5 秒、720p、16:9、要求有聲";
 
+const href = (key?: string) => (key ? `/tools/ai-models?tab=measured&test=${key}` : "/tools/ai-models?tab=measured");
+
 const GROUPS: Group[] = [
   {
     key: "article-image",
@@ -129,25 +125,59 @@ const GROUPS: Group[] = [
     title: "筆電免費生圖（三種模式）",
     question: "文字生圖、參考圖生圖、人像不變生圖，各用哪個免費模型？",
     conclusion: "操作者判定（2026-12-03）：寫實照片 Z-Image Turbo＞FLUX.2 klein 4B＞ChatGPT 訂閱；打光照片 ChatGPT 訂閱＞FLUX.2 klein 4B＞Z-Image Turbo；參考圖顏色最接近 FLUX.2 klein 4B＞ChatGPT 訂閱＞Qwen-Image-Edit；參考圖細節多 ChatGPT 訂閱＞FLUX.2 klein 4B＞Qwen-Image-Edit；人像不變 ChatGPT 訂閱＞Qwen-Image-Edit＞FLUX.2 klein 4B。",
-    page: "local-image",
-    image: { src: "/guides/banner-laptop-2026-12-04.jpg", alt: "banner 筆電生圖實測七張與比例位置圖", caption: "2026-12-04 banner 實測：同一個主題，每張下面寫做法、秒數、商品大小位置（規範高 33%、中心 75%／72%）。" },
-    intro: "2026-12-03 筆電實跑，27 張全部 NT$0。目的：影片工作台要加「筆電（免費）生圖」，先決定三種模式各用哪個模型。三句場景提示（夜市、辦公室、海灘）在三種模式、四個模型逐字相同；三種模式只差給不給圖、提示最後多不多一句。四個模型不是每個都能做三種：Z-Image 不能吃圖，只做文字生圖；Qwen-Image-Edit 是改圖模型，一定要給圖，不做文字生圖；所以每種模式各比 3 個。本機模型（RTX 5060 8 GB、WSL 裡的 ComfyUI）同一個 seed 42、1344×768；Codex 走同一台筆電登入的 ChatGPT 訂閱，雲端生成。參考圖是一張先生成的水彩插畫；人像的臉是 AI 生成的虛構人物。秒數＝送出到拿到圖，本機第一張含載入模型。每張圖的判斷與理由在下方完整頁面。",
+    intro: "2026-12-03 筆電實跑，27 張全部 NT$0。目的：影片工作台要加「筆電（免費）生圖」，先決定三種模式各用哪個模型。三句場景提示（夜市、辦公室、海灘）在三種模式、四個模型逐字相同；三種模式只差給不給圖、提示最後多不多一句。Z-Image 不能吃圖，只做文字生圖；Qwen-Image-Edit 一定要給圖，不做文字生圖；所以每種模式各比 3 個。本機模型（RTX 5060 8 GB、WSL 裡的 ComfyUI）同一個 seed 42、1344×768；Codex 走同一台筆電登入的 ChatGPT 訂閱，雲端生成。參考圖是一張先生成的水彩插畫；人像的臉是 AI 生成的虛構人物。秒數＝送出到拿到圖，本機第一張含載入模型。每張圖的「通過／有缺點／出錯」是監工看圖的判斷，理由寫在圖下。",
+    related: [
+      { label: "Banner 放商品（同一批筆電模型）", href: href("banner-local") },
+      { label: "文章配圖", href: href("article-image") },
+    ],
+    body: <LocalImageModes />,
     rows: [
       { date: "2026-12-03", model: "Z-Image Turbo（筆電本機）", asked: "文字生圖三張（只能文字生圖）", money: "NT$0", result: "三張都清楚、寫實，每張 8–11 秒。檔案 4.5 GB（另需文字編碼器 8.0 GB），Apache-2.0。操作者：寫實照片第一、打光照片第三。", src: LOCALIMG, plain: true },
       { date: "2026-12-03", model: "FLUX.2 klein 4B（筆電本機）", asked: "三種模式各三張", money: "NT$0", result: "文字生圖三張都照提示，8–17 秒（第一張含載入）。參考圖生圖 3 張有 2 張套上水彩風格，辦公室那張畫成照片，14–18 秒。人像不變三張都像同一人、臉型略圓，14–21 秒。一個模型三種模式都能做，換模式不用換模型。操作者：參考圖顏色最接近第一；寫實、打光、參考圖細節都第二；人像不變第三。", src: LOCALIMG, plain: true, verdict: "good" },
       { date: "2026-12-03", model: "Qwen-Image-Edit 2511（Q4＋4 步加速，筆電本機）", asked: "參考圖生圖、人像不變各三張", money: "NT$0", result: "參考圖生圖三張都畫成漫畫風，海灘把參考圖的房子搬進來，63–102 秒。人像不變三張都像，但 82–136 秒；稍早單項測試曾把同一人畫兩次、一隻貓畫成兩隻。操作者：人像不變第二；參考圖兩項都第三。", src: LOCALIMG, plain: true },
       { date: "2026-12-03", model: "Codex 生圖（ChatGPT 訂閱）", asked: "三種模式各三張", money: "NT$0（訂閱額度）", result: "文字生圖細節最多，82–118 秒。參考圖生圖水彩最像參考圖，但辦公室窗外搬進了參考圖的港口，41–355 秒。人像不變五官最像測試臉，49–57 秒。要筆電開著、本人登入；訂閱額度用完會停。操作者：打光照片、參考圖細節多、人像不變都第一；參考圖顏色第二；寫實照片第三。", src: LOCALIMG, plain: true, verdict: "good" },
-      { date: "2026-12-04", model: "Z-Image Turbo（筆電本機）", asked: "banner 場景 16:9 一張，只用文字，提示寫「no text」", money: "NT$0", result: "35 秒，1344×768，場景寫實好看；但仍在圖上寫了「Aromatherapy and Art Terapy」（拼錯），不能放商品照。" , src: BANNERIMG, plain: true, control: true },
-      { date: "2026-12-04", model: "FLUX.2 klein 4B（筆電本機）", asked: "banner 場景 16:9 一張＋商品照（直跑，沒有比例位置圖）", money: "NT$0", result: "36 秒；商品標籤字「LAVENDER」不見了（商品變樣）；商品約畫面高 75%（規範 33%），中心約左右 72%。" , src: BANNERIMG, plain: true, control: true },
-      { date: "2026-12-04", model: "Qwen-Image-Edit 2511（筆電本機）", asked: "banner 場景 16:9 一張＋商品照（直跑，沒有比例位置圖）", money: "NT$0", result: "114 秒；商品與「LAVENDER」標籤完整保留；商品約畫面高 70%，中心約左右 73%。" , src: BANNERIMG, plain: true, control: true },
-      { date: "2026-12-04", model: "Qwen-Image-Edit 2511（筆電本機）", asked: "banner「合成產品到場景」一張：商品照＋比例位置圖（33% 高，中心 75%／72%）", money: "NT$0（＋量商品約 NT$0.1）", result: "233 秒（接近 4 分鐘上限）；標籤完整；商品約高 56%、中心約 73%／62%：比沒附圖時小，但沒有照比例位置圖。" , src: BANNERIMG, plain: true, control: true },
-      { date: "2026-12-04", model: "FLUX.2 klein 4B（筆電本機）", asked: "banner「合成產品到場景」一張：只給比例位置圖（R4-N4，跟 banner 送出的同一張位置圖、同一段提示，在筆電引擎直接跑）", money: "NT$0", result: "30 秒；不照位置圖：商品約高 51%、中心約 51%／60%（規範 33%、75%／72%）；標籤字變形（LAVENDER 變成 LOVBIUER）。放商品的 banner 不建議用 klein，只做沒有商品的場景。", src: BANNERIMG, plain: true, control: true },
-      { date: "2026-12-04", model: "Qwen-Image-Edit 2511（筆電本機）", asked: "banner「合成產品到場景」一張：只給比例位置圖（R4-N4 上線後，修好暫存刪除失敗）", money: "NT$0（＋量商品約 NT$0.1）", result: "97 秒，沒有再失敗；商品約高 34%、中心約 76%／74%，照規範（33%、75%／72%）；但標籤字變形（LAVENDER 像 LAYRENDER）、小字看不清。", src: BANNERIMG, plain: true, control: true },
-      { date: "2026-12-04", model: "Qwen-Image-Edit 2511（筆電本機）", asked: "banner「合成產品到場景」一張：比例位置圖當底圖＋原商品照當第二張（R4-N3，想讓標籤變清楚）", money: "NT$0（＋量商品約 NT$0.1）", result: "121 秒；標籤「LAVENDER／essential oil 30 ml」清楚；但商品約高 63%、中心約 54%／54%，又跑回正中間變大。結論：多給一張圖商品就跑位，改回只給比例位置圖（大小位置對、標籤小字偏糊）。", src: BANNERIMG, plain: true, control: true },
-      { date: "2026-12-04", model: "Qwen-Image-Edit 2511（筆電本機）", asked: "banner「合成產品到場景」一張：比例位置圖當底圖改圖（R4-N2，只把灰底換成場景）", money: "NT$0（＋量商品約 NT$0.1）", result: "106 秒；商品約高 32%、中心約 77%／73%，大小位置照規範（33%、75%／72%）；但標籤小字變糊。同設定第一次 116 秒引擎失敗（未計費），重試成功。", src: BANNERIMG, plain: true, control: true },
-      { date: "2026-12-03", model: "Codex 生圖（ChatGPT 訂閱）", asked: "banner 一鍵設計三張場景＋商品照，有／沒有比例位置圖", money: "NT$0（訂閱額度）", result: "沒附圖時要求 33%／18%，實畫平均 61%／57%（不照百分比）；附比例位置圖後三張高 33–36%、中心約 75%／68–72%，照圖畫。" , src: BANNERIMG, plain: true, control: true },
     ],
-    prompts: LOCALIMG_PROMPTS,
+  },
+  {
+    key: "banner-local",
+    category: "image",
+    title: "Banner 放商品",
+    date: "2026-12-03 – 2026-12-04",
+    models: 4,
+    question: "Banner 要放商品照時，筆電免費模型怎麼送圖，商品大小、位置才會照規範（高 33%、中心 75%／72%）？",
+    conclusion: "筆電用 Qwen-Image-Edit，只給比例位置圖當底圖改圖：97 秒，大小位置照規範，但標籤小字會變形。FLUX.2 klein 不照位置圖，只用在沒有商品的場景。Z-Image 會在圖上寫字，不放商品。GPT 訂閱附上位置圖也照規範。",
+    intro: "同一個主題（陽光下的芳療與藝術治療工作室，商品是一瓶薰衣草精油），每次換一種送圖方式。比例位置圖＝banner 先把去背商品照放在灰底上，擺在規範的大小和位置，再交給模型。大小、位置是監工在圖上量的（圖上綠色格線是量測用）。全部 NT$0；放商品的那幾次另付量商品的去背約 NT$0.1。",
+    related: [
+      { label: "筆電免費生圖（三種模式）", href: href("local-image") },
+      { label: "Banner 工具", href: "/tools/banner" },
+    ],
+    shots: [
+      {
+        title: "現在用的做法：只給比例位置圖",
+        open: true,
+        note: "Banner 的「合成產品到場景」送筆電模型時，只送這張位置圖當底圖，提示要模型把灰底換成場景、商品不動。",
+        items: [
+          { img: BN("guide"), model: "比例位置圖（送給模型的底圖）", how: "banner 自動產生", facts: "規範：商品高 33%，中心 75%／72%", result: "灰底只是占位，模型要把灰色全部換成場景。", promptNote: "這張圖本身不用 prompt。" },
+          { img: BN("qwen-r4n4"), model: "Qwen-Image-Edit 2511", how: "只給位置圖（R4-N4，正式站實跑）", facts: "97 秒｜高 34%｜中心 76%／74%", verdict: "good", result: "大小、位置照規範；標籤字變形（LAVENDER 像 LAYRENDER），小字看不清。", prompt: BN_R4N4 },
+          { img: BN("klein-r4n4"), model: "FLUX.2 klein 4B", how: "只給位置圖（同一張圖、同一段提示，筆電引擎直跑）", facts: "30 秒｜高 51%｜中心 51%／60%", verdict: "bad", result: "不照位置圖：商品變大、跑到中間；標籤字變形（LAVENDER 變 LOVBIUER）。放商品的 banner 不用 klein。", prompt: BN_R4N4 },
+        ],
+      },
+      {
+        title: "試過、沒採用的做法",
+        note: "照時間倒序。每一次只改送圖方式或提示。",
+        items: [
+          { img: BN("qwen-r4n3"), model: "Qwen-Image-Edit 2511", how: "位置圖當底圖＋原商品照當第二張（R4-N3，想讓標籤變清楚）", facts: "121 秒｜高 63%｜中心 54%／54%", result: "標籤「LAVENDER／essential oil 30 ml」清楚；但商品又變大、跑回正中間。多給一張圖商品就跑位，所以改回只給位置圖。", prompt: BN_R4N3 },
+          { img: BN("qwen-r4n2"), model: "Qwen-Image-Edit 2511", how: "位置圖當底圖改圖（R4-N2，提示較短）", facts: "106 秒｜高 32%｜中心 77%／73%", verdict: "good", result: "大小、位置照規範；標籤小字變糊。同設定第一次 116 秒引擎失敗（沒計費），重試成功。R4-N4 只把提示寫得更完整。", prompt: BN_R4N2 },
+          { img: BN("qwen-photo-guide"), model: "Qwen-Image-Edit 2511", how: "商品照當第一張＋位置圖當第二張（跟 GPT 同一種送法）", facts: "233 秒｜高 56%｜中心 73%／62%", verdict: "bad", result: "標籤完整，比不附位置圖時小，但沒照位置圖；233 秒接近 4 分鐘上限。", prompt: BN_GUIDED, promptNote: "合成提示（banner-design.ts compositePrompt）中間加這一段；其餘句子同 GPT 生圖，位置句依版面帶數字。" },
+          { img: BN("qwen-photo"), model: "Qwen-Image-Edit 2511", how: "只給商品照，提示寫位置（沒有位置圖）", facts: "114 秒｜高 70%｜中心約 73%", verdict: "bad", result: "商品和標籤完整保留，但太大（規範 33%）。", prompt: BN_PHOTO },
+          { img: BN("klein-photo"), model: "FLUX.2 klein 4B", how: "只給商品照，提示寫位置（沒有位置圖）", facts: "36 秒｜高 75%｜中心約 72%", verdict: "bad", result: "太大，標籤字「LAVENDER」不見了（商品變樣）。", prompt: BN_PHOTO },
+          { img: BN("zimage-text"), model: "Z-Image Turbo", how: "只用文字畫場景（它不能吃圖）", facts: "35 秒｜1344×768", verdict: "bad", result: "場景寫實好看，但提示寫了 no text 仍在圖上寫「Aromatherapy and Art Terapy」（拼錯）。不能放商品照。", prompt: BN_SCENE },
+        ],
+      },
+    ],
+    rows: [
+      { date: "2026-12-03", model: "Codex 生圖（ChatGPT 訂閱）", asked: "banner 一鍵設計三張場景＋商品照，有／沒有比例位置圖", money: "NT$0（訂閱額度）", result: "沒附圖時要求 33%／18%，實畫平均 61%／57%（不照百分比）；附比例位置圖後三張高 33–36%、中心約 75%／68–72%，照圖畫。" , src: BANNERIMG, plain: true },
+    ],
   },
   {
     key: "article-text",
@@ -194,6 +224,7 @@ const GROUPS: Group[] = [
     conclusion: "促銷文案用 Claude Sonnet 5.5：推薦的三個裡最便宜（NT$0.14）、最快（6 秒）；目前預設 GPT-6.2 sol 沒有促銷感。主題沒給折扣時 Claude 會自編「85折」等數字，用前要換成真的。",
     rows: [],
     body: <BannerCopyBakeoff />,
+    ownSummary: true,
   },
   {
     key: "breakout-video",
@@ -328,7 +359,6 @@ const spanOf = (dates: string[]) => {
 const dateOf = (g: Group) => g.date ?? (g.rows.length ? spanOf(ran(g.rows).map((r) => r.date)) ?? "尚未實測" : null);
 const unitOf = (g: Group) => g.unit ?? "個模型";
 const modelsOf = (g: Group) => g.models ?? (g.rows.length ? ran(g.rows).filter((r) => !r.control).length : null);
-const href = (key?: string) => (key ? `/tools/ai-models?tab=measured&test=${key}` : "/tools/ai-models?tab=measured");
 const catLabel = (k: CategoryKey) => CATEGORIES.find((c) => c.key === k)?.label ?? k;
 
 function Tally({ rows }: { rows: Row[] }) {
@@ -402,8 +432,9 @@ function FullPage({ g, slug }: { g: Group; slug: BakeoffSlug }) {
 }
 
 function TestDetail({ g }: { g: Group }) {
-  const asked = usual(g.rows, (r) => r.asked);
-  const allAsked = shared(g.rows, (r) => r.asked);
+  // a test drawn as picture cards says per card what was done; its few text rows carry their own
+  const asked = g.shots ? null : usual(g.rows, (r) => r.asked);
+  const allAsked = g.shots ? null : shared(g.rows, (r) => r.asked);
   const src = usual(g.rows, srcLabel);
   const date = shared(g.rows, (r) => r.date);
   const models = modelsOf(g);
@@ -413,7 +444,13 @@ function TestDetail({ g }: { g: Group }) {
         <span className="mr-eyebrow">{catLabel(g.category)}{g.subtitle ? ` · ${g.subtitle}` : ""}</span>
         <h3 className="mr-title">{g.title}</h3>
         <p className="mr-q">{g.question}</p>
-        {g.body ? null : (
+        {g.related?.length ? (
+          <nav className="mr-related" aria-label="相關">
+            <span className="mr-related-label">相關</span>
+            {g.related.map((l) => <Link key={l.href} href={l.href}>{l.label}</Link>)}
+          </nav>
+        ) : null}
+        {g.ownSummary ? null : (
           <>
             {dateOf(g) || models !== null || g.rows.length ? (
               <dl className="mr-facts">
@@ -423,11 +460,12 @@ function TestDetail({ g }: { g: Group }) {
               </dl>
             ) : null}
             {g.conclusion ? <p className="mr-conclusion"><span className="mr-conclusion-label">結論</span>{g.conclusion}</p> : null}
-            {g.intro || asked ? (
-              <div className="mr-method">
-                {asked ? <p><strong>{allAsked ? "每個模型做的事" : "多數模型做的事"}</strong>{asked}{allAsked ? "" : "（不同的另在該列註明）"}</p> : null}
-                {g.intro ? <p><strong>怎麼測</strong>{g.intro}</p> : null}
-              </div>
+            {asked ? <div className="mr-method"><p><strong>{allAsked ? "每個模型做的事" : "多數模型做的事"}</strong>{asked}{allAsked ? "" : "（不同的另在該列註明）"}</p></div> : null}
+            {g.intro ? (
+              <details className="mr-howto">
+                <summary>怎麼測的</summary>
+                <p>{g.intro}</p>
+              </details>
             ) : null}
           </>
         )}
@@ -435,7 +473,39 @@ function TestDetail({ g }: { g: Group }) {
 
       {g.page ? <FullPage g={g} slug={g.page} /> : null}
       {g.body ?? null}
+      {g.shots?.map((sec) => (
+        <details key={sec.title} className="mr-sec" open={sec.open}>
+          <summary><span className="mr-sec-title">{sec.title}</span><span className="mr-sec-sub">{sec.items.length} 張</span></summary>
+          <div className="mr-sec-body">
+            {sec.note ? <p className="mr-sec-hint">{sec.note}</p> : null}
+            <div className="mr-shots">
+              {sec.items.map((x) => (
+                <figure key={x.img} className="mr-shot">
+                  <img src={x.img} alt={`${x.model}：${x.how}`} loading="lazy" />
+                  <figcaption>
+                    <span className="mr-shot-head">
+                      <b>{x.model}</b>
+                      {x.verdict ? <span className={`card-badge ${VERDICT[x.verdict].badge}`}>{x.verdict === "good" ? "照規範" : "不照規範"}</span> : null}
+                    </span>
+                    <span className="mr-shot-how">{x.how}</span>
+                    <span className="mr-shot-facts">{x.facts}</span>
+                    <span className="mr-shot-result">{x.result}</span>
+                    {x.prompt ? (
+                      <details className="mr-prompt">
+                        <summary>送出的 prompt</summary>
+                        {x.promptNote ? <p>{x.promptNote}</p> : null}
+                        <pre>{x.prompt}</pre>
+                      </details>
+                    ) : x.promptNote ? <span className="mr-shot-how">{x.promptNote}</span> : null}
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
+          </div>
+        </details>
+      ))}
 
+      {g.rows.length && (g.body || g.shots) ? <h4 className="mr-list-cap">{g.shots ? "沒有圖的紀錄" : "各模型總評"}</h4> : null}
       {g.rows.length ? (
         <div className="mr-list">
           <div className="mr-row mr-row--head" aria-hidden="true">
@@ -484,7 +554,7 @@ function TestDetail({ g }: { g: Group }) {
 
 export default function MeasuredRuns({ test }: { test?: string } = {}) {
   const g = TESTS.find((t) => t.key === test) ?? null;
-  const dated = TESTS.flatMap((t) => (t.date ? [t.date] : ran(t.rows).map((r) => r.date)));
+  const dated = TESTS.flatMap((t) => (t.date ? t.date.split(" – ") : ran(t.rows).map((r) => r.date)));
   return (
     <div className="mr">
       <div className="mr-intro">
