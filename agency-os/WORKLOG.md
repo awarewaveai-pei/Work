@@ -1,4 +1,22 @@
 # Worklog
+## 2026-12-04（續21）CI「Backup scripts tests」連紅 12 天：systems-import 鎖檔沒關＋registry 死路徑（監工台 A3）
+
+**[根因]**
+- C1 `lobster-factory/infra/hetzner-phase1-core/scripts/systems-import.py` `main()` 取得 flock 鎖檔與 SIGALRM 後從不釋放；主機上行程結束即釋放所以沒事，但測試在同一行程連呼 `main()`，Linux 下 GC 時的 ResourceWarning 落進被擷取的輸出 → `test_if_requested`、`test_if_requested_works_on_one_request_once` 斷言 `out == ""` 失敗（run 45334196346）。Windows 不走鎖（`os.name != "posix"`），本機永遠綠。
+- C2 `agency-os/systems/registry.json` 仍登記 1eff89930（2026-11-25）刪掉的 `app/SidebarNav.tsx`；`test_real_registry_passes_with_no_dead_paths` 只在路徑過濾的 backup-scripts.yml 觸發，刪檔不觸發 → 一直沒被看見。
+
+**[已修改]**
+- `systems-import.py`：`main()` 拆成 `main()`（取鎖、設計時）＋`guarded()`；鎖與計時器在 `finally` 一律歸還（`alarm(0)`、還原原 handler、`lock.close()`）。不變量：main() 拿的資源全部還。
+- `registry.json`：刪 SidebarNav.tsx 一行。
+- `.github/workflows/shared-asset-gates.yml`（每次 push 都跑）：加一步只跑 `test_real_registry_passes_with_no_dead_paths` → 任何地方刪掉已登記檔案當次就紅。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=wsl python3 -W error::ResourceWarning systems-import.test.py -k test_if_requested -k test_dry_run -k test_snapshot（Linux，修前同兩測紅、修後 Ran 3 OK）；Windows python systems-import.test.py Ran 15 OK；backup-scripts.yml 其餘 5 步 WSL 全 rc=0 | exit=0 | ms=25000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/1n（註解位置錯置，已修）
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,lobster-factory | grep=SidebarNav.tsx | hits=1（`agency-os/handoffs/2026-10-24-staff-tool-grants/data.mjs:70` 歷史卡片紀錄，不改）
+- 未跑：WSL 下 `test_real_registry_passes_with_no_dead_paths`（worktree .git 指向 Windows 路徑）與 `test_live_supervisor_page...`（WSL 無 node）——環境差異，CI 有；Windows 兩者皆綠。CI 本身要 push 後才看得到。
+
+**[避免再發生]** 「registry 每條路徑存在」改由每次 push 的 shared-asset-gates 守，不再依賴無關檔案觸發。
 ## 2026-12-04（續17）客戶看點數第五段：整趟估價＝逐筆扣點加總
 
 **[任務]** 操作者：「整趟估價也要改成逐次呼叫算點數嗎??」→「你決定」。決定：改（客戶看到的點數少於實扣＝報價不實，開放註冊前要修）。

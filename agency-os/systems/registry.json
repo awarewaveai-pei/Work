@@ -2777,7 +2777,6 @@
         "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app/providers.tsx",
         "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app/global-error.tsx",
         "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app/sidebar-sections.ts",
-        "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app/SidebarNav.tsx",
         "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app/DoorContext.tsx",
         "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app/ProductDoorShell.tsx",
         "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app/LogoutButton.tsx",
