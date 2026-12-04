@@ -108,19 +108,37 @@ final class MyAccountDoors {
 		return $host === $parent || substr( $host, -strlen( '.' . $parent ) ) === '.' . $parent;
 	}
 
-	// The buttons look like buttons on a theme without .button styles (W5: a bare <button> is 13px): :where() = zero
-	// specificity, so a theme's own .button rules still win. The status label sits right after the name; the 進入 goes right.
-	const CSS = '.awbridge-doors{list-style:none;margin:0 0 12px;padding:0}.awbridge-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 8px}.awbridge-name{flex:0 1 auto}.awbridge-doors form{margin:0}.awbridge-doors .awbridge-row form{margin:0 0 0 auto}.awbridge-actions{display:flex;flex-wrap:wrap;gap:8px}.awbridge-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;box-sizing:border-box}:where(.awbridge-btn){font:inherit;font-weight:600;line-height:1.2;padding:.5em 1.2em;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;text-decoration:none;cursor:pointer}:where(.awbridge-ledger){width:100%;border-collapse:collapse}:where(.awbridge-ledger th,.awbridge-ledger td){padding:.5em;border-bottom:1px solid currentColor;text-align:left}.awbridge-buy{margin:0 0 12px}:where(.awbridge-ledger) th:last-child,:where(.awbridge-ledger) td:last-child{white-space:nowrap;text-align:right}';
+	// Outside .awbridge (invite page) a button only gets a usable size, :where() = zero specificity so the theme's .button
+	// wins (W5: a bare <button> is 13px). Inside .awbridge (My Account, 點數紀錄) the block draws itself from the theme
+	// palette (Kadence --global-paletteN; another theme falls back to currentColor / transparent), at (0,2,0) so a theme's
+	// `.button` rule does not repaint it. color-mix() lines repeat the plain value first for browsers without it.
+	const CSS = '.awbridge-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;box-sizing:border-box}:where(.awbridge-btn){font:inherit;font-weight:600;line-height:1.2;padding:.5em 1.2em;border:1px solid currentColor;border-radius:4px;background:transparent;color:inherit;text-decoration:none;cursor:pointer}.awbridge-actions{display:flex;flex-wrap:wrap;gap:12px}'
+		. '.awbridge{--aw-accent:var(--global-palette1,currentColor);--aw-accent-hi:var(--global-palette2,var(--aw-accent));--aw-strong:var(--global-palette3,currentColor);--aw-muted:var(--global-palette5,currentColor);--aw-line:var(--global-palette7,rgba(128,128,128,.3));--aw-card:var(--global-palette8,transparent);--aw-on-accent:var(--global-palette9,#fff);display:grid;gap:48px;margin:8px 0 32px}.awbridge *{box-sizing:border-box}.awbridge p{margin:0}.awbridge form{margin:0}'
+		. '.awbridge-hero{position:relative;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:28px 40px;padding:36px;border:1px solid var(--aw-line);border-radius:20px;background:var(--aw-card);background:radial-gradient(120% 150% at 0 0,color-mix(in srgb,var(--aw-accent) 13%,transparent),transparent 60%),var(--aw-card);overflow:hidden}.awbridge-hero:before{content:"";position:absolute;top:0;left:36px;right:36px;height:1px;background:linear-gradient(90deg,transparent,var(--aw-accent),transparent);opacity:.8}'
+		. '.awbridge .awbridge-eyebrow{margin:0 0 16px;font-size:13px;letter-spacing:.08em;color:var(--aw-muted)}.awbridge-balance{display:flex;align-items:baseline;gap:12px}.awbridge-balance strong{font-size:clamp(52px,6vw,76px);line-height:.9;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums;color:var(--aw-strong)}.awbridge-balance span{font-size:15px;color:var(--aw-muted)}'
+		. '.awbridge-cta{display:grid;justify-items:end;gap:14px}.awbridge-note,.awbridge-muted{font-size:13px;line-height:1.6;color:var(--aw-muted)}.awbridge-status{margin:0 0 24px}.awbridge-hello{margin:0 0 20px;font-size:14px;opacity:.72}'
+		. '.awbridge .awbridge-btn{gap:8px;min-height:48px;padding:0 26px;border:1px solid var(--aw-accent);border-radius:999px;background:var(--aw-accent);color:var(--aw-on-accent);font:inherit;font-size:15px;font-weight:600;letter-spacing:.03em;line-height:1;text-decoration:none;cursor:pointer;box-shadow:none;transition:background-color .2s,border-color .2s,color .2s,transform .2s,box-shadow .2s}.awbridge .awbridge-btn:hover{background:var(--aw-accent-hi);border-color:var(--aw-accent-hi);color:var(--aw-on-accent);transform:translateY(-1px);box-shadow:0 10px 28px -14px var(--aw-accent)}.awbridge .awbridge-btn:focus-visible{outline:2px solid var(--aw-accent);outline-offset:3px}'
+		. '.awbridge .awbridge-btn-ghost{background:transparent;color:var(--aw-accent);border-color:var(--aw-accent);border-color:color-mix(in srgb,var(--aw-accent) 55%,transparent)}.awbridge .awbridge-btn-ghost:hover{background:var(--aw-accent);border-color:var(--aw-accent);color:var(--aw-on-accent)}'
+		. '.awbridge-title{margin:0 0 20px;font-size:20px;font-weight:700;letter-spacing:.02em;color:var(--aw-strong)}.awbridge .awbridge-doors{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px}'
+		. '.awbridge-card{display:flex;flex-direction:column;justify-content:space-between;gap:28px;min-height:160px;margin:0;padding:24px;border:1px solid var(--aw-line);border-radius:16px;background:var(--aw-card);transition:border-color .2s,transform .2s}.awbridge-card.is-open:hover{border-color:var(--aw-accent);border-color:color-mix(in srgb,var(--aw-accent) 55%,var(--aw-line));transform:translateY(-2px)}.awbridge-card-text{display:grid;gap:10px}'
+		. '.awbridge-name{font-size:17px;font-weight:600;line-height:1.4;color:var(--aw-strong)}.awbridge-label{display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.5;color:var(--aw-muted)}.awbridge-label:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--aw-accent)}.awbridge-card.is-locked{background:transparent;border-style:dashed}.awbridge-card.is-locked .awbridge-name{color:var(--aw-muted)}.awbridge-card.is-locked .awbridge-label:before{background:var(--aw-muted);opacity:.5}'
+		. '.awbridge-card .awbridge-btn{min-height:40px;padding:0 18px;font-size:14px}.awbridge-card.is-open .awbridge-btn:after{content:"\2192";transition:transform .2s}.awbridge-card.is-open .awbridge-btn:hover:after{transform:translateX(3px)}'
+		. '.awbridge-ledger{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}.awbridge-ledger th{padding:0 12px 12px;border-bottom:1px solid var(--aw-line);font-size:12px;font-weight:600;letter-spacing:.08em;text-align:left;color:var(--aw-muted)}.awbridge-ledger td{padding:14px 12px;border-bottom:1px solid var(--aw-line);text-align:left;color:var(--aw-strong)}.awbridge-ledger td:first-child{color:var(--aw-muted);white-space:nowrap}.awbridge-ledger th:last-child,.awbridge-ledger td:last-child{white-space:nowrap;text-align:right}.awbridge-ledger .is-credit{color:var(--aw-accent)}'
+		. '@media (prefers-reduced-motion:reduce){.awbridge *{transition:none!important}}@media (max-width:640px){.awbridge{gap:36px}.awbridge-hero{padding:28px 22px;align-items:flex-start}.awbridge-hero:before{left:22px;right:22px}.awbridge-cta{justify-items:start}.awbridge-doors{grid-template-columns:1fr}.awbridge-card{min-height:0}}';
 
 	private static function e( string $text ): string {
 		return htmlspecialchars( $text, ENT_QUOTES, 'UTF-8' );
 	}
 
-	private static function pressForm( string $formUrl, string $nonceHtml, string $key, string $button ): string {
+	private static function pressForm( string $formUrl, string $nonceHtml, string $key, string $button, string $look = '' ): string {
 		return '<form method="post" action="' . self::e( $formUrl ) . '">' . $nonceHtml
 			. '<input type="hidden" name="action" value="' . self::e( self::ACTION ) . '">'
 			. '<input type="hidden" name="product_key" value="' . self::e( $key ) . '">'
-			. '<button type="submit" class="button awbridge-btn">' . self::e( $button ) . '</button></form>';
+			. '<button type="submit" class="button awbridge-btn' . ( $look !== '' ? ' ' . self::e( $look ) : '' ) . '">' . self::e( $button ) . '</button></form>';
+	}
+
+	private static function link( string $href, string $text, string $look = 'awbridge-btn-ghost' ): string {
+		return '<a class="button awbridge-btn ' . $look . '" href="' . self::e( $href ) . '">' . self::e( $text ) . '</a>';
 	}
 
 	/**
@@ -140,43 +158,46 @@ final class MyAccountDoors {
 			if ( $view === Summary::UNVERIFIED ) {
 				// WordPress still unverified: the page already shows EmailVerification::unverifiedNoticeHtml() -- one notice per page.
 				// WordPress verified but the app not yet synced: nothing else speaks, so say so (no resend link).
-				return ( $ctx['wp_verified'] ?? false ) ? '<p class="awbridge-doors">信箱確認處理中，請稍後重新整理。</p>' : '';
+				return ( $ctx['wp_verified'] ?? false ) ? '<p class="awbridge-status">信箱確認處理中，請稍後重新整理。</p>' : '';
 			}
 			if ( $view === Summary::UNLINKED ) {
-				return '<p class="awbridge-doors">尚未連結，請聯絡我們</p>';
+				return '<p class="awbridge-status">尚未連結，請聯絡我們</p>';
 			}
 			// the app could not be read: say so, keep the workspace, offer a refresh -- never a list built from orders
-			return $style . '<h3>我的 AwareWave 產品</h3><p>暫時讀不到你的產品清單。</p><div class="awbridge-actions">'
+			return $style . '<section class="awbridge"><div class="awbridge-hero"><div><h3 class="awbridge-title">我的 AwareWave 產品</h3>'
+				. '<p class="awbridge-note">暫時讀不到你的產品清單。</p></div><div class="awbridge-actions">'
 				. ( $ctx['workspace'] ? self::pressForm( $ctx['form'], $ctx['nonce'], self::WORKSPACE, '進入我的工作台' ) : '' )
-				. '<a class="button awbridge-btn" href="' . self::e( $ctx['back'] ) . '">重新整理</a></div>';
+				. self::link( $ctx['back'], '重新整理' ) . '</div></div></section>';
 		}
 		$data = $outcome['data'];
 		if ( $data['products'] === array() && ! $ctx['workspace'] ) {
 			return '';
 		}
 		if ( $data['products'] === array() ) {
-			return '<p class="awbridge-doors">尚未連結，請聯絡我們</p>';
+			return '<p class="awbridge-status">尚未連結，請聯絡我們</p>';
 		}
-		$out = $style . '<h3>我的 AwareWave 產品</h3>';
-		if ( $data['unit'] !== '' ) {
-			$out .= '<p class="awbridge-unit">單位：' . self::e( $data['unit'] ) . '　點數 ' . self::e( number_format( (float) $data['balance'] ) ) . ( $data['frozen'] ? '（凍結中）' : '' ) . '</p>';
+		$role = $data['role'] ?? '';
+		$buy  = $role === 'manager' && ! empty( $data['buy_url'] ) ? (string) $data['buy_url'] : '';
+		// the wallet and the two main buttons; a seller's site has neither (no unit, no workspace) and starts at the list
+		$wallet = $data['unit'] === '' ? '' : '<div><p class="awbridge-eyebrow">單位：' . self::e( $data['unit'] ) . '</p><p class="awbridge-balance"><strong>'
+			. self::e( number_format( (float) $data['balance'] ) ) . '</strong><span>點數' . ( $data['frozen'] ? '（凍結中）' : '' ) . '</span></p></div>';
+		$actions = ( $ctx['workspace'] ? self::pressForm( $ctx['form'], $ctx['nonce'], self::WORKSPACE, '進入我的工作台' ) : '' ) . ( $buy !== '' ? self::link( $buy, '購買點數' ) : '' );
+		$notes   = ( $ctx['workspace'] ? '<p class="awbridge-note">所有產品、作品和點數都在這裡</p>' : '' ) . ( $role === 'member' ? '<p class="awbridge-note">點數不夠時，請通知單位管理者購買</p>' : '' );
+		$out     = $style . '<section class="awbridge">';
+		if ( $wallet . $actions . $notes !== '' ) {
+			$out .= '<div class="awbridge-hero">' . $wallet . '<div class="awbridge-cta">' . ( $actions !== '' ? '<div class="awbridge-actions">' . $actions . '</div>' : '' ) . $notes . '</div></div>';
 		}
-		if ( ( $data['role'] ?? '' ) === 'manager' && ! empty( $data['buy_url'] ) ) {
-			$out .= '<div class="awbridge-actions awbridge-buy">' . '<a class="button awbridge-btn" href="' . self::e( $data['buy_url'] ) . '">購買點數</a>' . '</div>';
-		} elseif ( ( $data['role'] ?? '' ) === 'member' ) {
-			$out .= '<p>點數不夠時，請通知單位管理者購買</p>';
+		$out .= '<div><h3 class="awbridge-title">我的 AwareWave 產品</h3><ul class="awbridge-doors">';
+		// what the member can open first, then the rest, each in the app's own order
+		$rows = array_merge( array_filter( $data['products'], function ( $p ) { return $p['can_enter']; } ), array_filter( $data['products'], function ( $p ) { return ! $p['can_enter']; } ) );
+		foreach ( $rows as $p ) {
+			$action = $p['can_enter'] ? self::pressForm( $ctx['form'], $ctx['nonce'], $p['key'], '進入', 'awbridge-btn-ghost' )
+				: ( $buy !== '' && ! empty( $p['opens_by_credits'] ) ? self::link( $buy, '購買點數開通' ) : ( empty( $p['opens_by_credits'] ) ? '<span class="awbridge-muted">尚未開放購買</span>' : '' ) );
+			$out .= '<li class="awbridge-card ' . ( $p['can_enter'] ? 'is-open' : 'is-locked' ) . '"><div class="awbridge-card-text"><span class="awbridge-name">' . self::e( $p['name'] ) . '</span>'
+				. ( $p['label'] !== '' ? '<span class="awbridge-label">' . self::e( $p['label'] ) . '</span>' : '' ) . '</div>'
+				. ( $action !== '' ? '<div>' . $action . '</div>' : '' ) . '</li>';
 		}
-		if ( $ctx['workspace'] ) {
-			$out .= '<div class="awbridge-actions">' . self::pressForm( $ctx['form'], $ctx['nonce'], self::WORKSPACE, '進入我的工作台' ) . '</div><p>所有產品、作品和點數都在這裡</p>';
-		}
-		$out .= '<ul class="awbridge-doors">';
-		foreach ( $data['products'] as $p ) {
-			$out .= '<li class="awbridge-row"><span class="awbridge-name">' . self::e( $p['name'] ) . '</span>'
-				. ( $p['label'] !== '' ? ' <span class="awbridge-label">' . self::e( $p['label'] ) . '</span>' : '' )
-				. ( $p['can_enter'] ? self::pressForm( $ctx['form'], $ctx['nonce'], $p['key'], '進入' ) : ( ( $data['role'] ?? '' ) === 'manager' && ! empty( $data['buy_url'] ) && ! empty( $p['opens_by_credits'] ) ? '<a class="button awbridge-btn" href="' . self::e( $data['buy_url'] ) . '">購買點數開通</a>' : ( empty( $p['opens_by_credits'] ) ? '<span>尚未開放購買</span>' : '' ) ) ) . '</li>';
-		}
-		$out .= '</ul>';
-		return $out;
+		return $out . '</ul></div></section>';
 	}
 
 	// ---- WordPress wiring ----
