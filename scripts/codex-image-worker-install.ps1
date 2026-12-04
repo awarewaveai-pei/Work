@@ -1,6 +1,12 @@
-﻿# One-time laptop setup for Codex 免費生圖: registers the awarewave-codex:// link so the app's 「啟動筆電」 button
-# starts scripts/codex-image-worker.mjs in a small minimized window. Nothing runs in the background; the worker stops
-# itself after 30 idle minutes. Current user only (HKCU), no admin rights.
+﻿# One-time laptop setup for the two laptop workers (筆電生圖 scripts/codex-image-worker.mjs, 筆電影片
+# scripts/laptop-video-worker.mjs). Current user only, no admin rights. Run it from the main checkout (D:\Work):
+# the tasks point at the scripts beside this file.
+#  - Two Windows logon tasks keep them running while the operator sleeps or is out (2026-12-04): started at logon,
+#    re-checked every 10 minutes. A running worker is left alone (MultipleInstances IgnoreNew + each worker's own pid
+#    lock); one that died is started again. No window (conhost --headless); output appended to
+#    %LOCALAPPDATA%\awarewave\<worker>.log. Shown on /ops/schedules as 「筆電工人」 (lib/schedules/adapters/laptop-workers.ts).
+#  - The awarewave-codex:// link, so the app's 「啟動筆電」 button can also start them in minimized windows.
+# A running worker keeps the code it started with: after a git pull, end both tasks in Task Scheduler (or reboot).
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\codex-image-worker-install.ps1            # install
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\codex-image-worker-install.ps1 -Uninstall
@@ -10,10 +16,16 @@
 param([switch]$Uninstall)
 $ErrorActionPreference = "Stop"
 $key = "HKCU:\Software\Classes\awarewave-codex"
+# Task name -> worker script (scripts/<name>.mjs). The names are what /ops/schedules tells the operator to look for.
+$tasks = [ordered]@{ "AwareWave 筆電生圖工人" = "codex-image-worker"; "AwareWave 筆電影片工人" = "laptop-video-worker" }
 
 if ($Uninstall) {
   Remove-Item -Path $key -Recurse -Force -ErrorAction SilentlyContinue
-  Write-Output "已移除 awarewave-codex:// 連結。"
+  foreach ($t in $tasks.Keys) {
+    Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
+    Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction SilentlyContinue
+  }
+  Write-Output "已移除 awarewave-codex:// 連結與兩個筆電工人排程。"
   exit 0
 }
 
@@ -37,7 +49,23 @@ Set-ItemProperty -Path $key -Name "URL Protocol" -Value ""
 New-Item -Path "$key\shell\open\command" -Force | Out-Null
 Set-ItemProperty -Path "$key\shell\open\command" -Name "(default)" -Value $command
 
-Write-Output "完成：app 的「啟動筆電」按鈕現在會開啟 Codex 生圖工人。"
+$logDir = Join-Path $env:LOCALAPPDATA "awarewave"
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+$conhost = Join-Path $env:SystemRoot "System32\conhost.exe"
+foreach ($t in $tasks.Keys) {
+  $script = Join-Path $PSScriptRoot "$($tasks[$t]).mjs"
+  $log = Join-Path $logDir "$($tasks[$t]).log"
+  $action = New-ScheduledTaskAction -Execute $conhost -WorkingDirectory $workDir `
+    -Argument "--headless `"$env:ComSpec`" /c `"`"$node`" `"$script`" >> `"$log`" 2>&1`""
+  $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+  $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 10)).Repetition
+  $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+    -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero)
+  Register-ScheduledTask -TaskName $t -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+  Start-ScheduledTask -TaskName $t
+}
+Write-Output "完成：兩個筆電工人已常駐（登入時啟動、每 10 分鐘確認還在、不會自己關），記錄在 $logDir。"
+Write-Output "完成：app 的「啟動筆電」按鈕也能開啟它們。"
 if (-not (Get-ItemProperty -Path "HKCU:\Environment" -Name CODEX_WORKER_SECRET -ErrorAction SilentlyContinue)) {
   Write-Output "注意：Windows 使用者環境沒有 CODEX_WORKER_SECRET，按鈕開的工人會連不上；先跑一次 . .\mcp\user-env.ps1。"
 }

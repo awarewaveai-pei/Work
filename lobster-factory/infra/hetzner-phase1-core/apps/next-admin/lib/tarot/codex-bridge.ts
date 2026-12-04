@@ -185,13 +185,14 @@ function blockTool(lane: SubLane, tool: SubTool, until: number): void {
   }
 }
 
-/** What each lane's worker can do right now (for the model buttons and the costs page). */
-export function subWorkerStatus(now = Date.now()): Record<SubLane, { online: boolean; tools: SubTool[]; text: boolean; quotaBlockedUntil: Partial<Record<SubTool, number>> }> {
+/** What each lane's worker can do right now (for the model buttons, the costs page and /ops/schedules).
+ *  lastPollAt: epoch ms of its last claim call in this process, 0 = none since next-admin started. */
+export function subWorkerStatus(now = Date.now()): Record<SubLane, { online: boolean; lastPollAt: number; tools: SubTool[]; text: boolean; quotaBlockedUntil: Partial<Record<SubTool, number>> }> {
   const b = bridge();
   const one = (lane: SubLane) => {
     const quotaBlockedUntil: Partial<Record<SubTool, number>> = {};
     for (const tool of SUB_TOOLS) { const until = quotaBlocked(lane, tool, now); if (until !== null) quotaBlockedUntil[tool] = until; }
-    return { online: laneAlive(lane, now), tools: [...b.workers[lane].tools], text: b.workers[lane].text, quotaBlockedUntil };
+    return { online: laneAlive(lane, now), lastPollAt: b.workers[lane].lastPollAt, tools: [...b.workers[lane].tools], text: b.workers[lane].text, quotaBlockedUntil };
   };
   return { owner: one("owner"), schedule: one("schedule") };
 }
