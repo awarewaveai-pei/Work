@@ -6,7 +6,8 @@ import type { Workbench } from "../workbench";
 export type DraftQuoteRequest = Pick<AutoDraftRequest, "platform" | "sceneCount" | "plan">;
 export interface DraftChoices { ratios: string[]; fill: string; tts?: { provider: string; voice: string } | null }
 export interface DraftQuote {
-  typicalTwd: number; maxTwd: number; runQuote?: string | null; perRatioTwd: number; problems?: string[];
+  /** typicalCredits / maxCredits: absent while the workbench (deployed on its own) predates them -- credits of the NT$ then */
+  typicalTwd: number; maxTwd: number; typicalCredits?: number; maxCredits?: number; runQuote?: string | null; perRatioTwd: number; problems?: string[];
   fill: { twd: number; perPictureTwd: number };
   voices: { provider: string; voice: string; label: string; available?: boolean }[]; sites: { id: string; name: string }[];
 }
@@ -22,6 +23,6 @@ export async function requestDraftQuote(workbench: Workbench, request: DraftQuot
     scenes: Array.from({ length: request.sceneCount }, () => ({ narration: "文".repeat(2000), url: "" })),
     ratios, fill, until: "drafts", ...(tts ? { tts } : {}), scriptPlan: request.plan,
   }) as DraftQuote;
-  if (!Number.isFinite(q?.typicalTwd) || !Number.isFinite(q?.maxTwd)) throw Error("主系統尚未提供有效的整趟報價，已停下");
+  if (![q?.typicalTwd, q?.maxTwd].every(Number.isFinite) || [q?.typicalCredits, q?.maxCredits].some((c) => c !== undefined && !Number.isFinite(c))) throw Error("主系統尚未提供有效的整趟報價，已停下");
   return q;
 }

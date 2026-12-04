@@ -187,6 +187,12 @@ export function computeVideoCost(
   };
 }
 
+/** The breakdown as the ledger charges it, USD per charge (each charge's credits are rounded up on their own): a paid
+ *  voice is one charge per render (its line counts characters, not calls); every other paid line is one charge per unit. */
+export function videoCostCharges(b: VideoCostBreakdown): number[] {
+  return b.lines.flatMap((l) => (l.totalUsd <= 0 ? [] : l.id === "tts" ? [l.totalUsd] : Array<number>(l.count).fill(l.unitUsd)));
+}
+
 /** Story Bible 畫面一致性比對 (app/api/video/story-bibles/visual-consistency-check): one vision call, every pair's two
  *  pictures in it. The estimate shown before the click is its upper bound: each picture at the vendor's largest
  *  per-image size (~1,600 tokens), the instruction text, and the route's whole output cap. */

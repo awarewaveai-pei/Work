@@ -5,7 +5,8 @@ import { isAiTextModel, isTextChain } from "@/lib/ai/text-model-options";
 import { TEXT_FEATURES, TWD_RATE } from "@/lib/ai/cost-model";
 import { articleBodyImages, articleImageUsd, scheduleImageModel } from "@/lib/content/image/article-image";
 import { MAX_WRITER_CALLS } from "@/lib/social/write-posts";
-import { articleVideoCostUsd } from "@/lib/content/video/defaults";
+import { articleVideoChargesUsd, articleVideoCostUsd } from "@/lib/content/video/defaults";
+import { creditsForCost } from "@/lib/entitlements/credit-price";
 
 /** Body images per automatic article (it is written at the default size, so 4: articleBodyImages): the article writes
  *  this many placeholders (make.ts) and the price below counts them, plus the cover -- one constant, so the estimate
@@ -53,7 +54,8 @@ export const subFirst = (road?: TopicTextRoad) => isTextChain(road?.textChain) &
  *  the usual and keeps it in the max (the API writes it when the subscriptions cannot). */
 /** coverBases (K29): the extra cover pictures the topic's social channels need (cover/sizes.ts extraBaseRatios; 0 =
  *  none, or not known: the topic page has no channel list). */
-export function topicCostUsd(formats: readonly string[] = ["article", "social"], road?: TopicTextRoad, coverBases = 0): { usual: number; max: number } {
+/** `charges` = the same topic as the ledger charges it, USD per call (a customer is shown their credits: chargedCredits). */
+export function topicCostUsd(formats: readonly string[] = ["article", "social"], road?: TopicTextRoad, coverBases = 0): { usual: number; max: number; charges: { usual: number[]; max: number[] } } {
   const unit = (key: string) => {
     const f = TEXT_FEATURES.find((x) => x.key === key);
     if (!f) throw new Error(`cost-model has no ${key} feature`);
@@ -67,14 +69,23 @@ export function topicCostUsd(formats: readonly string[] = ["article", "social"],
   // a video's YouTube title and description are written too (K30: every video goes to YouTube; posting there is free)
   const social = formats.includes("social") || formats.includes("video") ? unit("syndicate") : 0;
   const video = formats.includes("video") ? articleVideoCostUsd() : 0;
-  return { usual: round(article - saved + social + video), max: round(article + social * MAX_WRITER_CALLS + video) };
+  const text = hasArticle ? unit("article") + swap : 0;
+  const pictures: number[] = hasArticle ? Array(TOPIC_ARTICLE_IMAGES + TOPIC_COVER_IMAGES + coverBases).fill(topicImageUsd(road)) : [];
+  const clips = formats.includes("video") ? articleVideoChargesUsd() : [];
+  const charges = (withText: boolean, writerCalls: number) =>
+    [...(withText && text > 0 ? [text] : []), ...pictures, ...(social > 0 ? Array<number>(writerCalls).fill(social) : []), ...clips];
+  return { usual: round(article - saved + social + video), max: round(article + social * MAX_WRITER_CALLS + video),
+    charges: { usual: charges(!saved, 1), max: charges(true, MAX_WRITER_CALLS) } };
 }
 
+/** Credits for charges in USD, each rounded up on its own as the ledger does (log-ai-call.ts chargeCall). */
+export const chargedCredits = (usds: readonly number[]): number => usds.reduce((n, usd) => n + creditsForCost(usd), 0);
+
 /** The same, in NT$ for the topic page's button. */
-export function topicCostTwd(formats?: readonly string[], road?: TopicTextRoad): { usual: number; max: number } {
-  const { usual, max } = topicCostUsd(formats, road);
+export function topicCostTwd(formats?: readonly string[], road?: TopicTextRoad): { usual: number; max: number; usualCredits: number; maxCredits: number } {
+  const { usual, max, charges } = topicCostUsd(formats, road);
   const twd = (usd: number) => Math.ceil(usd * TWD_RATE * 10) / 10;
-  return { usual: twd(usual), max: twd(max) };
+  return { usual: twd(usual), max: twd(max), usualCredits: chargedCredits(charges.usual), maxCredits: chargedCredits(charges.max) };
 }
 
 /** K7: the topic page's line for a road starting on a subscription; null for an API-only road. */
@@ -86,19 +97,21 @@ const DEFAULT_FORMATS = ["article", "social"] as const;
 /** The key a brand's actual costs are grouped by: the topic's formats as a set. */
 export const formatsKey = (formats: readonly string[]): string => [...new Set(formats)].sort().join("+");
 
-/** What this brand's recent finished topics really cost (actual-cost.ts): the median in NT$ and how many topics it is from. */
-export interface TopicActual { twd: number; n: number }
+/** What this brand's recent finished topics really cost (actual-cost.ts): the median in NT$, the median of the credits
+ *  their calls are charged (each call rounded up), and how many topics it is from. */
+export interface TopicActual { twd: number; credits: number; n: number }
 
 /** The price a page shows for one topic (`byFormats` = recentTopicActual's result): the median of the last 30 days' real spend once ACTUAL_MIN_TOPICS finished
  *  topics have one, else the price-list estimate; `basis` says which, so the page can name it. The most is never below
  *  the usual. A subscription-first road (K7) always shows the price list: the median mixes API-written topics in. */
-export function topicShownTwd(formats?: readonly string[], byFormats?: Record<string, TopicActual> | null, road?: TopicTextRoad): { usual: number; max: number; basis: "actual" | "list"; n: number } {
+export function topicShownTwd(formats?: readonly string[], byFormats?: Record<string, TopicActual> | null, road?: TopicTextRoad): { usual: number; max: number; usualCredits: number; maxCredits: number; basis: "actual" | "list"; n: number } {
   const list = topicCostTwd(formats, road);
   // only topics made with the same formats (an article-only price is not a video one)
   const actual = subFirst(road) && (formats ?? DEFAULT_FORMATS).includes("article") ? undefined : byFormats?.[formatsKey(formats ?? DEFAULT_FORMATS)];
   if (actual && actual.n >= ACTUAL_MIN_TOPICS && Number.isFinite(actual.twd) && actual.twd > 0) {
     const usual = Math.ceil(actual.twd * 10) / 10;
-    return { usual, max: Math.max(list.max, usual), basis: "actual", n: actual.n };
+    const credits = Number.isFinite(actual.credits) && actual.credits > 0 ? actual.credits : list.usualCredits;
+    return { usual, max: Math.max(list.max, usual), usualCredits: credits, maxCredits: Math.max(list.maxCredits, credits), basis: "actual", n: actual.n };
   }
   return { ...list, basis: "list", n: 0 };
 }

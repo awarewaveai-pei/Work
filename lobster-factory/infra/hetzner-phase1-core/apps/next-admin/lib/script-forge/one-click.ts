@@ -30,9 +30,11 @@ export function oneClickEstimateNtd(model: string, sceneCount: number): number {
   return usdToNtd(script + textCallCostUsd({ model, ...SCORE_TOKENS }));
 }
 
-/** 一鍵到草稿's two numbers as the page and the dialog both write them (values from the quote route only). */
-export const typicalText = (q: { typicalTwd: number }) => `通常約 NT$${q.typicalTwd.toFixed(1)}`;
-export const maxText = (q: { maxTwd: number }) => `最多 NT$${q.maxTwd.toFixed(2)}`;
+/** 一鍵到草稿's two numbers as the page and the dialog both write them (values from the quote route only); `twd` =
+ *  useViewerMoney().twd, so a customer reads the route's per-charge credits. */
+export type DraftQuoteNumbers = { typicalTwd: number; maxTwd: number; typicalCredits?: number; maxCredits?: number };
+export const draftQuoteLine = (q: DraftQuoteNumbers, twd: (n: string, credits?: number) => string) =>
+  `通常約 ${twd(q.typicalTwd.toFixed(1), q.typicalCredits)}，最多 ${twd(q.maxTwd.toFixed(2), q.maxCredits)}`;
 
 /** 「約 NT$1.6」: one decimal, never below NT$0.1. */
 export function formatNtd(ntd: number): string {

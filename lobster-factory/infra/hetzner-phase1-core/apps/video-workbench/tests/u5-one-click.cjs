@@ -144,4 +144,10 @@ for (const until of ["video", "drafts"])
 for (const until of ["full_auto", "publish", "script"])
   assert.throws(() => quick.request({ settings: { ...spine.quickRenderJobs(project, ready, { ratios: ["16:9"] })[0].settings, until }, link: { projectId: "p1" } }, main, () => 1), /做到哪裡停/, until);
 assert.throws(() => quick.request({ settings: { ...spine.quickRenderJobs(project, ready, { ratios: ["16:9"] })[0].settings, embedSiteId: "123e4567-e89b-42d3-a456-426614174008" }, link: { projectId: "p1" } }, main, () => 1), /草稿/);
-console.log("u5-one-click ok");
+// ── 5. 一鍵到草稿's quote: the main system's per-charge credits reach the page (a customer reads them, not credits of the NT$) ──
+(async () => {
+  const value = { ok: true, voices: [], lines: [], perRatioUsd: 0.1, perRatioTwd: 3.2, fill: {}, draftsUsd: 0.01, scriptUpperTwd: 5, typicalTwd: 6, maxTwd: 20, typicalCredits: 19, maxCredits: 64, runQuote: "signed", totalUsd: 0.6, totalTwd: 20, sites: [] };
+  const q = await quick.quote({ scenes: [{ narration: "一", url: pic(1) }], ratios: ["16:9"], until: "drafts", scriptPlan: { sceneCount: 1 } }, { ...main, call: async () => ({ ok: true, value }) }, () => 1, "flux-schnell");
+  assert.deepEqual([q.typicalCredits, q.maxCredits, q.typicalTwd, q.maxTwd, q.runQuote], [19, 64, 6, 20, "signed"]);
+  console.log("u5-one-click ok");
+})().catch((e) => { console.error(e); process.exit(1); });

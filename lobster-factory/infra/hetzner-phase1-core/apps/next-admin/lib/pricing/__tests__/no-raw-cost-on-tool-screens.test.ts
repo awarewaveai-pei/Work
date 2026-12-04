@@ -80,7 +80,7 @@ describe("tool screens never print our cost themselves", () => {
     // each example itself.
     writers.delete("SECTIONS");
     expect(readFileSync(join(ROOT, "app/(shell)/tools/outreach/guide/page.tsx"), "utf8")).toContain("viewerText(viewer, st.example)");
-    for (const n of ["ntdLabel", "modelPrice", "articleImageSourceLabel", "typicalText", "subRoadNote"]) expect(writers.has(n), n).toBe(true);
+    for (const n of ["ntdLabel", "modelPrice", "articleImageSourceLabel", "formatNtd", "subRoadNote"]) expect(writers.has(n), n).toBe(true);
     const USES = new RegExp(`\\b(${[...writers].join("|")})\\b`);
     const bad: string[] = [];
     for (const file of SCREENS.flatMap((d) => files(join(ROOT, d), /\.tsx$/))) {

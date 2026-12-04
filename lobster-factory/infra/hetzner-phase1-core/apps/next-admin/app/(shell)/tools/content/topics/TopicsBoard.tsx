@@ -497,7 +497,7 @@ export function TopicsBoard({ overview, scheduleFor, view = "topics" }: {
                   <button type="button" className="btn btn-secondary" disabled={busy || !keywords.length || keywords.length > MAX_BULK_TOPICS} onClick={() => void addMany()}>{T.addMany(keywords.length)}</button>
                 </div>
                 {keywords.length > MAX_BULK_TOPICS && <p style={{ margin: 0, color: "var(--yellow)", fontSize: "var(--font-size-sm)" }}>{T.tooMany}</p>}
-                <p style={{ margin: 0, fontSize: "var(--font-size-xs)", color: "var(--text-muted)" }}>{T.manyCost(money.twd(priceOf(add.formats).usual), costBasisNote(priceOf(add.formats).basis, priceOf(add.formats).n))}{subNote(add.formats) && `。${subNote(add.formats)}`}</p>
+                <p style={{ margin: 0, fontSize: "var(--font-size-xs)", color: "var(--text-muted)" }}>{T.manyCost(money.twd(priceOf(add.formats).usual, priceOf(add.formats).usualCredits), costBasisNote(priceOf(add.formats).basis, priceOf(add.formats).n))}{subNote(add.formats) && `。${subNote(add.formats)}`}</p>
               </>
             )}
             {!many && <>
@@ -613,7 +613,7 @@ export function TopicsBoard({ overview, scheduleFor, view = "topics" }: {
               {["proposed", "approved"].includes(sel.status) && makesNow(sel) && (
                 <div style={{ display: "grid", gap: 4 }}>
                   <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void start()} style={{ whiteSpace: "normal" }}>
-                    {T.start}（約 {money.twd(priceOf(sel.formats).usual)}{priceOf(sel.formats).max > priceOf(sel.formats).usual ? `，最多 ${money.twd(priceOf(sel.formats).max)}` : ""}）
+                    {T.start}（約 {money.twd(priceOf(sel.formats).usual, priceOf(sel.formats).usualCredits)}{(money.viewer === "staff" ? priceOf(sel.formats).max > priceOf(sel.formats).usual : priceOf(sel.formats).maxCredits > priceOf(sel.formats).usualCredits) ? `，最多 ${money.twd(priceOf(sel.formats).max, priceOf(sel.formats).maxCredits)}` : ""}）
                   </button>
                   <span style={{ fontSize: "var(--font-size-xs)", color: "var(--text-muted)" }}>價格：{costBasisNote(priceOf(sel.formats).basis, priceOf(sel.formats).n)}。{subNote(sel.formats) && `${subNote(sel.formats)}。`}{T.startHint(sel.formats, autoPublishes(site?.contentDefaults), dailyCap)}</span>
                 </div>

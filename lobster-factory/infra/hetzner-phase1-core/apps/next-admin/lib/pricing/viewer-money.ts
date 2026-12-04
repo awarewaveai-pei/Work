@@ -3,13 +3,15 @@
 // a customer sees the credits, never the cost. Every tool screen goes through here
 // (lib/pricing/__tests__/no-raw-cost-on-tool-screens.test.ts keeps it so).
 import { TWD_RATE } from "@/lib/ai/cost-model";
-import { CREDIT_MARKUP, creditsForTwd } from "@/lib/entitlements/credit-price";
+import { creditsForTwd } from "@/lib/entitlements/credit-price";
 
 export type MoneyViewer = "staff" | "client";
 
-/** One cost figure in NT$. Staff: `NT$<figure as given>`. Customer: `<credits> 點`. */
-export function viewerTwd(viewer: MoneyViewer, twd: number | string): string {
+/** One cost figure in NT$. Staff: `NT$<figure as given>`. Customer: `<credits> 點`. `credits` = the estimate's own
+ *  count when it sums several charges (each rounded up on its own: credits of the total would come out short). */
+export function viewerTwd(viewer: MoneyViewer, twd: number | string, credits?: number): string {
   if (viewer === "staff") return `NT$${twd}`;
+  if (credits !== undefined) return `${credits} 點`;
   const n = Number(twd);
   return Number.isFinite(n) ? `${creditsForTwd(n)} 點` : "— 點";
 }
@@ -28,11 +30,6 @@ export function viewerCalls(viewer: MoneyViewer, staffText: string, perCallTwd: 
   const paid = perCallTwd.filter((c) => c > 0);
   return paid.length ? `${paid.reduce((a, c) => a + creditsForTwd(c), 0)} 點` : viewerText(viewer, staffText);
 }
-
-/** A cap the viewer types: staff type NT$ of cost, a customer types credits. Both directions for the input box. */
-export const capShown = (viewer: MoneyViewer, twd: number): number => (viewer === "staff" ? twd : creditsForTwd(twd));
-export const capFromInput = (viewer: MoneyViewer, typed: number): number => (viewer === "staff" ? typed : typed / CREDIT_MARKUP);
-export const capUnit = (viewer: MoneyViewer): string => (viewer === "staff" ? "NT$" : "點");
 
 // NT$1.3 | NT$ 0.5 | US$0.003 | US$0.003–0.01 | 不到 NT$0.01 | < NT$0.01
 const FIGURE = /(?:不到\s*|<\s*)?(NT|US)\$\s?(\d+(?:\.\d+)?)(?:\s?[–-]\s?(\d+(?:\.\d+)?))?/g;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { creditsForCost, creditsForTwd } from "@/lib/entitlements/credit-price";
 import { TWD_RATE } from "@/lib/ai/cost-model";
-import { capFromInput, capShown, viewerBatch, viewerCalls, viewerText, viewerTwd } from "../viewer-money";
+import { viewerBatch, viewerCalls, viewerText, viewerTwd } from "../viewer-money";
 
 describe("viewer money", () => {
   it("staff read the cost as written", () => {
@@ -32,10 +32,8 @@ describe("viewer money", () => {
     expect(viewerCalls("staff", "約 NT$0.3", [0.096, 0.096, 0.096])).toBe("約 NT$0.3");
     expect(viewerCalls("client", "筆電，0 元", [0])).toBe("筆電，0 元"); // nothing paid: the words stay
   });
-  it("a cap typed in credits is stored as cost", () => {
-    expect(capShown("client", 10)).toBe(30);
-    expect(capFromInput("client", 30)).toBe(10);
-    expect(capShown("staff", 10)).toBe(10);
-    expect(capFromInput("staff", 10)).toBe(10);
+  it("an estimate that sums several charges shows its own credit count to a customer", () => {
+    expect(viewerTwd("client", 0.3, 3)).toBe("3 點"); // credits of NT$0.3 would be 1
+    expect(viewerTwd("staff", 0.3, 3)).toBe("NT$0.3");
   });
 });
