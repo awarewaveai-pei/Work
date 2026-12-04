@@ -120,7 +120,7 @@ const STEP_LIST = [
     gate: '乾淨環境裡開工報告跑得出來；缺的步驟補進安裝腳本。', risk: 'Medium', model: OPUS, status: 'not_started', depends: ['A6'], before: '待決 6' },
   { code: 'D6', group: 'D', title: '依到期清單升級執行環境', plain: '到期清單跑出 6 條紅燈。照急迫度一個一個升：php 8.2（剩 27 天，影響 Soulful 和客戶 WordPress）→ node 20 升 24 → mysql 8.0 → grafana 10.4 → ClickHouse 25.7。',
     what: '每一項一個 commit，各自走部署閘和回滾。php 和 mysql 動客戶網站，ClickHouse 牽涉 Trigger.dev 的相容性；這三項部署前都先問你。ClickHouse 現在規定鎖在 25.7，升級要先確認 Trigger.dev 支援哪一版，再改規定。',
-    decided: 'php 已備好（2026-12-04，未推）：升 8.4.28（支援到 2028-12-31），三個映像新舊都 build 過、模組清單完全相同。外掛相容還沒在正式資料上試。部署計畫：先用 Soulful 複本預演 → MainWP → aware-wave.com → Soulful → 客戶範本，每一步先備份、有回滾指令。',
+    decided: 'php 第 0 步預演通過（2026-12-04，Soulful 複本＋不連外網）：四頁和 8.2 相同、fatal 0、wp-cli 正常、外掛不用更新；預演中發現設定檔權限會讓 wp-cli 讀不到 ini，已整類關掉（每行 COPY 固定權限＋build 時用 www-data 檢查，反向測試會紅）。commit 2db03c8d3 未推：推上去下次手動部署 aware-wave.com 就會帶 8.4，等你同意第 1 步再推。原記錄：升 8.4.28（支援到 2028-12-31），三個映像新舊都 build 過、模組清單完全相同。外掛相容還沒在正式資料上試。部署計畫：先用 Soulful 複本預演 → MainWP → aware-wave.com → Soulful → 客戶範本，每一步先備份、有回滾指令。',
     gate: '到期清單這幾列轉綠；每一項升級後健康檢查和網站巡檢都通過。', risk: 'High', model: OPUS, status: 'in_progress', depends: ['D2'], before: '待決 4' },
   // F 修復中心 → GitHub issue → Claude 自動修（2026-11-28 PR 34 修到一半）
   { code: 'F1', group: 'F', title: '「只分析」的告警在 GitHub 端也擋住', plain: '例：監控說網站掛了，這類告警只該分析原因，不該自動改程式。以前 GitHub 那一端沒擋。現在僅分析的 issue 跑的那個工作只有讀取權，推不了分支，所以開不出 PR；按了「升級」才換成能開 PR 的工作。',
@@ -149,7 +149,7 @@ export const OPEN = [
   { n: 1, before: 'A1', what: '同意動正式主機的備份設定。動手前會先列出 3 個卷各放什麼、建議備份還是排除，以及怎麼退回。', src: '正式環境的備份屬於高風險' },
   { n: 2, before: 'A5', what: '如果查出來是排程的 GitHub 授權過期，要請你到 claude.ai/code/routines 重新授權。查完才知道需不需要。', src: '授權只有你能按' },
   { n: 3, before: 'C2', what: '刪規則之前，看這一頁的規則表，逐條同意才刪。', src: '你 2026-12-04：要給我看什麼沒觸發' },
-  { n: 4, before: 'D6', what: '同意升級會動到客戶網站和正式資料庫的部分（php、mysql、ClickHouse）。每一項動手前會先說影響哪些網站、停機多久、怎麼退回。php 第 0 步（Soulful 複本預演，不碰正式站）你 2026-12-04 已同意，進行中；第 1 步起再問。', src: '正式環境屬於高風險' },
+  { n: 4, before: 'D6', what: '同意升級會動到客戶網站和正式資料庫的部分（php、mysql、ClickHouse）。每一項動手前會先說影響哪些網站、停機多久、怎麼退回。php 第 0 步預演已通過；第 1 步起（MainWP → aware-wave.com → Soulful → 客戶範本）等你同意。', src: '正式環境屬於高風險' },
   { n: 7, before: 'F2', what: '到 Anthropic Console 確認 API 額度或換一把新金鑰，再到 GitHub repo 的 Settings → Secrets 更新 ANTHROPIC_API_KEY。金鑰只有你能碰，不要貼給我。做完說一聲，我接著跑 F2。', src: '自動修程式從 2026-05-22 起一直不能用' },
   { n: 5, before: 'D4', what: '同意租一台臨時機器做重建演練。動手前會先報價（NT$）和預計幾小時。', src: '要花錢' },
   { n: 6, before: 'D5', what: '決定金鑰的加密副本放哪裡（例如你的密碼管理器）。放的動作由你做。', src: '金鑰只有你能碰' },

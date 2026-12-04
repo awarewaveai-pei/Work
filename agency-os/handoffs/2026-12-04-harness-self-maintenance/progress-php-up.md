@@ -29,3 +29,21 @@ worktree `D:\Worktrees\Work\php-up`（從 origin/main ce6406e32 開）；commit 
 4. **soulful-wp**：備份 `/root/scripts/backup-ks-aw-01.sh`，確認 R2 有收到；在主機 build `soulful-wordpress:php8.4.28-r1`（`php8.2.35-r1` 保留）；`safe-infra-patch.sh compose /root/soulful/docker-compose.yml soulful-wp`。驗證：`/client-status`、`/playwright client company-soulful-expression`、手動走一次結帳到付款頁（不付款）、Apache log 沒有 fatal。回滾：把 compose image 改回 `soulful-wordpress:php8.2.35-r1`，同一個 safe-infra-patch 閘。
 5. **客戶範本**：在主機 `docker build -t awarewave-client-wp:php8.4.28-wpcli2.12.0-r1 <template dir>`；先列出 `sites.d/*.json` 裡已建的站，每站各改 compose tag 走 safe-infra-patch，再跑 `/client-status`、`/playwright client <slug>`。回滾：改回舊 tag（舊映像保留）。
 6. 部署完才改 `DEPLOY_ROLLBACK_RUNBOOK.md:46` 與 `:47` 的 image 欄，然後 `node scripts/check-runtime-eol.mjs --write`。
+
+## 第 0 步預演結果（2026-12-04 08:00 UTC，ks-aw-01，複本＋內部網路，正式容器未碰）
+- 網頁（Host 帶 soulfulexpression.org）：8.2 基準 / 8.4 都是 `/` 200、`/shop/` 200、`/checkout/` 302（空購物車轉頁）、`/wp-login.php` 200；Apache log fatal 8.2=0、8.4=0。
+- deprecated（複本開 WP_DEBUG）：8.2=0，8.4=65 行，49 種訊息，全是「隱含可為 null 參數」；來源 kadence-woo-extras／kadence-pro／kadence-blocks(-pro)／advanced-custom-post-type／permalink-manager-pro。
+- **wp-cli 在 8.4 壞**：`wp option get home` exit=1，「There has been a critical error on this website」；`--skip-plugins` 時 exit=0，`--skip-themes` 和跳過 ACPT 都還是 1 → 是某個外掛在 CLI 下 fatal（8.2 同一份複本 wp-cli 正常，外掛清單 43 個相同）。哪一個外掛未二分。
+- 清理：php84-* 容器、php84-rehearsal 網路、rehearsal 映像、/root/php84-rehearsal* 全無（docker ps -a／ls 證明）；soulful-wp/db/redis Up 8 days healthy，映像仍 php8.2.35-r1。
+
+## 0b：wp-cli「fatal」查明（2026-12-04 08:14 UTC）
+- fatal 原文：`PHP Fatal error: Allowed memory size of 134217728 bytes exhausted ... in phar:///usr/local/bin/wp/vendor/composer/ClassLoader.php on line 571`（每次死在不同外掛檔，二分出 9 個「單獨加回就壞」＝總量問題，不是某個外掛）。
+- 根因＝**預演腳本自己的錯**：腳本 `umask 077` 讓複製進 build context 的 `php-limits.ini` 變 600，映像內只有 root 讀得到；www-data 跑 wp-cli 讀不到 → memory_limit 退回預設 128M（8.4 `php -r` 顯示 128M、`php -d memory_limit=-1 wp …` exit 0、峰值 305M；8.2 正式容器 CLI 為 1536M、wp-cli 峰值 303M）。網頁沒事是因為 Apache 主程序以 root 讀 ini。
+- 外掛：無需更新，沒有 8.4 不相容的外掛。
+- 修正後重跑（chmod 644）：wp-cli exit 0、`wp option get home`＝https://soulfulexpression.org、`wp plugin list` 39 啟用／43 個、`/` 200、`/shop/` 200、`/checkout/` 302、`/wp-login.php` 200、fatal 0；deprecated 592 行（全是「隱含可為 null」提示）。
+- 正式部署不受影響：主機 `/root/soulful/php-limits.ini`、`apache-mpm-prefork.conf` 都是 644 root。建議（未改）：Dockerfile `COPY --chmod=644`，不再依賴 build context 權限。
+- 清理：php84-* 容器／網路／映像、/root/php84-rehearsal* 全無；soulful-wp/db/redis Up 8 days healthy，仍 php8.2.35-r1。
+
+## 關整類（commit 2db03c8d3，amend 取代 8a8523c6b，未推）
+- 三個 Dockerfile 所有 COPY 加 `--chmod=644`（entrypoint 755）；build 時以 www-data 斷言 memory_limit（256M/512M/1536M）＋每個 COPY 檔可讀。
+- umask 077 tar context：三映像皆過；拿掉 --chmod：三映像皆紅。check-compose-invariants I5 跳過 COPY flag（＋測試，舊 regex→紅）。
