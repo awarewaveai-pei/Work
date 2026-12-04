@@ -1,4 +1,35 @@
 # Worklog
+## 2026-12-04（續10）客戶看點數第三段：全面清查，補上 Banner 工具與開發信操作指南
+
+**[任務]** 操作者：「把所有有標價錢的地方都改」。
+
+**[根因]** 前兩段的檢查只看「畫面那一行自己有沒有寫 `NT$`」。Banner 工具的價格是 `.ts` 輔助函式（`ntdLabel`、`modelPrice`、`candidatesLabel`）組好字串，畫面只印回傳值，所以檢查看不到，整個工具仍印進貨價。
+
+**[清查結果]**（next-admin `app`、`components`、`lib`、`public`；video-workbench；meeting-service）
+- 已是依身分顯示：塔羅、Mockup、Studio、內容、社群、開發信收件匣／名單研究、影片、編輯器積木、影片工作台。
+- 這次補上：Banner 工具（`SceneFlow.tsx`、`StepAi.tsx`、`StepCanvas.tsx`、`BannerStudio.tsx` 的按鈕價格與錯誤訊息）、開發信操作指南（`outreach/guide/page.tsx` 的範例費用）。
+- 不改（客戶進不去）：`/ops/*`、`tools/ai-models`、`tools/edit-guide`（`lib/portal/products.ts:153` `STAFF_UTILITIES`；`middleware.ts:230` 客戶只能進產品門的路徑）。
+- 不改（客戶自己的錢）：`portal/wallet`（1 點＝NT$1）、`lib/entitlements/right-label.ts`、Banner／POD 的商品售價欄。
+- 不改（不是產品門）：meeting-service 的「今天約 NT$」（操作者本機工具，用自己的金鑰）。
+
+**[已修改]**
+- Banner 四個檔：價格與存下來的錯誤字串都經 `money.text`。
+- `outreach/guide/page.tsx`：伺服器元件，依 `userKindOf(headers)` 用 `viewerText` 轉換範例。
+- 檢查 `no-raw-cost-on-tool-screens.test.ts` 加第四條：`.ts` 輔助檔裡任何會寫出 `NT$`／`US$` 的匯出名稱，在產品門畫面上被用到的那一行必須經過 `money.*`／`viewerText`（模組層建好的清單標 `shown via money.text`）。
+- `scene-flow.test.ts`：一條原始碼斷言跟著改。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit -p . ＋ npx vitest run（773 檔、6424 通過）；新檢查先紅（8 行）再綠 | exit=0 | ms=400000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/0n（Codex，artifact agency-os/reports/oracle/2026-12-04-review-aac60bc0.md：3 張候選圖各 NT$0.096，標籤加總進位成「約 NT$0.3」→ 顯示 1 點、實扣 3 點。已改：新 `money.calls`／`viewerCalls` 逐次呼叫算點數，`scene-flow.ts` 新 `candidateCalls`、`otherSizesCalls`，加測試。修正後未再送審）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=candidateCalls | hits=10（scene-flow.ts 定義、三個 Banner 畫面；無其他呼叫點）
+
+**[剩餘風險]**
+- r1 第一段用 `money.text` 轉換的標籤，是從已四捨五入的文字換點數（例：成本 NT$0.34 印成「約 NT$0.3」→ 顯示 1 點，實扣 2 點）。單次呼叫最多差 1 點。Banner 的多張按鈕這次已改成用原始數字算；其他工具的單次標籤未逐一改。
+- r2 沒有用客戶帳號在瀏覽器實看（註冊未開放）。
+- 上一則 r1（一鍵成片上限用成本擋）仍在。
+- 今晚 03:00 自動部署帶上線。
+
+**[rollback]** `git revert` 本 commit；無資料變更。
 ## 2026-12-04（續9）客戶看點數第二段：編輯器積木、影片工作台、伺服器訊息
 
 **[任務]** 操作者：「接著改」（上一則 [剩餘風險] m1–m3）。
