@@ -18,6 +18,24 @@
 - BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=runScheduleDigest | hits=12
 
 **[避免再發生]** 新紅燈來源要計齡：主機排程自動帶（日報）；筆電新增 smoke 檢查只要進 `$checks` 就自動計齡。接受一律走 red-acceptances.json，最多 30 天、要理由。
+## 2026-12-04（續26）加 Dependabot：npm／docker／github-actions 每週一次、各生態系一個 group（監工台 D1）
+
+**[根因]** repo 沒有 dependabot／renovate，依賴與基底映像只在出事時才有人看（A4 的 ws 停在舊版就是例子）。
+
+**[已修改]** `.github/dependabot.yml`（新）
+- npm 11 個目錄＝sg-deploy 會建的 app（`hetzner-phase1-core/apps/` 的 next-admin、node-api、aw-image-probe、video-workbench、remotion-service、renderer、r2-egress-proxy；hci-app＝`Projects/internal/hci30/app`；oracle-web＝`Projects/internal/ziwei-doushu`，對照 `sg-deploy.sh` `app_git_source_root`）＋`lobster-factory/packages/workflows`＋cognitive-web。排除：repo 根、mcp-local-wrappers、mcp/claude-userlevel/hooks（筆電工具）、hetzner-phase1-core/tests（CI 不裝 npm）、lobster-factory/（沒有依賴）。
+- docker 17 個目錄＝所有部署用 Dockerfile（含 next-admin，給 D2 管 node:20；node 大版本不 ignore）。
+- github-actions `/`。
+- 每週一 09:00 台北；每生態系一個 group；只開 PR（沒有 auto-merge workflow）；next／react／react-dom／typescript／express／vitest／tailwindcss／zod／trigger.dev／@trigger.dev/*／remotion／@remotion/* 的大版本跳過。
+- ClickHouse 鎖 25.7.x：docker 段 ignore `>= 25.8`；目前它只在 `lobster-factory/infra/trigger/docker-compose.yml`，compose 刻意不掃（repo compose 只是對照本，AGENTS §0）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=python yaml.safe_load＋逐目錄 os.path.isdir＋package.json／Dockerfile 存在（npm 11、docker 17、bad=0）；jsonschema 對 SchemaStore dependabot-2.0 驗證 0 錯（壞值範本 2 錯，驗證器有效） | exit=0 | ms=3000
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n（讀回 yml；目錄清單對照 git ls-files 的 lockfile／Dockerfile 清單）
+- BUGHUNT_DONE: scope=agency-os,scripts,.github | grep=dependabot | hits=0（repo 內原本沒有任何 dependabot 設定或引用）
+- 未驗：第一個 PR 要推上 main 後才會出現。
+
+**[避免再發生]** 新增可部署 app 時把目錄加進 dependabot.yml 兩段（npm、docker）。
 ## 2026-12-04（續23）週安全掃描 tar：上游未改 tar 8 → 登記有期限承認（監工台 A4 收尾）
 
 **[決策]** 監工定：上游 4.x 若已改 tar 8 就升級，否則用掃描器的承認機制。查得 `trigger.dev@4.9.1`（最新）仍 `tar ^7.5.13`，`@trigger.dev/core|sdk|build@4.9.1` 不依賴 tar → 登記承認。

@@ -1,0 +1,115 @@
+# Dependabot: weekly update PRs, one grouped PR per ecosystem, never auto-merged (no auto-merge workflow exists;
+# a PR is reviewed and merged by hand, and next-admin merges deploy at 03:00 -- AGENTS.md §0).
+# Scope = what is deployed or run by CI (inventory 2026-12-04, WORKLOG same day):
+#   npm    lockfile dirs that sg-deploy builds (apps/*, hci-app = Projects/internal/hci30, oracle-web = ziwei-doushu),
+#          the Trigger.dev workflows package, cognitive-web; left out: repo root + mcp-local-wrappers +
+#          mcp/claude-userlevel/hooks (laptop tooling), hetzner-phase1-core/tests (no CI npm install), lobster-factory/
+#          (no dependencies).
+#   docker every deployed Dockerfile dir (node:20 images are D2's job, so node majors are NOT ignored here).
+#   docker-compose is not scanned on purpose: the repo compose files are reference copies, prod reads the host's own
+#          files (AGENTS.md §0), so a PR there would claim a change that never reaches a container.
+# Majors of the main frameworks are ignored: a cross-major move is planned work, not a weekly PR.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /lobster-factory/infra/hetzner-phase1-core/apps/next-admin
+      - /lobster-factory/infra/hetzner-phase1-core/apps/node-api
+      - /lobster-factory/infra/hetzner-phase1-core/apps/aw-image-probe
+      - /lobster-factory/infra/hetzner-phase1-core/apps/video-workbench
+      - /lobster-factory/infra/hetzner-phase1-core/apps/remotion-service
+      - /lobster-factory/infra/hetzner-phase1-core/apps/renderer
+      - /lobster-factory/infra/hetzner-phase1-core/apps/r2-egress-proxy
+      - /lobster-factory/packages/workflows
+      - /Projects/internal/hci30/app
+      - /Projects/internal/ziwei-doushu
+      - /Projects/internal/cognitive-engineering-os/apps/cognitive-web
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Taipei
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      npm-all:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "next"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "react-dom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "express"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "vitest"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "tailwindcss"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "zod"
+        update-types: ["version-update:semver-major"]
+      # trigger.dev CLI, SDK and build move in lockstep (lobster-factory/scripts/audit-workflows-security.mjs playbook)
+      - dependency-name: "trigger.dev"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@trigger.dev/*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "remotion"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@remotion/*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: docker
+    directories:
+      - /lobster-factory/infra/hetzner-phase1-core/apps/next-admin
+      - /lobster-factory/infra/hetzner-phase1-core/apps/node-api
+      - /lobster-factory/infra/hetzner-phase1-core/apps/aw-image-probe
+      - /lobster-factory/infra/hetzner-phase1-core/apps/video-workbench
+      - /lobster-factory/infra/hetzner-phase1-core/apps/remotion-service
+      - /lobster-factory/infra/hetzner-phase1-core/apps/renderer
+      - /lobster-factory/infra/hetzner-phase1-core/apps/r2-egress-proxy
+      - /lobster-factory/infra/hetzner-phase1-core/apps/video-service
+      - /lobster-factory/infra/hetzner-phase1-core/apps/video-whisper-worker
+      - /lobster-factory/infra/hetzner-phase1-core/apps/wordpress
+      - /lobster-factory/infra/hetzner-phase1-core/scripts/templates/client-wp
+      - /lobster-factory/infra/soulful
+      - /Projects/internal/hci30
+      - /Projects/internal/hci30/infra/local/fetch-runner
+      - /Projects/internal/ziwei-doushu
+      - /Projects/internal/cognitive-engineering-os
+      - /Projects/internal/cognitive-engineering-os/apps/cognitive-web
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Taipei
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      docker-all:
+        patterns: ["*"]
+    ignore:
+      # ClickHouse is locked to 25.7.x (AGENTS.md §0). No scanned Dockerfile uses it today (it lives in
+      # lobster-factory/infra/trigger/docker-compose.yml); the rule stands so a future scan path cannot propose 25.8+.
+      - dependency-name: "bitnamilegacy/clickhouse"
+        versions: [">= 25.8"]
+      - dependency-name: "clickhouse/clickhouse-server"
+        versions: [">= 25.8"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Taipei
+    open-pull-requests-limit: 10
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      actions-all:
+        patterns: ["*"]
