@@ -2,7 +2,8 @@
 // estimate) and AI 一鍵設計整張 across several sizes: one call returns the shared words / colours plus one layout per chosen
 // size; designPlan() turns that into the main size's layout and every other size's override. Pure (node-testable).
 import { BANNER_COPY_VARIANTS, BANNER_DESIGN_COPY_VARIANTS } from "@/lib/script-forge/modules";
-import { AI_TEXT_MODELS, type AiTextModel } from "@/lib/ai/text-model-options";
+import { AI_TEXT_MODELS, OPENAI_WRITER_MODEL, type AiTextModel } from "@/lib/ai/text-model-options";
+import { CLAUDE_DEFAULT_MODEL, CLAUDE_FAST_MODEL, CLAUDE_MID_MODEL } from "@/lib/ai/claude-params";
 import { textCallCostUsd, toolCostUsd, usdToNtd } from "@/lib/ai/cost-calculator";
 import { PRESETS, type CopyVariant, type PresetKey, type State } from "./banner-state";
 import { COMPOSITION, textPosOf, type TextPos } from "./composition";
@@ -10,17 +11,17 @@ import { COMPOSITION, textPosOf, type TextPos } from "./composition";
 /** The models offered on the banner's AI buttons (operator 2026-11-26). Defaults from the bake-off on production
  *  (ai_call_logs, same brief, 2026-11-26): 一鍵設計 stays Claude Opus 5.5. 生成文案 = Claude Sonnet 5.5 (operator 2026-11-26,
  *  after the 12-model 塔羅牌 run: the only cheap one that writes 促銷; GPT-6.2 sol read like lifestyle copy). */
-const BANNER_AI_MODEL_IDS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5", "gpt-6.2-sol"] as const satisfies readonly AiTextModel[];
+const BANNER_AI_MODEL_IDS = [CLAUDE_DEFAULT_MODEL, CLAUDE_MID_MODEL, CLAUDE_FAST_MODEL, OPENAI_WRITER_MODEL] as const satisfies readonly AiTextModel[];
 export const BANNER_AI_MODELS = BANNER_AI_MODEL_IDS.map((value) => ({ value, label: AI_TEXT_MODELS.find((m) => m.value === value)!.label }));
 export type BannerAiModel = (typeof BANNER_AI_MODEL_IDS)[number];
-export const DEFAULT_COPY_MODEL: BannerAiModel = "claude-sonnet-5-5";
-export const DEFAULT_DESIGN_MODEL: BannerAiModel = "claude-opus-5-5";
+export const DEFAULT_COPY_MODEL: BannerAiModel = CLAUDE_MID_MODEL;
+export const DEFAULT_DESIGN_MODEL: BannerAiModel = CLAUDE_DEFAULT_MODEL;
 const COPY_VARIANTS = BANNER_COPY_VARIANTS;
 
 /** Measured NT$ of one 生成文案 call per model when it asked for 5 pairs (production ai_call_logs, same brief, 2026-11-26;
  *  Sonnet was NT$0.14 on the 塔羅牌 run, the higher figure is kept). Each model answers at its own length, so one token guess
  *  cannot price them all; other calls are scaled from this by the cost table (more pairs = a longer answer). */
-const COPY_MEASURED_NTD: Record<BannerAiModel, number> = { "claude-opus-5-5": 0.6, "claude-sonnet-5-5": 0.39, "gpt-6.2-sol": 0.1, "claude-haiku-5-5": 0.01 };
+const COPY_MEASURED_NTD: Record<BannerAiModel, number> = { [CLAUDE_DEFAULT_MODEL]: 0.6, [CLAUDE_MID_MODEL]: 0.39, [OPENAI_WRITER_MODEL]: 0.1, [CLAUDE_FAST_MODEL]: 0.01 };
 const typicalTokens = (task: "copy" | "design", sizes: number) => {
   const m = task === "design" && sizes > 1 ? sizes : 0; // one call whatever the size count; each size adds a layout
   // design: C12 +~350 for the background / palette part; R2-C +~200 in / ~65 out per word set (copyVariants)

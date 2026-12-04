@@ -88,6 +88,29 @@
 
 **[rollback]** `git revert` 本 commit。
 
+## 2026-12-04（續24）D3 模型代號：next-admin 只准 lib/ai 集中檔寫 id，守衛擴到 COS／紫微／兩支腳本
+
+**[任務]** 監工台「系統自我維護」卡 D3（切法 A，監工 2026-12-04 定）。盤點 `agency-os/handoffs/2026-12-04-harness-self-maintenance/progress-model-ids.md`。
+
+**[根因]** 既有守衛 `lib/ai/__tests__/model-registry.test.ts` 的不變量是「每個送出去的 id 都登記在 TEXT_RATES 且 active」，但 (1) next-admin 內 7 處在集中檔外直接寫 id，退役時仍要逐檔改；(2) COS、紫微、`scripts/codex-oracle.ps1`、`lobster-factory/scripts/script_forge_video.jsx` 沒被掃。
+
+**[已修改]**
+- next-admin 7 處改 import（值不變）：`lib/ai/cheap-json.ts`、`lib/cs/config.ts`、`lib/dossier/report.ts`、`app/(shell)/tools/banner/banner-design.ts`、`app/(shell)/tools/studio/StudioWorkbench.tsx`、`app/(shell)/tools/social/compose/Writer.tsx`、`scripts/generate-culture-curated.mjs`（plain node 讀 .ts 原始碼取 `OPENAI_NANO_MODEL`）。
+- 新常數：`claude-params.ts` `CLAUDE_MID_MODEL`；`text-model-options.ts` `OPENAI_NANO_MODEL`／`OPENAI_STANDARD_MODEL`／`OPENAI_WRITER_MODEL`。
+- 守衛：新 (h)「next-admin 程式只准 lib/ai 四個集中檔寫帶版號的 TEXT_RATES id」；(h') 腳本 regex 讀得到同一值；(a') DEFAULT_ROOTS 加 COS `ai_gateway/provider.py`、紫微 `lib/ai/models.ts`＋`twoStage/generate.ts`、兩支腳本；`gpt-6-sol` 列入 NOT_TEXT_MODELS（Codex CLI 訂閱模型）；`claude-opus-5` 列 ANSWER_ONLY_IDS（API fallback 回覆者，不送出）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit ＋ npm test（全套 vitest：775 檔通過、6458 測試通過）| exit=0 | ms=104740
+- 突變：text-model-options.ts 改單引號 → (h') 紅；lib/cs/config.ts 寫回 "claude-opus-5-5" → (h) 紅；紫微 light 改 'gpt-4o' → (a') 紅；還原 → 11/11 綠。
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n（critic 逐一對照 7 處值不變；2 個建議已採：(h') 鎖住腳本 regex 與常數一致、`.ps1` 先去 `<# #>` 區塊註解）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=CLAUDE_MID_MODEL|OPENAI_NANO_MODEL|OPENAI_STANDARD_MODEL|OPENAI_WRITER_MODEL | hits=24
+
+**[剩餘風險]**
+- r1 banner 預設改綁 `CLAUDE_DEFAULT_MODEL`／`CLAUDE_FAST_MODEL`：日後改全站預設會連帶改 banner（原本是 bake-off 選的獨立值）。
+- r2 `gpt-6-sol`（codex-oracle.ps1）列為非 API id，退役不會被此守衛抓到（同既有 sub-codex 兩列）。
+- r3 不碰：`agency-os/docs/video_generator/__pycache__/*.pyc` 誤入版控；`agency-os/docs/video_generator` 程式、meeting/video-service 等多檔集中化未做（切法 A 範圍外）。
+
+**[rollback]** `git revert` 本 commit；無資料變更。
 ## 2026-12-04（續17）客戶看點數第五段：整趟估價＝逐筆扣點加總
 
 **[任務]** 操作者：「整趟估價也要改成逐次呼叫算點數嗎??」→「你決定」。決定：改（客戶看到的點數少於實扣＝報價不實，開放註冊前要修）。

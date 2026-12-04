@@ -3,6 +3,7 @@
 // (mock .etabs / .box / #xtras). A channel tab shows the shared text read-only until 「另外寫一份」 gives it its own.
 import { useRef, type ReactNode } from "react";
 import { TEXT_RATES, TWD_RATE } from "@/lib/ai/cost-model";
+import { CLAUDE_FAST_MODEL } from "@/lib/ai/claude-params";
 import { BODY_LIMITS, bodyLength } from "@/lib/social/limits";
 import { PfMark } from "../Calendar";
 import VideoFrame from "../VideoFrame";
@@ -17,7 +18,7 @@ const EXTRAS: Array<{ key: Extra; label: string; icon: Parameters<typeof CIcon>[
 ];
 const EMOJI = ["🎨", "🖍️", "🌈", "💛", "✨", "🌿", "🙂", "👉"];
 // one rewrite of a post: about 1,000 tokens in and 400 out on Haiku (lib/ai/cost-model.ts rates)
-const AI_RATE = TEXT_RATES["claude-haiku-5-5"];
+const AI_RATE = TEXT_RATES[CLAUDE_FAST_MODEL];
 const AI_NTD = Math.max(1, Math.round(((1000 * AI_RATE.inputPerM + 400 * AI_RATE.outputPerM) / 1e6) * TWD_RATE * 10) / 10);
 
 export interface WriterProps {

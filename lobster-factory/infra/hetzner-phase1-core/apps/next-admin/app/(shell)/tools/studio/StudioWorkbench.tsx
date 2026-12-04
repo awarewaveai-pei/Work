@@ -36,7 +36,7 @@ import {
   buildMaskSvg,
   type EdgeMaskId,
 } from "@/lib/studio/edge-mask";
-import { AI_TEXT_MODEL_GROUPS, AI_TEXT_MODELS, type AiTextModel } from "@/lib/ai/text-model-options";
+import { AI_TEXT_MODEL_GROUPS, AI_TEXT_MODELS, OPENAI_NANO_MODEL, type AiTextModel } from "@/lib/ai/text-model-options";
 import { EVENT_ALL_COUNTRIES_FILTER, EVENT_COUNTRY_FILTER_GROUPS } from "@/lib/events/countries";
 import { textModelCostLabel, textModelCostSummary } from "@/lib/ai/text-model-pricing";
 import { fetchAwaitingCodex } from "@/lib/studio/codex-wait";
@@ -98,7 +98,7 @@ const TRENDING_CATEGORIES = [
 ];
 
 const TRANSFORM_MODEL: StudioModel = "flux-kontext-dev";
-const DEFAULT_SEARCH_DATA_MODEL: AiTextModel = "gpt-5.4-nano";
+const DEFAULT_SEARCH_DATA_MODEL: AiTextModel = OPENAI_NANO_MODEL;
 const CULTURE_STORAGE_PREFIX = "studio_culture_v3";
 const TRENDING_STORAGE_KEY = "studio_trending_v2";
 const EVENT_CAT_FILTERS = [

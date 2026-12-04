@@ -5,7 +5,7 @@
 // compromised DB row) must never be able to raise the ceiling on money / identity actions.
 // See agency-os/docs/Customer_service/Customer_service_automation_plan.md §3.4, §14.
 
-import { CLAUDE_FAST_MODEL } from "@/lib/ai/claude-params";
+import { CLAUDE_DEFAULT_MODEL, CLAUDE_FAST_MODEL } from "@/lib/ai/claude-params";
 import { GEMINI_LITE_MODEL } from "@/lib/ai/gemini-models";
 
 export const CS_MODELS = {
@@ -13,7 +13,7 @@ export const CS_MODELS = {
   classify: CLAUDE_FAST_MODEL,
   supervisor: CLAUDE_FAST_MODEL,
   /** Main customer-facing generation. */
-  generate: "claude-opus-5-5",
+  generate: CLAUDE_DEFAULT_MODEL,
   /** Cross-provider failover when Claude errors/times out. */
   geminiFallback: GEMINI_LITE_MODEL,
 } as const;

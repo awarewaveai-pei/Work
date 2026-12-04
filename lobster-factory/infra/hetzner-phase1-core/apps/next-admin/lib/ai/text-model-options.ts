@@ -24,6 +24,11 @@ export type AiTextModel = (typeof AI_TEXT_MODELS)[number]["value"];
 export type AiTextModelGroup = (typeof AI_TEXT_MODELS)[number]["group"];
 
 export const DEFAULT_AI_TEXT_MODEL: AiTextModel = CLAUDE_DEFAULT_MODEL;
+/** Role-named OpenAI ids for callers: outside the lib/ai registry files no code spells a model id (model-registry.test.ts (h)).
+ *  scripts/generate-culture-curated.mjs reads OPENAI_NANO_MODEL from this source by regex: keep it a one-line string literal. */
+export const OPENAI_NANO_MODEL = "gpt-5.4-nano" satisfies AiTextModel;
+export const OPENAI_STANDARD_MODEL = "gpt-5.4" satisfies AiTextModel;
+export const OPENAI_WRITER_MODEL = "gpt-6.2-sol" satisfies AiTextModel;
 
 /** Each text feature's default, declared once: `model` when the caller picked none, `claude` = the model it ran before (an
  *  install with no OpenAI key, and the retry when an OpenAI answer comes back empty or cut off). Sources: articles

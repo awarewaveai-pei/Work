@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { MEDIA_MODELS, TEXT_RATES } from "../cost-model";
-import { AI_TEXT_MODELS } from "../text-model-options";
+import { AI_TEXT_MODELS, OPENAI_NANO_MODEL } from "../text-model-options";
 
 const ROOT = path.resolve(__dirname, "../../..");
 const VIDEO_SERVICE = path.resolve(ROOT, "../video-service");
@@ -22,6 +22,13 @@ const DEFAULT_ROOTS = [
   path.join(REPO, "mcp/claude-userlevel/settings.template.json"),
   path.join(REPO, ".github/workflows"),
   path.join(REPO, "scripts/claude-account.py"),
+  // D3 2026-12-04: the other products' default-id files. COS's ai_gateway/pricing.py and ziwei's price rows are price
+  // tables (they may keep retired rows); provider.py / models.ts / twoStage/generate.ts hold the ids actually sent.
+  path.join(REPO, "Projects/internal/cognitive-engineering-os/ai_lego/platform/ai_gateway/provider.py"),
+  path.join(REPO, "Projects/internal/ziwei-doushu/lib/ai/models.ts"),
+  path.join(REPO, "Projects/internal/ziwei-doushu/lib/ai/twoStage/generate.ts"),
+  path.join(REPO, "scripts/codex-oracle.ps1"),
+  path.join(REPO, "lobster-factory/scripts/script_forge_video.jsx"),
 ];
 const DEFAULT_EXT = /\.(ts|tsx|mjs|cjs|js|py|json|ya?ml)$/;
 // A vendor id always carries a version digit ("claude-fast" / "gemini-latest" there are MCP server names, not ids), and it
@@ -35,6 +42,7 @@ const MODEL_LITERAL = /["'`]((?:claude|gpt|gemini)-[A-Za-z0-9._-]*[A-Za-z0-9])["
 const NOT_TEXT_MODELS: Record<string, string> = {
   "gpt-6.1-sol": "Codex CLI model of a ChatGPT-plan login (SUB_TEXT_MODELS sub-codex-sol), never an API id",
   "gpt-6-astra": "Codex CLI model of a ChatGPT-plan login (SUB_TEXT_MODELS sub-codex-astra), never an API id",
+  "gpt-6-sol": "Codex CLI model of a ChatGPT-plan login pinned by scripts/codex-oracle.ps1 (-Model), never an API id",
   "gemini-cli": "terminal tool id (ops/tools page, inbox copy button), not an API model",
   "gemini-web": "web tool id (ops/tools page), not an API model",
   "claude-haiku-5": "family prefix for a startswith() thinking switch (video-service server.py), not an id",
@@ -59,6 +67,17 @@ const PINNED_VERSION = /["'`]([0-9a-f]{64})["'`]/g;
 const OPENAI_IMAGE = /["'`]((?:dall-e|gpt-image)-[A-Za-z0-9._-]*[A-Za-z0-9])["'`]/g;
 // The registry file spells retired ids as its own keys; every other file is a caller.
 const REGISTRY_FILE = path.join("lib", "ai", "cost-model.ts");
+// The only next-admin files allowed to spell a versioned text-model id (D3): a vendor retiring one = edit these, not a
+// hunt. Everyone else imports a named constant (CLAUDE_DEFAULT_MODEL, OPENAI_NANO_MODEL, GEMINI_LITE_MODEL, ...).
+const MODEL_ID_FILES = new Set([
+  REGISTRY_FILE,
+  path.join("lib", "ai", "claude-params.ts"),
+  path.join("lib", "ai", "text-model-options.ts"),
+  path.join("lib", "ai", "gemini-models.ts"),
+]);
+// Ids the API may ANSWER with but that no code sends (claude-params.ts / provider.py FALLBACK_MODELS: a safety-classifier
+// decline is re-run on a model the API picks); a legacy row is fine there.
+const ANSWER_ONLY_IDS = new Set(["claude-opus-5"]);
 
 /** Matches of `re` outside comments in lib, app, scripts and video-service, as `file -> id`. */
 function codeLiterals(re: RegExp): Array<{ file: string; id: string }> {
@@ -85,7 +104,7 @@ function defaultLiterals(): Array<{ file: string; id: string }> {
     : [p]));
   const found: Array<{ file: string; id: string }> = [];
   for (const file of files) {
-    const src = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"])(\/\/|#).*$/gm, "$1");
+    const src = readFileSync(file, "utf8").replace(/<#[\s\S]*?#>/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"])(\/\/|#).*$/gm, "$1");
     for (const re of [DEFAULT_MODEL_LITERAL, OPENAI_IMAGE]) for (const m of src.matchAll(re)) found.push({ file: path.relative(REPO, file), id: m[1].replace(/[.]$/, "") });
   }
   return found;
@@ -108,9 +127,24 @@ describe("text-model registry (TEXT_RATES)", () => {
     const literals = defaultLiterals();
     expect(literals.length).toBeGreaterThan(5);
     const notActive = literals
-      .filter(({ id }) => (TEXT_RATES[id] ?? MEDIA_MODELS[id])?.status !== "active" && !Object.hasOwn(NOT_TEXT_MODELS, id))
+      .filter(({ id }) => (TEXT_RATES[id] ?? MEDIA_MODELS[id])?.status !== "active" && !Object.hasOwn(NOT_TEXT_MODELS, id)
+        && !(ANSWER_ONLY_IDS.has(id) && Object.hasOwn(TEXT_RATES, id)))
       .map(({ file, id }) => `${file}: ${id}`);
     expect(notActive).toEqual([]);
+  });
+
+  it("(h) only the lib/ai model-id files spell a versioned text-model id in next-admin code", () => {
+    const strays = modelLiterals()
+      .filter(({ file, id }) => !file.startsWith("..") && !MODEL_ID_FILES.has(file) && /\d/.test(id) && Object.hasOwn(TEXT_RATES, id))
+      .map(({ file, id }) => `${file}: ${id}`);
+    expect(strays).toEqual([]);
+  });
+
+  it("(h') scripts/generate-culture-curated.mjs reads OPENAI_NANO_MODEL from the source with its own regex", () => {
+    const script = readFileSync(path.join(ROOT, "scripts", "generate-culture-curated.mjs"), "utf8");
+    const re = new RegExp(script.match(/\.match\(\/(export const OPENAI_NANO_MODEL[^\n]*?)\/\)/)![1]);
+    const src = readFileSync(path.join(ROOT, "lib", "ai", "text-model-options.ts"), "utf8");
+    expect(src.match(re)?.[1]).toBe(OPENAI_NANO_MODEL);
   });
 
   it("(b) the model picker offers only active ids", () => {
