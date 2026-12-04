@@ -77,7 +77,7 @@ export const IMAGE_MODELS = Object.freeze([
   // (lib/tarot/image-gen.ts generateLaptop refuses other counts: laptop_bad_refs); Qwen needs one, so it is no button where
   // no reference is sent.
   { value: "laptop-zimage", label: "Z-Image Turbo（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 0, note: "寫實場景最好；只吃文字；圖上可能有字", uses: ["generate"], operatorOnly: true },
-  { value: "laptop-klein", label: "FLUX.2 Klein 4B（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 2, note: "顏色接近；放商品照時標籤可能變樣", uses: ["generate"], operatorOnly: true, layoutGuide: "base" },
+  { value: "laptop-klein", label: "FLUX.2 Klein 4B（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 2, note: "場景快；放商品會跑位、字變樣", uses: ["generate"], operatorOnly: true, layoutGuide: "base" },
   { value: "laptop-qwen-edit", label: "Qwen-Image-Edit（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 2, minRefs: 1, note: "位置照規範；標籤小字糊；約2分鐘", uses: ["generate"], operatorOnly: true, layoutGuide: "base" },
 ]);
 

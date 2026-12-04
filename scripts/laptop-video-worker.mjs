@@ -2,9 +2,10 @@
 // Laptop video worker -- runs on the operator's laptop, makes the video workbench's 「筆電（免費）」 clips on her own GPU
 // (WSL ComfyUI). Plan: agency-os/handoffs/2026-12-02-local-video-workbench/PLAN.md (L2; server side = L1 backend/laptop-video.cjs).
 //
-//   node scripts/laptop-video-worker.mjs                # loop; stops itself after 30 idle minutes
+//   node scripts/laptop-video-worker.mjs                # loop; never stops on its own (kept up by the logon task of
+//                                                       # scripts/codex-image-worker-install.ps1)
 //   node scripts/laptop-video-worker.mjs --once         # one claim (smoke test)
-//   node scripts/laptop-video-worker.mjs --idle-min 0   # never stop on its own
+//   node scripts/laptop-video-worker.mjs --idle-min 30  # stop after 30 idle minutes
 //
 // Env: LAPTOP_VIDEO_SECRET (required; not the Codex image secret), VW_BASE (default https://video.aware-wave.com),
 // ENGINE (the "make one clip" command, PLAN §2 L3 contract; a JSON array or a space-separated line).
@@ -260,7 +261,7 @@ async function main() {
   const argv = process.argv;
   const once = argv.includes("--once");
   const i = argv.indexOf("--idle-min");
-  const idleMs = (i > 0 ? Number(argv[i + 1]) : 30) * 60_000;
+  const idleMs = (i > 0 ? Number(argv[i + 1]) : 0) * 60_000;
   const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
   const secret = readSecret();
   if (!secret) { console.log("LAPTOP_VIDEO_SECRET 沒設定（請先載入 mcp/user-env.ps1），筆電影片工人不啟動。"); return 0; }

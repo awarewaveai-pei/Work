@@ -820,7 +820,7 @@ describe("R4-N 筆電本機生圖（操作者 2026-12-03：本機生圖的所有
   it("三顆的特色字出現在按鈕下，價錢寫「筆電，0 元」", () => {
     const note = (v: string) => bannerModels(true, v !== "laptop-zimage").find((m) => m.value === v)?.note;
     expect(note("laptop-zimage")).toBe("寫實場景最好；只吃文字；圖上可能有字");
-    expect(note("laptop-klein")).toBe("顏色接近；放商品照時標籤可能變樣");
+    expect(note("laptop-klein")).toBe("場景快；放商品會跑位、字變樣");
     expect(note("laptop-qwen-edit")).toBe("位置照規範；標籤小字糊；約2分鐘");
     expect(modelPrice("laptop-klein")).toBe("筆電，0 元");
     expect(candidatesLabel("laptop-klein", false, 3)).toBe("筆電，0 元");

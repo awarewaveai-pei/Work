@@ -4,10 +4,11 @@
 //
 //   node scripts/codex-image-worker.mjs            # loop until Ctrl+C
 //   node scripts/codex-image-worker.mjs --once     # one claim (smoke test)
-//   node scripts/codex-image-worker.mjs --idle-min 0   # never stop on its own (default: stop after 30 idle minutes)
+//   node scripts/codex-image-worker.mjs --idle-min 30  # stop after 30 idle minutes (default 0: never; the operator
+//                                                      # leaves it working while she sleeps or is out, 2026-12-04)
 //
-// Started on demand from the app's 「啟動筆電」 button (awarewave-codex:// link, registered once by
-// scripts/codex-image-worker-install.ps1): nothing runs while no pictures are wanted. Only one copy runs at a time.
+// Kept running by the logon task of scripts/codex-image-worker-install.ps1 (also the app's 「啟動筆電」 button,
+// awarewave-codex:// link). Only one copy runs at a time.
 //
 // Env: CODEX_WORKER_SECRET (required, same value as the app's), CODEX_WORKER_BASE (default https://app.aware-wave.com).
 // The laptop only dials out; nothing listens here. One picture at a time (Codex took 47-83 s each, 2026-11-14).
@@ -31,7 +32,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 // No local imports: the host daemon is installed as this one file (scripts/install-sub-worker-host.sh).
 
-/** Command-line flags → settings. Without new flags this is the laptop image worker of before (owner, lock, 30 idle min). */
+/** Command-line flags → settings. Without flags: the laptop image worker (owner lane, lock, never idles out). */
 export function parseArgs(argv) {
   const value = (flag) => { const i = argv.indexOf(flag); return i > 0 ? argv[i + 1] : undefined; };
   const lane = value("--lane") ?? "owner";
@@ -39,7 +40,7 @@ export function parseArgs(argv) {
   return {
     lane,
     once: argv.includes("--once"),
-    idleMs: (idle !== undefined ? Number(idle) : lane === "schedule" ? 0 : 30) * 60_000,
+    idleMs: (idle !== undefined ? Number(idle) : 0) * 60_000,
     useLock: lane === "owner",
   };
 }

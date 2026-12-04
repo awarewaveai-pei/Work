@@ -130,6 +130,7 @@ const GROUPS: Group[] = [
     question: "文字生圖、參考圖生圖、人像不變生圖，各用哪個免費模型？",
     conclusion: "操作者判定（2026-12-03）：寫實照片 Z-Image Turbo＞FLUX.2 klein 4B＞ChatGPT 訂閱；打光照片 ChatGPT 訂閱＞FLUX.2 klein 4B＞Z-Image Turbo；參考圖顏色最接近 FLUX.2 klein 4B＞ChatGPT 訂閱＞Qwen-Image-Edit；參考圖細節多 ChatGPT 訂閱＞FLUX.2 klein 4B＞Qwen-Image-Edit；人像不變 ChatGPT 訂閱＞Qwen-Image-Edit＞FLUX.2 klein 4B。",
     page: "local-image",
+    image: { src: "/guides/banner-laptop-2026-12-04.jpg", alt: "banner 筆電生圖實測七張與比例位置圖", caption: "2026-12-04 banner 實測：同一個主題，每張下面寫做法、秒數、商品大小位置（規範高 33%、中心 75%／72%）。" },
     intro: "2026-12-03 筆電實跑，27 張全部 NT$0。目的：影片工作台要加「筆電（免費）生圖」，先決定三種模式各用哪個模型。三句場景提示（夜市、辦公室、海灘）在三種模式、四個模型逐字相同；三種模式只差給不給圖、提示最後多不多一句。四個模型不是每個都能做三種：Z-Image 不能吃圖，只做文字生圖；Qwen-Image-Edit 是改圖模型，一定要給圖，不做文字生圖；所以每種模式各比 3 個。本機模型（RTX 5060 8 GB、WSL 裡的 ComfyUI）同一個 seed 42、1344×768；Codex 走同一台筆電登入的 ChatGPT 訂閱，雲端生成。參考圖是一張先生成的水彩插畫；人像的臉是 AI 生成的虛構人物。秒數＝送出到拿到圖，本機第一張含載入模型。每張圖的判斷與理由在下方完整頁面。",
     rows: [
       { date: "2026-12-03", model: "Z-Image Turbo（筆電本機）", asked: "文字生圖三張（只能文字生圖）", money: "NT$0", result: "三張都清楚、寫實，每張 8–11 秒。檔案 4.5 GB（另需文字編碼器 8.0 GB），Apache-2.0。操作者：寫實照片第一、打光照片第三。", src: LOCALIMG, plain: true },
@@ -140,6 +141,7 @@ const GROUPS: Group[] = [
       { date: "2026-12-04", model: "FLUX.2 klein 4B（筆電本機）", asked: "banner 場景 16:9 一張＋商品照（直跑，沒有比例位置圖）", money: "NT$0", result: "36 秒；商品標籤字「LAVENDER」不見了（商品變樣）；商品約畫面高 75%（規範 33%），中心約左右 72%。" , src: BANNERIMG, plain: true, control: true },
       { date: "2026-12-04", model: "Qwen-Image-Edit 2511（筆電本機）", asked: "banner 場景 16:9 一張＋商品照（直跑，沒有比例位置圖）", money: "NT$0", result: "114 秒；商品與「LAVENDER」標籤完整保留；商品約畫面高 70%，中心約左右 73%。" , src: BANNERIMG, plain: true, control: true },
       { date: "2026-12-04", model: "Qwen-Image-Edit 2511（筆電本機）", asked: "banner「合成產品到場景」一張：商品照＋比例位置圖（33% 高，中心 75%／72%）", money: "NT$0（＋量商品約 NT$0.1）", result: "233 秒（接近 4 分鐘上限）；標籤完整；商品約高 56%、中心約 73%／62%：比沒附圖時小，但沒有照比例位置圖。" , src: BANNERIMG, plain: true, control: true },
+      { date: "2026-12-04", model: "FLUX.2 klein 4B（筆電本機）", asked: "banner「合成產品到場景」一張：只給比例位置圖（R4-N4，跟 banner 送出的同一張位置圖、同一段提示，在筆電引擎直接跑）", money: "NT$0", result: "30 秒；不照位置圖：商品約高 51%、中心約 51%／60%（規範 33%、75%／72%）；標籤字變形（LAVENDER 變成 LOVBIUER）。放商品的 banner 不建議用 klein，只做沒有商品的場景。", src: BANNERIMG, plain: true, control: true },
       { date: "2026-12-04", model: "Qwen-Image-Edit 2511（筆電本機）", asked: "banner「合成產品到場景」一張：只給比例位置圖（R4-N4 上線後，修好暫存刪除失敗）", money: "NT$0（＋量商品約 NT$0.1）", result: "97 秒，沒有再失敗；商品約高 34%、中心約 76%／74%，照規範（33%、75%／72%）；但標籤字變形（LAVENDER 像 LAYRENDER）、小字看不清。", src: BANNERIMG, plain: true, control: true },
       { date: "2026-12-04", model: "Qwen-Image-Edit 2511（筆電本機）", asked: "banner「合成產品到場景」一張：比例位置圖當底圖＋原商品照當第二張（R4-N3，想讓標籤變清楚）", money: "NT$0（＋量商品約 NT$0.1）", result: "121 秒；標籤「LAVENDER／essential oil 30 ml」清楚；但商品約高 63%、中心約 54%／54%，又跑回正中間變大。結論：多給一張圖商品就跑位，改回只給比例位置圖（大小位置對、標籤小字偏糊）。", src: BANNERIMG, plain: true, control: true },
       { date: "2026-12-04", model: "Qwen-Image-Edit 2511（筆電本機）", asked: "banner「合成產品到場景」一張：比例位置圖當底圖改圖（R4-N2，只把灰底換成場景）", money: "NT$0（＋量商品約 NT$0.1）", result: "106 秒；商品約高 32%、中心約 77%／73%，大小位置照規範（33%、75%／72%）；但標籤小字變糊。同設定第一次 116 秒引擎失敗（未計費），重試成功。", src: BANNERIMG, plain: true, control: true },

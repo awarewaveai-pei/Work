@@ -59,7 +59,8 @@ test("a CLI missing on the machine is not in the claim's tools; schedule lane de
   const a = parseArgs(["node", "w.mjs", "--lane", "schedule"]);
   assert.equal(a.idleMs, 0);
   assert.equal(a.useLock, false);
-  assert.deepEqual(parseArgs(["node", "w.mjs"]), { lane: "owner", once: false, idleMs: 30 * 60_000, useLock: true });
+  assert.deepEqual(parseArgs(["node", "w.mjs"]), { lane: "owner", once: false, idleMs: 0, useLock: true });
+  assert.equal(parseArgs(["node", "w.mjs", "--idle-min", "30"]).idleMs, 30 * 60_000);
 });
 
 test("claude text job: no ANTHROPIC_API_KEY in the child, tools off, nothing of the job on the command line", () => {
