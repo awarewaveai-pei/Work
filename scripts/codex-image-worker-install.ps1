@@ -22,15 +22,17 @@ $key = "HKCU:\Software\Classes\awarewave-codex"
 $tasks = [ordered]@{ "AwareWave 筆電生圖工人" = "codex-image-worker"; "AwareWave 筆電影片工人" = "laptop-video-worker" }
 
 # Stop-ScheduledTask ends only the process the task started (wscript); node keeps running old code and holds the pid
-# lock, so a new worker would exit at once. Each worker writes its pid to %LOCALAPPDATA%\awarewave\<worker>.pid.
+# lock, so a new worker would exit at once. Found by command line, not by the pid lock file: that file can name a
+# dead or reused pid while the real worker runs on (seen 2026-12-04). /T also ends the worker's codex/engine children.
 function Stop-Workers {
+  $nodes = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq "node.exe" })
   foreach ($t in $tasks.Keys) {
     Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
-    $pidFile = Join-Path $env:LOCALAPPDATA "awarewave\$($tasks[$t]).pid"
-    $workerPid = (Get-Content -LiteralPath $pidFile -ErrorAction SilentlyContinue | Select-Object -First 1)
-    if ($workerPid -match '^\d+$' -and (Get-Process -Id $workerPid -ErrorAction SilentlyContinue).ProcessName -eq "node") {
-      & taskkill.exe /PID $workerPid /T /F | Out-Null
+    $needle = "\scripts\$($tasks[$t]).mjs"
+    foreach ($p in $nodes | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($needle) }) {
+      & taskkill.exe /PID $p.ProcessId /T /F | Out-Null
     }
+    Remove-Item -LiteralPath (Join-Path $env:LOCALAPPDATA "awarewave\$($tasks[$t]).pid") -Force -ErrorAction SilentlyContinue
   }
 }
 
