@@ -45,7 +45,7 @@
 | 關於 | /about/ | 大圖首圖 → 故事（窄欄）→ 原則 → 結尾 |
 | 聯絡 | /contact/ | 左：Fluent Form；右：會收到什麼、回覆時間 |
 | 英文 | /en/<每頁> | TranslatePress 整站翻譯，字串 `public-pages/en.json`，步驟 HOW-TO-RUN §3 |
-| 我的帳號 | /my-account/* | Kadence 自訂的帳號版面；控制台內容 = Kadence Pro「Hooked Elements」一塊（後台可編），內放外掛兩個短碼：點數餘額、我的產品。外掛只輸出資料與主題 class；刪 `MyAccountDoors::CSS` 的 `.awbridge` 整段 |
+| 我的帳號 | /my-account/* | 頁本身由 `write-pages.php` 管（`build-specs.mjs` `account()`）：未登入看說明帶（`show_to: guests`），登入看標題帶，下面是 `[woocommerce_my_account]`；選單 = Kadence `woo_account_navigation_layout=above`，手機橫向捲動（`apply-theme.php`）。控制台內容仍是 store 外掛輸出，未改外掛 |
 | 商店頁 | /shop/ /product/* /cart/ /checkout/ | WooCommerce 原生區塊＋主題樣式；不寫程式 |
 
 ### 3.3 必要的自寫（其餘皆外掛）
@@ -55,12 +55,12 @@
 
 ## 4. 步驟
 
-1. `apply-theme.php`：按鈕、字、頁首頁尾（§3.1）；開 Kadence Pro Hooked Elements。
+1. `apply-theme.php`：按鈕、字、頁首頁尾（§3.1）。
 2. 截工具實際畫面（app.aware-wave.com 八個工具）→ `brand-assets/`。
 3. `build-specs.mjs` 改 10 版型；文案缺的交 GPT 寫進 `copy.json`。
 4. 預覽：寫成未連結的 `/v2/…` 頁，Playwright 桌機＋手機截圖給操作者。
 5. 操作者點頭 → 換上正式頁；之後以後台為準，產生器停用。
-6. 我的帳號：store 外掛 1.7.0（短碼＋刪 CSS）。
+6. 我的帳號：已做（2026-12-05，不改外掛、不開 Hooked Elements；見 §3 表）。
 
 ## 5. 待操作者決定
 

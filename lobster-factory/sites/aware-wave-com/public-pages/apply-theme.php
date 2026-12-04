@@ -94,6 +94,9 @@ $aw_mods = array(
 	'footer_html_link_color'          => array( 'color' => 'palette4', 'hover' => 'palette1' ),
 	'footer_navigation_color'         => array( 'color' => 'palette4', 'hover' => 'palette1', 'active' => 'palette1' ),
 	'footer_navigation_typography'    => array( 'size' => array( 'desktop' => 14 ) ),
+	// 我的帳號: the account menu as a row of tabs above the content (Kadence's own setting), no avatar
+	'woo_account_navigation_layout'   => 'above',
+	'woo_account_navigation_avatar'   => false,
 );
 $aw_options = array(
 	'blogname'        => 'Aware Wave',
@@ -213,6 +216,7 @@ $aw_css = "/* aw-brand:start */
 .add_to_cart_inline .amount,.add_to_cart_inline .button{white-space:nowrap}
 .add_to_cart_inline del{opacity:.55;font-size:.8em}
 @media (max-width:767px){.add_to_cart_inline{justify-content:space-between;flex-wrap:wrap;gap:10px 14px;font-size:18px}}
+@media (max-width:767px){.woocommerce-account .account-navigation-wrap ul{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:4px;margin:0 0 24px;padding:0;border:0}.woocommerce-account .account-navigation-wrap li{flex:none;margin:0}.woocommerce-account .account-navigation-wrap li a{white-space:nowrap;padding:8px 14px}}
 /* aw-brand:end */";
 wp_update_custom_css_post( trim( preg_replace( '~/\* aw-brand:start \*/.*?/\* aw-brand:end \*/~s', '', (string) wp_get_custom_css() ) . "
 " . $aw_css ) );

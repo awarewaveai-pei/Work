@@ -1,4 +1,29 @@
 # Worklog
+## 2026-12-05（續2）aware-wave.com 我的帳號頁改版
+
+**操作者**：「改我的帳號頁」。
+
+**改了什麼**（`lobster-factory/sites/aware-wave-com/public-pages/`，只用 Kadence 設定＋既有 BlockLibrary 磚；store 外掛不改）：
+- 未登入：上方說明帶（`show_to: guests`）＝登入或建立帳號＋試用點數／共用錢包／開啟工具三格＋「第一次來」一句；下面仍是 WooCommerce 登入／註冊兩欄（含 Google、Turnstile）。
+- 已登入：只顯示「歡迎回來」標題帶（`show_to: members`），下面是外掛畫的點數錢包與產品。
+- 帳號選單：Kadence `woo_account_navigation_layout=above`、不顯示頭像（`apply-theme.php`）；手機改橫向捲動一排（aw-brand CSS），錢包不再被直排選單推到下面。
+- `write-pages.php`：以 WooCommerce 設定（`wc_get_page_id('myaccount')`）找頁，不靠網址；內容必含 `[woocommerce_my_account]` 恰一次否則整批停；接管前原內容與 meta 進備份，rollback 還原並拿掉受管標記；`$ids` 先登記避免被「退休」步驟改成草稿。
+- 文案：GPT 第八輪（`reports/oracle/2026-12-05-inspect-620cdeac.md`），中英一起；`en.json` 858 條。
+- `DESIGN.md` §3 我的帳號列與 §4 步驟 6 改成實際做法（不開 Hooked Elements、不發 store 1.7.0）。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=node --test build-specs.test.mjs（8 pass；新增短碼恰一次＋show_to 順序）；php -l write-pages.php apply-theme.php；本機 WP publish 記「(account page)」＋Playwright 未登入／假會員（`D:\tmp\awaudit\fake-member.php`）桌機手機截圖 `D:\tmp\awaudit\acct2*`、`acct3` | exit=0 | ms=300000
+- 突變：說明帶 `show_to` 改 all → 2 題紅；還原 8 綠。
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/0n（自審：退休步驟不會草稿化帳號頁（`$ids['(account)']` 在退休前）；rollback 依 `meta` null 刪受管標記；未加 publish 時既有頁照舊原地更新，與其他受管頁一致）
+- ORACLE_WAIVED: Codex 額度用盡（「usage limit … try again at 12:36 AM」，已 `oracle-quota -Action set`）；以書面自審＋突變代替。
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=Hooked Elements|woocommerce_my_account|woo_account_navigation | hits=2（DESIGN.md 兩處舊計畫，同 commit 改）
+
+**上線**（操作者「改我的帳號頁」）：
+- DB 備份 `/root/backups/wordpress/lobster-wordpress-pre-aw-account-20261204T161727Z.sql`（32.1 MB，Dump completed）。
+- write-pages publish（25 頁＋帳號頁 31）→ apply-theme → translate-en apply（9 條新登記）。
+- REALTEST_EVIDENCE: tool=curl | cmd=/my-account/ /en/my-account/ 等 7 頁 200；translate-en pending `[]`；/en/my-account/ 剩中文只有 `<title>`（已知待辦）與語言切換；Playwright 截圖 `D:\tmp\awaudit\live3\` | exit=0 | ms=200000
+
+**rollback**：`wp eval-file write-pages.php rollback` 或還原上列 DB 備份；選單版面在外觀 › 自訂 › WooCommerce › 我的帳號改回 left。
 ## 2026-12-05（續1）aware-wave.com 聯絡／服務／關於／7 個分類頁改版＋「300 點可以做什麼」表
 
 **操作者**：「照你建議的順序」（聯絡 → 服務 → 關於 → 分類頁 → 價格表）。

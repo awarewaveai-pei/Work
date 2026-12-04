@@ -143,6 +143,31 @@ foreach ( $data['pages'] as $page ) {
 	}
 	$planned[] = array( 'path' => $page['path'], 'slug' => basename( $slug ), 'title' => $page['title'], 'excerpt' => (string) ( $page['description'] ?? '' ), 'content' => $built['content'], 'existing' => $existing );
 }
+// 我的帳號: WooCommerce's account page, found by WooCommerce's own setting (its address is WooCommerce's to choose). It is
+// taken over like any managed page (previous state in the backup, rollback puts it back and drops the marker); its
+// content must still carry WooCommerce's shortcode, or the login and the dashboard would vanish.
+$aw_account = null;
+if ( isset( $data['account'] ) ) {
+	$acc_id = function_exists( 'wc_get_page_id' ) ? (int) wc_get_page_id( 'myaccount' ) : 0;
+	if ( $acc_id <= 0 || get_post_type( $acc_id ) !== 'page' ) {
+		aw_public_fail( 'WooCommerce account page not found (WooCommerce > Settings > Advanced > My account page).' );
+	}
+	if ( ! is_array( $data['account']['blocks'] ?? null ) ) {
+		aw_public_fail( 'Invalid account spec.' );
+	}
+	$built = $library->composePage( $aw_resolve( $data['account']['blocks'] ) );
+	if ( ! empty( $built['unknown'] ) ) {
+		aw_public_fail( 'account: unknown brick ' . implode( ', ', $built['unknown'] ) );
+	}
+	$checked = $validator->validate( parse_blocks( $built['content'] ) );
+	if ( ! $checked->isValid() ) {
+		aw_public_fail( 'account: ' . wp_json_encode( $checked->toArray() ) );
+	}
+	if ( substr_count( $built['content'], '[woocommerce_my_account]' ) !== 1 ) {
+		aw_public_fail( 'account: the page must carry [woocommerce_my_account] exactly once.' );
+	}
+	$aw_account = array( 'id' => $acc_id, 'content' => $built['content'] );
+}
 foreach ( $planned as $page ) {
 	$parent_path = dirname( rtrim( $page['path'], '/' ) );
 	if ( $page['path'] !== '/' && $parent_path !== '/' && $parent_path !== '\\' && ! isset( $seen[ $parent_path . '/' ] ) ) {
@@ -233,6 +258,30 @@ foreach ( $planned as $page ) {
 	}
 	$ids[ $path ] = $id;
 	WP_CLI::log( $path . ' -> ' . $id . ' (' . get_post_status( $id ) . ')' );
+}
+if ( $aw_account ) {
+	$id = $aw_account['id'];
+	if ( ! in_array( $id, $backup['created'], true ) && ! isset( $backup['updated'][ $id ] ) ) {
+		$old  = get_post( $id );
+		$meta = array();
+		foreach ( array_merge( array_keys( AW_PAGE_META ), array( AW_PUBLIC_PAGES_META ) ) as $mk ) {
+			$meta[ $mk ] = metadata_exists( 'post', $id, $mk ) ? get_post_meta( $id, $mk, true ) : null;
+		}
+		$backup['updated'][ $id ] = array( 'title' => $old->post_title, 'excerpt' => $old->post_excerpt, 'content' => $old->post_content, 'parent' => (int) $old->post_parent, 'status' => $old->post_status, 'meta' => $meta );
+		update_option( AW_PUBLIC_PAGES_BACKUP, $backup, false );
+	}
+	update_post_meta( $id, AW_PUBLIC_PAGES_META, '1' );
+	wp_save_post_revision( $id );
+	aw_public_save( $id, array( 'post_content' => wp_slash( $aw_account['content'] ) ) );
+	clean_post_cache( $id );
+	if ( get_post_field( 'post_content', $id, 'raw' ) !== $aw_account['content'] ) {
+		WP_CLI::error( 'account: stored content differs from what was built (run with --user=<admin>). Run rollback.' );
+	}
+	foreach ( AW_PAGE_META as $mk => $mv ) {
+		update_post_meta( $id, $mk, $mv );
+	}
+	$ids['(account)'] = $id;
+	WP_CLI::log( get_page_uri( $id ) . ' -> ' . $id . ' (account page)' );
 }
 // A managed page that is no longer in pages.json (e.g. the old hand-written /en/, replaced by TranslatePress) is
 // retired on publish: drafted, never deleted; its previous state goes into the backup like any updated page.

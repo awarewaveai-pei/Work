@@ -282,6 +282,23 @@ function contact(c) {
   ];
 }
 
+// 我的帳號 = WooCommerce's account page (write-pages.php writes it by the WooCommerce page setting, not by path):
+// an intro only logged-out visitors see (Kadence's own visibility setting), a quiet title for members, then
+// WooCommerce's own [woocommerce_my_account] (login / register boxes, or the dashboard the store plugin draws).
+export const ACCOUNT_SHORTCODE = '[woocommerce_my_account]';
+function account(c) {
+  const a = c.account;
+  return [
+    { type: 'section', options: { gradient: { from: 'palette7', to: 'palette9', shape: 'radial' }, padding: [112, 24, 40, 24], mobile_padding: [64, 20, 24, 20], max_width: 1000, show_to: 'guests' }, columns: [{ blocks: [
+      eyebrow(a.guest.eyebrow, 'center'), h1(a.guest.title, { align: 'center', size: [48, 30] }), lead(a.guest.sub, { align: 'center' }), gap(40),
+      ...rows(a.guest.points.map((x, i) => box(num(i + 1), h3(x.title, { size: [19, 17] }), body(x.text))), 3), gap(28),
+      body(a.guest.first_time, { align: 'center', color: 'palette5' }),
+    ] }] },
+    { type: 'section', options: { padding: [80, 24, 0, 24], mobile_padding: [48, 20, 0, 20], show_to: 'members' }, columns: [{ blocks: [eyebrow(a.member.eyebrow), h1(a.member.title, { size: [44, 30], margin: [0, 0, 0, 0] })] }] },
+    { type: 'section', options: { background: 'palette9', padding: [40, 24, 112, 24], mobile_padding: [24, 20, 64, 20] }, columns: [{ blocks: [{ type: 'shortcode', text: ACCOUNT_SHORTCODE }] }] },
+  ];
+}
+
 // Emails after a trial application. `{tool_starters}` becomes one line per open tool in the catalog (real name and
 // link), so a tool that leaves the catalog leaves the emails too. `day` is days after the application.
 function trialEmails(c, list) {
@@ -334,7 +351,7 @@ export function buildSpecs(catalog, copy, prices = []) {
     { path: '/get-started/', title: c.start.hero.title, description: c.start.hero.sub, blocks: start(c, list) },
   ];
   const trial_form = { options: list.map(p => (p.status ? `${p.name}（${p.status}）` : p.name)), fields: k_trial.fields, consent_option: k_trial.consent_option, submit: k_trial.submit, after: k_trial.after, after_cta: k_trial.after_cta, after_link: ACCOUNT, redirect: '/get-started/', emails: trialEmails(c, list), low_points_email: c.low_points_email };
-  return { contact_form: { options: c.contact.options, after: c.contact.after }, trial_form, pages };
+  return { contact_form: { options: c.contact.options, after: c.contact.after }, trial_form, pages, account: { blocks: account(c) } };
 }
 
 /** Every link in the specs (a visitor can click it) must ask for a new tab. Returns the offenders. */
@@ -352,7 +369,7 @@ export async function generate(catalogPath = catalogFile, targetPath = outputFil
   const { IMAGE_MODELS, creditsForUsd } = await import(pathToFileURL(imageModelsFile).href);
   const prices = imageExamples(IMAGE_MODELS, creditsForUsd, copy.pricing.examples.rows);
   const specs = buildSpecs(JSON.parse(readFileSync(catalogPath, 'utf8')), copy, prices);
-  const missing = linksWithoutNewTab(specs.pages);
+  const missing = linksWithoutNewTab([specs.pages, specs.account]);
   if (missing.length) throw new Error(`Links without new_tab: ${missing.join(', ')}`);
   const result = JSON.stringify(specs, null, 1) + '\n';
   writeFileSync(targetPath, result, 'utf8');

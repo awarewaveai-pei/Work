@@ -4,7 +4,7 @@ import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildSpecs, generate, imageExamples, linksWithoutNewTab } from './build-specs.mjs';
+import { ACCOUNT_SHORTCODE, buildSpecs, generate, imageExamples, linksWithoutNewTab } from './build-specs.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const catalog = JSON.parse(readFileSync(resolve(here, '../../../infra/hetzner-phase1-core/apps/next-admin/lib/portal/catalog.json'), 'utf8'));
@@ -80,4 +80,13 @@ test('a category with only not-yet-open tools offers no trial', () => {
   }
   const open = specs.pages.find(p => p.path === '/tools/category/design/');
   assert.match(JSON.stringify(open.blocks), /"link":"\/trial\/"/);
+});
+
+test('the account page keeps the WooCommerce login and dashboard; the intro is for logged-out visitors only', () => {
+  const { account } = buildSpecs(catalog, copy);
+  const text = JSON.stringify(account.blocks);
+  assert.equal(text.split(ACCOUNT_SHORTCODE).length - 1, 1);
+  const shown = account.blocks.map(b => b.options?.show_to ?? 'all');
+  assert.deepEqual(shown, ['guests', 'members', 'all']);
+  assert.ok(JSON.stringify(account.blocks[0]).includes(copy.account.guest.first_time));
 });

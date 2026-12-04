@@ -30276,5 +30276,487 @@
     }
    ]
   }
- ]
+ ],
+ "account": {
+  "blocks": [
+   {
+    "type": "section",
+    "options": {
+     "gradient": {
+      "from": "palette7",
+      "to": "palette9",
+      "shape": "radial"
+     },
+     "padding": [
+      112,
+      24,
+      40,
+      24
+     ],
+     "mobile_padding": [
+      64,
+      20,
+      24,
+      20
+     ],
+     "max_width": 1000,
+     "show_to": "guests"
+    },
+    "columns": [
+     {
+      "blocks": [
+       {
+        "type": "paragraph",
+        "text": "我的帳號",
+        "style": {
+         "color": "palette1",
+         "size": [
+          14,
+          13
+         ],
+         "letter_spacing": 3,
+         "weight": "600",
+         "transform": "uppercase",
+         "margin": [
+          0,
+          0,
+          16,
+          0
+         ],
+         "align": "center"
+        }
+       },
+       {
+        "type": "heading",
+        "text": "登入或建立帳號",
+        "level": 1,
+        "style": {
+         "color": "palette3",
+         "size": [
+          48,
+          30
+         ],
+         "weight": "600",
+         "line_height": 1.2,
+         "margin": [
+          0,
+          0,
+          24,
+          0
+         ],
+         "gradient": {
+          "from": "palette3",
+          "to": "palette2",
+          "angle": 100
+         },
+         "align": "center"
+        }
+       },
+       {
+        "type": "paragraph",
+        "text": "登入後，你可以查看點數錢包，並從我的工作台開啟工具。",
+        "style": {
+         "color": "palette4",
+         "size": [
+          20,
+          17
+         ],
+         "line_height": 1.75,
+         "margin": [
+          0,
+          0,
+          0,
+          0
+         ],
+         "align": "center"
+        }
+       },
+       {
+        "type": "spacer",
+        "height": 40
+       },
+       {
+        "type": "section",
+        "options": {
+         "padding": [
+          0,
+          0,
+          0,
+          0
+         ],
+         "mobile_padding": [
+          0,
+          0,
+          0,
+          0
+         ],
+         "gap": [
+          24,
+          16
+         ],
+         "equal_height": true
+        },
+        "columns": [
+         {
+          "blocks": [
+           {
+            "type": "paragraph",
+            "text": "01",
+            "style": {
+             "color": "palette1",
+             "size": [
+              15,
+              14
+             ],
+             "weight": "700",
+             "letter_spacing": 2,
+             "margin": [
+              0,
+              0,
+              14,
+              0
+             ]
+            }
+           },
+           {
+            "type": "heading",
+            "text": "試用點數",
+            "level": 3,
+            "style": {
+             "color": "palette3",
+             "size": [
+              19,
+              17
+             ],
+             "weight": "600",
+             "line_height": 1.4,
+             "margin": [
+              0,
+              0,
+              10,
+              0
+             ]
+            }
+           },
+           {
+            "type": "paragraph",
+            "text": "建立帳號並確認電子郵件後，同一信箱可領取一次 50 點試用點數。",
+            "style": {
+             "color": "palette4",
+             "size": [
+              16,
+              15
+             ],
+             "line_height": 1.75,
+             "margin": [
+              0,
+              0,
+              0,
+              0
+             ]
+            }
+           }
+          ],
+          "style": {
+           "background": "palette8",
+           "border": "palette7",
+           "radius": 16,
+           "padding": [
+            32,
+            28,
+            32,
+            28
+           ],
+           "mobile_padding": [
+            24,
+            20,
+            24,
+            20
+           ]
+          }
+         },
+         {
+          "blocks": [
+           {
+            "type": "paragraph",
+            "text": "02",
+            "style": {
+             "color": "palette1",
+             "size": [
+              15,
+              14
+             ],
+             "weight": "700",
+             "letter_spacing": 2,
+             "margin": [
+              0,
+              0,
+              14,
+              0
+             ]
+            }
+           },
+           {
+            "type": "heading",
+            "text": "共用錢包",
+            "level": 3,
+            "style": {
+             "color": "palette3",
+             "size": [
+              19,
+              17
+             ],
+             "weight": "600",
+             "line_height": 1.4,
+             "margin": [
+              0,
+              0,
+              10,
+              0
+             ]
+            }
+           },
+           {
+            "type": "paragraph",
+            "text": "你使用的工具共用同一個點數錢包。",
+            "style": {
+             "color": "palette4",
+             "size": [
+              16,
+              15
+             ],
+             "line_height": 1.75,
+             "margin": [
+              0,
+              0,
+              0,
+              0
+             ]
+            }
+           }
+          ],
+          "style": {
+           "background": "palette8",
+           "border": "palette7",
+           "radius": 16,
+           "padding": [
+            32,
+            28,
+            32,
+            28
+           ],
+           "mobile_padding": [
+            24,
+            20,
+            24,
+            20
+           ]
+          }
+         },
+         {
+          "blocks": [
+           {
+            "type": "paragraph",
+            "text": "03",
+            "style": {
+             "color": "palette1",
+             "size": [
+              15,
+              14
+             ],
+             "weight": "700",
+             "letter_spacing": 2,
+             "margin": [
+              0,
+              0,
+              14,
+              0
+             ]
+            }
+           },
+           {
+            "type": "heading",
+            "text": "開啟工具",
+            "level": 3,
+            "style": {
+             "color": "palette3",
+             "size": [
+              19,
+              17
+             ],
+             "weight": "600",
+             "line_height": 1.4,
+             "margin": [
+              0,
+              0,
+              10,
+              0
+             ]
+            }
+           },
+           {
+            "type": "paragraph",
+            "text": "你可以從我的工作台開啟工具。",
+            "style": {
+             "color": "palette4",
+             "size": [
+              16,
+              15
+             ],
+             "line_height": 1.75,
+             "margin": [
+              0,
+              0,
+              0,
+              0
+             ]
+            }
+           }
+          ],
+          "style": {
+           "background": "palette8",
+           "border": "palette7",
+           "radius": 16,
+           "padding": [
+            32,
+            28,
+            32,
+            28
+           ],
+           "mobile_padding": [
+            24,
+            20,
+            24,
+            20
+           ]
+          }
+         }
+        ]
+       },
+       {
+        "type": "spacer",
+        "height": 28
+       },
+       {
+        "type": "paragraph",
+        "text": "第一次來？請在「註冊」欄填入申請時的電子郵件，設定密碼的連結會寄到你的信箱。你也可以選擇使用 Google 繼續。",
+        "style": {
+         "color": "palette5",
+         "size": [
+          16,
+          15
+         ],
+         "line_height": 1.75,
+         "margin": [
+          0,
+          0,
+          0,
+          0
+         ],
+         "align": "center"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "section",
+    "options": {
+     "padding": [
+      80,
+      24,
+      0,
+      24
+     ],
+     "mobile_padding": [
+      48,
+      20,
+      0,
+      20
+     ],
+     "show_to": "members"
+    },
+    "columns": [
+     {
+      "blocks": [
+       {
+        "type": "paragraph",
+        "text": "我的帳號",
+        "style": {
+         "color": "palette1",
+         "size": [
+          14,
+          13
+         ],
+         "letter_spacing": 3,
+         "weight": "600",
+         "transform": "uppercase",
+         "margin": [
+          0,
+          0,
+          16,
+          0
+         ]
+        }
+       },
+       {
+        "type": "heading",
+        "text": "歡迎回來",
+        "level": 1,
+        "style": {
+         "color": "palette3",
+         "size": [
+          44,
+          30
+         ],
+         "weight": "600",
+         "line_height": 1.2,
+         "margin": [
+          0,
+          0,
+          0,
+          0
+         ],
+         "gradient": {
+          "from": "palette3",
+          "to": "palette2",
+          "angle": 100
+         }
+        }
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "type": "section",
+    "options": {
+     "background": "palette9",
+     "padding": [
+      40,
+      24,
+      112,
+      24
+     ],
+     "mobile_padding": [
+      24,
+      20,
+      64,
+      20
+     ]
+    },
+    "columns": [
+     {
+      "blocks": [
+       {
+        "type": "shortcode",
+        "text": "[woocommerce_my_account]"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ }
 }
