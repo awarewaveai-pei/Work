@@ -5,7 +5,7 @@ const imageOutputs = Object.fromEntries([["1K", 1024], ["2K", 2048], ["4K", 4096
 const provider = "OpenAI";
 // USD per run shown on the button before the click and charged after it: read from next-admin's cost SSOT
 // (lib/ai/cost-model.ts TOOL_RATES, Node type stripping), never copied here.
-const { TOOL_RATES, VIDEO_MOTION_RATES, GEMINI_VIDEO_RATES, TWD_RATE } = require(require("node:path").join(require("./appearance.cjs").resolveSource(require("node:path").join(__dirname, ".."), process.env), "lib/ai/cost-model.ts"));
+const { TOOL_RATES, VIDEO_MOTION_RATES, GEMINI_VIDEO_RATES, TWD_RATE, CREDIT_MARKUP } = require(require("node:path").join(require("./appearance.cjs").resolveSource(require("node:path").join(__dirname, ".."), process.env), "lib/ai/cost-model.ts"));
 const replicateVideo = require("./replicate-video.cjs");
 const geminiVideo = require("./gemini-video.cjs");
 const laptopVideo = require("./laptop-video.cjs");
@@ -160,6 +160,11 @@ function capabilities(env, localTools, who) {
     removeBackground: !!env.REPLICATE_API_TOKEN, toolCosts,
     // Pages show prices in NT$ at next-admin's one rate (image-models.js TWD_RATE); prices stay USD everywhere else.
     twdRate: TWD_RATE,
+    // Who reads the prices (shared/models.js): staff read our cost in NT$, a customer the credits a run is charged
+    // (cost x creditMarkup, next-admin image-models.js CREDIT_MARKUP) and never the cost. Behind the proxy an unknown
+    // caller is not staff; with no proxy identity at all this is the operator's own machine.
+    viewer: who ? (who.userKind === "staff" ? "staff" : "client") : env.VW_TRUST_PROXY_IDENTITY === "1" ? "client" : "staff",
+    creditMarkup: CREDIT_MARKUP,
     motionReference: false, subtitles: false, generationWatermark: false,
     spokespersonVideo: false, reshoot: false, advancedMedia: false, localTools,
   };

@@ -1,12 +1,19 @@
 "use client";
 // The viewer comes from the frame (ClientContextProvider: a customer session = "client"). No frame around the screen
 // = we do not know who is looking = show credits: the cost is shown only when we know the viewer is staff.
-import { useMemo } from "react";
+import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
 import { useClientContextState } from "@/lib/client-context/use-client-context";
 import { capFromInput, capShown, capUnit, viewerBatch, viewerText, viewerTwd, type MoneyViewer } from "./viewer-money";
 
+// A page that renders outside the frame (app/(full): the full-window editors) is told the viewer by its own layout.
+const Viewer = createContext<MoneyViewer | null>(null);
+export function MoneyViewerProvider({ viewer, children }: { viewer: MoneyViewer; children: ReactNode }) {
+  return createElement(Viewer.Provider, { value: viewer }, children);
+}
+
 export function useViewerMoney() {
-  const viewer: MoneyViewer = useClientContextState()?.viewer ?? "client";
+  const told = useContext(Viewer);
+  const viewer: MoneyViewer = told ?? useClientContextState()?.viewer ?? "client";
   return useMemo(() => ({
     viewer,
     /** One cost figure in NT$ -> 「NT$1.3」 (staff) or 「4 點」 (customer). */

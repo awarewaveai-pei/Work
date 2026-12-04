@@ -38,7 +38,7 @@ const laptopRows = (who) => policy.videoModels(env, who).filter((m) => m.provide
   assert.equal(M.runnable({ ...i2v, available: true }), true);
   assert.equal(M.asleep({ ...i2v, available: true }), false);
   assert.equal(M.runnable({ id: "x", available: false }), false, "a model without its key stays refused");
-  assert.equal(M.priceText(i2v, 5, 1, { twdRate: 32 }), "NT$0");
+  assert.equal(M.priceText(i2v, 5, 1, { twdRate: 32, viewer: "staff" }), "NT$0");
   assert.match(M.wakeButton(i2v, "minor", String), /data-vw-wake="laptop-wan22-i2v">啟動筆電</);
 }
 

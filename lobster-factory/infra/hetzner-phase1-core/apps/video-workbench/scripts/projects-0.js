@@ -771,11 +771,11 @@ function renderDialog() {
               : (q.fill?.pictures ? `<div class="split"><span>補畫面 ${q.fill.pictures} 張</span><span>${money(q.fill.usd)}</span></div>` : "") +
                 q.lines.map((l) => `<div class="split"><span>${esc(l.label)}（${esc(l.tool)}）</span><span>${money(l.usd)}</span></div>`).join("") +
                 (d.intro.kind !== "none" || d.outro.kind !== "none" ? `<div class="split"><span>片頭／片尾（同樣內容只渲染一次）</span><span>免費</span></div>` : "") +
-                (d.motion && motion.count ? `<div class="split"><span>動起來 ${motion.count} 支（依畫風選模型，約）</span><span>NT$${motion.twd}</span></div>` : "") +
+                (d.motion && motion.count ? `<div class="split"><span>動起來 ${motion.count} 支（依畫風選模型，約）</span><span>${VideoWorkbenchTwd(motion.twd)}</span></div>` : "") +
                 (q.draftsUsd ? `<div class="split"><span>社群草稿文案（含一次修正的費用上界）</span><span>${money(q.draftsUsd)}</span></div>` : "") +
                 `<div class="split"><strong>輸出每個比例 ${money(q.perRatioUsd)} × ${n} 個比例</strong><strong>合計 ${money(q.totalUsd)}</strong></div>`
         }</div>` +
-        (d.oneClick ? `<label>花費上限（NT$）</label><input id="quick-budget" type="number" min="0" step="1" value="${esc(d.budgetTwd ?? "")}"><p class="tiny">實際花費到上限就停在當步，不會自動加碼。</p>` : "") +
+        (d.oneClick ? `<label>花費上限（${VideoWorkbenchCap.unit()}）</label><input id="quick-budget" type="number" min="0" step="1" value="${esc(VideoWorkbenchCap.shown(d.budgetTwd))}"><p class="tiny">實際花費到上限就停在當步，不會自動加碼。</p>` : "") +
         (bad.length ? `<div class="settings-section" data-quick-problems><h3>還不能送出</h3>${bad.map((t) => `<p class="tiny">${esc(t)}</p>`).join("")}</div>` : ""),
       btnCancel + `<button class="btn primary" data-action="quickSend"${ready ? "" : " disabled"}>${d.oneClick ? "開始一鍵成片" : "送出 " + n + " 個任務"}</button>`,
     );
@@ -1275,14 +1275,15 @@ function autoRunBanner(e) {
   const r = e.autoRun;
   if (!r || r.status === "done") return "";
   // F7: named after the button pressed (autoRun.kind); a run saved before kind existed = 一鍵成片, as it said then.
-  const name = r.kind === "quick" ? "快速輸出" : "一鍵成片", used = `已用 NT$${r.spentTwd}／上限 NT$${r.budgetTwd}`;
+  const name = r.kind === "quick" ? "快速輸出" : "一鍵成片", // A customer's figure is "約": the run adds up cost per step, the wallet rounds each call up to a whole credit.
+    used = `已用${VideoWorkbenchCap.unit() === "NT$" ? " " : "約 "}${VideoWorkbenchTwd(r.spentTwd)}／上限 ${VideoWorkbenchTwd(r.budgetTwd)}`;
   if (r.status === "running") return `<div class="panel" style="padding:10px;margin-bottom:12px" data-autorun="running"><div class="row"><strong>${name}進行中</strong><span class="tiny">${used} · 在主機上跑，頁面關掉也會繼續${r.fill !== "ai" ? "（圖庫補畫面要開著頁面）" : ""}</span><button class="btn small outline" data-action="autoRunStop">停止</button></div></div>`;
   const s = EpisodeSpine.readStop(r.stop) || { step: "", reason: "", jobId: null, detail: "" },
     end = s.step === "intro" || s.step === "outro" ? s.step : null,
     // B26: the cut was made from shot pictures that were swapped since; 從這裡繼續 renders again first (EpisodeSpine.autoRunNext).
     // The main system's review stop is written as step "drafts" (its last_error); the only test is the cut, never a step name.
     again = r.until !== "script" && EpisodeSpine.cutOutdated(e);
-  return `<div class="panel" style="padding:10px;margin-bottom:12px" data-autorun="stopped"><strong>${name}停在「${STOP_STEP[s.step] || "這一步"}」</strong><p class="tiny">${esc(s.reason)}（${used}）</p>${again ? `<p class="tiny" data-autorun="rerender">鏡頭已換，會先重新出片再審。</p>` : ""}${!s.jobId && s.detail ? `<details class="tiny"><summary>錯誤原文（給客服看）</summary>${esc(s.detail)}</details>` : ""}<div class="row"><label style="margin:0">上限 NT$ <input id="autorun-budget" aria-label="花費上限" type="number" min="0" step="1" style="width:90px;padding:6px" value="${esc(r.budgetTwd)}"></label><button class="btn small primary" data-action="autoRunResume">${end ? "重試" + END_LABEL[end] : "從這裡繼續"}</button>${end ? `<button class="btn small outline" data-action="autoRunSkipEnd" data-which="${end}">不加${END_LABEL[end]}先出片</button>` : ""}${s.jobId ? `<button class="btn small outline" data-action="autoRunJob" data-job="${esc(s.jobId)}">檢視任務</button>` : ""}<button class="btn small outline" data-action="autoRunClear">關閉</button></div></div>`;
+  return `<div class="panel" style="padding:10px;margin-bottom:12px" data-autorun="stopped"><strong>${name}停在「${STOP_STEP[s.step] || "這一步"}」</strong><p class="tiny">${esc(VideoWorkbenchMoneyText(s.reason))}（${used}）</p>${again ? `<p class="tiny" data-autorun="rerender">鏡頭已換，會先重新出片再審。</p>` : ""}${!s.jobId && s.detail ? `<details class="tiny"><summary>錯誤原文（給客服看）</summary>${esc(VideoWorkbenchMoneyText(s.detail))}</details>` : ""}<div class="row"><label style="margin:0">上限 ${VideoWorkbenchCap.unit()} <input id="autorun-budget" aria-label="花費上限" type="number" min="0" step="1" style="width:90px;padding:6px" value="${esc(VideoWorkbenchCap.shown(r.budgetTwd))}"></label><button class="btn small primary" data-action="autoRunResume">${end ? "重試" + END_LABEL[end] : "從這裡繼續"}</button>${end ? `<button class="btn small outline" data-action="autoRunSkipEnd" data-which="${end}">不加${END_LABEL[end]}先出片</button>` : ""}${s.jobId ? `<button class="btn small outline" data-action="autoRunJob" data-job="${esc(s.jobId)}">檢視任務</button>` : ""}<button class="btn small outline" data-action="autoRunClear">關閉</button></div></div>`;
 }
 // Card PJ.2: a tool opened for this episode; what it makes comes back here (shared/episode-spine.js settle).
 function openTool(tool, link, asset) {
@@ -1804,7 +1805,7 @@ async function action(a, button) {
       try {
         const e = ep(),
           run = e.autoRun,
-          budget = Number($("autorun-budget")?.value);
+          budget = VideoWorkbenchCap.typed($("autorun-budget")?.value);
         if (a === "autoRunSkipEnd") await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, [button.dataset.which]: { kind: "none" } });
         // The server half of a drafts run goes on with it (same run, the new limit, the old stop reason cleared) before the
         // runner does, so a render it sends is not refused as stopped; if the runner may not go on, the server half stops again.
@@ -1918,7 +1919,7 @@ async function action(a, button) {
         if (await VideoWorkbench.confirmSpend({
           title: "批次生成畫面",
           lines: ["將生成 " + indices.length + " 張鏡頭畫面（有描述的鏡頭）。", "價格依各鏡頭的模型與參考圖張數估算，實際依用量計費。", ...noCastPictures(p, ep(), indices)],
-          total: Number.isFinite(usd) ? "約 " + window.VideoWorkbenchPrices.total(usd) : "依用量計費",
+          total: Number.isFinite(usd) ? "約 " + window.VideoWorkbenchPrices.batchTotal(VideoWorkbench.capabilities, batchItems(p, ep())) : "依用量計費",
         }))
           for (const i of indices) await generateShot(i);
       } catch (e) {
@@ -2075,7 +2076,7 @@ document.addEventListener("input", (e) => {
     if (send && !target.value.trim()) send.disabled = true;
   }
   if (target.id === "quick-budget" && dialog?.type === "quickRender") {
-    dialog.budgetTwd = target.value === "" ? null : Number(target.value);
+    dialog.budgetTwd = target.value === "" ? null : VideoWorkbenchCap.typed(target.value);
     dialog.budgetEdited = true;
   }
   if (target.id === "style-hint") modalDraft.styleText = target.value;

@@ -683,7 +683,7 @@ function extendedAI() {
 // 生成畫面 buttons).
 function sheetsPrice(count) {
   const usd = window.VideoWorkbenchPrices?.imageUsd(VideoWorkbench.capabilities, 1);
-  const t = usd !== null && usd !== undefined && window.VideoWorkbenchPrices.total(usd * count);
+  const t = usd !== null && usd !== undefined && window.VideoWorkbenchPrices.times(usd, count);
   return t ? `約 ${t}` : "";
 }
 function anglesPanel() {

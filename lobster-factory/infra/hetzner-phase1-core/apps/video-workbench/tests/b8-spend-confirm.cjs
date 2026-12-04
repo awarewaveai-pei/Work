@@ -22,7 +22,7 @@ assert.deepEqual(left, [], "native confirm() before something that is not free -
 const p0 = read("scripts/projects-0.js"), batch = p0.slice(p0.indexOf('case "batch":'), p0.indexOf("generateShot(i)", p0.indexOf('case "batch":')));
 assert.match(batch, /await VideoWorkbench\.confirmSpend\(/, "批次生成 does not use the in-page confirm");
 assert.match(batch, /VideoWorkbenchPrices\.batchUsd\(VideoWorkbench\.capabilities, batchItems\(p, ep\(\)\)\)/, "批次生成's total is not batchUsd of the batch's items");
-assert.match(batch, /VideoWorkbenchPrices\.total\(usd\)/);
+assert.match(batch, /VideoWorkbenchPrices\.batchTotal\(VideoWorkbench\.capabilities, batchItems\(p, ep\(\)\)\)/);
 // F6 (2026-12-03 live walk): both 批次生成 buttons said 約 NT$0.24／張 (0 references) while the confirm summed each shot's
 // own price (4 x 0.64). The buttons carry the same items (batchAttrs) and paid-price shows their batchUsd.
 assert.equal((p0.match(/data-action="batch">/g) || []).length, 1);
@@ -33,16 +33,28 @@ assert.match(typing, /b\.dataset\.paidBatch = items;[^]*VideoWorkbenchPrices\?\.
 {
   const window = {};
   vm.runInNewContext(read("shared/models.js") + "\n" + read("shared/paid-price.js"), { window, crypto: globalThis.crypto, document: { createElement: () => ({ style: {} }), addEventListener() {} } });
-  const P = window.VideoWorkbenchPrices, caps = { twdRate: 32, prices: { "video.image": { usd: 0.0075, perRefUsd: 0.0124, unit: "張", estimate: true } },
+  const P = window.VideoWorkbenchPrices, caps = { twdRate: 32, viewer: "staff", creditMarkup: 3, prices: { "video.image": { usd: 0.0075, perRefUsd: 0.0124, unit: "張", estimate: true } },
     sceneImage: { groups: [{ models: [{ id: "flux", usd: 0.05 }] }] } };
   window.VideoWorkbench = { capabilities: caps };
   for (const items of [["1", "1", "1", "1"], ["0", "2", "scene:flux"]]) {
     const span = { textContent: "" }, el = { dataset: { paid: "video.image", paidBatch: items.join(",") }, textContent: "批次生成", querySelector: () => null, append: (s) => Object.assign(span, { textContent: s.textContent }) };
     P.mark({ querySelectorAll: () => [el] });
-    const confirmTotal = "約 " + P.total(P.batchUsd(caps, items));
+    const confirmTotal = "約 " + P.batchTotal(caps, items);
     assert.equal(span.textContent, ` · ${confirmTotal}（${items.length} 張）`, "button price ≠ the confirm's total for " + items);
   }
   assert.equal(P.batchUsd(caps, ["1", "1", "1", "1"]).toFixed(4), "0.0796", "4 shots with one reference each");
+  // Who reads it: staff our cost in NT$; a customer the credits, each run charged on its own (4 x ceil(0.0199 x 32 x 3)
+  // = 8, not ceil of the sum = 8 here but 4 x 1 for tiny runs), and never the cost; an unknown viewer is not staff.
+  assert.match(P.batchTotal(caps, ["1", "1", "1", "1"]), /^NT\$/);
+  assert.equal(P.batchTotal({ ...caps, viewer: "client" }, ["1", "1", "1", "1"]), "8 點");
+  assert.equal(window.VideoWorkbenchMoney(0.001, { ...caps, viewer: "client" }), "1 點");
+  assert.doesNotMatch(window.VideoWorkbenchMoney(0.05, { twdRate: 32, creditMarkup: 3 }), /NT\$/, "an unknown viewer read our cost");
+  assert.equal(window.VideoWorkbenchMoneyText("已到上限 NT$10，下一步要 NT$2.5", { ...caps, viewer: "client" }), "已到上限 30 點，下一步要 8 點");
+  assert.equal(window.VideoWorkbenchCap.typed("30", { ...caps, viewer: "client" }), 10);
+  assert.equal(window.VideoWorkbenchCap.shown(10, { ...caps, viewer: "client" }), 30);
+  // Shown then saved untouched never raises the cap (NT$0.5 -> 1 點 -> NT$0.33), and a typed whole number comes back whole.
+  for (const twd of [0.5, 1, 7.77]) assert.ok(window.VideoWorkbenchCap.typed(window.VideoWorkbenchCap.shown(twd, { ...caps, viewer: "client" }), { ...caps, viewer: "client" }) <= twd + 1e-9);
+  for (const n of [1, 10, 37, 100]) assert.equal(window.VideoWorkbenchCap.shown(window.VideoWorkbenchCap.typed(n, { ...caps, viewer: "client" }), { ...caps, viewer: "client" }), n);
   { // no shot to draw: no price at all (not one image's)
     let added = null;
     const el = { dataset: { paid: "video.image", paidBatch: "" }, textContent: "批次生成", querySelector: () => null, append: (s) => (added = s) };
@@ -66,7 +78,7 @@ console.log("PASS 1 花錢前不再用瀏覽器 confirm（剩下的都是刪除�
   assert.equal(S.normalizeAutoRun({ ...base, kind: "x" }).kind, undefined);
   assert.equal(S.normalizeAutoRun(base).kind, undefined, "an older run keeps no kind");
   const bannerSrc = p0.slice(p0.indexOf("function autoRunBanner"), p0.indexOf("// Card PJ.2: a tool opened"));
-  const banner = vm.runInNewContext(bannerSrc + "; autoRunBanner", { esc: String, EpisodeSpine: { readStop: () => null, cutOutdated: () => false }, STOP_STEP: {} });
+  const banner = vm.runInNewContext(bannerSrc + "; autoRunBanner", { esc: String, EpisodeSpine: { readStop: () => null, cutOutdated: () => false }, STOP_STEP: {}, VideoWorkbenchTwd: (n) => "NT$" + n, VideoWorkbenchMoneyText: String, VideoWorkbenchCap: { unit: () => "NT$", shown: (v) => v } });
   const run = { status: "running", spentTwd: 0, budgetTwd: 3, fill: "ai" };
   assert.match(banner({ autoRun: { ...run, kind: "quick" } }), /<strong>快速輸出進行中<\/strong>/);
   assert.match(banner({ autoRun: run }), /<strong>一鍵成片進行中<\/strong>/, "older run: as before");

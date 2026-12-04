@@ -72,10 +72,11 @@
     for (const el of root.querySelectorAll("[data-paid]")) {
       const own = el.querySelector(":scope > .paid-price");
       // A label that already states its price (a quote's NT$ amount, or 免費 for usd 0) gets none added.
-      if (/NT\$|免費/.test(String(el.textContent).replace(own?.textContent || "", ""))) { own?.remove(); continue; }
+      if (/NT\$|\d 點|免費/.test(String(el.textContent).replace(own?.textContent || "", ""))) { own?.remove(); continue; }
       // A batch button: its items' total; no items (nothing to draw) = no price (Codex 2026-12-03), never one image's.
       const items = el.dataset.paidBatch === undefined ? null : el.dataset.paidBatch.split(",").filter(Boolean), usd = items?.length ? batchUsd(caps(), items) : null;
-      const t = items ? (Number.isFinite(usd) && total(usd) ? `約 ${total(usd)}（${items.length} 張）` : "")
+      const each = items ? batchTotal(caps(), items) : "";
+      const t = items ? (Number.isFinite(usd) && each ? `約 ${each}（${items.length} 張）` : "")
         : text(el.dataset.paid, caps(), el.dataset.paidModel, el.dataset.paidSize, el.dataset.paidRefs);
       if (!t) { own?.remove(); continue; }
       if (own?.textContent === " · " + t) continue;
@@ -90,7 +91,12 @@
   const unit = (price, c = caps()) => { from = c; return c ? unitText(price) : ""; };
   // money(usd) at the capabilities' rate (the batch / sheets totals): "" when unknown.
   const total = (usd, c = caps()) => { from = c; return c && Number.isFinite(usd) ? money(usd) || "" : ""; };
-  window.VideoWorkbenchPrices = { text, mark, unit, imageUsd, batchUsd, total };
+  // A batch's total as the viewer reads it: each item is its own run (shared/models.js VideoWorkbenchMoneyEach), so a
+  // customer's credits are summed run by run. The batch button and its confirm both show this one text.
+  function batchTotal(c, items) { from = c; return c ? window.VideoWorkbenchMoneyEach(items.map((item) => itemUsd(c, item)), c) : ""; }
+  // `count` runs of one price (the character sheets).
+  function times(usd, count, c = caps()) { from = c; return c && Number.isFinite(usd) ? window.VideoWorkbenchMoneyEach(Array.from({ length: count }, () => usd), c) : ""; }
+  window.VideoWorkbenchPrices = { text, mark, unit, imageUsd, batchUsd, batchTotal, times, total };
   if (typeof document === "undefined" || typeof MutationObserver === "undefined") return;
   let queued = false;
   const later = () => {

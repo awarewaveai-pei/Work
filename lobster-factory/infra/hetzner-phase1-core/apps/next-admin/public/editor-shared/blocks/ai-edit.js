@@ -3,8 +3,8 @@
 // image], aspectRatio}; the reference is downscaled like Studio's downscaleImageFile (:269, 1024 px JPEG 0.85). One visible
 // button per model, each showing its price; the result goes in as a new layer (placeImage), the source layer stays.
 // Models and prices = the catalog /editor-shared/image-models.js (rows with use "edit"); nothing is copied here.
-import { modelsFor, nearestAspectRatio, nt } from "/editor-shared/image-models.js";
-import { modelButton } from "/editor-shared/block-ui.js";
+import { modelsFor, nearestAspectRatio } from "/editor-shared/image-models.js";
+import { modelButton, priceText } from "/editor-shared/block-ui.js";
 import { dataUrlToBlob, postStudio } from "./ai-fill.js";
 
 export const GENERATE_URL = "/api/tools/studio/generate";
@@ -33,7 +33,7 @@ export async function atSourceWidth(resultUrl, width) {
   return dataUrlToBlob(c.toDataURL("image/png"));
 }
 
-const price = (m) => "NT$" + nt(m.usd);
+const price = (m) => priceText(m.usd);
 
 export default {
   id: "ai-edit",
@@ -50,7 +50,7 @@ export default {
     const say = (msg, b) => { const el = $("aeMsg"); el.textContent = msg; el.classList.toggle("busy", !!b); };
     const setBusy = (v) => { busy = v; $("aeFields").disabled = v; if (typeof ctx.busy === "function") ctx.busy(v); };
     for (const m of AI_EDIT_MODELS) {
-      const b = modelButton(m, nt, () => run(m), "btn-ghost");
+      const b = modelButton(m, () => run(m), "btn-ghost");
       b.dataset.aeModel = m.value;
       $("aeModels").appendChild(b);
     }

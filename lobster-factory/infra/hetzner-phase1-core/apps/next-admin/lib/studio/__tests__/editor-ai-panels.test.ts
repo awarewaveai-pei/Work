@@ -52,6 +52,9 @@ beforeAll(() => {
 });
 afterAll(() => { for (const [k, v] of Object.entries(saved)) g[k] = v; dom.window.close(); });
 beforeEach(() => {
+  // The page link says staff are looking (ProEditorFrame.tsx): the buttons then carry our cost in NT$, which is what
+  // the price checks below read. A customer's credits are checked in "a customer reads credits" at the end.
+  (globalThis as { __proEditor?: unknown }).__proEditor = { viewer: "staff" };
   maskPixels = [255, 255, 255, 255];
   imageSrcs = [];
   draws = [];
@@ -423,5 +426,20 @@ describe("模組都能解析載入", () => {
       expect(typeof mod.default.icon).toBe("string");
       expect(typeof mod.default.mount).toBe("function");
     }
+  });
+});
+
+describe("客戶看到的是點數", () => {
+  it("a customer reads credits on every model button, never NT$", async () => {
+    (globalThis as { __proEditor?: unknown }).__proEditor = { viewer: "client" };
+    const body = await mount(BLOCKS[0], mockCtx());
+    q(body, "[data-af-mode=remove]").click();
+    const faces = [...body.querySelectorAll("[data-af-model]")].map((b) => b.textContent || "");
+    expect(faces.some((t) => /\d+ 點/.test(t))).toBe(true);
+    expect(faces.join("")).not.toMatch(/NT\$/);
+    (globalThis as { __proEditor?: unknown }).__proEditor = undefined;
+    const unknown = await mount(BLOCKS[0], mockCtx());
+    q(unknown, "[data-af-mode=remove]").click();
+    expect(unknown.querySelector("[data-af-model]")?.textContent).toMatch(/\d+ 點/);
   });
 });

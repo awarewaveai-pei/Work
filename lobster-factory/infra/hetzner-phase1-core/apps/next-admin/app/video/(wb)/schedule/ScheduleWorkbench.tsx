@@ -5,6 +5,7 @@ import { taipeiParts } from "@/lib/content/topics/store";
 import { LANE_LABEL, LANE_ORDER, approvedStartText, inLane, laneCounts, nextStep, topicLane, type LaneFilter } from "@/lib/content/topics/lanes";
 import { shotsFromScript } from "../../../(shell)/tools/video/video-handoff";
 import { useWorkbench, type Workbench } from "../workbench";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 type Topic = { id: string; title: string; status: string; scheduled_for: string | null; last_error: string | null; version?: number; site_id?: string | null };
 const STATUS: Record<string, string> = { proposed: "排隊・待確認", approved: "排隊", generating: "進行中・生成內容", drafted: "進行中・草稿已建立", waiting_video: "進行中・製作影片", embedded: "進行中・影片已嵌入", reviewed: "待決定發布", scheduled: "排隊・待發布", publishing: "進行中・發布中", published: "已發布", failed: "已停下", rejected: "已停下・未採用" };
@@ -50,6 +51,7 @@ async function orgNameOf(organizationId: string): Promise<string | null> {
 }
 
 export default function ScheduleWorkbench({ settingsHref }: { settingsHref: string | null }) {
+  const money = useViewerMoney();
   const workbench = useWorkbench();
   const [org, setOrg] = useState("");
   const [orgName, setOrgName] = useState<string | null>(null);
@@ -118,7 +120,7 @@ export default function ScheduleWorkbench({ settingsHref }: { settingsHref: stri
         <div style={{ flex: "1 1 280px", minWidth: 0 }}><h2 style={{ overflowWrap: "anywhere" }}>{t.title}</h2>
           <p>{overdue ? "過期・時間已過，還沒決定" : (STATUS[t.status] ?? "狀態未知")}{t.scheduled_for ? ` · ${taipei(t.scheduled_for)}` : ""}</p>
           {start && <p>{start}</p>}
-          {t.last_error && <p>停下原因：{t.last_error}</p>}
+          {t.last_error && <p>停下原因：{money.text(t.last_error)}</p>}
         </div>
         {canAct && next && (next.action === "publish"
           ? <a href={topicHref(settingsHref!, t)} target="_blank" rel="noreferrer" style={buttonStyle({ tone: "primary" })}>{next.label}</a>

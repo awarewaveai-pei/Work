@@ -1,9 +1,43 @@
-// The one way a page shows money: NT$ at capabilities.twdRate (next-admin image-models.js TWD_RATE). Prices travel in USD
-// (cost-model.ts); only the text on the page is NT$. No rate yet (capabilities not loaded) = "" like an unknown price.
+// The one way a page shows money. Prices travel in USD (cost-model.ts); the text depends on who is looking
+// (capabilities.viewer): staff read our cost in NT$ at capabilities.twdRate (next-admin image-models.js TWD_RATE); anyone
+// else reads the credits a run is charged = cost x capabilities.creditMarkup, rounded up, at least 1 (image-models.js
+// creditsForTwd) -- never the cost. No rate yet (capabilities not loaded) = "" like an unknown price.
+const vwStaff = (c) => c?.viewer === "staff";
+const vwCredits = (twd, c) => {
+  const m = Number(c?.creditMarkup);
+  if (!(m > 0) || !Number.isFinite(Number(twd))) return null;
+  return twd > 0 ? Math.max(1, Math.ceil(Number((twd * m).toFixed(6)))) : 0;
+};
 window.VideoWorkbenchMoney = (usd, c = window.VideoWorkbench?.capabilities) => {
   const rate = Number(c?.twdRate), n = Number(usd) * rate;
   if (!(rate > 0) || !Number.isFinite(n)) return "";
+  if (!vwStaff(c)) { const k = vwCredits(n, c); return k === null ? "" : k + " 點"; }
   return "NT$" + (n >= 10 ? n.toFixed(1) : n >= 0.1 ? n.toFixed(2) : String(Number(n.toPrecision(2))));
+};
+// Several runs, each charged on its own: staff read the summed cost, a customer the sum of each run's credits.
+window.VideoWorkbenchMoneyEach = (usds, c = window.VideoWorkbench?.capabilities) => {
+  const rate = Number(c?.twdRate);
+  if (!(rate > 0) || !usds.length || !usds.every(Number.isFinite)) return "";
+  if (vwStaff(c)) return window.VideoWorkbenchMoney(usds.reduce((a, b) => a + b, 0), c);
+  const each = usds.map((u) => vwCredits(u * rate, c));
+  return each.includes(null) ? "" : each.reduce((a, b) => a + b, 0) + " 點";
+};
+// A figure already in NT$ of cost (a quote total, a run's spend or cap).
+window.VideoWorkbenchTwd = (twd, c = window.VideoWorkbench?.capabilities) => {
+  if (vwStaff(c)) return "NT$" + twd;
+  const k = vwCredits(Number(twd), c);
+  return k === null ? "" : k + " 點";
+};
+// A stored sentence that carries NT$ figures (a run's stop reason is written before anyone looks at it).
+window.VideoWorkbenchMoneyText = (text, c = window.VideoWorkbench?.capabilities) => (vwStaff(c) ? String(text ?? "")
+  : String(text ?? "").replace(/NT\$\s?(\d+(?:\.\d+)?)/g, (_all, n) => window.VideoWorkbenchTwd(Number(n), c) || "—"));
+// The cap box: staff type NT$ of cost, a customer credits. unit / shown(twd) / typed(value) -> twd.
+window.VideoWorkbenchCap = {
+  unit: (c = window.VideoWorkbench?.capabilities) => (vwStaff(c) ? "NT$" : "點"),
+  shown: (twd, c = window.VideoWorkbench?.capabilities) => (twd === null || twd === undefined || twd === "" ? "" : vwStaff(c) ? twd
+    // Rounded DOWN (a price rounds up): reading a cap back and saving it untouched must never raise it.
+    : Number(c?.creditMarkup) > 0 && Number.isFinite(Number(twd)) ? Math.floor(Number(twd) * Number(c.creditMarkup) + 1e-9) : ""),
+  typed: (value, c = window.VideoWorkbench?.capabilities) => (vwStaff(c) ? Number(value) : Number(value) / (Number(c?.creditMarkup) || NaN)),
 };
 // Speech / music models and transcription engines (capabilities speech.models, music.models, transcribe.engines: the
 // server's one list, which already drops retired rows and marks rows without a key available:false). The one rule for

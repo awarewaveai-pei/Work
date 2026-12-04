@@ -18,6 +18,12 @@
 export const TWD_RATE = 32;
 /** Price in NT$, two decimals — one decimal rounded the cheapest row (US$0.001 = NT$0.03) down to NT$0.0 on the buttons. */
 export const nt = (usd) => Math.round(usd * TWD_RATE * 100) / 100;
+/** What a customer is charged (ADR 017 4b-11): 1 credit = NT$1; a delivered vendor call takes its cost x CREDIT_MARKUP,
+ *  rounded up, at least 1. The only copy: the ledger (lib/entitlements/credit-price.ts), the tool screens, these editor
+ *  blocks and the video workbench all read it here. toFixed first: 0.25 * 32 * 3 is 24.000000000000004 in floating point. */
+export const CREDIT_MARKUP = 3;
+export const creditsForTwd = (twd) => (twd > 0 ? Math.max(1, Math.ceil(Number((twd * CREDIT_MARKUP).toFixed(6)))) : 0);
+export const creditsForUsd = (usd) => (usd > 0 ? Math.max(1, Math.ceil(Number((usd * TWD_RATE * CREDIT_MARKUP).toFixed(6)))) : 0);
 
 /** The ratios EVERY model takes (and the only candidates of nearestAspectRatio). A row with `ratios` takes more. */
 export const ASPECT_RATIOS = Object.freeze(["2:3", "3:2", "4:5", "1:1", "9:16", "4:3", "3:4", "16:9"]);

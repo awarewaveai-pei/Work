@@ -60,7 +60,8 @@
       box.append(document.createElement("span"), close);
       document.body.append(box);
     }
-    box.firstChild.textContent = error.message || String(error);
+    // A message can carry NT$ of cost (a cap refusal from the server): a customer reads it in credits (shared/models.js).
+    box.firstChild.textContent = (window.VideoWorkbenchMoneyText || String)(error.message || String(error));
   }
   // Pre-M2 data has assets without origin, top-level and inside projects; normalizing adds
   // {kind:"import",legacy:true}. True = something changed.

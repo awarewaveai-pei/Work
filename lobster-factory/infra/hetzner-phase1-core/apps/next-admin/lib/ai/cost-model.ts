@@ -19,10 +19,12 @@
  * real from /zones API. Domains + other SaaS remain `estimate: true` (not in any API).
  */
 
-import { EDIT_TOOLS, IMAGE_MODELS, TWD_RATE } from "../../public/editor-shared/image-models.js";
+import { CREDIT_MARKUP, EDIT_TOOLS, IMAGE_MODELS, TWD_RATE } from "../../public/editor-shared/image-models.js";
 
 /** USD → NT$ reference rate: the one copy lives in public/editor-shared/image-models.js (browser and server read it). */
 export { TWD_RATE };
+/** What a customer is charged per NT$ of our cost (image-models.js, the one copy); the video workbench reads it here. */
+export { CREDIT_MARKUP };
 
 /** Per-1M-token prices in USD. input/output billed separately; cache read ≈0.1×, write ≈1.25×. */
 export interface TextRate {
