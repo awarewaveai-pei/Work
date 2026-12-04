@@ -41,6 +41,7 @@ const orderOf = (m: TarotModel) => MODEL_SPECS[m].promptOrder;
 import { usePaidFeatures } from "@/lib/entitlements/use-paid-features";
 import { fetchAwaitingCodex } from "@/lib/studio/codex-wait";
 import ImageLightbox from "@/components/tools/ImageLightbox";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 type Mode = "text" | "image";
 
@@ -118,6 +119,7 @@ function translateErrorText(raw: string): string {
 
 // Filled primary button + cost badge; nothing-to-translate shows the reason instead of a dead button.
 function TranslateButton(p: { busy: boolean; disabled: boolean; done: boolean; title?: string; onClick: () => void }) {
+  const money = useViewerMoney();
   return (
     <button
       type="button"
@@ -128,7 +130,7 @@ function TranslateButton(p: { busy: boolean; disabled: boolean; done: boolean; t
       style={{ flexDirection: "column", gap: 0, padding: "7px 16px", lineHeight: 1.25 }}
     >
       <span>{p.busy ? "翻譯中…" : p.done ? "✓ 已是英文，不用翻" : "🌐 翻成英文"}</span>
-      {!p.busy && !p.done && <span style={{ fontSize: 12, fontWeight: 500, opacity: 0.85 }}>不到 NT$0.01</span>}
+      {!p.busy && !p.done && <span style={{ fontSize: 12, fontWeight: 500, opacity: 0.85 }}>{money.text("不到 NT$0.01")}</span>}
     </button>
   );
 }
@@ -282,6 +284,7 @@ async function displayCopy(dataUrl: string, maxDim = 2048, quality = 0.9): Promi
 export interface TarotStaffApi { EditPromptPanel: ComponentType<ImageEditPromptPanelProps> }
 
 export default function TarotStudio({ staff }: { staff?: TarotStaffApi }) {
+  const money = useViewerMoney();
   const EditPromptPanel = staff?.EditPromptPanel;
   // The tarot door has no canvas page: quick edit hides there instead of opening a staff page (404).
   const canvasHref = useDoorHref(CANVAS_STAFF_HREF);
@@ -1003,7 +1006,7 @@ export default function TarotStudio({ staff }: { staff?: TarotStaffApi }) {
     const label = GROUPS.find((g) => g.key === group)?.label ?? "";
     const ok = window.confirm(
       `即將生成 ${targets.length} 張（${label}，${lockedModel}）。\n` +
-        `預估費用約 NT$${estNt}，約 ${mins} 分鐘，請保持此分頁開啟。\n\n確定開始？`,
+        `預估費用約 ${money.batch(opt.costNt, targets.length, estNt)}，約 ${mins} 分鐘，請保持此分頁開啟。\n\n確定開始？`,
     );
     if (!ok) return;
     const stopped = await runCardLoop(async (run) => {
@@ -1040,7 +1043,7 @@ export default function TarotStudio({ staff }: { staff?: TarotStaffApi }) {
     const estNt = Math.round(78 * opt.costNt);
     const ok = window.confirm(
       `背景批次生成 78 張（${lockedModel}）。\n` +
-        `預估費用約 NT$${estNt}，約 20-90 分鐘在伺服器背景執行，可關閉瀏覽器。\n` +
+        `預估費用約 ${money.batch(opt.costNt, 78, estNt)}，約 20-90 分鐘在伺服器背景執行，可關閉瀏覽器。\n` +
         `生成完成後回來按「載入批次結果」即可。\n\n確定開始？`,
     );
     if (!ok) return;
@@ -1948,7 +1951,7 @@ export default function TarotStudio({ staff }: { staff?: TarotStaffApi }) {
                           return next;
                         });
                       }}
-                      title={`~NT$${o.costNt}/張${o.maxRefs > 0 ? `，最多 ${o.maxRefs} 張參考圖` : "，純文字"}`}
+                      title={`~${money.twd(o.costNt)}/張${o.maxRefs > 0 ? `，最多 ${o.maxRefs} 張參考圖` : "，純文字"}`}
                       style={{
                         ...chipStyle(active),
                         display: "flex", alignItems: "center", justifyContent: "space-between",
@@ -1960,7 +1963,7 @@ export default function TarotStudio({ staff }: { staff?: TarotStaffApi }) {
                     >
                       <span>{active ? "✓ " : ""}{o.label}</span>
                       <span style={{ fontSize: 10, color: "var(--text-muted)" }}>
-                        NT${o.costNt}{o.maxRefs > 0 ? ` · ${o.maxRefs}ref` : " · text"}
+                        {money.twd(o.costNt)}{o.maxRefs > 0 ? ` · ${o.maxRefs}ref` : " · text"}
                       </span>
                     </button>
                   );
@@ -2109,7 +2112,7 @@ export default function TarotStudio({ staff }: { staff?: TarotStaffApi }) {
                 />
                 {needsEnglish(effectiveEnglish) ? (
                   <div className="form-hint" style={{ fontSize: 13, color: translateError ? "var(--red)" : "var(--yellow)", marginTop: 2 }}>
-                    {translateError ?? "含非英文：按「翻成英文」，或產生預覽時自動翻成英文（不到 NT$0.01），整副共用。"}
+                    {translateError ?? money.text("含非英文：按「翻成英文」，或產生預覽時自動翻成英文（不到 NT$0.01），整副共用。")}
                   </div>
                 ) : styleOverride && (
                   <div className="form-hint" style={{ color: "var(--yellow)", marginTop: 2 }}>

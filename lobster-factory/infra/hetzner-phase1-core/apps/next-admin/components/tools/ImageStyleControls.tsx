@@ -2,6 +2,7 @@
 
 import { STYLE_CATALOG } from "@/app/(shell)/tools/tarot/tarotStyles";
 import { STUDIO_MODEL_OPTIONS, type StudioModel } from "@/lib/studio/model-options";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 type Props = {
   selectedModels: Set<StudioModel>;
@@ -19,6 +20,7 @@ export default function ImageStyleControls({
   onModelsChange,
   onStyleChange,
 }: Props) {
+  const money = useViewerMoney();
   const isMulti = selectedModels.size > 1;
 
   return (
@@ -86,7 +88,7 @@ export default function ImageStyleControls({
                     >
                       {active && !isMulti ? "✓ " : active ? "☑ " : ""}
                       {item.label}
-                      <span style={{ fontSize: 10, opacity: 0.7, marginLeft: 4 }}>NT${item.costNt}</span>
+                      <span style={{ fontSize: 10, opacity: 0.7, marginLeft: 4 }}>{money.twd(item.costNt)}</span>
                     </button>
                   );
                 })}

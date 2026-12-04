@@ -32,6 +32,7 @@ import { useDoorHref } from "@/app/DoorContext";
 import { useCanvasReturn } from "@/components/tools/useCanvasReturn";
 import { fetchAwaitingCodex } from "@/lib/studio/codex-wait";
 import { saveDesign, urlToBlob } from "@/lib/studio/design-upload";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 
 // 平拍 sends the design as a reference image: a model that takes none would ignore it, and Ideogram Character reads
@@ -248,6 +249,7 @@ function PropChips({
 
 // The catalog loader is passed in (MockupWithCatalog.tsx), so MockupStudio itself names no /api/tools/printful route.
 export default function MockupStudio({ loadCatalog }: { loadCatalog?: () => Promise<CatalogProduct[] | null> }) {
+  const money = useViewerMoney();
   // design source
   const [designs, setDesigns] = useState<DesignAsset[]>([]);
   const [designRef, setDesignRef] = useState<string | null>(null);
@@ -825,7 +827,7 @@ export default function MockupStudio({ loadCatalog }: { loadCatalog?: () => Prom
               <select className="btn-secondary" style={{ width: "100%", marginTop: 4 }} value={model} onChange={(e) => setModel(e.target.value as StudioModel)}>
                 {MOCKUP_MODELS.map((m) => (
                   <option key={m.value} value={m.value}>
-                    {m.group} · {m.label} (~NT${m.costNt})
+                    {m.group} · {m.label} (~{money.twd(m.costNt)})
                   </option>
                 ))}
               </select>

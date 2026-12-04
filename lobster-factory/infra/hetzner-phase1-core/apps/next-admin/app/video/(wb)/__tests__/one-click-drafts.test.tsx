@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import OneClickDraftDialog from "../script-forge/OneClickDraftDialog";
 import type { AutoDraftRequest } from "../../../(shell)/tools/video/ScriptForge";
 import type { Workbench } from "../workbench";
+vi.mock("@/lib/pricing/use-viewer-money", async () => (await import("@/lib/pricing/testing")).staffMoney);
 const handoff = { title: "完成腳本", script: { scenes: [{ visual: "畫面一", dialogue: "旁白一" }, { visual: "畫面二", dialogue: "旁白二" }] } };
 const QUOTE = { typicalTwd: 12.34, maxTwd: 50, runQuote: "signed-by-main", totalTwd: 50, scriptUpperTwd: 20, perRatioTwd: 1, fill: { twd: 2, perPictureTwd: 1 }, voices: [{ provider: "edge", voice: "tw", label: "繁中配音", available: true }], sites: [{ id: "site", name: "網站" }] };
 function setup(generate = vi.fn(async (budget) => { budget.spentTwd = 5; return handoff; }), customScenes = 2) {

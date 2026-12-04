@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ModelLibraryStudio from "../ModelLibraryStudio";
 import ModelMockupPanel from "../ModelMockupPanel";
 import type { LibraryPhoto } from "../modelLibrary";
+vi.mock("@/lib/pricing/use-viewer-money", async () => (await import("@/lib/pricing/testing")).staffMoney);
 
 const boxed = { x: 0.3, y: 0.3, w: 0.4, h: 0.4 };
 const DESIGN = "https://pub-test.r2.dev/designs/2026-11/design.png";

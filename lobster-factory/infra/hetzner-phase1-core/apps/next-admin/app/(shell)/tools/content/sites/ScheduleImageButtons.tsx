@@ -8,6 +8,7 @@ import { useState } from "react";
 import type { ManagedSite } from "@/app/api/content/sites/route";
 import { ARTICLE_IMAGE_SOURCES, articleImageSourceLabel, scheduleImageModel } from "@/lib/content/image/article-image";
 import OptionButtons from "./OptionButtons";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 const LABEL = "排程文章的圖片來源";
 const OPTIONS = [
@@ -16,6 +17,7 @@ const OPTIONS = [
 ];
 
 export default function ScheduleImageButtons({ site, onSaved, readOnly = false }: { site: ManagedSite; onSaved: (updated: ManagedSite) => void; readOnly?: boolean }) {
+  const money = useViewerMoney();
   const current = scheduleImageModel(site.contentDefaults);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +38,7 @@ export default function ScheduleImageButtons({ site, onSaved, readOnly = false }
   }
 
   if (readOnly) {
-    const shown = OPTIONS.find((o) => o.value === current)?.label ?? current;
+    const shown = money.text(OPTIONS.find((o) => o.value === current)?.label ?? current);
     // not set on its own: the schedule follows the site's 圖片模型 (or the default), which the defaults form below can change
     const own = site.contentDefaults?.scheduleImageModel === current;
     return <div style={{ marginTop: 10, color: "var(--text-muted)", fontSize: 12 }}>
@@ -46,7 +48,7 @@ export default function ScheduleImageButtons({ site, onSaved, readOnly = false }
 
   return (
     <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 4 }}>
-      <OptionButtons label={LABEL} value={current} options={OPTIONS} onChange={(v) => void save(v)} />
+      <OptionButtons label={LABEL} value={current} options={OPTIONS.map((o) => ({ ...o, label: money.text(o.label) }))} onChange={(v) => void save(v)} />
       <div className="form-hint">Codex 免費生圖要等主機常駐上線後才能給排程用</div>
       {error && <div style={{ color: "var(--badge-red-text)", fontSize: 12 }}>{error}</div>}
     </div>

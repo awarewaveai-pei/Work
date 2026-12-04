@@ -7,6 +7,7 @@ import { PEOPLE_MAX, PEOPLE_MAX_SERPER_CREDITS } from "@/lib/outreach/sources/pe
 import { MAX_GUESSES } from "@/lib/outreach/email-guess";
 import { decodeCsv, parseCsv } from "@/lib/outreach/csv-table";
 import { GCIS_ATTRIBUTION, GCIS_COUNTIES, GCIS_MAX_COMPANIES, GCIS_MAX_SERPER_CREDITS } from "@/lib/outreach/sources/gcis";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 interface InboxItem {
   id: string;
@@ -46,7 +47,7 @@ const INBOX_API = "/api/outreach/inbox";
 const LEADS_API = "/api/outreach/leads";
 // Only http(s) becomes a link: website and source_url are imported text, and a javascript: URL in href runs on click.
 const httpUrl = (v: string | null) => (v && /^https?:\/\//i.test(v.trim()) ? v.trim() : null);
-const twd = (v: number) => `NT$${v < 1 ? v.toFixed(2) : Math.ceil(v)}`;
+const twdCost = (v: number) => `NT$${v < 1 ? v.toFixed(2) : Math.ceil(v)}`;
 
 function badge(status: string): string {
   if (status === "high_quality") return "badge-green";
@@ -63,6 +64,8 @@ function searchNote(j: { search?: { more?: boolean; exhausted?: boolean } }): st
 }
 
 export default function InboxClient() {
+  const money = useViewerMoney();
+  const twd = (v: number) => money.text(twdCost(v));
   const [items, setItems] = useState<InboxItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -547,7 +550,7 @@ export default function InboxClient() {
                   </button>
                   {it.inbox_status === "approved" && !it.email ? (
                     <button type="button" className="btn-secondary" disabled={busy || (!it.website && !emailDomain.trim())} onClick={() => void findEmail(it)}
-                      title={`用英文姓名推最多 ${MAX_GUESSES} 個地址，先查網域收信，再付費驗證，通過才寫入；每個付費查詢約 US$0.003–0.01`}>找 email</button>
+                      title={`用英文姓名推最多 ${MAX_GUESSES} 個地址，先查網域收信，再付費驗證，通過才寫入；每個付費查詢約 ${money.text("US$0.003–0.01")}`}>找 email</button>
                   ) : null}
                   <button type="button" className="btn-secondary" onClick={() => void remove(it.id)}>刪除</button>
                 </span>

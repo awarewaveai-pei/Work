@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import { CodexLaptopButton } from "@/app/CodexLaptopButton";
 import { SUB_CLAUDE_MODEL_IDS, SUB_CODEX_MODEL_IDS, SUB_TEXT_COST_LABEL, SUB_TEXT_MODELS, isSubTextModel, type ChainChoice, type TextChain } from "@/lib/ai/text-model-options";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 type Tool = "claude" | "codex";
 type WorkerState = { tools: Tool[]; online: boolean; quotaBlockedUntil: Partial<Record<Tool, number>> };
@@ -58,6 +59,7 @@ export default function TextChainButtons({ chain, claudeModel, codexModel, onCha
   owner: boolean;
   disabled?: boolean;
 }) {
+  const money = useViewerMoney();
   // Safe default = the fixed 只用 API screen. Only a 200 with ok swaps in the full buttons; 403 = the session is no longer
   // the owner's (no subscription wording at all, no more polling). Any other failure (401, 5xx, network) keeps the last good state and
   // says it is unreadable; with no good state yet that is the API-only screen.
@@ -116,7 +118,7 @@ export default function TextChainButtons({ chain, claudeModel, codexModel, onCha
     const until = worker.quotaBlockedUntil[tool];
     if (until !== undefined && until > Date.now()) return COPY.quota(taipei(until));
     if (!worker.online || !worker.tools.includes(tool)) return COPY.offline[lane];
-    return COPY.ok;
+    return money.text(COPY.ok);
   }
 
   return (

@@ -42,6 +42,7 @@ import { textModelCostLabel, textModelCostSummary } from "@/lib/ai/text-model-pr
 import { fetchAwaitingCodex } from "@/lib/studio/codex-wait";
 import { saveDesign, urlToBlob } from "@/lib/studio/design-upload";
 import ImageLightbox from "@/components/tools/ImageLightbox";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 // suffix describes the FLAT print-ready ARTWORK (not the physical product) so literal models
 // (Nano Banana / Ideogram) don't render a t-shirt/mug. The aspect ratio still tailors the
@@ -389,6 +390,7 @@ function CategoryPicker({
 }
 
 export default function StudioWorkbench() {
+  const money = useViewerMoney();
   // Culture/trending AI is back-office (ops.cheap-json): an account refused it (a customer on the studio door) keeps the
   // free curated culture lists and never sees a button that would only answer 403.
   const liveAi = usePaidFeatures().canUse("ops.cheap-json");
@@ -1122,7 +1124,7 @@ export default function StudioWorkbench() {
                 >
                   <span>{active ? "✓ " : ""}{item.label}</span>
                   <span style={{ fontSize: 10, color: "var(--text-muted)", whiteSpace: "nowrap" }}>
-                    {textModelCostLabel(item.value)}
+                    {money.text(textModelCostLabel(item.value))}
                   </span>
                 </button>
               );
@@ -1132,7 +1134,7 @@ export default function StudioWorkbench() {
             世界文化與時事靈感共用此模型；只有點擊 AI 靈感或抓取熱搜時才會花文字 token。
           </p>
           <p style={{ fontSize: 10, opacity: 0.45, marginTop: 4, marginBottom: 0 }}>
-            {textModelCostSummary(searchDataModel)}
+            {money.text(textModelCostSummary(searchDataModel))}
           </p>
         </AccordionSection>}
 
@@ -1527,7 +1529,7 @@ export default function StudioWorkbench() {
                   style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 10px", borderRadius: 8, fontSize: 12, cursor: "pointer", border: `1px solid ${active ? "var(--accent)" : "var(--border)"}`, background: active ? "rgba(99,102,241,0.12)" : "rgba(127,127,127,0.04)", color: active ? "var(--accent-text)" : "var(--text-primary)", fontWeight: active ? 600 : 400, transition: "all 0.15s" }}>
                   <span>{active && selectedModels.size === 1 ? "✓ " : active ? "☑ " : ""}{item.label}</span>
                   <span style={{ fontSize: 10, color: "var(--text-muted)" }}>
-                    NT${item.costNt}{item.maxRefs > 0 ? ` · ${item.maxRefs}ref` : " · text"}
+                    {money.twd(item.costNt)}{item.maxRefs > 0 ? ` · ${item.maxRefs}ref` : " · text"}
                   </span>
                 </button>
               );
@@ -1822,7 +1824,7 @@ export default function StudioWorkbench() {
                     )}
                     <div style={{ padding: "4px 6px", fontSize: 10, background: "var(--bg-secondary)" }}>
                       <span style={{ opacity: 0.8 }}>{opt?.label ?? r.model}</span>
-                      <span style={{ opacity: 0.5, marginLeft: 4 }}>NT${opt?.costNt}</span>
+                      <span style={{ opacity: 0.5, marginLeft: 4 }}>{money.twd(opt?.costNt ?? 0)}</span>
                     </div>
                   </div>
                 );

@@ -8,6 +8,7 @@ import { PfMark } from "../Calendar";
 import VideoFrame from "../VideoFrame";
 import { platformOf, type Account } from "../model";
 import CIcon from "./icons";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 export type Extra = "link" | "alt" | "texts" | "ai" | "emoji" | "notes";
 const EXTRAS: Array<{ key: Extra; label: string; icon: Parameters<typeof CIcon>[0]["name"] }> = [
@@ -36,6 +37,7 @@ export interface WriterProps {
 }
 
 export default function Writer(p: WriterProps) {
+  const money = useViewerMoney();
   const ref = useRef<HTMLTextAreaElement>(null);
   const ch = p.tab === "all" ? null : p.channels.find((a) => a.id === p.tab) ?? null;
   const own = !!ch && p.custom[ch.id] != null;
@@ -129,7 +131,7 @@ export default function Writer(p: WriterProps) {
               {x.key === "ai" && <>
                 <button type="button" disabled title="AI 改寫還沒開放">改短一點</button>
                 <button type="button" disabled title="AI 改寫還沒開放">口氣溫暖一點</button>
-                <span className="sm-muted">每次約 NT${AI_NTD}，按了才花。這個功能還沒開放。</span>
+                <span className="sm-muted">每次約 {money.twd(AI_NTD)}，按了才花。這個功能還沒開放。</span>
               </>}
               {x.key === "emoji" && EMOJI.map((e) => <button type="button" key={e} className="sm-ibtn" aria-label={`加 ${e}`} disabled={!editable} onClick={() => insert(e, true)}>{e}</button>)}
               {x.key === "notes" && <input type="text" aria-label="備註" placeholder="給團隊看，不會發出去" value={p.notes} readOnly={!p.writable} onChange={(e) => p.onNotes(e.target.value)} />}

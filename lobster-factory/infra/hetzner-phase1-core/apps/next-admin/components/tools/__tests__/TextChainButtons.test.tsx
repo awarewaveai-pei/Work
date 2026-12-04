@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import TextChainButtons from "../TextChainButtons";
+vi.mock("@/lib/pricing/use-viewer-money", async () => (await import("@/lib/pricing/testing")).staffMoney);
 
 vi.mock("@/app/CodexLaptopButton", () => ({ CodexLaptopButton: () => <span>啟動筆電</span> }));
 

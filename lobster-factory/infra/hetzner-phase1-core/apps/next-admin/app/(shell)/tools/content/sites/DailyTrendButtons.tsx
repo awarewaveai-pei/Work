@@ -8,10 +8,12 @@ import type { ManagedSite } from "@/app/api/content/sites/route";
 import { DAILY_MIN_SCORE, DAILY_TOPICS, dailyTrendTopicsOn } from "@/lib/content/brand-voice";
 import { dailyCostTwd } from "@/lib/content/topics/cost";
 import { trendGeosFor } from "@/lib/content/geos";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
-const DETAIL = `打開後每天從近兩天熱搜挑最多 ${DAILY_TOPICS} 個題目，AI 打相關分數 ${DAILY_MIN_SCORE} 分以上才放進清單；AI 挑題的網站直接核准，人挑的留待核准。每天約 NT$${dailyCostTwd()}。`;
+const detail = (cost: string) => `打開後每天從近兩天熱搜挑最多 ${DAILY_TOPICS} 個題目，AI 打相關分數 ${DAILY_MIN_SCORE} 分以上才放進清單；AI 挑題的網站直接核准，人挑的留待核准。每天約 ${cost}。`;
 
 export default function DailyTrendButtons({ site, onSaved, readOnly = false }: { site: ManagedSite; onSaved: (updated: ManagedSite) => void; readOnly?: boolean }) {
+  const money = useViewerMoney();
   const on = dailyTrendTopicsOn(site.contentDefaults);
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -58,7 +60,7 @@ export default function DailyTrendButtons({ site, onSaved, readOnly = false }: {
         <button type="button" style={btn(!on)} disabled={saving} onClick={() => pick(false)} aria-pressed={!on}>關</button>
         <button type="button" style={btn(on)} disabled={saving} onClick={() => pick(true)} aria-pressed={on}>開</button>
       </div>
-      <div style={{ color: "var(--text-muted)", fontSize: 12 }}>{DETAIL}</div>
+      <div style={{ color: "var(--text-muted)", fontSize: 12 }}>{detail(money.twd(dailyCostTwd()))}</div>
       {!trendGeosFor(site.contentDefaults?.targetCountry).length && (
         <div style={{ color: "var(--red)", fontSize: 12 }}>這個網站的目標國家「{site.contentDefaults?.targetCountry}」沒有熱搜來源，開了也不會有每日題目；改成支援的國家或「全球」才有。</div>
       )}

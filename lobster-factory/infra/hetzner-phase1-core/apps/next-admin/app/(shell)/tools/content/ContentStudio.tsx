@@ -26,6 +26,7 @@ import { chipStyle } from "@/components/tools/panel-primitives";
 import { ARTICLE_VIDEO_DEFAULTS, parseVoiceModel } from "@/lib/content/video/defaults";
 import { fetchAwaitingCodex } from "@/lib/studio/codex-wait";
 import { DEFAULT_SUB_CLAUDE_MODEL, DEFAULT_SUB_CODEX_MODEL, DEFAULT_TEXT_CHAIN, type ChainChoice, type ChainControl } from "@/lib/ai/text-model-options";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 // ─── Video config constants (mirrors VideoStudio) ────────────────────────────
 
@@ -505,6 +506,7 @@ export default function ContentStudio({ video, chainControl, view = "generate", 
   /** The page's <h1>, written in the page file so page-names.test.ts reads it next to the menu name. */
   heading?: React.ReactNode;
 }) {
+  const money = useViewerMoney();
   const { canUse, why } = usePaidFeatures();
   // The site comes only from the client rail (ADR 020: URL org/site; registering "site" makes the frame draw the rail).
   const clientContext = useClientContext("site");
@@ -3042,7 +3044,7 @@ export default function ContentStudio({ video, chainControl, view = "generate", 
           <SectionToggle label="媒體" open={showMedia} onToggle={() => setShowMedia(v => !v)}>
             <div style={{ background: "var(--build-risk-medium-bg)", border: "1px solid var(--yellow)", borderRadius: "6px", padding: "14px" }}>
               {/* Row 1: AI Images + count + size + style */}
-              <ChoiceRow label="AI 圖片" value={form.media.aiImages} options={AI_IMAGE_PROVIDERS} disabled={isGenerating}
+              <ChoiceRow label="AI 圖片" value={form.media.aiImages} options={AI_IMAGE_PROVIDERS.map((o) => ({ ...o, label: money.text(o.label) }))} disabled={isGenerating}
                 onPick={v => { mediaTouched.current.aiImages = true; setMedia("aiImages", v); }} />
               <div style={{ marginBottom: "12px", maxWidth: "160px" }}>
                 <label className="form-label">圖片數量</label>
@@ -3243,7 +3245,7 @@ export default function ContentStudio({ video, chainControl, view = "generate", 
                         {Object.entries(IMAGE_RATES)
                           .filter(([id]) => id !== "pexels-video" && id !== "pexels-all")
                           .map(([id, r]) => (
-                            <option key={id} value={id}>{r.label} — 約 NT${usdToNtd(r.usd)}/張</option>
+                            <option key={id} value={id}>{r.label} — 約 {money.twd(usdToNtd(r.usd))}/張</option>
                           ))}
                       </select>
                     )}

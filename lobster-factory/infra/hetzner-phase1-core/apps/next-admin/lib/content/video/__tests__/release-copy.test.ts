@@ -27,6 +27,6 @@ describe("syndicateCostTwd", () => {
   it("the release page shows no US$ price and names the AI button in NT$", () => {
     const page = readFileSync(path.join(__dirname, "../../../../app/(shell)/tools/video/ReleaseDeliveryPanel.tsx"), "utf8");
     expect(page).not.toMatch(/US\$/);
-    expect(page).toContain("NT${syndicateCostTwd()}");
+    expect(page).toContain("{money.twd(syndicateCostTwd())}");
   });
 });
