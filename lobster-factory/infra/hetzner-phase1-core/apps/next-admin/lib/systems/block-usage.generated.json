@@ -525,6 +525,14 @@
     },
     {
       "kind": "shared",
+      "path": "lib/pricing/viewer-money.ts",
+      "systems": [
+        "outbound-os",
+        "video"
+      ]
+    },
+    {
+      "kind": "shared",
       "path": "lib/script-forge/modules.ts",
       "systems": [
         "design",
