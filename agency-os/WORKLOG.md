@@ -1,4 +1,21 @@
 # Worklog
+## 2026-12-04（續32）E2：監工台卡標 done 要附跑過的檢查指令
+
+**[任務]** done 原本只要附 commit，由 agent 自己標。改成新標 done 的卡必須有 `verify`。
+
+**[已修改]** 規則定義在 `scripts/supervisor-kit/check.mjs` 一處：`verify: { cmd }` ＋ `node scripts/supervisor-kit/check.mjs verify <監工台資料夾> [卡代號]`（在 repo 根目錄執行，結果 `{cmd,ranAt,exit}` 寫該台 `verify-results.json`；data.mjs 寫 ranAt/exit 會紅），或 `verify: { manual }`（頁面標「人工驗證」）。結果不寫回 data.mjs：各台用 helper 組資料，改寫原始碼不可靠。舊卡用 `verify-baseline.json` 豁免（上線當下已 done 的卡；不用 commit 祖先判斷，因為可以填舊 commit），重開的舊卡要從清單拿掉。「卡」＝沒有 items 的步驟或每個 item。foundry_generate.py 的兩句說明同步。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=harness 監工台 C4 暫改：無 verify 紅、有 cmd 未跑紅、跑過綠、拿掉紅、還原綠、指令失敗紅、手填 exit 紅、manual 綠且頁面標示、重開舊卡紅（改完還原）；18 台 check 綠，video-workbench／banner／local-video-speedup 3 台改前改後同樣紅；pytest tests/test_artifact_generation.py 6 passed | exit=0 | ms=200000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/2m/0n（Codex，agency-os/reports/oracle/2026-12-04-review-5b2cdaab.md）
+  - 重開舊卡仍豁免 → 修。
+  - 通過紀錄不綁程式版本 → 不改：卡片要的是「標 done 時跑過」，不是每次重驗。
+- BUGHUNT_DONE: scope=scripts,agency-os,.claude,tests | grep=verify-baseline|checkVerify | hits=僅 supervisor-kit
+
+**[剩餘風險]** 沒走 checkCommon 的監工台不受管；指令寫得太弱（如 `node --version`）閘看不出來；verify-results.json 仍可手改。
+
+**[rollback]** `git revert` 本 commit。
+
 ## 2026-12-04（續31）— 卡 B2：閘故障接進筆電巡檢；收工提交不到狀態報告
 
 - 根因 1：hook 閘 fail-open 只寫 `~/.claude/verify-gate-failures.log`，沒有偵測器讀；`shared.js` 載入失敗時 `runner.js` 連這個檔都不寫。

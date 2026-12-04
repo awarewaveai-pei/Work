@@ -187,7 +187,7 @@ SUPERVISOR_COPY={
   'priority':{'h':'先後','lead':'由能力的相依關係推出：每一層只依賴前面的層。','layer':'第 {k} 層','free':'同一層的模組可以同時做。','cycle':'互相依賴，介面要一起設計：'},
   'steps':{'h':'待建模組','lead':'每個模組的做法、驗收、突變與回滾都在它的執行卡。','count':'{done}／{total} 完成'},
   'open':{'h':'待你決定','lead':'以下事項決定後，對應的模組才能開工。','none':'目前沒有要你決定的事。','count':'{n} 項','before':'要在 {code} 開工前決定','src':'出處'},
-  'paths':{'h':'檔案','plan':'計畫（選了什麼、為什麼）','planJson':'機器真相','self':'本頁來源','howto':'改 data.mjs 的 status（done 填 commit），執行 node supervisor/build.mjs 和 node supervisor/check.mjs'},
+  'paths':{'h':'檔案','plan':'計畫（選了什麼、為什麼）','planJson':'機器真相','self':'本頁來源','howto':'改 data.mjs 的 status（done 填 commit 和 verify；verify.cmd 先跑 node supervisor/kit/check.mjs verify supervisor），執行 node supervisor/build.mjs 和 node supervisor/check.mjs'},
   'label':{'todo':'未開始','doing':'進行中','done':'已完成','risk':'風險','who':'負責','evidence':'完成條件','details':'工程細節','depends':'要先完成','none':'無','files':'檔案','card':'執行卡','doneAt':'完成於','decided':'決定','group':'可同時做：','item':'第 {n} 項'},
 }
 RISK_BY_CRITICALITY={'mission_critical':'High','high':'High','medium':'Medium','low':'Low'}
@@ -249,7 +249,7 @@ def supervisor_data(plan,caps,obligations,date):
 def write_supervisor(stage,plan,obligations,caps,date):
     if not SUPERVISOR_KIT.is_dir(): raise FileNotFoundError('supervisor kit missing: '+str(SUPERVISOR_KIT))
     data=supervisor_data(plan,caps,obligations,date)
-    lines=['// 監工台資料（System Foundry 產生）。只改 STEPS[].status（done 填 commit），再跑 node supervisor/build.mjs 與 node supervisor/check.mjs。']
+    lines=['// 監工台資料（System Foundry 產生）。只改 STEPS[].status（done 填 commit 和 verify，格式見 supervisor/kit/check.mjs），再跑 node supervisor/build.mjs 與 node supervisor/check.mjs。']
     lines+=[f'export const {k} = {json.dumps(v,ensure_ascii=False,indent=2)};' for k,v in data.items()]
     write(stage/'supervisor/data.mjs','\n'.join(lines))
     for name in ('build.mjs','check.mjs'):

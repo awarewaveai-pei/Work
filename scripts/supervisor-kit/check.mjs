@@ -1,8 +1,72 @@
 // 監工台共用的閘；各監工台的 check.mjs 加自己的跨檔綁定後呼叫 report()。
 import { readFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
-import { key } from './build.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { key, MANUAL_LABEL } from './build.mjs';
+
+// ── done 的驗證（唯一定義處）─────────────────────────────────────────────
+// 「卡」＝沒有 items 的步驟，或步驟底下的每個 item。新標 done 的卡必須有其一：
+//   data.mjs 寫  verify: { cmd: '<在 repo 根目錄跑、成功 exit 0 的指令>' }
+//     然後跑     node scripts/supervisor-kit/check.mjs verify <監工台資料夾> [卡代號…]
+//     結果 { cmd, ranAt, exit } 寫進該資料夾的 verify-results.json（只由這支寫，不手填；data.mjs 不寫 ranAt/exit）
+//   data.mjs 寫  verify: { manual: '<為什麼只能人工驗：要主機、要付費…>' }  頁面標「人工驗證」
+// 舊卡不回改：verify-baseline.json 是這條規則上線當天已 done 的卡（資料夾名 → 卡代號），只減不增。
+const RESULTS = 'verify-results.json';
+const BASELINE = path.join(path.dirname(fileURLToPath(import.meta.url)), 'verify-baseline.json');
+const readJson = (f) => (existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {});
+const cards = (STEPS) => STEPS.flatMap((s) => (s.items ? s.items.map((it) => ({ id: String(it.id), card: it })) : [{ id: String(key(s)), card: s }]));
+
+function checkVerify(here, STEPS, page, fail) {
+  const old = new Set(readJson(BASELINE)[path.basename(here)] || []);
+  const results = readJson(path.join(here, RESULTS));
+  for (const { id, card } of cards(STEPS)) {
+    const v = card.verify;
+    if (v && ('ranAt' in v || 'exit' in v)) fail(`${id}: ranAt/exit 不能寫在 data.mjs，由 kit 執行後寫進 ${RESULTS}`);
+    if (card.status !== 'done') {
+      // 重開的舊卡之後再標 done 就是「新標」的，豁免要拿掉
+      if (old.has(id)) fail(`${id}: 舊卡重開了，把它從 scripts/supervisor-kit/verify-baseline.json 拿掉`);
+      continue;
+    }
+    if (v?.manual?.trim()) {
+      if (!page.includes(MANUAL_LABEL)) fail(`${id}: 人工驗證的卡，頁面上沒有標「${MANUAL_LABEL}」`);
+      continue;
+    }
+    if (old.has(id)) continue;
+    if (!v?.cmd?.trim()) { fail(`${id}: done 沒有 verify（{ cmd } 或 { manual }）`); continue; }
+    const r = results[id];
+    if (!r || r.cmd !== v.cmd || !r.ranAt) fail(`${id}: verify.cmd 還沒跑過：node scripts/supervisor-kit/check.mjs verify <監工台資料夾> ${id}`);
+    else if (r.exit !== 0) fail(`${id}: verify.cmd 上次 exit ${r.exit}`);
+  }
+}
+
+// 執行 verify.cmd 並記錄。沒給卡代號＝所有有 cmd 但還沒有通過紀錄的卡。回傳 process exit code。
+async function runVerify(dir, ids) {
+  const here = path.resolve(dir);
+  const { STEPS } = await import(pathToFileURL(path.join(here, 'data.mjs')).href);
+  const git = spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd: here, encoding: 'utf8' });
+  const cwd = git.status === 0 ? git.stdout.trim() : path.dirname(here);
+  const file = path.join(here, RESULTS);
+  const results = readJson(file);
+  const all = cards(STEPS).filter((c) => c.card.verify?.cmd);
+  const unknown = ids.filter((i) => !all.some((c) => c.id === i));
+  if (unknown.length) { console.error(`沒有 verify.cmd 的卡代號：${unknown.join(', ')}`); return 1; }
+  const todo = all.filter((c) => (ids.length ? ids.includes(c.id) : !(results[c.id]?.cmd === c.card.verify.cmd && results[c.id]?.exit === 0)));
+  let bad = 0;
+  for (const { id, card } of todo) {
+    console.log(`== ${id}: ${card.verify.cmd}`);
+    const r = spawnSync(card.verify.cmd, { cwd, shell: true, stdio: 'inherit', timeout: 600000 });
+    const exit = r.status ?? 1; // 逾時或被中止＝失敗
+    results[id] = { cmd: card.verify.cmd, ranAt: new Date().toISOString(), exit };
+    writeFileSync(file, `${JSON.stringify(results, null, 2)}\n`, 'utf8');
+    console.log(`== ${id}: exit ${exit}`);
+    if (exit !== 0) bad += 1;
+  }
+  console.log(`跑了 ${todo.length} 張，失敗 ${bad} 張`);
+  return bad ? 1 : 0;
+}
 
 // sha256 of data.mjs with CRLF folded to LF (a Windows checkout hashes the same); scripts/systems-migrate-supervisor.mjs prints it.
 export const dataSha256 = (here) => createHash('sha256').update(readFileSync(path.join(here, 'data.mjs'), 'utf8').replace(/\r\n/g, '\n')).digest('hex');
@@ -68,6 +132,8 @@ export function checkCommon({ here, STEPS, OPEN, NOW = [], COPY, render, fields 
   const stripped = page.replace(/<style>[\s\S]*?<\/style>/, '').replace(/<span data-computed>[^<]*<\/span>/g, '');
   for (const m of stripped.matchAll(/\d+\s*(種|項|張|則|／\s*\d)/g)) fail(`手打數字：${m[0]}`);
 
+  checkVerify(here, STEPS, page, fail);
+
   // 6. 頁面不用「我們」（操作者 2026-10-16）
   if (/我們/.test(page)) fail('頁面出現「我們」');
   return errors;
@@ -76,4 +142,10 @@ export function checkCommon({ here, STEPS, OPEN, NOW = [], COPY, render, fields 
 export function report(errors, ok) {
   if (errors.length) { console.error(errors.map((e) => 'FAIL ' + e).join('\n')); process.exit(1); }
   console.log(ok);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [mode, dir, ...ids] = process.argv.slice(2);
+  if (mode !== 'verify' || !dir) { console.error('用法：node check.mjs verify <監工台資料夾> [卡代號…]'); process.exit(2); }
+  runVerify(dir, ids).then((code) => process.exit(code));
 }
