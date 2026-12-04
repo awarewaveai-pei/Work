@@ -73,3 +73,15 @@ test('worktree-reparse-guard does not throw on a missing path and still checks t
     assert.equal(chained.status, 2, chained.stderr);
   });
 });
+
+test('worktree-reparse-guard blocks a target it cannot see as a literal path (variable, glob, ~)', () => {
+  withTempTree((root) => {
+    for (const target of ['/d/Worktrees/Work/$w', '"${worktree}"', '%WT%', '`pwd`/x', 'D:/Worktrees/Work/*', '~/wt']) {
+      const result = run(`git worktree remove ${target}`, root);
+      assert.equal(result.status, 2, `${target}: ${result.stderr}`);
+      assert.match(result.stderr, /not a literal path the hook can check/);
+    }
+    const loop = run('for w in a b; do git worktree remove /d/Worktrees/Work/$w; done', root);
+    assert.equal(loop.status, 2, loop.stderr);
+  });
+});

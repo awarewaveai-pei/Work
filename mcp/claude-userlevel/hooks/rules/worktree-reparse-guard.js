@@ -16,7 +16,8 @@ function targetFromSegment(segment, shared) {
   if (!tokens.length) return null;
 
   let i = 0;
-  while (i < tokens.length && /^(?:sudo|command|exec|env)$/i.test(tokens[i])) i += 1;
+  // `do`/`then`/`else`: a loop or if body is its own segment after the `;` split (the 2026-12-04 `for ... do` form)
+  while (i < tokens.length && /^(?:sudo|command|exec|env|do|then|else)$/i.test(tokens[i])) i += 1;
   if (!isGit(tokens[i] || '')) return null;
   const args = tokens.slice(i + 1);
   const worktree = args.findIndex((token) => token.toLowerCase() === 'worktree');
@@ -41,8 +42,13 @@ function resolveTarget(raw, baseDir) {
   return path.resolve((path.isAbsolute(target) || hasDrive) ? target : path.join(baseDir, target));
 }
 
+// A target the hook cannot see as a literal path ($VAR, %VAR%, `cmd`, glob, ~) cannot be checked, so it is refused:
+// 2026-12-04 `for w in ...; git worktree remove /d/Worktrees/Work/$w` passed as "missing" and emptied D:\Work's
+// next-admin node_modules through a junction.
+const UNSEEN = /[$%`*?[\]{}]|^~/;
+
 function findReparsePoint(root) {
-  // A path that does not exist holds no link (`worktree remove` of a deleted dir, or an unexpanded $VAR).
+  // A literal path that does not exist holds no link (`worktree remove` of a deleted dir).
   // Only "missing" is tolerated; EPERM etc. still throws to the runner's fail-open log.
   const lstat = (p) => fs.lstatSync(p, { throwIfNoEntry: false });
   const rootStat = lstat(root);
@@ -77,8 +83,15 @@ module.exports = {
     for (const segment of segments) {
       const rawTarget = targetFromSegment(segment, ctx.shared);
       if (!rawTarget) continue;
-      const target = resolveTarget(rawTarget, ctx.cwd);
-      if (!target) continue;
+      const target = UNSEEN.test(rawTarget) ? null : resolveTarget(rawTarget, ctx.cwd);
+      if (!target) {
+        return {
+          block: [
+            `[Hook] BLOCKED: git worktree remove target is not a literal path the hook can check: ${rawTarget}`,
+            '[Hook] Write each worktree path out in full (one `git worktree remove <path>` per path), then re-issue.',
+          ],
+        };
+      }
       const link = findReparsePoint(target);
       if (!link) continue;
       return {
