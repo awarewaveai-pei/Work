@@ -10,6 +10,9 @@ import { EMPTY_VIEW, bannerModels, candidatesLabel, compositeModel, crop169, cro
 import { areaOnCanvas, layoutBanner, REF_PX } from "./banner-layout";
 import { applyBannerCanvasReturn } from "./banner-canvas-return";
 import { MASTER_TARGET } from "./master-crop";
+import * as btns from "./TextRouteButtons";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 const PRODUCT = "data:image/png;base64,PPPP", SCENE = "data:image/png;base64,SSSS", DRAWN = "data:image/png;base64,DRAWN";
 const GUIDE = "data:image/jpeg;base64,GUIDE";
@@ -743,19 +746,34 @@ describe("banner GPT 訂閱＝按鍵就做（操作者：按鍵 > GPT 生成 > �
   it("下面那顆：條件同上面的一鍵設計，文字走法與場景都換成 GPT 訂閱；結果直接成候選；沒有「到 ChatGPT 說代碼」", () => {
     expect(ai).toContain('const textRoute: BannerTextRoute = by === "gpt" ? "gpt" : route;');
     expect(ai).toContain("{busyText(\"gpt\") ?? \"✨ AI 一鍵設計（全用 GPT 訂閱）\"}"); // only the pressed button says 設計中
-    expect(staff).toContain('gpt: "codex" }'); // GPT 訂閱 never hands over to the paid API
+    expect(btns.SUB_ROUTES.gpt.chain).toBe("codex"); // GPT 訂閱 never hands over to the paid API
     expect(ai).toContain('staff.scriptForge("design", fields, designModel, textRoute)');
     expect(ai).toContain("onClick={() => void generateFullDesign(SUBSCRIPTION_MODEL, \"gpt\")} data-testid=\"banner-ai-design-subscription\"");
     expect(ai).toContain('"✨ AI 一鍵設計（全用 GPT 訂閱）"');
     expect(ai).toContain("await drawHere(applied, scenesWanted, sceneSourceOf(applied))");
     for (const f of [ai, staff, read("scene-flow.ts"), read("BannerStudio.tsx")]) expect(f).not.toMatch(/gpt-lane|gpt-job|GptPanel|說代碼/);
   });
-  it("文字走法四顆；每個訂閱都是按下就由筆電做（GPT＝astra、Codex＝sol）", () => {
-    const btns = read("TextRouteButtons.tsx");
-    for (const l of ['label: "API"', 'label: "Claude 訂閱"', 'label: "Codex 訂閱"', 'label: "GPT 訂閱"']) expect(btns).toContain(l);
-    expect(staff).toContain('gpt: DEFAULT_SUB_CODEX_MODEL }');
+  it("文字走法四顆；每個訂閱都是按下就由筆電做，模型寫死（Claude＝Opus、Codex／GPT＝sol）", () => {
+    const src = read("TextRouteButtons.tsx");
+    for (const l of ['api: "API"', 'claude: "Claude 訂閱"', 'codex: "Codex 訂閱"', 'gpt: "GPT 訂閱"']) expect(src).toContain(l);
+    expect(btns.SUB_ROUTES).toMatchObject({ claude: { chain: "claude+api", model: "sub-claude-opus" },
+      codex: { chain: "codex+api", model: "sub-codex-sol" }, gpt: { chain: "codex", model: "sub-codex-sol" } });
+    expect(staff).toContain("chain: r.chain, ...(r.chain === \"claude+api\" ? { claudeModel: r.model } : { codexModel: r.model })");
     expect(staff).toContain('const sub = route !== "api";');
     expect(ai).not.toContain("TextChainButtons"); // the design door may not reach the subscription APIs
+  });
+  it("文案模型／設計模型兩列只在「API」出現；Claude／Codex 訂閱只寫一行改走 API 的模型；GPT 訂閱什麼都不寫（操作者 2026-12-04）", () => {
+    expect(ai).toContain('{route === "api" ? <>');
+    expect(ai).toContain(': route !== "gpt" && (');
+    expect(ai).toContain("不行時改走 API：文案 {modelLabelOf(copyModel)}");
+  });
+  it("按鈕下那行字＝真正送出的模型（四種走法實際渲染）", () => {
+    const note = (route: "api" | "claude" | "codex" | "gpt") =>
+      renderToStaticMarkup(createElement(btns.TextRouteButtons, { route, onChange: () => {}, disabled: false })).match(/data-testid="banner-text-route-note">([^<]*)</)?.[1];
+    expect(note("api")).toBe("付費 API，按下面兩列的模型計價");
+    expect(note("claude")).toBe("寫字模型固定：Claude Opus（你的 Claude 方案，筆電，0 元）；不行才改走 API");
+    expect(note("codex")).toBe("寫字模型固定：GPT-6.1 sol（你的 ChatGPT 方案，筆電，0 元）；不行才改走 API");
+    expect(note("gpt")).toBe("寫字模型固定：GPT-6.1 sol（你的 ChatGPT 方案，筆電，0 元）；不會改走 API");
   });
 });
 

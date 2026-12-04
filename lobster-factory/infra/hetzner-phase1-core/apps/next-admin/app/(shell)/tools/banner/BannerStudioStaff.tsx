@@ -5,11 +5,10 @@
 // file, so its import closure names neither route and the model is never listed (step-8 card §2 S1).
 import { useEffect, useMemo, useState } from "react";
 import BannerStudio from "./BannerStudio";
-import type { BannerStaffApi } from "./banner-state";
+import type { BannerStaffApi, BannerTextRoute } from "./banner-state";
 import { roleHeader } from "@/lib/ops-role";
 import { fetchAwaitingCodex } from "@/lib/studio/codex-wait";
-import { TextRouteButtons } from "./TextRouteButtons";
-import { DEFAULT_SUB_CLAUDE_MODEL, DEFAULT_SUB_CODEX_MODEL } from "@/lib/ai/text-model-options";
+import { SUB_ROUTES, TextRouteButtons } from "./TextRouteButtons";
 
 import type { PickOrg } from "../../ops/clients/nav-orgs";
 import { OrgPicker } from "../../ops/clients/OrgPicker";
@@ -37,10 +36,12 @@ function SaveOrgPicker({ selected, onPick }: { selected: string | null; onPick(o
   );
 }
 
-// GPT 訂閱 and Codex 訂閱 both run on the laptop worker's Codex (her ChatGPT plan), on different models; a page cannot
-// call ChatGPT itself. The route ends every chain on the API (it says why a subscription was skipped).
-const CHAIN = { claude: "claude+api", codex: "codex+api", gpt: "codex" } as const; // GPT 訂閱: never the API
-const CODEX_MODEL = { claude: DEFAULT_SUB_CODEX_MODEL, codex: DEFAULT_SUB_CODEX_MODEL, gpt: DEFAULT_SUB_CODEX_MODEL } as const; // operator 2026-11-30: GPT 訂閱 writes on sol
+// A page cannot call ChatGPT itself: every subscription is a laptop job; chain and model per route come from SUB_ROUTES.
+// A "+api" chain ends on the API (the route says why the subscription was skipped). The model the note shows is the one sent.
+const subBody = (route: Exclude<BannerTextRoute, "api">) => {
+  const r = SUB_ROUTES[route];
+  return { chain: r.chain, ...(r.chain === "claude+api" ? { claudeModel: r.model } : { codexModel: r.model }) };
+};
 const staffCalls: Omit<BannerStaffApi, "subscriptionOwner" | "routeControl"> = {
   scriptForge: async (task, fields, model, route = "api") => {
     const sub = route !== "api";
@@ -48,7 +49,7 @@ const staffCalls: Omit<BannerStaffApi, "subscriptionOwner" | "routeControl"> = {
       method: "POST",
       headers: { "Content-Type": "application/json", ...roleHeader("operator") },
       body: JSON.stringify({ module: "banner", task, fields, model,
-        ...(sub ? { chain: CHAIN[route], claudeModel: DEFAULT_SUB_CLAUDE_MODEL, codexModel: CODEX_MODEL[route] } : {}) }),
+        ...(sub ? subBody(route) : {}) }),
     };
     if (!sub) return fetch("/api/tools/script-forge", init);
     // a subscription chain is a laptop job (202 + poll) whose result is {ok, text}: handed back as the text body the API

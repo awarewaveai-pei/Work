@@ -161,13 +161,18 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
   const [designModel, setDesignModel] = useState<BannerAiModel>(DEFAULT_DESIGN_MODEL);
   // C10: the AI button whose answer did not parse and is being asked once more
   const [aiRetrying, setAiRetrying] = useState<"copy" | "design" | null>(null);
+  const modelLabelOf = (m: BannerAiModel) => BANNER_AI_MODELS.find((mo) => mo.value === m)?.label ?? m;
+  const callPrice = (m: BannerAiModel, task: "copy" | "design") => {
+    const ntd = bannerCallNtd(m, task, task === "design" ? selectedSizes(s).length : 1);
+    return money.calls(ntdLabel(ntd), [ntd]);
+  };
   const modelRow = (label: string, value: BannerAiModel, onPick: (v: BannerAiModel) => void, task: "copy" | "design") => (
     <div style={{ display: "flex", gap: 4, flexWrap: "wrap", alignItems: "center" }} data-testid={`banner-model-${task}`}>
       <span style={{ fontSize: 12, minWidth: 56 }}>{label}</span>
       {BANNER_AI_MODELS.map((mo) => (
         <button key={mo.value} type="button" className={value === mo.value ? "btn btn-primary" : "btn btn-ghost"}
           style={{ fontSize: 11, padding: "2px 7px", lineHeight: 1.3 }} onClick={() => onPick(mo.value)} data-testid={`banner-model-${task}-${mo.value}`}>
-          {mo.label}<span style={{ opacity: 0.75, marginLeft: 4 }}>{money.calls(ntdLabel(bannerCallNtd(mo.value, task, task === "design" ? selectedSizes(s).length : 1)), [bannerCallNtd(mo.value, task, task === "design" ? selectedSizes(s).length : 1)])}</span>
+          {mo.label}<span style={{ opacity: 0.75, marginLeft: 4 }}>{callPrice(mo.value, task)}</span>
         </button>
       ))}
     </div>
@@ -222,9 +227,16 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
           </div>
         </div>
         {staff.subscriptionOwner && staff.routeControl(route, setRoute, s.designing || s.copyGenerating)}
-        {route !== "api" && <span className="form-hint" style={{ margin: 0 }} data-testid="banner-ai-api-fallback">{route === "gpt" ? "下面兩列只在選「API」時使用。" : "下面兩列＝訂閱不能用時才改走的 API 模型。"}</span>}
-        {modelRow("文案模型", copyModel, setCopyModel, "copy")}
-        {modelRow("設計模型", designModel, setDesignModel, "design")}
+        {/* operator 2026-12-04: a subscription writes on a fixed model, so the two pickers show only on 「API」; under
+            Claude/Codex 訂閱 they are just the API fallback, named in one line (changed on 「API」) */}
+        {route === "api" ? <>
+          {modelRow("文案模型", copyModel, setCopyModel, "copy")}
+          {modelRow("設計模型", designModel, setDesignModel, "design")}
+        </> : route !== "gpt" && (
+          <span className="form-hint" style={{ margin: 0, fontSize: 11 }} data-testid="banner-ai-api-fallback">
+            不行時改走 API：文案 {modelLabelOf(copyModel)} {callPrice(copyModel, "copy")}、設計 {modelLabelOf(designModel)} {callPrice(designModel, "design")}（在「API」換）
+          </span>
+        )}
         {/* one column, one width (operator 2026-11-30: 三個鍵要一樣寬); what a button costs is the small note under it */}
         <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <button title={needBrief ?? why("video.script")} className="btn btn-primary" style={FULL} disabled={(s.copyGenerating || s.designing || !s.copyBrief.trim()) || !canUse("video.script")}
