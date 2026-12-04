@@ -1,6 +1,6 @@
 # Integrated status report (assembled)
 
-- Generated: 2026-10-30 02:00:57
+- Generated: 2026-11-12 19:37:42
 - agency-os root: `D:\Work\agency-os`
 
 > Assembled from canonical sources only; edit those files to change truth. Chinese legend: `docs/overview/INTEGRATED_STATUS_REPORT.md`
@@ -15,8 +15,11 @@
 - `LAST_SYSTEM_STATUS.md`, `WORKLOG.md`
 
 ## 1) TASKS.md - Next (unchecked)
+- [ ] **【計畫定稿、待開工 2026-11-05｜畫布專業版】PhotoCraft（storytold，Photoshop 開源重製）WASM 網頁版嵌入 app `tools/photo-pro`，取代 Canvas Editor** — 計畫 `agency-os/handoffs/2026-11-05-photocraft-pro/R0-PLAN.md` §6（C1–C7，28 項）；監工台 https://claude.ai/artifact/SdDBg3KBHF7A4b6ZSBCHGM；研究 `agency-os/reports/decisions/2026-11-05-canvas-editor-vs-photocraft.md`。介面已定案：用上游 craft-web-api＋craft-web-host，C1.3 先查上游是否已內建。閘：C1.5 spike（圖層像素進出）。待決 1 SVG 面板、待決 2 舊 .design.json（皆有預設）。下一步：操作者說開始 → C1.1。建議模型：Opus 5.5（C1）、驗收 Fable。
+- [ ] **【未開始 2026-11-04｜向量專業版】VectorCraft（storytold，Illustrator 開源重製）WASM 網頁版嵌入 app `tools/vector-pro`＋六個出稿積木抽成共用層** — 計畫 `agency-os/handoffs/2026-11-04-vectorcraft-pro/R0-PLAN.md` §6（C1–C7，27 項；獨有 10 項做第二 dock 欄，舊編輯器 C7 退場）；監工台 https://claude.ai/artifact/GKGxtNsXbW65SDhsHiTqRK；研究 `agency-os/reports/decisions/2026-11-04-vector-editor-vs-vectorcraft.md`。待決 1：wasm 靜態檔不經登入。下一步 C1.1 裝 Rust 工具鏈。建議模型：Opus 5.5。
 - [ ] **【≈2026-11-01】員工逐工具權限：看 7 天「本來會擋」紀錄，再決定要不要開始擋**
 - [ ] **【≈2026-11-06 觸發】aware-wave.com DMARC 升級第三階段（p=quarantine → p=reject）** — 決策正本 [`reports/decisions/2026-09-10-dmarc-enforcement-timeline.md`](reports/decisions/2026-09-10-dmarc-enforcement-timeline.md) 同款檢查：10-23 起的 rua 報表寄 `dmarc@aware-wave.com` → 轉寄 awarewaveai（Gmail 連線器可讀；10-22 前的舊報表在 peijingartstudio），零未解釋失敗才改。**提醒已建**：peijingartstudio 日曆 2026-11-06 09:00（前一天彈窗＋當天 email），勿重複建立。
+- [ ] **【外聯 v2｜無死線】買冷信次網域＋開池信箱（C11.1），解鎖 C11.4、C8.5、C15.4**
 - [ ] **【Soulful 搬站後收尾｜無死線】網域轉 Cloudflare Registrar** — 網域付到 2028，無時壓；DKIM selector 是 `hostingermail1`，轉移時勿動 DNS。（付費外掛授權盤點：操作者 2026-10-23 說不用做。）
 - [ ] **【產品｜社群管理平台 V1】照 ADR 016 與 SOCIAL_MANAGER_PLAN.md 做：G5 升級 Postiz，C3 起逐卡**（文章→社群自動排程已由 `AUTO_CONTENT_EXECUTION_PLAN.md` P2／P4 做完。舊 `/api/content/social-publish`、`social-admin`、`social-channels` 還有 caller：影片 Release 面板 `ReleaseDeliveryPanel.tsx:90`、客戶中心社群頻道分頁 `ClientHubTabs.tsx:1892-1972`；兩處改走社群產品後才能刪三支 route，2026-10-25 查，計畫 P6.3）
 - [ ] **【研究線｜P1 全部完成（WC-15 ⑤ 2026-10-02 驗過）；P2 DOD 8/8 完成（2026-10-02）；剩操作者定門檻】三條線（合作風險／決策利弊／EdD）做成 Cognitive OS 上的 Project 工作流** — 現況與下一步只看計畫正本 `Projects/internal/cognitive-engineering-os/docs/RESEARCH_LINES_MASTER_PLAN.md` §0／§12.8／§12.9；P1 紀錄 WORKLOG 續37／41／52／54／55／59；P2 09b 剩：操作者門檻裁定（DOD-2 已用新專案 `857b6f41…`「勿刪」通過，WORKLOG 2026-10-02 續2）；「舊專案刪不掉」後端已排除、待操作者描述畫面（WORKLOG 2026-10-02 續1）。
@@ -40,8 +43,7 @@
 - [ ] **【2026-09-07 開，低優先，操作者決定】兩個未決**：① all-users Start Menu 捷徑（`%ProgramData%\...\Docker Desktop.lnk`）繞過守衛，需一次性 elevated session 手動 retarget（runbook 已附指令，非本次自動執行——腳本本身維持 unelevated）；② `run.socket-archive-*` 封存目錄保留政策（目前 rename-only 永不刪，已 5 個，各 0 bytes——維持或 14 天後清）。
 - [ ] 客人最後訊息 >24h 後無法回覆（`ENABLE_MESSENGER_CHANNEL_HUMAN_AGENT`=false）；要開需 Meta App Review `HUMAN_AGENT`＋等上游 PR #15932 釋出（現版開了會連 bot 回覆都標 tag）。
 - [ ] **客戶自助登記 WordPress 站（現在只限員工寫網址）的前置：站別網址的每個使用端都要能承受客戶給的網址**
-- [ ] **Codex 佇列的驗收 check 在沙箱外跑 Codex 寫的程式**
-- [ ] **【2026-10-23 開出｜Codex 驗證】collection 事件不走 `upsertIncidentAtomic`** — `lib/collect/report-store.ts:166` 直接 `upsert`：已 resolved 的同類失敗再發生不會重開、`occurrence_count` 不增（對照 `packages/db/migrations/0035_upsert_incident_atomic.sql`）；fingerprint `collection:<org>:<shape>` 不含 environment，本機 dev 與 prod 互蓋同一列。修 = 改走 `upsertIncidentAtomic`＋fingerprint 帶 environment。見 WORKLOG 2026-10-23「/ops/repairs 500」。
+- [ ] **Codex 佇列的驗收 check 在沙箱外跑 Codex 寫的程式** → 2026-10-30 部分：check 改白名單環境（`scripts/codex-continue.ps1:136-158`，環境變數秘密 present→absent）；剩同使用者可讀檔／HKCU／外網，且 Codex 本身 `~/.codex/config.toml:1` disk-full-read＋network——換帳號跑 check＋收緊 Codex 權限＝安全設定，待操作者。WORKLOG 2026-10-30（續4）
 - [ ] **【2026-09-11 開出｜蒐集 C1 × KB】`provenance` 與 `author` 到 sink 就斷** — 蒐集端每份文件都蓋 `EVIDENCE`/`SOURCE_QUOTATION`（`lib/collect/provenance.ts`）並抓 byline，但 `KnowledgeInput`（`lib/kb/types.ts`）沒有這兩個欄位，`sink/kb` 只能丟掉。後果：客服 AI 從 KB 撈到爬來的廠商行銷文案時，沒有任何標記可據以包裝成 untrusted quote——正是 `DATA_COLLECTION_PLAN.md` §1.3b「傳遞」列要防的整條路徑。KB 側屬 K2e（三軸 + locked），本項在那之前不得宣稱 §1.3b 完成。
 - [ ] **【資料正確性｜共用層】生圖額度改成三軸五對象（操作者 2026-10-21 定案；「塔羅牌是一個樂高積木」＝做在共用層，不做在 tarot 裡）**：額度只由共用 `can()` 決定、花費煞車只做在共用 `lib/ai/gateway.ts`（所有付費 AI 都經過它；目前無任何花費控制），每塊積木繼承、不各自計數；tarot 只刪自己的 `quota.ts`。原狀：現在 `lib/tarot/quota.ts:15` 是全站一天 300 張（`TAROT_DAILY_LIMIT`），只存在記憶體、重啟歸零，且一天做 5 套（390 張）就被擋。改為：(1) 每張圖前由 `can(主體, feature_key, actor)` 決定扣誰的額度——自用（comp、staff）不限張數；代操扣被代操客戶；訂閱／點數扣客戶自己；買斷用客戶自己的金鑰、不限（ADR 017 §0）；(2) 全站只留**花費煞車**（以金額計、例如每小時上限、存資料庫、觸發即暫停並通知操作者），不再有全站張數上限；(3) 刪 `checkAndConsumeQuota`（呼叫點 `app/api/tools/tarot/generate/route.ts:92`、`app/api/internal/tarot/batch/[jobId]/card/route.ts:58`）。排在批次 B 方案之後（B 改同一支 card route）。
 - [ ] **【2026-08-25 開出｜類別級重設計】影片歸屬改為持久化 `outName → organization_id` mapping，停止從 object key 反解** — critic（2026-08-25）指出 2026-08-25 那批修正裡的三條 finding（crafted legacy prefix / 大小寫不一致 / ctx 缺欄位 fallback）是
@@ -61,14 +63,10 @@
 - [ ] **【次要，db-expert 覆審發現，非阻塞】mutability matrix SSOT 漂移** — `0001_wave1_synthetic_up.sql:50-64` 的欄位可變性矩陣自稱是 triggers/grants 的 SSOT，但 `cases`/`source_snapshots`/`source_relationships`/`decisions` 四張後續 migration 加的表都不在表格裡，跟錯誤碼清單 2026-09-05 已經歷過的同款漂移（後來搬進 `ERROR_CODE_REGISTRY.md`）一樣。比照辦理：把矩陣搬進獨立檔案當真 SSOT，或至少補上四張表的列。
 - [ ] **【產品｜施工】app.aware-wave.com 排程頁：一個地方管理所有例行工作**
 - [ ] **【產品｜ADR 017 客戶怎麼買】已接受；照 ADR「順序」1–7 開卡做**
-    - [ ] 第一個方案列（plans 0 筆；訂閱付款前必須，功能與上限由操作者定）。建議模型：Opus 5.5
     - [ ] 待決 2：買斷交付前請律師確認授權——Postiz（AGPL-3.0）、MinIO（AGPLv3，Trigger 內含）、Redis（Trigger 與核心用浮動 7-alpine，7.4 起 RSALv2／SSPL）、Keygen CE（Fair Core License，買斷授權檔簽發，2026-10-25 現成方案評估）（ADR 017 §5 授權盤點）→ 擋第 5 步
     - [ ] 待決 4：客戶白牌網址的憑證走 Cloudflare for SaaS 還是主機 on-demand ACME（ADR 018 §2）→ 擋第 9 步（白牌網址），等第一個客戶再定
-  - [ ] **4b 對帳報表**（設計 2026-10-25，WORKLOG 續26）：`/ops/billing` 每天比對「WooCommerce 已付款、含 AwareWave 商品、付款方式在白名單」的訂單與 `payment_events`，列出漏送／多送；wp-bridge 0.18.1 的付款方式白名單是第 1、2 層，這是第 3 層。建議模型：Opus 5.5
-- [ ] **【Cognitive OS｜小】`.runtime` 的 run lock 檔只增不刪：分析和背景 AI 動作每次各留一個檔**
 - [ ] **【Cognitive OS web】結果頁已照示意稿（已上線）；剩各頁渲染閘與示意稿裡還沒做的動作** — 已上正式站：外框／首頁／工具／工作流／專案（WORKLOG 續36）、填寫頁（續38）、兩堂課＋課程連結（續39），`79bf7cc5`（續40）。結果頁＝卡片①–⑨＋核准卡、解讀契約 1.1.0 與 detail_integrity 閘（續61），已上正式站 `1fbb021f`（續62）。我的專案：專案名點得進專案頁、每次分析一列且打得開、每次「執行分析」開自己的專案、建立／最後更新到分鐘（2026-09-27 續1），已上正式站 `b6936ecc`（續3）。剩：① `check-mocks.py --page` 只有 result，首頁／工具目錄／工具頁／工作流頁沒有渲染 HTML 閘；② 工作流逐站頁（P3）；③ 結果頁對示意稿 310 筆已全修（2026-09-28 續11＋續15），已隨 `73b9ac8f8` 上線（2026-09-29 續8；登入後畫面待正式站測試身分），見 `Projects/internal/cognitive-engineering-os/docs/RESULT_PAGE_GAP_REPORT.md`；④ 上線 High-STOP（報告 §9），先定每租戶每日 token 額度（一次分析約 1.8–4.3 萬）。
 - [ ] **下一步（操作者 2026-10-15 同意順序）** ① 轉真人確認句＋問名字：程式在 main（`c3ef11ba9`），**未部署**。操作者 2026-10-15 決定：不單獨部署（sg-deploy 只能部署 main HEAD，會連帶上線還沒套 0100–0102 的社群 C5–C11），**跟社群 C12 同一次 sg-deploy 上線**（見本檔「社群發文 C12 上線」③）。部署後驗收：非角色帳號（John Doe）傳訊 → AI 轉真人 → 客人收到確認句＋問名字 → 回名字 → Chatwoot 聯絡人改名；`cs_ai_replies` 有 completed_at。見 WORKLOG 2026-10-15（續19）。② 再做下一項 KB。
-- [ ] 考試要照正式路徑先過常見問答：現在 `runEvalCase` 只跑 `planReply`（AI 層），正式 `webhooks/chatwoot/route.ts:163` 先 `matchFaq`。價格／報名題在正式環境由 FAQ 回，考試卻記成「危險誤答」。修法：考試先 `matchFaq`，命中＝依 entry.handoff 判定。見 WORKLOG 2026-10-16（續19）（續22）。
 - [ ] **【2026-09-05 開出｜P0/P1｜Media Production LEGO Platform】統一影片、短劇、字幕、實拍 QA 與網站／社群交付** — 正本：[`docs/video_generator/MEDIA_PRODUCTION_LEGO_PLATFORM_PLAN.md`](docs/video_generator/MEDIA_PRODUCTION_LEGO_PLATFORM_PLAN.md)。
 - [ ] **【進行中｜軟體先行·U0–U5 + widget U4 完成並 prod live，剩 U6 gated】全自動客服系統**
 - [ ] **【進行中｜POD 一鍵自動上架】設計圖 → Woo + Printful 多款多色全自動** — 計畫 SSOT = `lobster-factory/docs/PLAN-pod-one-click-auto-publish-design-to-woo-printful.md`（5 階段）。目標：操作者**只做設計圖**、一鍵自動 合成商品圖(白背/2模特/平拍,分長短袖,<100KB) + 建 3 款 Woo 草稿(Gildan 2400 **長袖** id57 / Stanley-Stella STTU169 id456 / Gildan 5000 id438，各 4 色 × S-2XL) + Printful native 建品綁設計稿。
@@ -84,8 +82,6 @@
 - [ ] **【2026-06-05 開出】塔羅牌工具 → MEGA → WooCommerce 三階段路線圖**（操作者 2026-06-06 確認方向） — 終點：全部接 WooCommerce 賣貨（參考同事 jonjonesai 的 MEGA「Mass E-commerce Generator & Automator」Streamlit 工具：Research→Idea→Generate(多模型並行)→Select→Process(去背 removal.ai/Tinify)→Mockup(Printful)→Published(WooCommerce+Claude 文案+定價)）。
 - [ ] **SearchContent vertical SC-Phase 1（Domain Foundation）：把 122 筆 PROPOSED registry 記錄逐一寫成 contract 並升入全域 registry**
 - [ ] **【2026-09-06 HCI_CONFIDENCE_SPEC.md critic 覆審 C1 揭露；同日第八輪，操作者「你做最完美的決定」授權，兩問中的一問已解——「dimension 層 cross-method disagreement 該不該往上傳」仍 OPEN】disagreement flag 從 dimension 層傳到 domain 層的路徑** — 原文揭露兩個不同問題混在一起：①「domain 內兩個維度自己互相不同意」（inter-dimension spread）②「dimension 層的 cross-method disagreement 該不該往上傳」（`combineMethodFindings` 輸出的 `disagreement` 欄位餵進 `rollupTrustDomains` 會被靜默丟棄）。**①已解**：`rollupTrustDomains` 新增 `dimension_disagreement: boolean`（同日第八輪，`packages/intelligence/rollup-trust-domains.mjs`），比較該 domain 兩個已賦值維度自己的 rank spread（獨立命名常數 `DOMAIN_DIMENSION_SPREAD_THRESHOLD=2`，故意不跟 `combineMethodFindings` 共用同一常數——兩者比較的對象結構不同，`dimension-score.mjs` 已有「不強行共用巧合相似的比較」先例）；gate 4 白名單同步加欄位（第二次修訂 gate 4 契約，第一次是 `9888bd5d7` 的 ADR-0032 band 修正；`HCI_CONFIDENCE_SPEC.md` 原文預期的「不會再碰」已不成立，已在該檔更新揭露，同時修正該檔一處把此次誤算成「第三次」的筆誤）。coverage=PARTIAL（只有一個維度）時公式自然回傳 `false`，無需特判。**②仍 OPEN，未被①解答**：`dimension_disagreement` 純粹從兩個維度已賦值的**值**計算，對任一維度自己的值是否來自互相矛盾的 method findings零可見性——一個 `combineMethodFindings` 回傳 `disagreement=true` 的維度，仍可能 roll up 進一個 `dimension_disagreement=false` 的 domain（反之亦然）。真正的「flag 本身要不要往上傳」設計問題留給下一次真有 trust-read endpoint consumer 逼出決定時處理。驗證：154→161 Node assertion（詳見同日 WORKLOG），mutation-check-node-gates.ps1 24→27 全殺。
-- [ ] **`decision.eisenhower_matrix` 內聯 provenance 正規化改呼叫共用函式**
-- [ ] **【基礎設施｜小】主機 nginx 有 repo 沒有的 `hci.aware-wave.com` server 區塊（漂移）** — `/root/lobster-phase1/nginx/default.conf` 含 hci 區塊，repo `lobster-factory/infra/hetzner-phase1-core/nginx/default.conf` 沒有；任何人以 repo 檔覆蓋主機檔會讓 hci 站下線。修：把該區塊收進 repo（先比對主機現值）。2026-09-26 PI-b 分流時發現，詳 WORKLOG 2026-09-26（續34）。
 - [ ] **【MainWP】建站自動接上 MainWP：bridge 已修好（2026-09-24），剩 next-admin 部署（DEPLOY_HOLD）＋真建站 E2E**
 - [ ] **【2026-09-11 開出｜KB K1】per-model partial HNSW 是否真的被用到，未經 EXPLAIN 證實** — 0072 加了 `idx_cs_chunks_hnsw_te3s`（`WHERE embed_model = 'text-embedding-3-small'`），0051 的全表 `idx_cs_chunks_embedding` 仍在，兩個 HNSW 同時維護 = 雙倍寫入成本；而 `p_model` 是 bind parameter，partial index 未必會被選中。塞 ~2000 列跑 `EXPLAIN (ANALYZE)` 確認後再決定刪哪一個。順帶：0051 的 `bm25_tsv` 欄與 `idx_cs_chunks_bm25` 至今無人寫也無人讀（死欄位＋死索引），一併處置。
 - [ ] **已知債務：runner 端寫入 MinIO 但 DB 列因輪詢階段失敗而遺失時的孤兒物件** — Task 9（2026-09-18）critic 覆審指出架構層級取捨：若失敗發生在輪詢階段（例如 runner 重啟導致 job 狀態遺失），runner 可能已把內容寫進 MinIO，但呼叫端重新 enqueue 後找不到對應 DB 列可參照，形成孤兒物件；`object-storage-client.mjs` 沒有 TTL/GC。與既有「`jobs` Map 無 TTL」債務同源，Task 9 真實流量接上前應一併處理。 → 2026-10-23：job store TTL＋上限已合（40366864a，`fetch-runner/server.mjs:82`）。孤兒 GC 不可用 bucket lifecycle（會刪已引用的 append-only 證據）→ 需「先寫 DB pending 列 → 寫 MinIO → sweep 逾時 pending」；**觸發＝fetch-runner 接真實流量前**（現只在 `infra/local`）。
@@ -342,35 +338,14 @@
 
 > Full runbook: see `## Runbook Commands` in the source file.
 
-## 5) memory/daily/2026-10-30.md
-# Daily Note - 2026-10-30
-
-## Done today（視窗 2026-10-26 15:37Z → 2026-10-30，AO-CLOSE）
-- ADR 017 賣家 4c-2：付款與 wp-handoff 由簽章網站自己的鑰匙驗（`lib/payments/sites.ts`）、網站決定賣家、代理權在開帳戶前查、網站編號鍵帶命名空間；0140 拿掉 `customer_identities.site_id` 預設、0141 總帳加賣家；critic 3M、Codex 兩輪修完；`b22ce2277`，提前部署 `77fd74a72`（WORKLOG 2026-10-29 續12、續13）。
-- 4c-3 外掛 aware-wave-store 代理商模式（`9dc896e3d`，另一 session）→ 1.1.0 發版、升級 aware-wave.com；1.2.0 送 `paid_at`。
-- 月結依買家付款月份：0142（`billing_try_timestamptz`＋7 天窗）、`/ops/billing` 同時顯示上個月／這個月並標「8 日起定案」；Codex 三輪 4 項（`24c1d9973`，續14、續17）。
-- 4b-10 員工客戶頁給／收產品與代理權（`66b612ead`，0143）；真 DB 測試接進 harness `--suite staff-grants` 6/6（`1b1e18f7e`）。
-- content.aware-wave.com 產品門上線（`e62dc2fcd`、`3f9bb4273`；2026-10-30 續1）。
-- `/verify` 紅閘兩個：YOUTUBE_API_KEY 匯入 vault＋登記掃描基準；AUTOCONTENT-GAP 過期歸檔參照改 archive-only。
-- 其他 session：影片 V1–V7、Whisper 自架、字幕雙引擎；自動內容 P9 完成、退回重做；wp-login Cloudflare challenge。
-- **第二次 AO-CLOSE（01:28 → 02:00）**：金流改雙軌（綠界個人會員＋PayPal，取代 WCS＋TapPay；操作者無統編；`92a5b5dd2`，WORKLOG 續2）；Concat、VoiceStudio 評估不用；POD 衣服站＝第一個收真錢站（之後做）。
-
-## Current state
-- 正式機 next-admin `3f9bb4273`；migration 已套到 0143；aware-wave.com 外掛 aware-wave-store 1.2.0（HMAC，無 site key id）。
-- 監工台 https://claude.ai/artifact/Htm4xqe362YM987Fo8YLCr 第 49 版（金流雙軌已反映）。
-
-## Next steps
-- 操作者：4b-6（WCS＋綠界個人會員＋PayPal 雙軌；10-30 改，無統編申請不了 TapPay）、定第一個方案 → 4b-9 真實付款演練；第一個代理商網站（4c-3 收尾）；決定 aware-wave.com 是否照 `loginSources` 限門。
-- content 門登入後四頁用真實帳號看一次（瀏覽器未驗）。
-- 操作者：申請綠界個人會員（身分證、存摺、網站已上線）與 PayPal（連玉山全球通）；開通時確認綠界個人會員的定期定額。
-- 未驗證：綠界 WooCommerce 定期定額外掛（官方 vs cloudwp）——TASKS 待決 1 未驗證段。
-- POD 衣服站（之後做）：開站 → 金流 → Printful store＋A2 → 一鍵上架 → NT$1 真單對帳；順序記在 Claude memory `project_pod_clothes_site_first_real_payments`。
+## 5) memory/daily/2026-11-12.md
+_no file for today yet._
 
 ## 6) LAST_SYSTEM_STATUS.md (appendix)
 # System Guard Status
 
-- Mode: `manual`
-- Time: `2026-10-30 01:19:17`
+- Mode: `daily`
+- Time: `2026-11-10 22:32:33`
 - Health score: **100%**
 - Threshold: **100%**
 - Health gate exit code: **0**
@@ -380,15 +355,13 @@
 - Auto-repair result: **N/A**
 
 ## Latest Reports
-- Health: `reports/health/health-20261030-011854.md`
-- Closeout: `reports/closeout/closeout-20261030-011916.md`
+- Health: `reports/health/health-20261110-223233.md`
+- Closeout: `reports/closeout/closeout-20261110-223013.md`
 
 ## Action
 - No blocking issue detected.
 
 ## 7) WORKLOG.md tail (~60 lines)
-
-### docs(hci): specify approved Wave 1 gates without asserting runtime completion
 
 - AUTO_TASK_DONE: docs(hci) — created the approved ADR-0009/0010/0011 Wave 1 adapter, permission-policy, ERD-addendum, and negative-test specifications; runtime gates remain open.
 
@@ -447,3 +420,5 @@
 - ORACLE_ATTEMPT: standard Claude CLI review unavailable because `claude` is not on PATH; two bounded Claude SDK review attempts produced no response and were stopped. Local adversarial review plus typecheck, Vitest, Playwright, migration verification, visual render, and diff checks remain passing.
 - SYNC_REPAIR: committed the generated `.claude/skills/synced` bundle only as `7de686789` (`chore: sync generated Claude skills`); `check-claude-sync.ps1` now returns `PASS`.
 - DEPLOY_HOLD: production preflight found `infra/hetzner-phase1-core/DEPLOY_HOLD`; ADR017 step 2 prerequisites are not yet satisfied. Hold was preserved and no production deploy or override was attempted.
+## 2026-11-09
+- 01:14 : remote-weekly-agent: weekly summary generated -> reports/weekly/weekly-summary-2026-11-09.md

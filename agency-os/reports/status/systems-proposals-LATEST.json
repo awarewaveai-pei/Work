@@ -1,0 +1,12 @@
+{
+    "overall":  "PASS",
+    "measured":  1,
+    "generated_utc":  "2026-12-04T05:44:29Z",
+    "source":  "ssh ubuntu@145.239.195.47:58122 -\u003e GET 127.0.0.1:3002/api/internal/systems/pending",
+    "blind_spots":  [
+
+                    ],
+    "proposals":  [
+
+                  ]
+}

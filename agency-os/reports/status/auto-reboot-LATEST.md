@@ -1,6 +1,6 @@
 # VPS auto-reboot health
 
-- Generated: 2026-10-29 16:29:41 UTC
+- Generated: 2026-12-04 06:21:34 UTC
 - **Overall: 🟢 PASS**
 - SSOT: `lobster-factory/infra/hetzner-phase1-core/auto-reboot/`
 - Runbook: `runbooks/VPS-AUTO-REBOOT-RUNBOOK.md`
@@ -10,11 +10,11 @@
 
 | VPS | Verdict | Auto-Reboot | Time | SSOT 52 | daemon | boot-notify | pending | kernel |
 |-----|---------|-------------|------|---------|--------|-------------|---------|--------|
-| ks-aw-01 (145.239.195.47) | 🟢 healthy | true | 20:00 | ✓ | active/enabled | enabled/present/present/present | no | 6.8.0-147-generic |
+| ks-aw-01 (145.239.195.47) | 🟢 healthy | true | 20:00 | ✓ | active/enabled | enabled/present/present/present | no | 6.8.0-151-generic |
 
 ## Last reboot
 
-- ks-aw-01: Wed Oct 14 20:04 still
+- ks-aw-01: Wed Nov 25 20:03 still
 
 ---
 

@@ -1,7 +1,7 @@
 {
     "overall":  "PASS",
     "measured":  1,
-    "generated_utc":  "2026-10-29T16:29:41Z",
+    "generated_utc":  "2026-12-04T06:21:34Z",
     "ks_aw_01":  {
                      "snapshot":  {
                                       "host":  "145.239.195.47",
@@ -19,8 +19,8 @@
                                       "boot_notify_telegram":  "present",
                                       "reboot_pending":  "0",
                                       "reboot_pkgs":  "",
-                                      "kernel":  "6.8.0-147-generic",
-                                      "last_reboot":  "Wed Oct 14 20:04 still"
+                                      "kernel":  "6.8.0-151-generic",
+                                      "last_reboot":  "Wed Nov 25 20:03 still"
                                   },
                      "verdict":  {
                                      "label":  "healthy",

@@ -1,7 +1,7 @@
 # CI health (GitHub Actions, branch main)
 
-- Generated: 2026-10-30 00:30:18
-- Overall: **🟢 PASS**
+- Generated: 2026-12-04 13:44:07
+- Overall: **🔴 FAIL**
 - Method: every workflow enumerated; last 20 run(s) of each inspected on `main`
 
 ## Workflows
@@ -10,24 +10,31 @@
 |----------|--------|----------------------|-------------|
 | Auto-Repair - Claude Code | skipped | - | - |
 | Auto-Repair - PR Notification | none | - | - |
+| aw-image-probe — syntax and draft workflow tests | success | - | - |
 | Backup scripts tests | success | - | - |
+| block usage refresh | success | - | - |
 | Cognitive OS eval harness | success | - | - |
 | Cognitive OS full suite | success | - | - |
+| Deploy scripts tests | success | - | - |
 | HCI-30 — Wave 1 cross-box restore drill (P0-10) | success | - | - |
 | Host liveness probe | success | - | - |
 | Lobster workflows package — validate (main) | success | - | - |
+| next-admin — door host from env (production build) | success | - | - |
+| next-admin — full test suite | success | - | - |
 | next-admin — TypeScript typecheck | success | - | - |
+| oracle-web — deploy gate | success | - | - |
 | Release Gate (main) | none | - | - |
 | SG Deploy (self-hosted runner) | success | - | - |
 | Shared asset gates (Claude + Codex) | success | - | - |
 | Tenant staging SSOT | none | - | - |
 | Trigger infra config guard | success | - | - |
-| Weekly workflows security audit | success | - | - |
+| video-workbench — deploy gate | success | - | - |
+| Weekly workflows security audit | failure | 2 | 11d |
 | ziwei — typecheck · test · build | none | - | - |
 
 ## Findings
 
-- Every workflow's latest run on main succeeded.
+- 'Weekly workflows security audit' has been failing for 2 consecutive run(s) over 11 day(s) - this gate has been off that whole time: https://github.com/awarewaveai-pei/Work/actions/runs/46397336811
 
 ## Why this check exists
 

@@ -1,14 +1,14 @@
 {
-    "overall":  "PASS",
-    "measured":  12,
-    "generated_utc":  "2026-10-29T16:30:18Z",
-    "verdictLabel":  "PASS",
+    "overall":  "FAIL",
+    "measured":  19,
+    "generated_utc":  "2026-12-04T05:44:07Z",
+    "verdictLabel":  "FAIL",
     "branch":  "main",
-    "verdict":  "healthy",
+    "verdict":  "broken",
     "runsPerWorkflow":  20,
     "probeOk":  true,
     "findings":  [
-
+                     "\u0027Weekly workflows security audit\u0027 has been failing for 2 consecutive run(s) over 11 day(s) - this gate has been off that whole time: https://github.com/awarewaveai-pei/Work/actions/runs/46397336811"
                  ],
     "workflows":  [
                       {
@@ -17,7 +17,7 @@
                           "consecutiveFailures":  0,
                           "failingSinceUtc":  "",
                           "failingDays":  0,
-                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/38059255248"
+                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/46116987806"
                       },
                       {
                           "name":  "Auto-Repair - PR Notification",
@@ -28,12 +28,28 @@
                           "url":  ""
                       },
                       {
+                          "name":  "aw-image-probe — syntax and draft workflow tests",
+                          "latest":  "success",
+                          "consecutiveFailures":  0,
+                          "failingSinceUtc":  "",
+                          "failingDays":  0,
+                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/46362133568"
+                      },
+                      {
                           "name":  "Backup scripts tests",
                           "latest":  "success",
                           "consecutiveFailures":  0,
                           "failingSinceUtc":  "",
                           "failingDays":  0,
-                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/40612405632"
+                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/47275567287"
+                      },
+                      {
+                          "name":  "block usage refresh",
+                          "latest":  "success",
+                          "consecutiveFailures":  0,
+                          "failingSinceUtc":  "",
+                          "failingDays":  0,
+                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/47275567387"
                       },
                       {
                           "name":  "Cognitive OS eval harness",
@@ -52,6 +68,14 @@
                           "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/40093798619"
                       },
                       {
+                          "name":  "Deploy scripts tests",
+                          "latest":  "success",
+                          "consecutiveFailures":  0,
+                          "failingSinceUtc":  "",
+                          "failingDays":  0,
+                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/47256367494"
+                      },
+                      {
                           "name":  "HCI-30 — Wave 1 cross-box restore drill (P0-10)",
                           "latest":  "success",
                           "consecutiveFailures":  0,
@@ -65,7 +89,7 @@
                           "consecutiveFailures":  0,
                           "failingSinceUtc":  "",
                           "failingDays":  0,
-                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/40903565401"
+                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/47165181176"
                       },
                       {
                           "name":  "Lobster workflows package — validate (main)",
@@ -73,7 +97,23 @@
                           "consecutiveFailures":  0,
                           "failingSinceUtc":  "",
                           "failingDays":  0,
-                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/40350218695"
+                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/47275567598"
+                      },
+                      {
+                          "name":  "next-admin — door host from env (production build)",
+                          "latest":  "success",
+                          "consecutiveFailures":  0,
+                          "failingSinceUtc":  "",
+                          "failingDays":  0,
+                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/47156578523"
+                      },
+                      {
+                          "name":  "next-admin — full test suite",
+                          "latest":  "success",
+                          "consecutiveFailures":  0,
+                          "failingSinceUtc":  "",
+                          "failingDays":  0,
+                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/47256367792"
                       },
                       {
                           "name":  "next-admin — TypeScript typecheck",
@@ -81,7 +121,15 @@
                           "consecutiveFailures":  0,
                           "failingSinceUtc":  "",
                           "failingDays":  0,
-                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/40901376568"
+                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/47275567336"
+                      },
+                      {
+                          "name":  "oracle-web — deploy gate",
+                          "latest":  "success",
+                          "consecutiveFailures":  0,
+                          "failingSinceUtc":  "",
+                          "failingDays":  0,
+                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/46232302352"
                       },
                       {
                           "name":  "Release Gate (main)",
@@ -105,7 +153,7 @@
                           "consecutiveFailures":  0,
                           "failingSinceUtc":  "",
                           "failingDays":  0,
-                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/40908772703"
+                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/47275567268"
                       },
                       {
                           "name":  "Tenant staging SSOT",
@@ -124,12 +172,20 @@
                           "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/40202570786"
                       },
                       {
-                          "name":  "Weekly workflows security audit",
+                          "name":  "video-workbench — deploy gate",
                           "latest":  "success",
                           "consecutiveFailures":  0,
                           "failingSinceUtc":  "",
                           "failingDays":  0,
-                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/40297589195"
+                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/47256367554"
+                      },
+                      {
+                          "name":  "Weekly workflows security audit",
+                          "latest":  "failure",
+                          "consecutiveFailures":  2,
+                          "failingSinceUtc":  "2026-11-23T09:23:33Z",
+                          "failingDays":  11,
+                          "url":  "https://github.com/awarewaveai-pei/Work/actions/runs/46397336811"
                       },
                       {
                           "name":  "ziwei — typecheck · test · build",
@@ -141,5 +197,5 @@
                       }
                   ],
     "schemaVersion":  1,
-    "generatedAtUtc":  "2026-10-29T16:30:18.4523358Z"
+    "generatedAtUtc":  "2026-12-04T05:44:07.1531279Z"
 }

@@ -1,8 +1,8 @@
 ﻿# staging 站三層對帳（SG 檔案 / MariaDB / Supabase wp_sites）
 
-- generated: 2026-10-29T14:55:04Z
+- generated: 2026-12-04T05:04:53Z
 - verdict: **OK**
-- staging 磁碟用量: 250.4 MB
+- staging 磁碟用量: 250.5 MB
 - 孤兒總數: 0（complete: 1）
 
 | slug | 分類 | 目錄 | 大小 | 資料庫 | wp_sites |

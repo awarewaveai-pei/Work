@@ -1,13 +1,13 @@
 ﻿{
     "overall":  "OK",
     "measured":  2,
-    "generated_utc":  "2026-10-29T14:55:12Z",
+    "generated_utc":  "2026-12-04T05:05:04Z",
     "findings":  [
                      {
                          "slug":  "e2e-verify-0704-6e2b91",
                          "class":  "complete",
                          "dir":  true,
-                         "sizeKb":  256436,
+                         "sizeKb":  256468,
                          "db":  "wp_s_6e2b917e2efc46b89cdbcb",
                          "dbPresent":  true,
                          "row":  true,
@@ -16,7 +16,7 @@
                      }
                  ],
     "orphan_total":  0,
-    "staging_disk_mb":  250.4,
+    "staging_disk_mb":  250.5,
     "counts":  {
                    "unregistered":  0,
                    "dir_only":  0,

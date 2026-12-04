@@ -1,11 +1,31 @@
 {
     "overall":  "WARN",
-    "measured":  26,
-    "generated_utc":  "2026-10-29T18:00:29Z",
+    "measured":  19,
+    "generated_utc":  "2026-12-04T06:20:31Z",
     "note":  null,
     "servers":  [
                     {
                         "name":  "claude.ai Claude Docs",
+                        "state":  "connected",
+                        "status":  "✔ Connected"
+                    },
+                    {
+                        "name":  "claude.ai Slack",
+                        "state":  "connected",
+                        "status":  "✔ Connected"
+                    },
+                    {
+                        "name":  "claude.ai Supabase",
+                        "state":  "needs_auth",
+                        "status":  "! Needs authentication"
+                    },
+                    {
+                        "name":  "claude.ai Google Drive",
+                        "state":  "connected",
+                        "status":  "✔ Connected"
+                    },
+                    {
+                        "name":  "claude.ai Notion",
                         "state":  "connected",
                         "status":  "✔ Connected"
                     },
@@ -20,64 +40,9 @@
                         "status":  "✔ Connected"
                     },
                     {
-                        "name":  "claude.ai Google Drive",
-                        "state":  "connected",
-                        "status":  "✔ Connected"
-                    },
-                    {
-                        "name":  "claude.ai Slack",
-                        "state":  "needs_auth",
-                        "status":  "! Needs authentication"
-                    },
-                    {
-                        "name":  "claude.ai Notion",
-                        "state":  "needs_auth",
-                        "status":  "! Needs authentication"
-                    },
-                    {
-                        "name":  "claude.ai monday.com",
-                        "state":  "needs_auth",
-                        "status":  "! Needs authentication"
-                    },
-                    {
-                        "name":  "claude.ai Linear",
-                        "state":  "needs_auth",
-                        "status":  "! Needs authentication"
-                    },
-                    {
-                        "name":  "claude.ai Intercom",
-                        "state":  "needs_auth",
-                        "status":  "! Needs authentication"
-                    },
-                    {
-                        "name":  "claude.ai HubSpot",
-                        "state":  "needs_auth",
-                        "status":  "! Needs authentication"
-                    },
-                    {
-                        "name":  "claude.ai Figma",
-                        "state":  "needs_auth",
-                        "status":  "! Needs authentication"
-                    },
-                    {
-                        "name":  "claude.ai Canva",
-                        "state":  "needs_auth",
-                        "status":  "! Needs authentication"
-                    },
-                    {
-                        "name":  "claude.ai Box",
-                        "state":  "needs_auth",
-                        "status":  "! Needs authentication"
-                    },
-                    {
-                        "name":  "claude.ai Atlassian",
-                        "state":  "needs_auth",
-                        "status":  "! Needs authentication"
-                    },
-                    {
-                        "name":  "claude.ai Asana",
-                        "state":  "needs_auth",
-                        "status":  "! Needs authentication"
+                        "name":  "editkin",
+                        "state":  "failed",
+                        "status":  "✘ Failed to connect — CONNECTION_CLOSED: Connection closed"
                     },
                     {
                         "name":  "cloudflare",
@@ -137,16 +102,7 @@
                 ],
     "source":  "claude mcp list",
     "not_connected":  [
-                          "claude.ai Slack=needs_auth",
-                          "claude.ai Notion=needs_auth",
-                          "claude.ai monday.com=needs_auth",
-                          "claude.ai Linear=needs_auth",
-                          "claude.ai Intercom=needs_auth",
-                          "claude.ai HubSpot=needs_auth",
-                          "claude.ai Figma=needs_auth",
-                          "claude.ai Canva=needs_auth",
-                          "claude.ai Box=needs_auth",
-                          "claude.ai Atlassian=needs_auth",
-                          "claude.ai Asana=needs_auth"
+                          "claude.ai Supabase=needs_auth",
+                          "editkin=failed"
                       ]
 }

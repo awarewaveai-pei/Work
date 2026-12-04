@@ -1,6 +1,6 @@
 ﻿# Cloudflare security check
 
-- Generated: 2026-10-30 02:00:15
+- Generated: 2026-12-04 14:20:17
 - Zone: f21b1919632fee2221647908a94fdcac (aware-wave.com)
 - **Overall: PASS**
 
@@ -13,6 +13,7 @@
 | xmlrpc.php block rule | present |
 | Scanner flood rate-limit rule | enabled/block |
 | WP admin rate-limit carve-outs | present |
+| Product doors not excluded from rate limit | none |
 | Released-address access rules | clean |
 | Origin lockdown (ks-aw-01 nginx guard) | active |
 | Direct-origin probe aware-wave (expect 403) | 403 |
