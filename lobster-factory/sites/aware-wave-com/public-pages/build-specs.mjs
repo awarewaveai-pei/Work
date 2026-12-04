@@ -239,7 +239,7 @@ function trial(c) {
   ];
 }
 
-// /start/ (新手開始): where the trial form sends the applicant. Account steps, then one first step per open tool.
+// /get-started/ (新手開始; /start/ is an older page that is not ours): where the trial form sends the applicant. Account steps, then one first step per open tool.
 function start(c, list) {
   const k = c.start;
   const first = list.filter(p => !p.status && k.tool_first_steps[p.key]);
@@ -286,10 +286,10 @@ export function buildSpecs(catalog, copy) {
     { path: '/about/', title: '關於 Aware Wave', description: c.about.hero.sub, blocks: about(c) },
     { path: '/contact/', title: '聯絡我們', description: c.contact.hero.sub, blocks: contact(c) },
     { path: '/trial/', title: k_trial.hero.title, description: k_trial.hero.sub, blocks: trial(c) },
-    { path: '/start/', title: c.start.hero.title, description: c.start.hero.sub, blocks: start(c, list) },
+    { path: '/get-started/', title: c.start.hero.title, description: c.start.hero.sub, blocks: start(c, list) },
     { path: '/en/', title: 'Aware Wave — AI tools, websites and managed content', description: c.en.hero.sub, blocks: english(c, list) },
   ];
-  const trial_form = { options: list.map(p => (p.status ? `${p.name}（${p.status}）` : p.name)), fields: k_trial.fields, consent_option: k_trial.consent_option, submit: k_trial.submit, after: k_trial.after, after_cta: k_trial.after_cta, after_link: ACCOUNT, redirect: '/start/', emails: trialEmails(c, list), low_points_email: c.low_points_email };
+  const trial_form = { options: list.map(p => (p.status ? `${p.name}（${p.status}）` : p.name)), fields: k_trial.fields, consent_option: k_trial.consent_option, submit: k_trial.submit, after: k_trial.after, after_cta: k_trial.after_cta, after_link: ACCOUNT, redirect: '/get-started/', emails: trialEmails(c, list), low_points_email: c.low_points_email };
   return { contact_form: { options: c.contact.options, after: c.contact.after }, trial_form, pages };
 }
 

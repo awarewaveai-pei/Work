@@ -104,7 +104,7 @@
 
 - 工作區已移到 origin/main `1de00c7bc`（原本落後 42 個 commit；店面外掛 main 已是 1.6.3 → 本次 1.6.4）。
 - 寄信：FluentCRM 排程、FluentSMTP 寄（正式站已有一個 SMTP 連線）。
-- 表單送出 → 跳到新頁 `/start/`（新手開始；`build-specs.mjs` `start()`；`copy.json` `start`；表單 `formSettings.confirmation.redirectTo=customUrl`，只在建立表單時寫入）。GPT 第六輪 `reports/oracle/2026-12-04-inspect-bf82216e.md`。
+- 表單送出 → 跳到新頁 `/get-started/`（新手開始；正式站 `/start/` 是 2026-07 的舊頁「客戶建站諮詢」，轉去 app.aware-wave.com/intake，不是我們的，不動；`build-specs.mjs` `start()`；`copy.json` `start`；表單 `formSettings.confirmation.redirectTo=customUrl`，只在建立表單時寫入）。GPT 第六輪 `reports/oracle/2026-12-04-inspect-bf82216e.md`。
 - 試用信 3 封（第 0／2／5 天）；第 5 天先跑 Pro「Check Condition」：沒有 `已驗證會員` 標籤才寄提醒。
 - `已驗證會員` 由店面外掛 1.6.4 `includes/CrmMemberTag.php` 在 `aware_wave_member_verified`（與送 50 點同一刻）貼上；沒聯絡人就建 `transactional`（只收通知、不收電子報）。測試 `tests/CrmMemberTagTest.php`；phpunit 89 OK。
 - `AW·點數快用完`：既有會員標籤同步的一個標籤（`lib/entitlements/member-tags.ts` `lowCredits`：客戶、餘額 < 20、且有餘額或 30 天內有花點數；從沒拿過點數的人不貼）；`member-crm-sync.ts` 用 WordPress 的 Email、過正式環境變更閘、記稽核。主機排程 `crm_member_sync` 每小時第 15 分 → `app/api/internal/crm/member-sync`（`SCHEDULE_INGEST_TOKEN`；只為有變動或失敗的會員記稽核）。bridge `managed_tag_prefix` 只貼缺的 → 每次掉下去只寄一次。原本另寫的 `lib/crm/low-points.ts` 已刪（全套測試抓到它繞過變更閘、直接讀會員表，且用 app 的 Email 而非 WordPress 的）。FluentCRM 自動化「Aware Wave 點數快用完」（觸發 = 標籤 `AW·點數快用完` 加上，run_multiple）。
@@ -113,7 +113,7 @@
 - 點數包 SKU：`write-pages.php` 看頁面裡的 `[add_to_cart sku="aw-credits-N"]`，找 `_awarewave_credit_units`=N 的唯一已發布商品補 SKU；找不到或不只一個就整批停（本機實測兩種情況）。商店仍是「即將推出」、付款未開 → 按鈕看得到、付不了錢（§5，操作者決定）。
 - `apply-theme.php`：兩條自動化都經 `/fluent-crm/v2/funnels/import` 建成草稿；沒有 Pro 就警告不建；rollback 設回草稿。
 - 本機預覽站改裝正式站同版 FluentCRM 3.1.8 + Pro 3.1.8（從正式站複製；舊 3.3.5 移到容器 `/tmp/fluent-crm-3.3.5-old`）。
-- 本機實測（暫時發布、本機無寄信設定）：兩筆申請都跳到 /start/；一人貼已驗證 → 快轉後已驗證者收 2 封、未驗證者收 3 封（含提醒）；點數 12→8→300→15 = 寄 1 → 不重寄 → 拿掉 → 再寄（共 2 封）。測完設回草稿。注意：直接改 DB 發布不會更新 FluentCRM 觸發索引，要在後台按發布。
+- 本機實測（暫時發布、本機無寄信設定）：兩筆申請都跳到新手頁；一人貼已驗證 → 快轉後已驗證者收 2 封、未驗證者收 3 封（含提醒）；點數 12→8→300→15 = 寄 1 → 不重寄 → 拿掉 → 再寄（共 2 封）。測完設回草稿。注意：直接改 DB 發布不會更新 FluentCRM 觸發索引，要在後台按發布。
 - 上線步驟（High，需操作者點頭）：store 1.6.4 發版、next-admin 推 main（當晚 03:00 自動部署）＋主機 cron 安裝、正式站跑 apply-theme/write-pages、在 FluentCRM 按發布。
 - 截圖 `D:\tmp\awaudit\v8\`（d-start、m-start、emails）。
 
