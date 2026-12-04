@@ -1,4 +1,16 @@
 # Worklog
+## 2026-12-04（續46）每月系統檢討 11-01／12-01 失敗：排程工作目錄 = System32
+
+- **根因**：`AgencyOS-MonthlySystemReview` 排程沒設工作目錄 → 從 `C:\Windows\System32` 起跑 → `scripts/check-compose-invariants.py` 的 `git rev-parse --show-toplevel` exit 128 → `verify-build-gates.ps1` FAIL → monthly-system-review 中止。log `%LOCALAPPDATA%\AgencyOS\scheduled-logs\MonthlySystemReview-20261201-223213.log`；11-01 同樣。手動在 D:\Work 跑一直是綠的，所以沒被發現。
+- **改（整類）**：`scripts/scheduled-task-launcher.ps1` 子程序 `WorkingDirectory` = repo 根（所有經 launcher 的排程：Guard、Monthly 都吃到）；`check-compose-invariants.py` 改 `git -C <腳本所在目錄>`，不再依賴 cwd。`scripts/phase4-checks.py` 同型但有 explicit 參數＋cwd fallback，主機用，不改。
+- REALTEST_EVIDENCE: tool=Bash | cmd=cd C:\Windows\System32 && python scripts/check-compose-invariants.py；Start-ScheduledTask AgencyOS-MonthlySystemReview 等到結束 | exit=0 | ms=264000
+  - System32 起跑：16 file(s), 0 problem(s)（改前 exit 128）。排程實跑 264 s result=0，log「verify-build-gates: ALL PASSED」「monthly-system-review: done (gates=PASS (exit 0), report OK)」。laptop-tasks-LATEST.json 重產：5 個、0 failing。
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n
+  - 讀回兩處改動：WorkingDirectory 用 `$PSScriptRoot` 父目錄（launcher 在 scripts\，與 worktree 無關）；py 端 `__file__` 絕對路徑。
+- ORACLE_WAIVED: 兩行工作目錄修正，由排程實跑 result=0 直接證明，外部 oracle 無增益
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory/scripts | grep=\["git", "rev-parse" | hits=2
+  - check-compose-invariants.py（已改）、phase4-checks.py（有 fallback，不改）。
+- **退回**：`git revert` 本 commit。
 ## 2026-12-04（續45）筆電排程：開機不再跳黑色視窗＋/ops/schedules 登記筆電自己的 Windows 排程
 
 - **根因（黑窗）**：兩個「AwareWave 筆電…工人」排程用 `powershell.exe -WindowStyle Hidden`，先開 console 再藏，登入一次＋每 10 分鐘檢查（工人沒網路結束後）各閃一次；今天開機 4 個＝登入 2＋下一輪 2。`AgencyOS-SystemGuard-Daily`／`AgencyOS-MonthlySystemReview` 同一寫法（同類）。

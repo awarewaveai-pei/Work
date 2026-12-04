@@ -1,9 +1,9 @@
 {
-    "overall":  "WARN",
+    "overall":  "PASS",
     "measured":  5,
-    "generated_utc":  "2026-12-04T10:17:10Z",
+    "generated_utc":  "2026-12-04T10:32:36Z",
     "failing":  [
-                    "AgencyOS-MonthlySystemReview"
+
                 ],
     "tasks":  [
                   {
@@ -11,8 +11,8 @@
                       "state":  "Ready",
                       "schedule":  "@monthly",
                       "repeat_minutes":  null,
-                      "last_run":  "2026-12-01T14:32:07Z",
-                      "last_result":  3221225786,
+                      "last_run":  "2026-12-04T10:27:54Z",
+                      "last_result":  0,
                       "next_run":  "2027-01-01T01:20:00Z",
                       "command":  "C:\\WINDOWS\\System32\\wscript.exe //B //Nologo \"D:\\Work\\scripts\\docker-desktop-runtime-hidden-launch.vbs\" \"D:\\Work\\scripts\\scheduled-task-launcher.ps1\" -TargetScript \"D:\\Work\\scripts\\monthly-system-review.ps1\" -ExtraArgsB64 *** -LogStem MonthlySystemReview"
                   },
@@ -31,9 +31,9 @@
                       "state":  "Running",
                       "schedule":  "@logon",
                       "repeat_minutes":  10,
-                      "last_run":  "2026-12-04T10:15:07Z",
+                      "last_run":  "2026-12-04T10:25:07Z",
                       "last_result":  2147946720,
-                      "next_run":  "2026-12-04T10:25:06Z",
+                      "next_run":  "2026-12-04T10:35:06Z",
                       "command":  "C:\\WINDOWS\\System32\\wscript.exe //B //Nologo \"D:\\Worktrees\\laptop-workers\\scripts\\docker-desktop-runtime-hidden-launch.vbs\" \"D:\\Worktrees\\laptop-workers\\scripts\\laptop-worker-run.ps1\" -Worker laptop-video-worker -Node \"C:\\Program Files\\nodejs\\node.exe\""
                   },
                   {
@@ -41,9 +41,9 @@
                       "state":  "Running",
                       "schedule":  "@logon",
                       "repeat_minutes":  10,
-                      "last_run":  "2026-12-04T10:15:07Z",
+                      "last_run":  "2026-12-04T10:25:07Z",
                       "last_result":  2147946720,
-                      "next_run":  "2026-12-04T10:25:06Z",
+                      "next_run":  "2026-12-04T10:35:06Z",
                       "command":  "C:\\WINDOWS\\System32\\wscript.exe //B //Nologo \"D:\\Worktrees\\laptop-workers\\scripts\\docker-desktop-runtime-hidden-launch.vbs\" \"D:\\Worktrees\\laptop-workers\\scripts\\laptop-worker-run.ps1\" -Worker codex-image-worker -Node \"C:\\Program Files\\nodejs\\node.exe\""
                   },
                   {

@@ -247,7 +247,9 @@ def main(argv):
     argv = [a for a in argv if a != "--running"]
     files = argv
     if not argv:
-        root = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip()
+        # Locate the repo from this file, not the cwd: scheduled tasks start in C:\Windows\System32.
+        here = os.path.dirname(os.path.abspath(__file__))
+        root = subprocess.run(["git", "-C", here, "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip()
         os.chdir(root)
         files = ENFORCED
         tracked = set(subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True).stdout.split("\n"))

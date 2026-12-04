@@ -35,6 +35,9 @@ Set-Content -LiteralPath $runner -Value $inner -Encoding UTF8
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = "powershell.exe"
 $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -NonInteractive -File `"$runner`""
+# Task Scheduler starts with cwd C:\Windows\System32; scripts that run git without -C then fail
+# (AgencyOS-MonthlySystemReview 2026-11-01 and 12-01, check-compose-invariants exit 128). Run in the repo root.
+$psi.WorkingDirectory = (Split-Path $PSScriptRoot -Parent)
 $psi.UseShellExecute = $false
 $psi.CreateNoWindow = $true
 $p = New-Object System.Diagnostics.Process
