@@ -7,7 +7,7 @@
 # (root cause 2026-06-16; mirrors the proven REGISTER_WEEKLY_SYSTEM_REVIEW_TASK.ps1 pattern).
 # Register-ScheduledTask has no such length limit.
 #
-# Task: Daily (-Daily) only — runs hidden (-WindowStyle Hidden) and silent (-HideUi: write
+# Task: Daily (-Daily) only — runs with no window (wscript + hidden-launch vbs) and silent (-HideUi: write
 # reports in the background, NO status-file popup). Registers WITHOUT elevation.
 # OnStartup/OnLogoff were dropped on purpose:
 #   - OnStartup (-AtStartup / schtasks ONSTART) requires admin to register (HRESULT 0x80070005
@@ -39,7 +39,11 @@ $root = Resolve-AgencyRoot -InputRoot $WorkspaceRoot
 $scriptsDir = Join-Path (Get-MonorepoRoot) "scripts"
 $guardPath = Join-Path $scriptsDir "system-guard.ps1"
 $launcher = Join-Path $scriptsDir "scheduled-task-launcher.ps1"
-foreach ($p in @($guardPath, $launcher)) {
+# powershell.exe -WindowStyle Hidden still flashes a console when the task starts (2026-12-04); wscript + this vbs
+# starts the launcher with no window at all (same as the Docker preflight and laptop worker tasks).
+$hiddenVbs = Join-Path $scriptsDir "docker-desktop-runtime-hidden-launch.vbs"
+$wscript = Join-Path $env:SystemRoot "System32\wscript.exe"
+foreach ($p in @($guardPath, $launcher, $hiddenVbs)) {
     if (-not (Test-Path -LiteralPath $p)) { throw "Missing $p" }
 }
 
@@ -69,7 +73,7 @@ if ($NoInteractive) {
 function New-GuardArg {
     param([string]$ModeArgs, [string]$LogStem)
     $b64 = Encode-ExtraArgsB64 -Plain $ModeArgs
-    return "-NoProfile -WindowStyle Hidden -NonInteractive -ExecutionPolicy Bypass -File `"$launcher`" -TargetScript `"$guardPath`" -ExtraArgsB64 $b64 -LogStem `"$LogStem`""
+    return "//B //Nologo `"$hiddenVbs`" `"$launcher`" -TargetScript `"$guardPath`" -ExtraArgsB64 $b64 -LogStem `"$LogStem`""
 }
 
 # --- Daily (hidden + silent) ---
@@ -78,7 +82,7 @@ if ($parts.Count -lt 2) { throw "DailyTime must be HH:mm (got: $DailyTime)" }
 $at = Get-Date -Hour ([int]$parts[0]) -Minute ([int]$parts[1]) -Second 0
 $argDaily = New-GuardArg -ModeArgs ("-WorkspaceRoot '{0}' -Mode daily -HideUi" -f $rootSq) -LogStem "SystemGuard-Daily"
 Register-ScheduledTask -TaskName $nameDaily `
-    -Action (New-ScheduledTaskAction -Execute "powershell.exe" -Argument $argDaily) `
+    -Action (New-ScheduledTaskAction -Execute $wscript -Argument $argDaily) `
     -Trigger (New-ScheduledTaskTrigger -Daily -At $at) `
     -Settings $settings -Principal $principal -Force | Out-Null
 

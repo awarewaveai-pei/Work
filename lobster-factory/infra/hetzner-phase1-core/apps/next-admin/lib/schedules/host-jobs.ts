@@ -71,6 +71,13 @@ export const HOST_JOBS: Record<string, HostJob> = {
   cloud_weekly_review: { label: "每週自動化週報", description: "雲端 Claude routine 每週產生自動化週報並存進程式庫；超過 9 天沒有新報告時標示過時。", group: "laptop", fail: "過時時，「雲端排程報告檢查」會發 Telegram 通知。" },
   cloud_monthly_review: { label: "每月檢討報告", description: "雲端 Claude routine 每月產生檢討報告並存進程式庫；超過 35 天沒有新報告時標示過時。", group: "laptop", fail: "過時時，「雲端排程報告檢查」會發 Telegram 通知。" },
   laptop_status_reports: { label: "筆電狀態報告", description: "筆電執行開工與收工報告時，會更新一批狀態報告並存進程式庫；超過 3 天沒有更新時標示過時。", group: "laptop", fail: "筆電關機也會過時，所以只在本頁標示，不推播通知。" },
+  // The laptop's own Windows scheduled tasks (scripts/report-laptop-tasks.ps1 -> laptop-tasks-LATEST.json, read by
+  // report-host-schedules.py). Keys from laptop_task_key(): a Chinese task name gets 8 hex of its sha1.
+  laptop_task_agencyos_systemguard_daily: { label: "筆電每日系統檢查", description: "筆電每天 22:30 跑一次系統健康檢查和文件同步，分數不到 100 時自動重跑一次；報告寫在 agency-os/reports/health/。", group: "laptop", fail: "筆電關機或睡眠時不會跑，只在本頁標示，不推播通知。註冊腳本：agency-os/automation/REGISTER_SYSTEM_GUARD_TASKS.ps1。" },
+  laptop_task_agencyos_monthlysystemreview: { label: "筆電每月系統檢討", description: "筆電每月 1 日 09:20 跑建置檢查並產生每月整合狀態報告。", group: "laptop", fail: "筆電關機或睡眠時不會跑，只在本頁標示，不推播通知。註冊腳本：scripts/register-monthly-system-review-task.ps1。" },
+  laptop_task_docker_desktop_runtime_preflight: { label: "Docker Desktop 開機檢查", description: "筆電登入時，先清掉 Docker Desktop 上次當掉留下的暫存資料夾，再啟動 Docker Desktop。", group: "laptop", fail: "失敗時 Docker Desktop 可能起不來，處理方式見 runbooks/DOCKER-DESKTOP-LOCAL-RECOVERY.md。" },
+  laptop_task_awarewave_49f70501: { label: "筆電生圖工人排程", description: "Windows 排程「AwareWave 筆電生圖工人」：登入時啟動生圖工人，之後每 10 分鐘確認還在，不在就重開。", group: "laptop", fail: "工人本身是否在線看「筆電工人」那一列。安裝腳本：scripts/codex-image-worker-install.ps1。" },
+  laptop_task_awarewave_d487ec48: { label: "筆電影片工人排程", description: "Windows 排程「AwareWave 筆電影片工人」：登入時啟動影片工人，之後每 10 分鐘確認還在，不在就重開。", group: "laptop", fail: "影片工人是否在線看影片工作台的筆電狀態。安裝腳本：scripts/codex-image-worker-install.ps1。" },
   run_parts_netdata_updater: { label: "Netdata 自動更新", description: "每天自動更新主機監控工具 Netdata，讓監控維持在最新版本。", group: "site" },
 };
 
@@ -99,9 +106,11 @@ export const HOST_UI = {
   detail_no_record: "這個排程目前還沒有執行紀錄。",
   detail_exit: "執行結束但失敗，結束代碼為 {code}。",
   detail_not_on_host: "頁面已登記這個排程，但主機上找不到。",
+  detail_not_on_laptop: "頁面已登記這個排程，但筆電最近一次排程清單裡沒有它。",
   detail_list_stale: "主機的排程清單已 {min} 分鐘沒有更新，這些狀態可能已過時。",
   unregistered_label: "未登記排程",
   unregistered_desc: "{command} 直接加在主機上執行，頁面沒有登記這個排程。",
+  unregistered_laptop_desc: "筆電上的 Windows 排程「{name}」會執行我們的程式，但頁面沒有登記它。它執行的是：{command}",
   drift_label: "排程版本不一致",
   drift_desc: "{files} 的主機版本與程式庫不一致，主機實際執行的排程不是程式庫記錄的版本。",
   list_missing_label: "尚未產生排程清單",

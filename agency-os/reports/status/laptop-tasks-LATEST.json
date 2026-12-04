@@ -1,0 +1,81 @@
+{
+    "overall":  "WARN",
+    "measured":  5,
+    "generated_utc":  "2026-12-04T10:17:10Z",
+    "failing":  [
+                    "AgencyOS-MonthlySystemReview"
+                ],
+    "tasks":  [
+                  {
+                      "name":  "AgencyOS-MonthlySystemReview",
+                      "state":  "Ready",
+                      "schedule":  "@monthly",
+                      "repeat_minutes":  null,
+                      "last_run":  "2026-12-01T14:32:07Z",
+                      "last_result":  3221225786,
+                      "next_run":  "2027-01-01T01:20:00Z",
+                      "command":  "C:\\WINDOWS\\System32\\wscript.exe //B //Nologo \"D:\\Work\\scripts\\docker-desktop-runtime-hidden-launch.vbs\" \"D:\\Work\\scripts\\scheduled-task-launcher.ps1\" -TargetScript \"D:\\Work\\scripts\\monthly-system-review.ps1\" -ExtraArgsB64 *** -LogStem MonthlySystemReview"
+                  },
+                  {
+                      "name":  "AgencyOS-SystemGuard-Daily",
+                      "state":  "Ready",
+                      "schedule":  "@daily",
+                      "repeat_minutes":  null,
+                      "last_run":  "2026-12-04T10:12:53Z",
+                      "last_result":  0,
+                      "next_run":  "2026-12-04T14:30:00Z",
+                      "command":  "C:\\WINDOWS\\System32\\wscript.exe //B //Nologo \"D:\\Work\\scripts\\docker-desktop-runtime-hidden-launch.vbs\" \"D:\\Work\\scripts\\scheduled-task-launcher.ps1\" -TargetScript \"D:\\Work\\scripts\\system-guard.ps1\" -ExtraArgsB64 *** -LogStem \"SystemGuard-Daily\""
+                  },
+                  {
+                      "name":  "AwareWave 筆電影片工人",
+                      "state":  "Running",
+                      "schedule":  "@logon",
+                      "repeat_minutes":  10,
+                      "last_run":  "2026-12-04T10:15:07Z",
+                      "last_result":  2147946720,
+                      "next_run":  "2026-12-04T10:25:06Z",
+                      "command":  "C:\\WINDOWS\\System32\\wscript.exe //B //Nologo \"D:\\Worktrees\\laptop-workers\\scripts\\docker-desktop-runtime-hidden-launch.vbs\" \"D:\\Worktrees\\laptop-workers\\scripts\\laptop-worker-run.ps1\" -Worker laptop-video-worker -Node \"C:\\Program Files\\nodejs\\node.exe\""
+                  },
+                  {
+                      "name":  "AwareWave 筆電生圖工人",
+                      "state":  "Running",
+                      "schedule":  "@logon",
+                      "repeat_minutes":  10,
+                      "last_run":  "2026-12-04T10:15:07Z",
+                      "last_result":  2147946720,
+                      "next_run":  "2026-12-04T10:25:06Z",
+                      "command":  "C:\\WINDOWS\\System32\\wscript.exe //B //Nologo \"D:\\Worktrees\\laptop-workers\\scripts\\docker-desktop-runtime-hidden-launch.vbs\" \"D:\\Worktrees\\laptop-workers\\scripts\\laptop-worker-run.ps1\" -Worker codex-image-worker -Node \"C:\\Program Files\\nodejs\\node.exe\""
+                  },
+                  {
+                      "name":  "Docker Desktop Runtime Preflight",
+                      "state":  "Ready",
+                      "schedule":  "@logon",
+                      "repeat_minutes":  null,
+                      "last_run":  "2026-12-04T09:26:25Z",
+                      "last_result":  0,
+                      "next_run":  null,
+                      "command":  "C:\\WINDOWS\\System32\\wscript.exe //B //Nologo \"D:\\Work\\scripts\\docker-desktop-runtime-hidden-launch.vbs\" \"D:\\Work\\scripts\\docker-desktop-runtime-preflight.ps1\" -StartDesktop"
+                  }
+              ],
+    "skipped":  [
+                    "\\GoogleUser\\GoogleUpdater\\GoogleUpdaterTaskUser159.0.8140.0{D5951533-3C7C-44CE-A73C-C692F39DE9CC}",
+                    "\\GoogleUserPEH\\RunPlatformExperienceHelper_Daily",
+                    "\\GoogleUserPEH\\RunPlatformExperienceHelper_Metrics",
+                    "\\GoogleUserPEH\\RunPlatformExperienceHelperOnUnlock",
+                    "\\Lenovo\\UDC\\Lenovo UDC Diagnostic Scan",
+                    "\\NahimicTask32",
+                    "\\NahimicTask64",
+                    "\\NVIDIA App SelfUpdate_{B2FE1952-0186-46C3-BAEC-A80AA35AC5B8}",
+                    "\\OneDrive Reporting Task-S-*",
+                    "\\OneDrive Standalone Update Task-S-*",
+                    "\\OneDrive Startup Task-S-*",
+                    "\\PlatformExperiencesHelper_Daily",
+                    "\\PlatformExperiencesHelper_Metrics",
+                    "\\PlatformExperiencesHelper_OnUnlock",
+                    "\\SoftLanding\\S-*\\ActionCenterRefreshForExpirationTask-{4e55dac7-e54f-4fe1-b53f-7819bd1cfb27}",
+                    "\\SoftLanding\\S-*\\SoftLandingCreativeManagementTask",
+                    "\\SoftLanding\\S-*\\SoftLandingRefreshForExpirationTask-{7e053503-fb07-46d5-8c7f-ce4147d64d85}",
+                    "\\ZoomUpdateTaskUser-S-*"
+                ],
+    "machine":  "LAPTOP-R7I86OR5"
+}

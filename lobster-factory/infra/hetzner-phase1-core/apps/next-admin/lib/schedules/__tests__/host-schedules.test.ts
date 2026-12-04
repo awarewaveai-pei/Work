@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cronCadence } from "../cron-cadence";
-import { HOST_JOBS } from "../host-jobs";
+import { HOST_JOBS, HOST_UI } from "../host-jobs";
 import { planAlerts } from "../alerts";
 import { hostScheduleRows, hostScheduleRowsFrom, type HostSchedulesDoc } from "../adapters/host-schedules";
 
@@ -168,6 +168,27 @@ describe("hostScheduleRowsFrom", () => {
     const at = (days: number) => ent("cloud_weekly_review", { started_at: null, finished_at: iso(days * 24 * H), exit_code: 0 }, { schedule: "@weekly", stale_after_s: 9 * 86400 });
     expect(row(hostScheduleRowsFrom(doc([at(8.5)]), NOW), "cloud_weekly_review")?.state).toBe("ok");
     expect(row(hostScheduleRowsFrom(doc([at(9.5)]), NOW), "cloud_weekly_review")?.state).toBe("stale");
+  });
+
+  it("laptop Windows tasks: registered ones in the laptop group, an unknown one of ours shown as unregistered", () => {
+    const lap = (name: string, key: string, last: HostSchedulesDoc["entries"][0]["last"]) =>
+      ({ source: `laptop:${name}`, schedule: "@daily", key, name, records_result: true, log: null, command: "wscript x.vbs y.ps1", stale_after_s: 3 * 86400, last });
+    const rows = hostScheduleRowsFrom(doc([
+      lap("AgencyOS-SystemGuard-Daily", "laptop_task_agencyos_systemguard_daily", { started_at: null, finished_at: iso(2 * 24 * H), exit_code: 0 }),
+      lap("AgencyOS-MonthlySystemReview", "laptop_task_agencyos_monthlysystemreview", { started_at: null, finished_at: iso(H), exit_code: 3221225786 }),
+      lap("Someone-New", "laptop_task_someone_new", { started_at: null, finished_at: iso(H), exit_code: 0 }),
+    ]), NOW);
+    expect(row(rows, "laptop_task_agencyos_systemguard_daily")).toMatchObject({ state: "ok", group: "laptop", cadence: "每天" });
+    expect(row(rows, "laptop_task_agencyos_monthlysystemreview")).toMatchObject({ state: "failed", group: "laptop" });
+    const unreg = rows.find((r) => r.key.startsWith("unregistered:laptop:Someone-New"));
+    expect(unreg).toMatchObject({ state: "unregistered" });
+    expect(unreg?.description).toContain("「Someone-New」");
+    expect(cronCadence("@logon")).toEqual({ text: "筆電登入時", intervalMs: null });
+  });
+
+  it("a registered laptop task missing from the laptop's list says so, not 'not on the host'", () => {
+    const rows = hostScheduleRowsFrom({ generated_at: iso(60_000), entries: [], cron_files_drift: [] }, NOW);
+    expect(row(rows, "laptop_task_docker_desktop_runtime_preflight")).toMatchObject({ state: "missing", detail: HOST_UI.detail_not_on_laptop });
   });
 
   it("cron file drift is its own failed row", () => {

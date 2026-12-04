@@ -736,6 +736,17 @@ if (Test-Path -LiteralPath $capacityHealthScript) {
     $global:LASTEXITCODE = 0
 }
 
+# --- Laptop scheduled-task inventory for /ops/schedules (warn-only) ---
+# The host cannot see this laptop's Windows tasks; report-laptop-tasks.ps1 writes laptop-tasks-LATEST.json, AO-CLOSE
+# commits it, report-host-schedules.py reads it from origin/main. A task of ours not registered in host-jobs.ts
+# shows on the page as 未登記.
+$laptopTasksScript = Join-Path $WorkRoot "scripts\report-laptop-tasks.ps1"
+if (Test-Path -LiteralPath $laptopTasksScript) {
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $laptopTasksScript -WorkRoot $WorkRoot
+    if ($LASTEXITCODE -ne 0) { Write-Host "WARN: laptop task inventory failed (agency-os/reports/status/laptop-tasks-LATEST.json not refreshed)." -ForegroundColor Yellow }
+    $global:LASTEXITCODE = 0
+}
+
 # --- /ops/systems requests waiting for registry.json (warn-only) ---
 # The page's "new system" button only records a request; an agent has to write it into agency-os/systems/registry.json
 # (handoffs/2026-11-21-systems-control-center, contract 3). ssh -> curl the pending route on the host -> systems-proposals-LATEST.json ->

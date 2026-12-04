@@ -34,6 +34,10 @@ export function cronCadence(schedule: string): Cadence {
     "@inactive": { text: "已停止", intervalMs: null },
     // A systemd timer or an n8n trigger whose rule the reporter does not translate: shown, never judged late.
     "@timer": { text: "依觸發器設定", intervalMs: null },
+    // Laptop Windows tasks (report-host-schedules.py laptop_task_entries): staleness comes from stale_after_s.
+    "@logon": { text: "筆電登入時", intervalMs: null },
+    "@boot": { text: "筆電開機時", intervalMs: null },
+    "@once": { text: "只跑一次", intervalMs: null },
   };
   if (named[s]) return named[s];
 

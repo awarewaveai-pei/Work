@@ -363,6 +363,11 @@ try {
             foreach ($action in @($task.Actions)) {
                 $args = $action.Arguments
                 $filePath = Parse-TaskArgPath -Arguments $args -SwitchName "-File"
+                # No-window tasks run wscript <hidden-launch.vbs> "<launcher.ps1>" ...: the first quoted .ps1 is the file.
+                if (-not $filePath -and $action.Execute -match 'wscript\.exe$') {
+                    $m = [regex]::Match([string]$args, '"([^"]+\.ps1)"')
+                    if ($m.Success) { $filePath = $m.Groups[1].Value }
+                }
                 if ($filePath) {
                     $fileOk = Test-Path $filePath
                     Add-Check -Name ("Task file path exists: " + $task.TaskName) -Pass $fileOk -Detail ($(if ($fileOk) { $filePath } else { "Missing file: " + $filePath }))

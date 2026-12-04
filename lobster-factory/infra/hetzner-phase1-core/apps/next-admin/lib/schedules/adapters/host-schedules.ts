@@ -123,7 +123,9 @@ export function hostScheduleRowsFrom(doc: HostSchedulesDoc, now: number): System
     const c = cronCadence(e.schedule);
     const job = jobFor(e);
     if (!e.key || !job) {
-      const desc = fill(HOST_UI.unregistered_desc, { command: e.command ?? e.key ?? e.source });
+      const desc = e.source.startsWith("laptop:")
+        ? fill(HOST_UI.unregistered_laptop_desc, { name: e.name ?? e.source.slice(7), command: e.command ?? "" })
+        : fill(HOST_UI.unregistered_desc, { command: e.command ?? e.key ?? e.source });
       rows.push({
         key: `unregistered:${e.source}:${e.key ?? e.command ?? ""}`, label: HOST_UI.unregistered_label, description: desc,
         cadence: c.text, lastAt: e.last?.finished_at ?? null, state: "unregistered", detail: e.source,
@@ -145,7 +147,8 @@ export function hostScheduleRowsFrom(doc: HostSchedulesDoc, now: number): System
     if (seen.has(key)) continue;
     rows.push({
       key, label: job.label, description: job.description, cadence: "", group: job.group, lastAt: null,
-      ...(errors.length ? { state: "stale" as const, detail: HOST_UI.detail_unknown } : { state: "missing" as const, detail: HOST_UI.detail_not_on_host }),
+      ...(errors.length ? { state: "stale" as const, detail: HOST_UI.detail_unknown }
+        : { state: "missing" as const, detail: key.startsWith("laptop_task_") ? HOST_UI.detail_not_on_laptop : HOST_UI.detail_not_on_host }),
       details: details(job.description, "", null, job.fail),
     });
   }

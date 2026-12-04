@@ -16,12 +16,14 @@ Clocks that are not on this host's cron but that we set (handoffs/2026-10-25-sch
   - active n8n workflows with a schedule/cron trigger node (key n8n_<id>, name = workflow name);
   - reports another machine commits to the repo (cloud routines, the laptop's status reports): last = the newest commit
     of that path on /root/Work origin/main (fetched daily by other jobs), stale_after_s = how old it may get;
+  - the laptop's own Windows scheduled tasks from laptop-tasks-LATEST.json (key laptop_task_<name>, name = task name);
   - GitHub Actions workflows with a schedule (key gha_<file>; latest scheduled/manual main-branch result).
 A collector that cannot read its source adds to external_errors (the page shows that as a failure), never an empty
 list; kept apart from errors, which means "this host's own schedules are only partly known".
 Writes OUT_FILE by rename (next-admin reads it at /host-status/host-schedules.json). Exit 0 written, 2 could not write.
 """
 import glob
+import hashlib
 import json
 import os
 import re
@@ -44,11 +46,20 @@ REPO_REPORTS = [
     ("cloud_monthly_review", "agency-os/reports/monthly/monthly-review-LATEST.md", "@monthly", 35),
     ("laptop_status_reports", "agency-os/reports/status", "@daily", 3),
 ]
+# The laptop's own Windows scheduled tasks (scripts/report-laptop-tasks.ps1 at AO-RESUME, committed by AO-CLOSE).
+LAPTOP_TASKS = "agency-os/reports/status/laptop-tasks-LATEST.json"
+# How old a laptop task's last run may get: the laptop sleeps and travels, so a day-level grace on top of the cadence.
+LAPTOP_STALE_DAYS = {"@daily": 3, "@logon": 3, "@boot": 3, "@weekly": 9, "@monthly": 35}
+TASK_RUNNING, TASK_NEVER_RAN = 0x41301, 0x41303  # Task Scheduler SCHED_S_TASK_RUNNING / SCHED_S_TASK_HAS_NOT_RUN
+# 0x800710E0 = a trigger fired while the previous instance still ran and MultipleInstances=IgnoreNew skipped it: the
+# laptop worker tasks record this on every 10-minute check while their worker is alive (seen 2026-12-04).
+TASK_SKIPPED_ALREADY_RUNNING = 0x800710E0
 
 ENV_LINE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\s*=")
 WRAPPED = re.compile(r"(?:^|\s)\S*cron-run\.sh\s+([a-z0-9_]+)\s+'([^']*)'\s*$")
 LOG = re.compile(r">>\s*(\S+)")
-SECRET = re.compile(r"\b(\w*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY)\w*)=([^\s&'\"]+)", re.I)
+# A quoted value (export API_KEY="x y") is a secret too (Codex oracle 2026-12-04).
+SECRET = re.compile(r"\b(\w*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_KEY)\w*)=(\"[^\"]*\"|'[^']*'|[^\s&'\"]+)", re.I)
 # Other places a cron line carries a secret: auth headers, curl -u / --user, user:pass@ in a URL, --password <x>,
 # and secret-named query parameters. Anything matched is replaced; the page only needs to recognise the job.
 SECRET_ARGS = [
@@ -155,6 +166,36 @@ def n8n_entries(tsv):
 def repo_report_entry(key, path, cadence, days, commit_epoch):
     return {"source": "repo:" + path, "schedule": cadence, "key": key, "records_result": True, "log": None,
             "stale_after_s": days * DAY_S, "last": done(iso(commit_epoch) if commit_epoch else None, True)}
+
+
+def laptop_task_key(name):
+    """Stable row key. Task names may be Chinese, which slug() drops: two such names would collide, so a non-ASCII
+    name also carries 8 hex of its sha1."""
+    key = "laptop_task_" + slug(name)
+    return key + "_" + hashlib.sha1(name.encode("utf-8")).hexdigest()[:8] if not name.isascii() else key
+
+
+def laptop_task_entries(doc):
+    """laptop-tasks-LATEST.json -> entries, one per task of ours. A running task is alive as of the inventory."""
+    out = []
+    gen = doc.get("generated_utc")
+    for t in doc.get("tasks") or []:
+        name, res, last_run = t["name"], t.get("last_result"), t.get("last_run")
+        if t.get("state") == "Running":
+            last = done(gen, True)
+        elif not last_run or res == TASK_NEVER_RAN:
+            last = None
+        elif res in (0, TASK_RUNNING, TASK_SKIPPED_ALREADY_RUNNING):
+            last = done(last_run, True)
+        else:
+            last = {"started_at": None, "finished_at": last_run, "exit_code": res if isinstance(res, int) else 1}
+        sched = t.get("schedule") or "@timer"
+        e = {"source": "laptop:" + name, "schedule": sched, "key": laptop_task_key(name), "name": name,
+             "records_result": True, "log": None, "command": redact(t.get("command") or "")[:300], "last": last}
+        if sched in LAPTOP_STALE_DAYS:
+            e["stale_after_s"] = LAPTOP_STALE_DAYS[sched] * DAY_S
+        out.append(e)
+    return out
 
 
 GHA_NAME = re.compile(r"^name:\s*['\"]?(.+?)['\"]?\s*$", re.M)
@@ -365,6 +406,12 @@ def collect_external(errors):
             out.append(repo_report_entry(key, path, cadence, days, int(ts) if ts.isdigit() else None))
         except (OSError, subprocess.SubprocessError) as e:
             errors.append(f"repo {path}: {e}"[:200])
+    try:
+        text = subprocess.run(["git", "-C", WORK_REPO, "show", "origin/main:" + LAPTOP_TASKS],
+                              capture_output=True, text=True, encoding="utf-8", check=True, timeout=30).stdout
+        out += laptop_task_entries(json.loads(text))
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as e:
+        errors.append(f"laptop {LAPTOP_TASKS}: {e}"[:200])
     # Public API: normally two calls per workflow every 10 min (schedule + manual), under 60/h for this inventory.
     try:
         git = lambda *a: subprocess.run(["git", "-C", WORK_REPO, *a], capture_output=True, text=True,  # noqa: E731

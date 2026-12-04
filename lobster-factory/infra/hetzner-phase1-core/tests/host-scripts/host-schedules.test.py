@@ -108,6 +108,30 @@ class External(unittest.TestCase):
         self.assertEqual((e["stale_after_s"], e["last"]["finished_at"], e["last"]["exit_code"]), (9 * 86400, "2023-11-14T22:13:20Z", 0))
         self.assertIsNone(rhs.repo_report_entry("k", "p", "@daily", 3, None)["last"])
 
+    def test_laptop_tasks(self):
+        t = lambda name, **kw: {"name": name, "state": "Ready", "schedule": "@daily", "last_run": "2026-12-03T14:30:01Z",  # noqa: E731
+                                "last_result": 0, "command": "x API_KEY=abc DB_PASSWORD=\"q w\"", **kw}
+        doc = {"generated_utc": "2026-12-04T10:00:00Z", "tasks": [
+            t("AgencyOS-SystemGuard-Daily"),
+            t("AgencyOS-MonthlySystemReview", schedule="@monthly", last_result=0xC000013A),
+            t("AwareWave 筆電生圖工人", state="Running", schedule="@logon", last_result=0x41301),
+            t("AwareWave 筆電影片工人", schedule="@logon", last_result=0x800710E0),
+            t("New", last_run=None, last_result=0x41303)]}
+        e = {x["name"]: x for x in rhs.laptop_task_entries(doc)}
+        self.assertEqual(e["AgencyOS-SystemGuard-Daily"]["key"], "laptop_task_agencyos_systemguard_daily")
+        self.assertEqual(e["AgencyOS-SystemGuard-Daily"]["stale_after_s"], 3 * 86400)
+        self.assertEqual(e["AgencyOS-MonthlySystemReview"]["last"]["exit_code"], 0xC000013A)
+        self.assertEqual(e["AgencyOS-MonthlySystemReview"]["stale_after_s"], 35 * 86400)
+        # Two Chinese names must not share a key (slug alone drops the Chinese).
+        self.assertNotEqual(e["AwareWave 筆電生圖工人"]["key"], e["AwareWave 筆電影片工人"]["key"])
+        self.assertEqual(e["AwareWave 筆電生圖工人"]["key"], "laptop_task_awarewave_49f70501")
+        # Running = alive at inventory time; a past start still running = ok at its start.
+        self.assertEqual(e["AwareWave 筆電生圖工人"]["last"], {"started_at": None, "finished_at": "2026-12-04T10:00:00Z", "exit_code": 0})
+        self.assertEqual(e["AwareWave 筆電影片工人"]["last"]["exit_code"], 0)
+        self.assertIsNone(e["New"]["last"])
+        self.assertNotIn("abc", e["New"]["command"])
+        self.assertNotIn("q w", e["New"]["command"])
+
     def test_build_lists_external_entries(self):
         ext = rhs.pg_cron_entries("j\t0 2 * * *\tsucceeded\t2026-10-25T02:00:00Z\n")
         doc = rhs.build([], [], [], {}, [], [], [], 0, ext)

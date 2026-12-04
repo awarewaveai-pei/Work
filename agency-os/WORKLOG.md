@@ -1,4 +1,21 @@
 # Worklog
+## 2026-12-04（續45）筆電排程：開機不再跳黑色視窗＋/ops/schedules 登記筆電自己的 Windows 排程
+
+- **根因（黑窗）**：兩個「AwareWave 筆電…工人」排程用 `powershell.exe -WindowStyle Hidden`，先開 console 再藏，登入一次＋每 10 分鐘檢查（工人沒網路結束後）各閃一次；今天開機 4 個＝登入 2＋下一輪 2。`AgencyOS-SystemGuard-Daily`／`AgencyOS-MonthlySystemReview` 同一寫法（同類）。
+- **改（黑窗）**：e5e5e09b6、14348e6d7 — 排程改 `wscript //B` + `scripts/docker-desktop-runtime-hidden-launch.vbs`（window 0、等待）→ 新 `scripts/laptop-worker-run.ps1` → node；安裝腳本重裝前用指令列找 node 工人 `taskkill /T`（pid 鎖檔曾指向已死 pid，舊工人沒被停）；找不到 node 寫 log＋exit 9009。Guard／Monthly 兩個註冊腳本同改；`system-health-check.ps1` 認得 wscript 動作的 .ps1 路徑。
+- **改（登記）**：`scripts/report-laptop-tasks.ps1`（AO-RESUME 跑）寫 `agency-os/reports/status/laptop-tasks-LATEST.json`（我們的排程＝動作在 D:\Work／D:\Worktrees 或名稱 AgencyOS-*/AwareWave*；廠商排程只列名、SID 遮掉）→ 主機 `report-host-schedules.py` `laptop_task_entries` 從 origin/main 讀 → next-admin `host-jobs.ts` 登記 5 個 key；沒登記的我們的排程顯示「未登記」，登記了但清單沒有的顯示「筆電清單裡沒有它」。中文排程名 key 帶 sha1 8 碼（slug 會丟中文，兩個工人會撞）。
+- **盤點結果**：筆電上我們的排程 5 個，原本頁面只有「筆電工人」一列（看工人連線，不看排程）；SystemGuard 每日、每月檢討、Docker 開機檢查 3 個完全沒登記。另 18 個廠商排程（OneDrive、Google、Zoom、Nahimic、NVIDIA、Lenovo 等）不列入。`AgencyOS-MonthlySystemReview` 12-01 結果 0xC000013A（被中止），頁面上線後會顯示失敗。未上線的舊註冊腳本 `REGISTER_AUTOPILOT_PHASE1_TASKS.ps1`／`install-autopilot-startup-fallback.ps1` 仍是 -WindowStyle Hidden，筆電上沒有這些排程，未改。
+- REALTEST_EVIDENCE: tool=Bash | cmd=wscript vbs→laptop-worker-run.ps1 實跑影片工人＋重裝兩工人＋Start-ScheduledTask AgencyOS-SystemGuard-Daily 監看 180 s 可見視窗 | exit=0 | ms=180000
+  - 結果：兩工人 17:55:07 新程序、log 有啟動行、MainWindowHandle 非 0 的 powershell/node/wscript/conhost＝0；假 node 路徑 → log 一行＋非 0。Guard 第一次跑 result=1（健康 99.7%，原因＝新 laptop-tasks JSON 缺偵測器欄位，即 Codex F1）；修後重跑 239 s、result=0、全程可見視窗 0。
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run（next-admin 全套）＋npx tsc --noEmit＋python host-schedules.test.py（CronFiles/Reporter/External/CronRun 21 測試） | exit=0 | ms=240000
+  - 775 檔 6473 測試綠、tsc 0；Installer 4 個在 Windows 上本來就紅（HEAD 同樣 3 fail 1 error，cp950／bash 路徑），與本次無關。
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/4m/1n
+  - critic：M1 結束排程只停 wscript、node 變孤兒 → 安裝腳本先 taskkill /T；m1 找不到 node 靜默 exit 0 → log＋9009。兩項已修。
+  - external oracle = Codex CLI：agency-os/reports/oracle/2026-12-04-partialreview-0c882c43.md（F1 指令原文在主機遮罩前已進公開 repo → 筆電端 `Hide-Secrets` 先遮）、2026-12-04-partialreview-6ce85310.md（F1 新 LATEST.json 缺 overall/measured/generated_utc，健康 99.7% → 改用 `Write-DetectorArtifact`；F2 引號包住的密鑰值漏遮 → 筆電與主機 SECRET 規則都加引號值）。全部已修、`audit-detector-contract.ps1` 15/15、突變（拿掉 0x800710E0 判斷 → test_laptop_tasks 變紅）。
+  - 另抓到：工人排程每 10 分鐘記 0x800710E0（IgnoreNew 略過，工人仍在跑），主機與筆電都當正常；PowerShell 把 0x800710E0 讀成負數，改十進位。
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,tests | grep=WindowStyle Hidden|Execute -eq|\.Execute\b|AgencyOS-SystemGuard-Daily|AgencyOS-MonthlySystemReview|Docker Desktop Runtime Preflight|scheduled-task-launcher\.ps1 | hits=53
+  - 範圍排除 WORKLOG／TASKS-archive／reports／memory（歷史紀錄）。命中逐一看過：system-health-check 解析 -File 已補 wscript 形式；autopilot 兩個舊註冊腳本未上線不改；其餘為文件／測試字串。
+- **退回**：工人 `git -C D:\Worktrees\laptop-workers checkout --detach 4f2246b93` 後重跑安裝腳本；Guard／Monthly：`git revert` 後重跑兩個註冊腳本（舊版即 -WindowStyle Hidden 動作）；其餘程式 `git revert`。
 ## 2026-12-04（續44）實測頁改版＋banner 文字走法模型列＋store 1.6.2／影片工作台部署＋筆電 Codex 訂閱登入
 
 - **實測頁**（d4c927002）：「筆電免費生圖」改成頁內原生畫面，每張圖上方就是它的 prompt、可收合；banner 放商品拆成自己的子分頁「Banner 放商品」（本機定案 Qwen-Image-Edit 2511＋只給比例位置圖，97 秒，大小位置照規範、標籤小字會變形）。部署 healthy 15 s、smoke 全 OK。

@@ -39,7 +39,10 @@ if ($RemoveOnly) {
 $agencyRoot = Resolve-AgencyRoot -InputRoot $WorkspaceRoot
 $monthlyScript = Join-Path $PSScriptRoot "monthly-system-review.ps1"
 $launcher = Join-Path $PSScriptRoot "scheduled-task-launcher.ps1"
-foreach ($p in @($monthlyScript, $launcher)) {
+# powershell.exe -WindowStyle Hidden still flashes a console when the task starts (2026-12-04); wscript + this vbs
+# starts the launcher with no window at all (same as the Docker preflight and laptop worker tasks).
+$hiddenVbs = Join-Path $PSScriptRoot "docker-desktop-runtime-hidden-launch.vbs"
+foreach ($p in @($monthlyScript, $launcher, $hiddenVbs)) {
     if (-not (Test-Path -LiteralPath $p)) { throw "Missing $p" }
 }
 
@@ -49,7 +52,7 @@ $at = Get-Date -Hour ([int]$parts[0]) -Minute ([int]$parts[1]) -Second 0
 
 $rootSq = $agencyRoot.Replace("'", "''")
 $b64 = Encode-ExtraArgsB64 -Plain ("-AgencyOsRoot '{0}'" -f $rootSq)
-$arg = "-NoProfile -WindowStyle Hidden -NonInteractive -ExecutionPolicy Bypass -File `"$launcher`" -TargetScript `"$monthlyScript`" -ExtraArgsB64 $b64 -LogStem MonthlySystemReview"
+$arg = "//B //Nologo `"$hiddenVbs`" `"$launcher`" -TargetScript `"$monthlyScript`" -ExtraArgsB64 $b64 -LogStem MonthlySystemReview"
 
 $svc = New-Object -ComObject Schedule.Service
 $svc.Connect()
@@ -67,11 +70,11 @@ $trigger.DaysOfMonth = [int](1 -shl ($DayOfMonth - 1))
 $trigger.MonthsOfYear = 0xFFF                        # every month
 $trigger.StartBoundary = $at.ToString("yyyy-MM-dd'T'HH:mm:ss")
 $action = $def.Actions.Create(0)                     # TASK_ACTION_EXEC
-$action.Path = "powershell.exe"
+$action.Path = Join-Path $env:SystemRoot "System32\wscript.exe"
 $action.Arguments = $arg
 $user = if ($NoInteractive) { $env:USERNAME } else { $null }
 [void]$svc.GetFolder("\").RegisterTaskDefinition($taskName, $def, 6, $user, $null, $logonType)   # 6 = CREATE_OR_UPDATE
 
 $verify = Get-ScheduledTask -TaskName $taskName -TaskPath '\' -ErrorAction Stop
-Write-Output "Registered: $($verify.TaskName) (day $DayOfMonth at $StartTime local). Action: powershell.exe $arg"
+Write-Output "Registered: $($verify.TaskName) (day $DayOfMonth at $StartTime local). Action: $($action.Path) $arg"
 Write-Output "Verify: Get-ScheduledTask -TaskName '$taskName' -TaskPath '\'"
