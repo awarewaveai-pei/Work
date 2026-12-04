@@ -45,7 +45,7 @@ if (BATCHES.filter((b) => b.phase === 'P1').length !== 11) fail('第一階段應
 // 3. 進度欄位：PROGRESS／COMMITS 的鍵都是真的卡；done 必有 commit；階段值合法
 for (const [k, v] of Object.entries(PROGRESS)) {
   if (!byId.has(k)) fail(`PROGRESS 有不存在的卡 ${k}`);
-  if (!['todo', 'doing', 'review', 'done'].includes(v)) fail(`PROGRESS.${k} 階段 ${v} 不合法`);
+  if (!['todo', 'doing', 'review', 'done', 'dropped'].includes(v)) fail(`PROGRESS.${k} 階段 ${v} 不合法`);
   if (v === 'done' && !COMMITS[k]) fail(`${k} 標 done 但 COMMITS 沒填`);
 }
 for (const k of Object.keys(COMMITS)) if (PROGRESS[k] !== 'done') fail(`COMMITS.${k} 有 commit 但 PROGRESS 不是 done`);
