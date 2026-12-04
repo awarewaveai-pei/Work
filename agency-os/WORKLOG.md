@@ -1,4 +1,19 @@
 # Worklog
+## 2026-12-04（續12）W7 第 15 卡「我的帳號」六項修正＋點數紀錄頁；店面外掛 1.6.0 發版
+
+- **根因**：「我的帳號」區塊與工作台徽章用最好的來源描述整個產品——任一功能在方案內就寫「方案內，不另外扣點」，實際 tarot.image 每次扣 1 點；另缺購買點數、「未開通」無路可走、WooCommerce 運送／下載殘留、單位名沒標籤、兩種「進入」；沒有點數紀錄。
+- **做了什麼**（Codex 卡 `agency-os/handoffs/codex-queue/cards/15-w7-my-account-fixes.md`，監工審後補修，commit dea49b914）：
+  - next-admin：`right-label.ts` `productRightLabel` 依程式碼寫「方案內（N 項功能扣點）」，徽章與說明同源；wp-summary 加 role、buy_url（canTopUp）、opens_by_credits、ledger（只有管理者，app 決定）。
+  - 店面外掛：單位：、購買點數／成員提示、工作台按鈕置頂、購買點數開通／尚未開放購買；`AccountMenu.php`（拿掉下載／地址，加「點數紀錄」）、`CreditsPage.php`（未驗證者顯示訊息、rewrite 選項 autoload）。
+- **發版抓到的坑**：dry run 發現發版只帶 `includes/`，`templates/myaccount/dashboard.php` 不會上線 → 搬到 `includes/templates/`，AccountMenuTest 加檢查（b3c02a92f）。發版 v1.6.0，zip 內含 `includes/templates/myaccount/dashboard.php`。
+- **順手關掉的 CI 紅燈**：main 的 Shared asset gates 從 00:47 起紅——0186／0187／0188 down migration 缺 `scripts/*_down.sql` 副本 → 補位元組相同副本（cba29434e）。
+- REALTEST_EVIDENCE: tool=Bash | cmd=plugin phpunit php:8.3-cli（87 tests, 488 assertions）; node --test scripts/__tests__/down-migration-copies.test.mjs（pass 2）; gh release download v1.6.0 + unzip -l | exit=0 | ms=95000
+- 突變：拿掉 ledger 的管理者條件 → 成員無 ledger 測試紅（Codex 跑），還原轉綠。
+- REVIEW_DONE: critic=Standard | verdict=warn | findings=0c/3m/0n（徽章比對中文字串＋說明文字仍寫不另外扣點→改依程式碼；未驗證者空白頁→顯示訊息；rewrite 選項未 autoload→已改）
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=templates/myaccount | hits=4
+- ORACLE_WAIVED: Codex 寫的卡由 Claude 監工逐檔審（上列三項 m 已修）；模板搬移與 down 副本為機械變更
+- **剩餘**：rollout 到 aware-wave.com 等 03:00 app 上線後做（舊 app 不送 role／ledger，管理者會看到「只有管理者看得到」）。
+- **退回**：`scripts/rollout-wp-bridge.ps1 -Plugin store` 指回 v1.5.3；app 部分 revert dea49b914。
 ## 2026-12-04（續10）客戶看點數第三段：全面清查，補上 Banner 工具與開發信操作指南
 
 **[任務]** 操作者：「把所有有標價錢的地方都改」。
