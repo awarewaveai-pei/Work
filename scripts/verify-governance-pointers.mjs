@@ -56,6 +56,7 @@ export const RECORD_PATHS = [
   /^agency-os\/WORKLOG\.md$/,
   /^agency-os\/WORKLOG-archive\//,
   /^agency-os\/TASKS\.md$/,
+  /^agency-os\/TASKS-archive\//,
   /^agency-os\/reports\//,
   /^agency-os\/memory\//,
   /^agency-os\/handoffs\//,

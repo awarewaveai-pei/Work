@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "description": "Line caps for files that only ever grow (operator decision 2026-12-04, supervisor card C3). The ONLY place these numbers live; reader: scripts/lib/file-caps-probe.ps1 (smoke checks file_caps_*). Over a cap = red in AO-RESUME smoke. Fix the file, never raise the cap to silence it. <claude-memory> = ~/.claude/projects/<slug of the main checkout>/memory.",
+  "instruction_files": {
+    "max_lines": 250,
+    "paths": ["CLAUDE.md", "agency-os/AGENTS.md", "<claude-memory>/MEMORY.md"]
+  },
+  "tasks": { "path": "agency-os/TASKS.md", "max_lines": 500 },
+  "worklog": { "path": "agency-os/WORKLOG.md", "keep": "current_year" }
+}

@@ -507,6 +507,13 @@ function Get-AoCloseStagePaths {
     # Purely script-generated (gen-rule-hits.mjs): also stage it when it was already dirty at baseline (a re-run
     # after a failed gate shows the same " M" before and after, so the status diff above would skip it forever).
     [void]$targetSet.Add('agency-os/handoffs/2026-12-04-harness-self-maintenance/rule-hits.json')
+    # E: the two archive folders are written only by this run's own steps (archive-completed-tasks.ps1 ->
+    # TASKS-archive/, rotate-worklog.mjs -> WORKLOG-archive/). A re-run after a failed gate shows them dirty before
+    # and after, so B skips them while TASKS.md/WORKLOG.md (already shortened) still get committed: moved lines
+    # would live only in an uncommitted file (card C3 critic M2). Stage every dirty path under them, as D.
+    foreach ($p in @($currentMap.Keys)) {
+        if (($p.StartsWith('agency-os/TASKS-archive/', [StringComparison]::Ordinal) -or $p.StartsWith('agency-os/WORKLOG-archive/', [StringComparison]::Ordinal)) -and -not $currentInfo.Unmerged.Contains($p) -and $foreignStagedResetPaths -cnotcontains $p) { [void]$targetSet.Add($p) }
+    }
     # Only paths ACTUALLY dirty right now: drops anything from the session tracker
     # that was already committed/reverted some other way, and avoids a no-op `git add`
     # warning for a clean path.

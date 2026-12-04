@@ -24,6 +24,8 @@
        runbooks/DOCKER-DESKTOP-LOCAL-RECOVERY.md) — CRITICAL where the task exists
     11. Gate failures (key gate_failures): hooks fail open, so a crashed rule only leaves a line in
        verify-gate-failures.log; entries in the last 7 days -> warn with rule names and counts — CRITICAL
+    13. File line caps (keys file_caps_*): instruction files / TASKS.md / WORKLOG.md current year;
+       caps in agency-os/config/file-caps.json, lib/file-caps-probe.ps1 — CRITICAL
   ops-console-smoke skipped here — requires TenantId which varies by tenant.
   Run /smoke-test manually for full DoD including ops-console.
 #>
@@ -704,11 +706,25 @@ try {
     } catch { }
 }
 
+# --- Check 13: file line caps (card C3) --- CRITICAL
+# Files that only ever grow: the instruction files loaded every turn, TASKS.md, WORKLOG.md. Caps live only in
+# agency-os/config/file-caps.json; over a cap is a real red (red age below reminds daily). Verdicts: lib\file-caps-probe.ps1.
+$capsLib = Join-Path $PSScriptRoot "lib\file-caps-probe.ps1"
+$fileCapKeys = @("file_caps_instructions", "file_caps_tasks", "file_caps_worklog")
+try {
+    . $capsLib
+    $caps = Get-FileCapsVerdicts -Root $root
+    foreach ($k in $fileCapKeys) { $results[$k] = $caps.Results[$k]; if ($caps.NoEvidence.ContainsKey($k)) { $noEvidence[$k] = $true } }
+    $results["file_caps_detail"] = $caps.Detail
+} catch {
+    foreach ($k in $fileCapKeys) { $results[$k] = "warn:probe_unavailable"; $noEvidence[$k] = $true }
+}
+
 # --- Verdict ---
 # Computed BEFORE the JSON write so the report carries the conclusion. Without it every
 # reader (Claude in AO-RESUME §1, a human skimming the file) has to re-derive the verdict
 # by hand, and each re-derivation is a chance to repeat the swallow-the-skip bug below.
-$checks    = @("n8n_mcp","repair_center","pod_order_inbox","client_sites","n8n_failures","client_mail","docker_watchdog","codex_parity","deploy_hold","mainline_parity","ci_health","nightly_health","gate_failures","runtime_eol") + $eolKeys
+$checks    = @("n8n_mcp","repair_center","pod_order_inbox","client_sites","n8n_failures","client_mail","docker_watchdog","codex_parity","deploy_hold","mainline_parity","ci_health","nightly_health","gate_failures","runtime_eol") + $fileCapKeys + $eolKeys
 
 # Checks that are the ONLY detector of a silent-failure class. For these, "skip" means
 # monitoring has stopped, so reporting PASS would repeat the mistake that caused the
@@ -719,7 +735,8 @@ $checks    = @("n8n_mcp","repair_center","pod_order_inbox","client_sites","n8n_f
 # repair_center: sole automated watcher of the Auto-Repair SSH probes (WORKLOG 2026-09-24).
 # pod_order_inbox: sole watcher of paid Woo orders whose Printful draft has not happened (2026-09-26).
 # runtime_eol: sole watcher of runtime end-of-life dates (card D2, 2026-12-04).
-$criticalChecks = @("repair_center","pod_order_inbox","client_mail","docker_watchdog","codex_parity","mainline_parity","ci_health","nightly_health","gate_failures","runtime_eol")
+# file_caps_*: sole watcher of files that only grow (card C3, 2026-12-04).
+$criticalChecks = @("repair_center","pod_order_inbox","client_mail","docker_watchdog","codex_parity","mainline_parity","ci_health","nightly_health","gate_failures","runtime_eol") + $fileCapKeys
 
 $hasWarn    = @($checks | Where-Object { $results[$_] -like "warn:*" -or $results[$_] -like "fail:*" })
 # Keyed on "produced no measurement", not on the verdict prefix: warn:ssh_exit255 and

@@ -130,6 +130,15 @@ foreach ($needle in $needlesOrdered) {
         exit 1
     }
     $doneHits = @(Find-Hits $needle $rxChecked)
+    if ($doneHits.Count -eq 0) {
+        # Done items leave TASKS.md for agency-os/TASKS-archive/<YYYY>.md (archive-completed-tasks.ps1, card C3).
+        foreach ($af in @(Get-ChildItem -LiteralPath (Join-Path (Split-Path -Parent $tasksPath) "TASKS-archive") -Filter "*.md" -File -ErrorAction SilentlyContinue)) {
+            foreach ($al in [System.IO.File]::ReadAllLines($af.FullName, $utf8)) {
+                if ($rxChecked.IsMatch($al) -and $al.IndexOf($needle, [System.StringComparison]::Ordinal) -ge 0) { $doneHits = @(0); break }
+            }
+            if ($doneHits.Count -gt 0) { break }
+        }
+    }
     if ($doneHits.Count -ge 1) {
         $alreadyDone.Add($needle) | Out-Null
         Write-Host ("apply-closeout-task-checkmarks: already [x], skip: {0}" -f $(if ($needle.Length -le 72) { $needle } else { $needle.Substring(0, 72) + "..." })) -ForegroundColor DarkGray

@@ -4,6 +4,9 @@
 #       with a note; each open child (with its deeper lines) stays in place as a top-level [ ] plus an
 #       "出自：" line; a [x] child goes with the parent; no [x] is left in 未完成
 #   A3  -DryRun writes nothing; a file with no [x] in 未完成 is left byte-identical
+#   A5  (card C3) an open '- [ ]' under a history heading -> exit 1, nothing written
+#   A4  (card C3) archived lines go to agency-os/TASKS-archive/<YYYY>.md, not TASKS.md; history left under the
+#       anchor moves there too and TASKS.md keeps only the anchor + pointer; a rerun appends nothing twice
 # Run: powershell -NoProfile -ExecutionPolicy Bypass -File tests/archive-completed-tasks.test.ps1
 # Fixtures live under $env:TEMP (never inside the repo). Exit 0 = all pass.
 $ErrorActionPreference = 'Stop'
@@ -21,9 +24,11 @@ function New-Fixture { param([string[]]$Lines)
     [IO.File]::WriteAllText((Join-Path $root 'agency-os\TASKS.md'), (($Lines -join "`n") + "`n"), $utf8)
     $root }
 function Read-Tasks { param([string]$Root) [IO.File]::ReadAllText((Join-Path $Root 'agency-os\TASKS.md'), $utf8) }
+function Read-Archive { param([string]$Root) $f = Join-Path $Root ('agency-os\TASKS-archive\' + (Get-Date).ToString('yyyy') + '.md'); if (Test-Path -LiteralPath $f) { [IO.File]::ReadAllText($f, $utf8) } else { '' } }
 function Invoke-Archive { param([string]$Root, [switch]$DryRun)
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $script, '-WorkRoot', $Root)
     if ($DryRun) { $a += '-DryRun' }
+    $ErrorActionPreference = 'Continue'   # PS 5.1 turns the child's stderr into a terminating error under Stop
     & powershell.exe @a *> $null
     $LASTEXITCODE }
 
@@ -61,7 +66,7 @@ try {
     $L = (Read-Tasks $root) -split "`n"
     Assert-True ($code -eq 0) "A1 exit 0 (got $code)"
     $arch = [array]::IndexOf($L, '## Next — 已完成歷程（查詢用）')
-    $open = $L[0..($arch - 1)]; $done = $L[$arch..($L.Count - 1)]
+    $open = $L[0..($arch - 1)]; $done = (Read-Archive $root) -split "`n"
     # the script stamps its own date; a run across midnight may differ from either side's
     $hdr = @($done | Where-Object { $_ -match '^### (\d{4}-\d{2}-\d{2}) — AO-CLOSE 自動歸檔$' })
     $today = if ($hdr.Count -eq 1) { $hdr[0].Substring(4, 10) } else { '' }
@@ -83,6 +88,14 @@ try {
     Assert-True ($ib -lt [array]::IndexOf($open, '- [ ] open two')) 'A2 promoted children stay where the parent was'
     Assert-True (@($done | Where-Object { $_ -match '\[ \] open child' }).Count -eq 0) 'A2 no open child in the archive'
     Assert-True ($done -contains '- [x] old item') 'A1 older archive kept'
+    # A4
+    $tail = $L[$arch..($L.Count - 1)]
+    Assert-True (@($tail | Where-Object { $_ -match '\[x\]|^### ' }).Count -eq 0) 'A4 TASKS.md keeps no history under the anchor'
+    Assert-True (@($tail | Where-Object { $_.StartsWith('> 已完成項在 `agency-os/TASKS-archive/') }).Count -eq 1) 'A4 one pointer line under the anchor'
+    Assert-True ([array]::IndexOf($done, $hdr[0]) -lt [array]::IndexOf($done, '- [x] old item')) 'A4 new section above the old history'
+    $archBefore = Read-Archive $root; $tasksBefore = Read-Tasks $root
+    $code = Invoke-Archive $root
+    Assert-True ($code -eq 0 -and (Read-Archive $root) -ceq $archBefore -and (Read-Tasks $root) -ceq $tasksBefore) 'A4 rerun changes nothing'
 } finally { Remove-Item -LiteralPath $root -Recurse -Force }
 
 # A3
@@ -97,6 +110,14 @@ try {
     $before = Read-Tasks $root
     $code = Invoke-Archive $root
     Assert-True ($code -eq 0 -and (Read-Tasks $root) -ceq $before) 'A3 nothing to archive leaves the file unchanged'
+} finally { Remove-Item -LiteralPath $root -Recurse -Force }
+
+# A5 (card C3 critic M1): an open item inside a history section stops the run, nothing written
+$root = New-Fixture @('### 未完成', '', '- [ ] open', '- [x] done', '', '## Next — 已完成歷程（查詢用）', '', '- [ ] misplaced open', '- [x] old', '')
+try {
+    $before = Read-Tasks $root
+    $code = Invoke-Archive $root
+    Assert-True ($code -eq 1 -and (Read-Tasks $root) -ceq $before -and (Read-Archive $root) -eq '') 'A5 open item in history -> exit 1, nothing written'
 } finally { Remove-Item -LiteralPath $root -Recurse -Force }
 
 Write-Host ("archive-completed-tasks tests: {0} passed, {1} failed" -f $script:pass, $script:fail)

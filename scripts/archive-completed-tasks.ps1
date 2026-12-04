@@ -4,8 +4,12 @@
 )
 
 # AO-CLOSE step: moves top-level "- [x]" blocks (the line + every deeper-indented child line) out of
-# agency-os/TASKS.md "### 未完成" into the top of "## Next — 已完成歷程（查詢用）" under
-# "### YYYY-MM-DD — AO-CLOSE 自動歸檔". Indented "  - [x]" items inside open parents are NOT moved.
+# agency-os/TASKS.md "### 未完成" into the top of agency-os/TASKS-archive/<YYYY>.md (newest first, under the
+# marker line) as "### YYYY-MM-DD — AO-CLOSE 自動歸檔". Invariant (card C3, 2026-12-04): TASKS.md holds no
+# history, so it can shrink. "## Next — 已完成歷程（查詢用）" stays only as the end-of-open-area anchor plus one
+# pointer line; anything else under it, and whole "## Backlog — 已完成歷程" / "## 歷史封存…" sections, is moved
+# verbatim to the end of the archive file on every run (idempotent: text already there is not appended again).
+# Indented "  - [x]" items inside open parents are NOT moved.
 # A checked parent that still holds open "[ ]" children is split: each open child (with its deeper lines) is
 # promoted in place to a top-level "- [ ]" followed by "  - 出自：<parent>", and the parent with its other
 # lines is archived with a note that its open children stayed behind. No [x] parent stays in 未完成.
@@ -15,6 +19,7 @@
 #   (2) normalized-identical text on >=2 open "- [ ]" lines in 未完成
 # Exit 1: anchor missing/ambiguous, TASKS.md missing, or duplicate found (nothing written).
 # Exit 0: moved, or nothing to move (no write). -DryRun: report counts, never write.
+# Write order: archive file first, then TASKS.md: a crash in between can at worst repeat moved lines on rerun, never lose one.
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
@@ -151,16 +156,6 @@ while ($i -lt $archIdx) {
     $endAt[$block[0]] = $block[$block.Count - 1] + 1
 }
 
-if ($blocks -eq 0) {
-    Write-Host "archive-completed-tasks: nothing to archive (0 top-level [x] blocks in 未完成)." -ForegroundColor DarkGray
-    exit 0
-}
-
-if ($DryRun) {
-    Write-Host ("archive-completed-tasks: DRY RUN would move {0} blocks / {1} lines, {2} split (file {3} lines)." -f $blocks, $moved.Count, $split, $lines.Count) -ForegroundColor Yellow
-    exit 0
-}
-
 $rebuilt = [System.Collections.Generic.List[string]]::new()
 $k = 0
 while ($k -lt $lines.Count) {
@@ -168,23 +163,81 @@ while ($k -lt $lines.Count) {
     $rebuilt.Add($lines[$k]); $k++
 }
 $lines = $rebuilt
-$archIdx = @(for ($n = 0; $n -lt $lines.Count; $n++) { if ($lines[$n].TrimEnd() -ceq $archiveAnchor) { $n } })[0]
 
-$header = "### {0} — AO-CLOSE 自動歸檔" -f $today
-$p = $archIdx + 1
-while ($p -lt $lines.Count -and $lines[$p].Trim().Length -eq 0) { $p++ }
-if ($p -lt $lines.Count -and $lines[$p].TrimEnd() -ceq $header) {
-    # same-day rerun after new [x] appeared: extend the existing section
-    $lines.InsertRange($p + 1, [string[]](@('') + $moved.ToArray()))
-} else {
-    $insert = [System.Collections.Generic.List[string]]::new()
-    $insert.Add('')
-    $insert.Add($header)
-    $insert.Add('')
-    $insert.AddRange($moved)
-    $lines.InsertRange($archIdx + 1, $insert)
+# --- history sections still inside TASKS.md -> legacy text for the archive file
+$year = (Get-Date).ToString("yyyy")
+$archFile = Join-Path (Join-Path $WorkRoot "agency-os\TASKS-archive") "$year.md"
+$pointerPrefix = '> 已完成項在 `agency-os/TASKS-archive/'
+$pointer = $pointerPrefix + '<年>.md`（新到舊，scripts/archive-completed-tasks.ps1 每次收工搬入；查舊項搜整個資料夾）。'
+$rxHistory = [regex]'^## (Next — 已完成歷程|Backlog — 已完成歷程|歷史封存)'
+$legacy = [System.Collections.Generic.List[string]]::new()
+$kept = [System.Collections.Generic.List[string]]::new()
+$openInHistory = [System.Collections.Generic.List[string]]::new()
+$n = 0
+while ($n -lt $lines.Count) {
+    if (-not $rxHistory.IsMatch($lines[$n])) { $kept.Add($lines[$n]); $n++; continue }
+    $isAnchor = ($lines[$n].TrimEnd() -ceq $archiveAnchor)
+    $end = $n + 1
+    while ($end -lt $lines.Count -and $lines[$end] -notmatch '^## ') { $end++ }
+    $body = @(for ($q = $n + 1; $q -lt $end; $q++) { $lines[$q] })
+    $real = @($body | Where-Object { $_.Trim().Length -gt 0 -and -not $_.StartsWith($pointerPrefix) })
+    for ($q = $n + 1; $q -lt $end; $q++) { if ($lines[$q] -match '^\s*-\s+\[ \]') { $openInHistory.Add(('  TASKS.md line ~{0}: {1}' -f ($q + 1), $lines[$q])) } }
+    if ($real.Count -gt 0) {
+        if ($legacy.Count -gt 0) { $legacy.Add('') }
+        $legacy.Add($lines[$n])
+        $legacy.AddRange([string[]]$body)
+        while ($legacy[$legacy.Count - 1].Trim().Length -eq 0) { $legacy.RemoveAt($legacy.Count - 1) }
+    }
+    if ($isAnchor) { $kept.Add($lines[$n]); $kept.Add(''); $kept.Add($pointer); $kept.Add('') }
+    elseif ($real.Count -eq 0) { $kept.AddRange([string[]](@($lines[$n]) + $body)) }   # empty section: leave as is
+    $n = $end
 }
 
-Write-RepoTextFile -Path $tasksPath -Content (($lines -join "`n") + "`n") -Atomic
-Write-Host ("archive-completed-tasks: moved {0} blocks / {1} lines to the top of the archive section ({2} split)." -f $blocks, $moved.Count, $split) -ForegroundColor Green
+# Invariant: the archive never holds an open item (print-open-tasks.ps1 and AO-RESUME read TASKS.md only).
+if ($openInHistory.Count -gt 0) {
+    Write-Error ("archive-completed-tasks: open '- [ ]' lines inside a history section; move them to '### 未完成' first (nothing written):`n" + ($openInHistory -join "`n"))
+    exit 1
+}
+
+if ($blocks -eq 0 -and $legacy.Count -eq 0) {
+    Write-Host "archive-completed-tasks: nothing to archive (0 top-level [x] blocks in 未完成, no history left in TASKS.md)." -ForegroundColor DarkGray
+    exit 0
+}
+
+if ($DryRun) {
+    Write-Host ("archive-completed-tasks: DRY RUN would move {0} blocks / {1} lines, {2} split, plus {3} history lines to {4} (TASKS.md {5} -> {6} lines)." -f $blocks, $moved.Count, $split, $legacy.Count, $archFile, $rebuilt.Count, $kept.Count) -ForegroundColor Yellow
+    exit 0
+}
+
+# --- archive file: new section under the marker (newest first), legacy history at the end
+$marker = '<!-- archive-completed-tasks: newest section first, below this line -->'
+$arch = [System.Collections.Generic.List[string]]::new()
+if (Test-Path -LiteralPath $archFile) {
+    foreach ($l in [System.IO.File]::ReadAllLines($archFile, $utf8)) { $arch.Add($l) }
+} else {
+    $arch.AddRange([string[]]@(("# TASKS 已完成歷程 {0}" -f $year), '', '> 從 agency-os/TASKS.md 搬來，只搬不刪；新到舊。不要手寫：完成的項目在 TASKS.md 打 [x]，收工時自動搬入。', '', $marker))
+}
+$mHits = @(for ($a = 0; $a -lt $arch.Count; $a++) { if ($arch[$a] -ceq $marker) { $a } })
+if ($mHits.Count -ne 1) {
+    Write-Error "archive-completed-tasks: marker line must appear exactly once in $archFile ($($mHits.Count)). Nothing written."
+    exit 1
+}
+if ($blocks -gt 0) {
+    $header = "### {0} — AO-CLOSE 自動歸檔" -f $today
+    $p = [int]$mHits[0] + 1
+    while ($p -lt $arch.Count -and $arch[$p].Trim().Length -eq 0) { $p++ }
+    if ($p -lt $arch.Count -and $arch[$p].TrimEnd() -ceq $header) {
+        # same-day rerun after new [x] appeared: extend the existing section
+        $arch.InsertRange($p + 1, [string[]](@('') + $moved.ToArray()))
+    } else {
+        $arch.InsertRange([int]$mHits[0] + 1, [string[]](@('', $header, '') + $moved.ToArray()))
+    }
+}
+$archText = (($arch -join "`n").TrimEnd() + "`n")
+$legacyText = ($legacy -join "`n")
+if ($legacy.Count -gt 0 -and -not $archText.Contains($legacyText + "`n")) { $archText = $archText + "`n" + $legacyText + "`n" }
+Write-RepoTextFile -Path $archFile -Content $archText -Atomic
+
+Write-RepoTextFile -Path $tasksPath -Content (($kept -join "`n").TrimEnd() + "`n") -Atomic
+Write-Host ("archive-completed-tasks: moved {0} blocks / {1} lines ({2} split) and {3} history lines to {4}; TASKS.md now {5} lines." -f $blocks, $moved.Count, $split, $legacy.Count, $archFile, $kept.Count) -ForegroundColor Green
 exit 0
