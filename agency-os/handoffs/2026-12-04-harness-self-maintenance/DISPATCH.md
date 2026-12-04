@@ -23,11 +23,14 @@
 | 2 | B1 | red-age | Opus | 完成 |
 | 2 | D1 | ci-fix | Opus | 完成（push c72d18a4b）|
 | 2 | F2 | repair-live | Opus | 卡：等她換 API 金鑰（待決 7）|
-| 3 | B2 | gate-fail | Sonnet | 派出 |
-| 3 | C2 | rule-stats | Sonnet | 派出 |
-| 3 | C3 | file-caps | Opus | 派出 |
-| 3 | D2 | expiry | Opus | 派出 |
-| 4 | E3、C4、E1、E2 | — | — | 等批 3 |
+| 3 | B2 | weekly-review | Sonnet | 完成 |
+| 3 | C2 | hook-guard | Sonnet | 完成 |
+| 3 | C3 | file-caps | Opus | 退回補 4 件 |
+| 3 | D2 | ci-fix | Opus | 完成（push ce6406e32）|
+| 4 | D6 第一項 php | parity | Opus | 派出（只備好，不部署）|
+| 4 | C4 第一段 | repair-live | Opus | 派出 |
+| 4 | E2 | hook-guard | Sonnet | 派出 |
+| 5 | E1、E3、D6 其餘 | — | — | 等批 4 |
 | 擱置 | A1、A2、D4、D5（High／要她同意）；C4、E1、E2（Fable） | | | |
 
 ## 監工收批流程

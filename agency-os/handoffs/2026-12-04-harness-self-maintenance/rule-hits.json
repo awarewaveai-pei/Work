@@ -6,8 +6,8 @@
       "firstLog": "2026-12-04"
     },
     "dangerous-bash": {
-      "hits": 0,
-      "last": null,
+      "hits": 1,
+      "last": "2026-12-04",
       "firstLog": "2026-12-04"
     },
     "worktree-reparse-guard": {
@@ -16,7 +16,7 @@
       "firstLog": "2026-12-04"
     },
     "branch-protection": {
-      "hits": 8,
+      "hits": 33,
       "last": "2026-12-04",
       "firstLog": "2026-12-04"
     },
@@ -36,8 +36,8 @@
       "firstLog": "2026-12-04"
     },
     "git-add-scope-tracker": {
-      "hits": 0,
-      "last": null,
+      "hits": 1,
+      "last": "2026-12-04",
       "firstLog": "2026-12-04"
     },
     "git-commit-scope-guard": {
@@ -46,8 +46,8 @@
       "firstLog": "2026-12-04"
     },
     "git-shared-file-guard": {
-      "hits": 0,
-      "last": null,
+      "hits": 1,
+      "last": "2026-12-04",
       "firstLog": "2026-12-04"
     },
     "repeat-failure-guard": {
@@ -56,12 +56,12 @@
       "firstLog": "2026-12-04"
     },
     "file-claim-guard": {
-      "hits": 3,
+      "hits": 8,
       "last": "2026-12-04",
       "firstLog": "2026-12-04"
     },
     "subagent-budget": {
-      "hits": 94,
+      "hits": 155,
       "last": "2026-12-04",
       "firstLog": "2026-12-04"
     },
@@ -76,7 +76,7 @@
       "firstLog": "2026-12-04"
     },
     "git-log-injector": {
-      "hits": 2,
+      "hits": 3,
       "last": "2026-12-04",
       "firstLog": "2026-12-04"
     },
@@ -106,8 +106,8 @@
       "firstLog": "2026-12-04"
     },
     "large-file-warner": {
-      "hits": 0,
-      "last": null,
+      "hits": 2,
+      "last": "2026-12-04",
       "firstLog": "2026-12-04"
     },
     "read-sweep-to-codex": {
@@ -146,7 +146,7 @@
       "firstLog": "2026-12-04"
     },
     "code-change-tracker": {
-      "hits": 16,
+      "hits": 38,
       "last": "2026-12-04",
       "firstLog": "2026-12-04"
     },
@@ -181,12 +181,12 @@
       "firstLog": "2026-12-04"
     },
     "verify-gate-stop": {
-      "hits": 2,
+      "hits": 5,
       "last": "2026-12-04",
       "firstLog": "2026-12-04"
     },
     "session-banner": {
-      "hits": 7,
+      "hits": 15,
       "last": "2026-12-04",
       "firstLog": "2026-12-04"
     },

@@ -1,0 +1,27 @@
+{
+  "B2": {
+    "cmd": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check-smoke-tests.ps1",
+    "ranAt": "2026-12-04T07:02:50.945Z",
+    "exit": 0
+  },
+  "C2": {
+    "cmd": "node scripts/gen-rule-hits.mjs",
+    "ranAt": "2026-12-04T07:02:51.038Z",
+    "exit": 0
+  },
+  "C3": {
+    "cmd": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/archive-completed-tasks.test.ps1",
+    "ranAt": "2026-12-04T07:02:54.573Z",
+    "exit": 0
+  },
+  "D2": {
+    "cmd": "node --test scripts/__tests__/check-runtime-eol.test.mjs",
+    "ranAt": "2026-12-04T07:02:54.858Z",
+    "exit": 0
+  },
+  "E2": {
+    "cmd": "node agency-os/handoffs/2026-11-22-platform-membership-ux/check.mjs",
+    "ranAt": "2026-12-04T07:03:01.512Z",
+    "exit": 0
+  }
+}
