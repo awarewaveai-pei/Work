@@ -1,4 +1,16 @@
 # Worklog
+## 2026-12-04（續42）產品門：按「進入」的瀏覽器換掉別人留下的登入；店面外掛 1.6.3 拿掉 !important
+
+- **症狀**（操作者截圖）：用測試帳號在 aware-wave.com 按「進入」，app 顯示「你已經登入：soulfulexpression01@…」，主按鈕「用目前的帳號繼續」→ 進到 Soulful 會員（WP user 8，`soulful-expression`）的空工作台，0 點、全部未開通。
+- **根因**：`app/login/wp/WpSignIn.tsx` 遇到門上已有「別的帳號」一律不換（防轉傳連結冒用），連本瀏覽器剛按「進入」的情況也不換。
+- **改了什麼**（9c5c5b04e）：新純函式 `firstStep()`；本瀏覽器按的（press cookie bind 相符）且門上是別人 → 與無 session 同一條 `verifyOtp` 直達（成功才換、只換本瀏覽器；連結失效則原帳號保留）；不呼叫 `signOut()`（預設 global 會登出對方所有裝置）。轉傳連結照舊不換。外掛 `MyAccountDoors.php` transition 只寫在 `prefers-reduced-motion:no-preference` 內，刪掉 `transition:none!important`；1.6.3。
+- REALTEST_EVIDENCE: tool=Bash | cmd=vitest app/login/wp（21 pass）；next-admin 全套 775 檔／6471 pass；tsc --noEmit 0；plugin phpunit 87 OK；rollout-wp-bridge -Plugin store → 1.6.2→1.6.3 health 200，線上檔 important=0 | exit=0 | ms=600000
+- 突變：`firstStep` 拿掉 switch 分支 → 1 紅，還原轉綠。
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/3m/0n（Codex `agency-os/reports/oracle/2026-12-04-review-5c54a6eb.md`：M1 signOut 預設 global、M2 連結失效會先登出原帳號 → 改為不登出直接 verifyOtp，兩項已修；M3 WordPress 登入 CSRF 也能換掉已開 session → 已知殘留，見下）
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=firstStep | hits=2
+- **殘留**：WordPress 登入頁收跨站登入（`lib/auth/door-bind.ts:6-10` 已列），治本＝wp-login.php 拒收跨站 POST；仍顯示 1.5 秒 email＋「不是我的帳號」。
+- **上線**：next-admin 今晚 03:00 自動部署；外掛備份 `/root/backups/wordpress/lobster-wordpress-pre-awstore-1.6.3-20261204T081015Z.sql`、`…awstore-1.6.2-20261204T081015Z.tgz`。
+- **退回**：`git revert 9c5c5b04e`；外掛 rollout 指回 v1.6.2。
 ## 2026-12-04（續41）C4 第一段：每輪注入的指令檔瘦身（CLAUDE.md 62→32、AGENTS.md 221→202）
 
 **[任務]** 監工台「系統自我維護」卡 C4 第一段；清單 `progress-slim.md`（repair-live 盤點），操作者在監工 session 說「你決定」授權。
