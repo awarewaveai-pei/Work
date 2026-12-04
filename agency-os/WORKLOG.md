@@ -1,4 +1,26 @@
 # Worklog
+## 2026-12-04（續49）單一登出：WP 登出＝所有產品門一起登出；登入會過期；WP 登入 CSRF 關閉
+
+- **症狀**：操作者「會自動抓 google 帳號和登入很怪」——10-30 用 Google 註冊的 soulfulexpression01 在產品門的登入一直活著。
+- **根因**：GoTrue 只設 `GOTRUE_JWT_EXP=3600`，無 `GOTRUE_SESSIONS_*` → 登入永不過期；店面外掛無 `wp_logout` → WP 登出不通知 app；每個門 host-only cookie 各留一份。
+- **不變量**：會員在門上的登入不得比 aware-wave.com 的登入活得久；一個瀏覽器只握它選的身分。
+- **改了什麼**
+  - C1 第一層（操作者「開始」）：`/root/supabase/docker-compose.yml` auth 加 `GOTRUE_SESSIONS_INACTIVITY_TIMEOUT: 168h`、`GOTRUE_SESSIONS_TIMEBOX: 720h`，`safe-infra-patch.sh compose … auth` 12:08 UTC，healthy 30 s，`docker exec supabase-auth printenv` = 168h／720h；備份 `/root/supabase/docker-compose.yml.bak.safe-patch-20261204-120810`；repo 對照檔同步（389f46422）。員工同樣受限。
+  - C2 migration 0189 `revoke_member_sessions(user, before)`：security definer（owner supabase_admin），只給 service_role；刪 `auth.sessions` created_at ≤ before（refresh_tokens／mfa_amr_claims on delete cascade）。已套用，ledger 有。
+  - C3 next-admin 會員 webhook 新 kind `member_logged_out`：找連結的 app 帳號 → 撤銷；界線＝外掛送來的原始微秒字串（不經 JS Date），上限 now。GoTrue v2.186 對 session 已刪的 JWT 回 403 session_not_found，middleware 15 s 快取後即擋。其他服務都不驗 Supabase 登入（grep 0），全走 next-admin。
+  - C4 aware-wave-store 1.6.5→1.6.6：`wp_logout` 送 signed `member_logged_out`（微秒時間＝auth.sessions 精度），1.6.6 起在登出當下直接送（3 s），失敗才進佇列；`LoginOriginGuard`（authenticate 最後一關）拒收跨站瀏覽器 POST 密碼登入 → 續42 殘留的 WP 登入 CSRF 關閉，`lib/auth/door-bind.ts` 註解同步。
+- **實測**
+  - 模擬登出（wp eval do_action wp_logout 9）：W7 app 登入 6→0，全站 91→85（只少這 6 個）。
+  - Chrome 端到端（1.6.5）：W7 按「進入我的工作台」→ portal 工作台；aware-wave.com 按「登出」12:41:53；事件 12:43:53 才由 WP-Cron 送出（aware-wave.com 的 WP-Cron 靠訪客觸發，前台登出不觸發 Action Scheduler async）→ 之後 portal `/launcher` 轉 `/login?next=…`。→ 1.6.6 改當下送。
+  - 1.6.6：`do_action('wp_logout', 9)` 653 ms 內 nginx 記錄 `POST /api/webhooks/awarewave-wp-member 200`，佇列 pending 0→0。
+  - Postgres：`.300800 <= .300900` t、`.300950 <= .300900` f。
+- REALTEST_EVIDENCE: tool=SSH | cmd=safe-infra-patch printenv + apply-db-migration 0189 + sg-deploy next-admin 389f46422（healthy 15 s，smoke 5/5）+ rollout store 1.6.5／1.6.6（health 200）+ wp_logout 實測 | exit=0 | ms=900000
+- 測試：next-admin 全套 775 檔／6477 pass，tsc 0；plugin phpunit 96 OK。突變：webhook 上限 now、LoginOriginGuard cross-site 判斷，各拔掉 → 紅，還原 → 綠。
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/6m/0n（Codex 7 輪 `agency-os/reports/oracle/2026-12-04-review-{79aeb8fc,78559c7c,d74234a6,b3a3e904,fc2ca89a,a221792d,ac62a132}.md`；同一段時間精度連報 3 次 → 寫不變量「登出瞬間前的登入結束、之後的保留，精度須等於 created_at」→ 改微秒＋原字串直送；末輪 NO FINDINGS）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=member_logged_out|revoke_member_sessions | hits=37
+- ORACLE_WAIVED: 本記錄提交只改 `lib/auth/door-bind.ts` 註解（登入 CSRF 殘留改為已關），無程式變更；程式本體已過上列 7 輪
+- **殘留**：(1) 商店總開關關閉（＝退回狀態）時登出事件暫存，每天在用的門登入最長活到 30 天；(2) 當下送失敗且排程器又拒收 → 記錄 log、不重試，靠 7／30 天上限；(3) 同一微秒內的登入與登出無法排序。
+- **退回**：外掛 rollout 指回 v1.6.4（備份 `/root/backups/wordpress/lobster-wordpress-pre-awstore-1.6.5-20261204T123941Z.sql`、`…-1.6.6-20261204T125122Z.sql`）；`sg-deploy` 回 31f04c47c；`0189_member_logout_sessions.down.sql`（先退 app）；compose 用 safe-patch 備份還原。
 ## 2026-12-04（續48）aware-wave.com 改版＋申請試用後流程（信件／新手頁／提醒／點數快用完）
 
 **操作者**：「照這樣做」（四項）；上線四步「我點頭」。設計 SSOT `agency-os/handoffs/2026-12-04-aware-wave-site-redesign/DESIGN.md` §7–§9.1。

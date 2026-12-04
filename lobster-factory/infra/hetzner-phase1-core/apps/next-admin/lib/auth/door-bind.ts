@@ -4,10 +4,10 @@
 // sha256(nonce). The door's /login/wp page skips the questions only when its own request (a) carries that cookie and
 // (b) was a same-site navigation (Sec-Fetch-Site), i.e. it came from the press on aware-wave.com or the portal.
 // Residual (supervisor RISKS): a host under the base domain that runs someone else's script (a client site, an XSS)
-// could plant the cookie and link from there, and so could a WordPress login CSRF; WpSignIn therefore still shows the
-// signed-in email with 「不是我的帳號」 for a moment instead of jumping blind. That is weaker than the old forced 「繼續」
-// (explicit consent became a 1.5 s notice): the class stays open until no third party can run script under the base
-// domain and wp-login.php refuses cross-site posts.
+// could plant the cookie and link from there; WpSignIn therefore still shows the signed-in email with 「不是我的帳號」
+// for a moment instead of jumping blind. That is weaker than the old forced 「繼續」 (explicit consent became a 1.5 s
+// notice): the class stays open until no third party can run script under the base domain. (WordPress login CSRF is
+// closed: aware-wave-store 1.6.5 LoginOriginGuard refuses a cross-site password login.)
 // Writers: app/portal/api/door/route.ts (portal press) and the store plugin's MyAccountDoors::handle (same name, path,
 // lifetime -- keep the two in step). Reader: app/login/wp/page.tsx.
 import { createHash, randomBytes } from "node:crypto";
