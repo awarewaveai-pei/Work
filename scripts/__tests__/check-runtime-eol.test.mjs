@@ -105,3 +105,21 @@ test("every tracked Dockerfile is in the config (an app missing here would vanis
     .split(/\r?\n/).filter((f) => f && !f.endsWith(".dockerignore"));
   assert.deepEqual(tracked.filter((f) => !cfgReal.dockerfiles.includes(f)), []);
 });
+
+test("detector contract: overall + measured + generated_utc; measured counts this run's API answers; PASS with 0 measured is UNKNOWN", async () => {
+  const root = fixture();
+  const ok = async (p) => (p === "nodejs" ? { cycles: [{ cycle: "20", eol: "2026-04-30" }] } : { cycles: [{ cycle: "8.2", eol: "2026-12-31" }] });
+  const first = await run({ root, today: "2026-12-04", fetcher: ok });
+  assert.equal(first.overall, "FAIL");
+  assert.equal(first.measured, 2);
+  assert.match(first.generated_utc, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+  const down = async () => ({ error: "HTTP 503" });
+  const second = await run({ root, today: "2026-12-05", fetcher: down, previous: JSON.parse(JSON.stringify(first)) });
+  assert.equal(second.measured, 0);                     // carried red rows are not a measurement
+  assert.equal(second.overall, "FAIL");                 // ...but they still say red
+  const empty = mkdtempSync(join(tmpdir(), "eol-empty-"));
+  mkdirSync(join(empty, "scripts"));
+  writeFileSync(join(empty, "scripts", "runtime-eol-sources.json"), JSON.stringify({ ...cfg, warnDays: 180, dockerfiles: [], compose: [] }));
+  const none = await run({ root: empty, today: "2026-12-04", fetcher: ok });
+  assert.deepEqual([none.overall, none.measured, none.downgraded_from], ["UNKNOWN", 0, "PASS"]);
+});

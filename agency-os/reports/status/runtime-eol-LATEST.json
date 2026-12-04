@@ -1,5 +1,7 @@
 {
- "generatedAtUtc": "2026-12-04T06:33:38.703Z",
+ "overall": "FAIL",
+ "measured": 15,
+ "generated_utc": "2026-12-04T07:14:43Z",
  "today": "2026-12-04",
  "warnDays": 180,
  "rows": [

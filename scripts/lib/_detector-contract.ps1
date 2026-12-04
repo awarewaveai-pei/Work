@@ -2,6 +2,8 @@
 # `measured` (count of things actually observed) and `generated_utc`. A detector that observed nothing
 # cannot say PASS -- "measured nothing" and "all good" looked identical until now (TASKS.md L882).
 # Audit: scripts/audit-detector-contract.ps1. Writers dot-source this file and call Write-DetectorArtifact.
+# A writer that is not PowerShell (scripts/check-runtime-eol.mjs) emits the same three fields and the same
+# measured=0 -> UNKNOWN rule itself; runtime-eol-LATEST.json shipped without them once (2026-12-04).
 . (Join-Path $PSScriptRoot 'repo-text.ps1')
 
 $script:DetectorPassVerdicts = @('PASS', 'OK')

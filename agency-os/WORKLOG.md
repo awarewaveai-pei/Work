@@ -47,6 +47,22 @@
 - REALTEST_EVIDENCE: tool=Bash | cmd=node scripts/weekly-cleanup.mjs --apply ; npm run typecheck ; npm test | exit=0 | ms=300000
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/2m/0n
 - BUGHUNT_DONE: scope=agency-os,scripts,.claude,.github,lobster-factory | grep=weekly-cleanup | hits=23
+## 2026-12-04（續37）runtime-eol-LATEST.json 補偵測器合約欄位（D2 後續）
+
+**[根因]** `scripts/audit-detector-contract.ps1`（`system-health-check.ps1:996` 的建置閘一項）要求每份 `agency-os/reports/status/*-LATEST.json` 有 `overall`、`measured`、`generated_utc`，且 measured=0 不得 PASS。合約寫法在 `scripts/lib/_detector-contract.ps1` 的 `Write-DetectorArtifact`，只給 PowerShell 用；D2 的產生器是 Node（`scripts/check-runtime-eol.mjs`），沒照合約 → `FAIL runtime-eol-LATEST.json: missing overall+measured+generated_utc`。
+
+**[已修改]**
+- `scripts/check-runtime-eol.mjs`：輸出 `overall`（有紅 FAIL／讀不到、未分類、無日期 WARN／否則 PASS）、`measured`（這次用 API 資料判定的列；沿用上次的紅列標 `carried`，不算量測）、`generated_utc`（秒，Z）；measured=0 的 PASS 存成 UNKNOWN＋`downgraded_from`，同 `Write-DetectorArtifact`。`generatedAtUtc` 改名 `generated_utc`（一個事實一處）。
+- `scripts/lib/_detector-contract.ps1` 檔頭：非 PowerShell 產生器要自己寫這三欄與降級規則。
+- 測試 +1；報告用產生器重產（不手改）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=node scripts/check-runtime-eol.mjs --write（真實 API：overall=FAIL measured=15 紅 6）；powershell scripts/audit-detector-contract.ps1 -Quiet → files=14 compliant=14 FAIL=0（修前 FAIL=1） | exit=0 | ms=20000
+- 測試：node --test scripts/__tests__/check-runtime-eol.test.mjs 9 pass；突變拿掉 UNKNOWN 降級 → 合約測試紅、還原綠。
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n（讀回 diff：PS 端只讀 red／apiErrors／nodataKeys／unclassified／missingSources，未讀改名欄位）
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,runbooks | grep=runtime-eol-LATEST | hits=5（讀它的只有 check-smoke-tests.ps1 的 catch 分支，只讀 .red；其餘為產生器、合約檔頭、runbook、WORKLOG）
+
+**[避免再發生]** 合約檔頭寫明非 PowerShell 產生器的義務；runtime-eol 測試守合約三欄。
 ## 2026-12-04（續32）E2：監工台卡標 done 要附跑過的檢查指令
 
 **[任務]** done 原本只要附 commit，由 agent 自己標。改成新標 done 的卡必須有 `verify`。

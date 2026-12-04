@@ -170,7 +170,7 @@ export async function run({ root, today, fetcher = fetchCycles, now = Date.now()
   const failed = new Set(products.filter((p) => api[p].error));
   for (const r of (previous && Array.isArray(previous.rows) ? previous.rows : [])) {
     if (r.status !== "red" || !failed.has(r.product)) continue;
-    byKey.set(r.key, { ...r, images: new Set(r.images || []), sources: new Set(r.sources || []), note: "沿用上次結果：endoflife.date 這次讀不到" });
+    byKey.set(r.key, { ...r, carried: true, images: new Set(r.images || []), sources: new Set(r.sources || []), note: "沿用上次結果：endoflife.date 這次讀不到" });
   }
   const put = (key, fields, row) => {
     const prev = byKey.get(key);
@@ -190,8 +190,19 @@ export async function run({ root, today, fetcher = fetchCycles, now = Date.now()
   const out = [...byKey.values()].map((r) => ({ ...r, images: [...r.images].sort(), sources: [...r.sources].sort() }));
   const order = { red: 0, api_error: 1, nodata: 2, ok: 3 };
   out.sort((x, y) => order[x.status] - order[y.status] || (x.days ?? 1e9) - (y.days ?? 1e9) || x.key.localeCompare(y.key));
+  // Detector contract (scripts/lib/_detector-contract.ps1, audited by scripts/audit-detector-contract.ps1): overall,
+  // measured = rows dated from this run's API answers (carried rows are not a measurement), generated_utc; a PASS that
+  // measured nothing is stored as UNKNOWN, as Write-DetectorArtifact does.
+  const measured = out.filter((r) => (r.status === "red" || r.status === "ok") && !r.carried).length;
+  let overall = out.some((r) => r.status === "red") ? "FAIL"
+    : failed.size || other.unclassified.size || missing.length || out.some((r) => r.status === "nodata") ? "WARN" : "PASS";
+  const downgraded = measured <= 0 && overall === "PASS";
+  if (downgraded) overall = "UNKNOWN";
   return {
-    generatedAtUtc: new Date(now).toISOString(),
+    overall,
+    measured,
+    generated_utc: new Date(now).toISOString().replace(/\.\d{3}Z$/, "Z"),
+    ...(downgraded ? { downgraded_from: "PASS" } : {}),
     today,
     warnDays: cfg.warnDays,
     rows: out,
@@ -213,7 +224,7 @@ const STATUS = { red: "🔴 紅", api_error: "⚠ 讀不到", nodata: "— 無�
 export function markdown(r) {
   const L = [];
   L.push("# 執行環境到期清單（runtime EOL）", "");
-  L.push(`- 產生：${r.generatedAtUtc}（今天 ${r.today}）；離官方到期 ≤ ${r.warnDays} 天亮紅`);
+  L.push(`- 產生：${r.generated_utc}（今天 ${r.today}）；判定 ${r.overall}，這次實際查到日期的 ${r.measured} 列；離官方到期 ≤ ${r.warnDays} 天亮紅`);
   L.push(`- 來源：scripts/runtime-eol-sources.json 列的 Dockerfile／compose；到期日 = endoflife.date API`);
   L.push(`- 紅 ${r.red.length}／讀不到 ${r.apiErrors.length}／無到期資料 ${r.nodata}／綠 ${r.ok}／未分類映像 ${r.unclassified.length}`, "");
   L.push("| 狀態 | 產品 | 版本線 | 官方到期 | 剩餘天數 | 映像 | 出現在 | 備註 |", "|---|---|---|---|---|---|---|---|");
