@@ -513,6 +513,19 @@
     },
     {
       "kind": "shared",
+      "path": "lib/pricing/use-viewer-money.ts",
+      "systems": [
+        "content",
+        "design",
+        "outbound-os",
+        "social",
+        "studio",
+        "tarot",
+        "video"
+      ]
+    },
+    {
+      "kind": "shared",
       "path": "lib/script-forge/modules.ts",
       "systems": [
         "design",
