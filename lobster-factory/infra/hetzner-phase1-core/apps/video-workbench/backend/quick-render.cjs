@@ -48,7 +48,7 @@ function problems(scenes, main, sizeOf, toBeMade = false) {
 }
 
 // settings { ratio, title, scenes: [{ narration, url }], tts?: { provider, voice }, bookends?: { intro?, outro?,
-// transition, transitionSeconds }, until?: "video" | "drafts", embedSiteId?, music?: null | { libraryId },
+// transition, transitionSeconds, cuts?: [{ transition, transitionSeconds }] one per cut between scenes (card D2) }, until?: "video" | "drafts", embedSiteId?, music?: null | { libraryId },
 // nativeSound?: "keep" | "off" } (EpisodeSpine.quickRenderJobs) + input.link
 // (the episode it belongs to) -> the route's body. A shot's url and a template bookend's url must be files this workbench
 // registered (main.assetOf): the route takes asset ids only. Checked before the job is accepted; main = null refuses.
@@ -84,6 +84,12 @@ async function musicAsset(libraryUrl, main, fileOf) {
   if (!r?.assetId) throw fail("配樂登記到主系統失敗", 502);
   return r.assetId;
 }
+// card R2: any stored name (old ones too) -> what video-service joins with (the FFmpeg name); an unknown one is refused
+function join(name, seconds) {
+  const transition = bookendTransition(name), transitionSeconds = seconds === undefined ? 0.5 : Number(seconds);
+  if (transition !== "none" && !(transitionSeconds >= 0.2 && transitionSeconds <= 2)) throw fail("轉場設定無效", 400);
+  return { transition, transitionSeconds };
+}
 function request(input, main, sizeOf) {
   if (!main) throw fail("快速輸出需要連上主系統", 503);
   const s = input?.settings || {};
@@ -102,12 +108,13 @@ function request(input, main, sizeOf) {
   if (!Object.hasOwn(AUTONOMY, until)) throw fail("做到哪裡停只能是成片或草稿", 400);
   let ends = {};
   if (s.bookends != null) {
-    // card R2: any stored name (old ones too) -> what video-service joins with (the FFmpeg name); an unknown one is refused
-    const b = s.bookends, transition = bookendTransition(b.transition), transitionSeconds = b.transitionSeconds === undefined ? 0.5 : Number(b.transitionSeconds);
-    if (transition !== "none" && !(transitionSeconds >= 0.2 && transitionSeconds <= 2)) throw fail("轉場設定無效", 400);
+    const b = s.bookends, { transition, transitionSeconds } = join(b.transition, b.transitionSeconds);
+    if (b.cuts != null && (!Array.isArray(b.cuts) || b.cuts.length !== scenes.length - 1)) throw fail("每兩個鏡頭之間要有一個接法", 400);
+    const cuts = b.cuts?.map((c) => join(c?.transition, c?.transitionSeconds));
     const intro = bookendPart(b.intro, main, "片頭"), outro = bookendPart(b.outro, main, "片尾");
-    // The transition joins the shots too, so it is sent with or without 片頭／片尾 (operator 2026-11-30).
-    if (intro || outro || transition !== "none") ends = { ...(intro ? { intro } : {}), ...(outro ? { outro } : {}), transition, transitionSeconds };
+    // The transition joins the shots too, so it is sent with or without 片頭／片尾 (operator 2026-11-30); D2: unless
+    // each cut has its own.
+    if (intro || outro || transition !== "none" || cuts) ends = { ...(intro ? { intro } : {}), ...(outro ? { outro } : {}), transition, transitionSeconds, ...(cuts ? { cuts } : {}) };
   }
   if (s.embedSiteId != null && (until !== "drafts" || !UUID.test(String(s.embedSiteId)))) throw fail("網站草稿文章只在「做到草稿」時能選", 400);
   const music = musicPart(s.music, sizeOf), nativeSound = s.nativeSound ?? "off";

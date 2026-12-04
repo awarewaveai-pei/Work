@@ -31,7 +31,13 @@ function shotControls(p, s, i) {
     `<div class="row" role="group" aria-label="運鏡"><span class="tiny">運鏡</span>${Object.keys(StoryCast.CAMERA).map((k) => chip("shotCamera", k, k, s.camera === k)).join("")}</div>` +
     // Card P0-A1: how this shot joins the one before. 接上一鏡 = 一鍵成片 starts it on that shot's last frame (動作接得上).
     timeLightRow(p, s, i) +
-    (i > 0 ? `<div class="row" role="group" aria-label="和上一鏡"><span class="tiny">和上一鏡</span>${StoryCast.CONTINUITY.map((k) => chip("shotContinuity", k, k, (s.continuity || "新場景") === k)).join("")}</div>` : "");
+    (i > 0 ? `<div class="row" role="group" aria-label="和上一鏡"><span class="tiny">和上一鏡</span>${StoryCast.CONTINUITY.map((k) => chip("shotContinuity", k, k, (s.continuity || "新場景") === k)).join("")}</div>` + cutRow(i) : "");
+}
+// Card D2: how the cut into shot i is made, one button each (Transitions.CUTS); an older episode's own transition, when it
+// is none of them, is shown pressed beside them.
+function cutRow(i) {
+  const now = EpisodeSpine.cutOf(ep(), i), ids = [...new Set([...Transitions.CUTS.map(([id]) => id), now])];
+  return `<div class="row" role="group" aria-label="接法"><span class="tiny">接法</span>${ids.map((id) => `<button class="btn small ${id === now ? "primary" : "outline"}" data-action="shotCut" data-index="${i}" data-value="${esc(id)}" aria-pressed="${id === now}"${Transitions.offered(id) ? "" : " disabled"}>${esc(id === "無" ? "直接切" : Transitions.label(id) ?? id)}</button>`).join("")}</div>`;
 }
 // Card G5: 時間與光線 of one shot -- 照場景 (the scene's, said here) or its own: a few chips (a flashback by day, ...) or free
 // text (data-bind shot.N.light). The line under it is the one its picture and video prompts send (StoryCast.timeLight).
@@ -784,7 +790,7 @@ function renderDialog() {
     const bad = bookendProblems(dialog);
     html = modal(
       "片頭與片尾",
-      `<p class="tiny">這一集的片頭、片尾和轉場。快速輸出和一鍵成片會帶入這裡的設定；在那邊改了，也會改到這裡。轉場用在鏡頭之間，也用在接片頭片尾。</p>` +
+      `<p class="tiny">這一集的片頭、片尾和轉場。快速輸出和一鍵成片會帶入這裡的設定；在那邊改了，也會改到這裡。轉場用在接片頭片尾；鏡頭之間的接法在每張鏡頭卡的「接法」選（一個都還沒選過的集，鏡頭之間也用這個轉場）。轉場長度兩邊共用。</p>` +
         bookendControls(dialog) +
         (bad.length ? `<div class="settings-section" data-quick-problems><h3>還不能儲存</h3>${bad.map((t) => `<p class="tiny">${esc(t)}</p>`).join("")}</div>` : ""),
       btnCancel + `<button class="btn primary" data-action="bookendSave"${bad.length || dialog.busy ? " disabled" : ""}>儲存</button>`,
@@ -1074,7 +1080,8 @@ function bookendControls(d) {
   return part("intro") + part("outro") + `<label>轉場</label>` + Transitions.buttons({ label: "轉場", value: d.transition, esc,
     attrs: (id) => `data-action="bookendTransition" data-value="${esc(id)}"`, look: (on) => "btn small " + (on ? "primary" : "outline") }) +
     // operator 2026-11-30: 0.5 s dissolves felt abrupt -- the length is chosen here (video-service keeps it under half the shortest shot)
-    (d.transition === "無" ? "" : `<label>轉場長度</label><div class="row" role="group" aria-label="轉場長度">${EpisodeSpine.TRANSITION_SECONDS.map((v) => chip("bookendTransitionSeconds", String(v), v + " 秒", d.transitionSeconds === v)).join("")}</div>`);
+    // card D2: a cut between shots that is a transition takes this length too, so it is chosen even with 無 here
+    (d.transition === "無" && !EpisodeSpine.renderCuts(ep())?.some((c) => c.transition !== "無") ? "" : `<label>轉場長度</label><div class="row" role="group" aria-label="轉場長度">${EpisodeSpine.TRANSITION_SECONDS.map((v) => chip("bookendTransitionSeconds", String(v), v + " 秒", d.transitionSeconds === v)).join("")}</div>`);
 }
 function embedControls(d) {
   const sites = d.quote?.sites || [];
@@ -1114,7 +1121,8 @@ const bookendRatio = (p) => (EpisodeSpine.QUICK_RATIOS.includes(p.ratio) ? p.rat
 function bookendSummary(e) {
   const templates = VideoWorkbench.capabilities?.remotionTemplates || [],
     part = (b) => (!b ? "不要" : b.kind === "title" ? "標題卡「" + b.fields.title + "」" : templates.find((t) => t.id === b.templateId)?.label || "模板");
-  return "片頭：" + part(e.intro) + "；片尾：" + part(e.outro) + "；轉場：" + (e.join || e.intro || e.outro ? (Transitions.label(EpisodeSpine.episodeTransition(e).transition) ?? "無") + (EpisodeSpine.episodeTransition(e).transition === "無" ? "" : " " + EpisodeSpine.episodeTransition(e).transitionSeconds + " 秒") : "無");
+  return "片頭：" + part(e.intro) + "；片尾：" + part(e.outro) + "；轉場：" + (e.join || e.intro || e.outro ? (Transitions.label(EpisodeSpine.episodeTransition(e).transition) ?? "無") + (EpisodeSpine.episodeTransition(e).transition === "無" ? "" : " " + EpisodeSpine.episodeTransition(e).transitionSeconds + " 秒") : "無") +
+    (EpisodeSpine.ownCuts(e) ? "；鏡頭之間照每張鏡頭卡的接法" : "");
 }
 // Step ⑤'s pictures: a 片頭／片尾 already rendered for this setting (bookends.js peek); none yet = only the free button.
 function wireStepBookends() {
@@ -1369,6 +1377,11 @@ async function action(a, button) {
       renderWorkbench();
       break;
     }
+    case "shotCut":
+      if (!EpisodeSpine.setCut(ep(), index, button.dataset.value)) break;
+      save();
+      renderWorkbench();
+      break;
     case "shotContinuity": {
       const shot = ep().shots[index];
       if (!shot) break;
@@ -1838,6 +1851,7 @@ async function action(a, button) {
         });
         target.outline = outline;
         // Card W1: each new shot is bound to the cast and the scene its words name (program match, no AI).
+        EpisodeSpine.keepCuts(target); // card D2: the new shots bring their own cuts; the shots already here keep theirs
         target.shots.push(...StoryCast.bindShots(result.shots, p.assets));
         save();
         closeDialog();

@@ -29,7 +29,7 @@ const draftOf = (e) => JSON.parse(vm.runInContext("JSON.stringify(bookendDraft(e
 // ── the picker: four lengths, no fixed 0.5 in the label, hidden for 無 ──
 assert.deepEqual(spine.TRANSITION_SECONDS, [0.5, 1, 1.5, 2]);
 assert.doesNotMatch(page, /轉場（0\.5 秒）/);
-assert.match(page, /d\.transition === "無" \? "" : `<label>轉場長度<\/label>[^\n]*TRANSITION_SECONDS\.map\(\(v\) => chip\("bookendTransitionSeconds"/);
+assert.match(page, /d\.transition === "無" && !EpisodeSpine\.renderCuts\(ep\(\)\)\?\.some\(\(c\) => c\.transition !== "無"\) \? "" : `<label>轉場長度<\/label>[^\n]*TRANSITION_SECONDS\.map\(\(v\) => chip\("bookendTransitionSeconds"/);
 assert.match(page, /case "bookendTransitionSeconds":\s+dialog\.transitionSeconds = Number\(button\.dataset\.value\);/);
 
 // ── 1. draft: new episode 1 s, old episode 0.5 s, a saved length its own ──

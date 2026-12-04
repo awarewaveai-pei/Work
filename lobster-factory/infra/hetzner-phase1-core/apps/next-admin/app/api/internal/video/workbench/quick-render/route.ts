@@ -34,6 +34,8 @@ export const dynamic = "force-dynamic";
  * video shot's own sound under the narration. Both go to video-service as sound (render-client, capability audio_mix).
  * shotLength? "voice" | "longer" (missing = "voice" = as before): "longer" = a shot lasts the longer of its voice and its
  * video clip (operator 2026-12-03; video-service capability shot_length).
+ * Card D2: cuts? = [{transition, transitionSeconds}], one per cut between scenes (scenes - 1): each cut's own join; absent =
+ * every cut is `transition` (as before). Sent with the bookends (video-service capability cut_joins).
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF = /^[A-Za-z0-9._:-]{1,200}$/;
@@ -47,11 +49,12 @@ const obj = (v: unknown): Body | null => (v && typeof v === "object" && !Array.i
 const authorized = workbenchAuthorized;
 const fail = (status: number, error: string) => NextResponse.json({ ok: false, error }, { status });
 
+type Join = { transition: string; transitionSeconds: number };
 type Bookend = { kind: "title"; title: string; seconds: number } | { kind: "template"; assetId: string };
 type Parsed = {
   organizationId: string; sourceRef: string; title: string; ratio: string; scenes: { narration: string; assetId: string }[];
   tts: { provider: "edge" | "openai"; voice: string }; intro: { title: string; seconds: number } | null; autonomy: string | null; actor: string;
-  bookends: { intro: Bookend | null; outro: Bookend | null; transition: string; transitionSeconds: number } | null;
+  bookends: { intro: Bookend | null; outro: Bookend | null; transition: string; transitionSeconds: number; cuts?: Join[] } | null;
   embedSiteId: string | null;
   autoBudget: AutoBudget | null;
   musicAssetId: string | null;
@@ -64,6 +67,13 @@ function bookend(v: unknown): Bookend | string {
   const t = typeof o?.title === "string" ? o.title.trim() : "", sec = Number(o?.seconds);
   if (o?.kind !== "title" || !t || t.length > 80 || !Number.isFinite(sec) || sec <= 0 || sec > 15) return "a title bookend needs a title (1-80) and 0-15 seconds";
   return { kind: "title", title: t, seconds: sec };
+}
+// card R2: any transition name (old ones too) -> what video-service joins with (the transitions module)
+function join(transition: unknown, seconds: unknown): Join | string {
+  const t: string | null = Transitions.wire(transition ?? "none"), ts = seconds === undefined ? 0.5 : Number(seconds);
+  if (t === null) return "invalid transition";
+  if (t !== "none" && !(ts >= 0.2 && ts <= 2)) return "transitionSeconds must be 0.2-2";
+  return { transition: t, transitionSeconds: ts };
 }
 function parse(b: Body | null): Parsed | string {
   if (!b) return "invalid_json";
@@ -89,15 +99,23 @@ function parse(b: Body | null): Parsed | string {
   let intro: Parsed["intro"] = null, bookends: Parsed["bookends"] = null;
   // A transition alone (no 片頭／片尾) still joins the shots (video-service _xfade_scenes; operator 2026-11-30).
   const transitionOnly = b.intro === undefined && b.outro === undefined && typeof b.transition === "string" && Transitions.wire(b.transition) !== "none";
-  if (obj(b.intro)?.kind !== undefined || b.outro !== undefined || transitionOnly) {
+  if (obj(b.intro)?.kind !== undefined || b.outro !== undefined || transitionOnly || b.cuts !== undefined) {
     const i = b.intro === undefined ? null : bookend(b.intro), o = b.outro === undefined ? null : bookend(b.outro);
     if (typeof i === "string") return i;
     if (typeof o === "string") return o;
-    // card R2: any transition name (old ones too) -> what video-service joins with (the transitions module)
-    const transition: string | null = Transitions.wire(b.transition ?? "none"), ts = b.transitionSeconds === undefined ? 0.5 : Number(b.transitionSeconds);
-    if (transition === null) return "invalid transition";
-    if (transition !== "none" && !(ts >= 0.2 && ts <= 2)) return "transitionSeconds must be 0.2-2";
-    bookends = { intro: i, outro: o, transition, transitionSeconds: ts };
+    const j = join(b.transition, b.transitionSeconds);
+    if (typeof j === "string") return j;
+    let cuts: Join[] | undefined;
+    if (b.cuts !== undefined) {
+      if (!Array.isArray(b.cuts) || b.cuts.length !== scenes.length - 1) return "cuts must have one join per cut between scenes";
+      cuts = [];
+      for (const c of b.cuts) {
+        const one = join(obj(c)?.transition, obj(c)?.transitionSeconds);
+        if (typeof one === "string") return one;
+        cuts.push(one);
+      }
+    }
+    bookends = { intro: i, outro: o, ...j, ...(cuts ? { cuts } : {}) };
   } else if (b.intro !== undefined) {
     const i = obj(b.intro), it = typeof i?.title === "string" ? i.title.trim() : "", sec = Number(i?.seconds);
     if (!it || it.length > 80 || !Number.isFinite(sec) || sec <= 0 || sec > 15) return "intro needs a title (1-80) and 0-15 seconds";
@@ -171,7 +189,7 @@ export async function POST(req: Request): Promise<Response> {
     title: p.title,
     ttsProvider: p.tts.provider, ttsVoice: p.tts.voice || undefined,
     ...(p.intro ? { introTitle: p.intro.title, introDuration: p.intro.seconds } : {}),
-    ...(p.bookends ? { bookends: { intro: seg(p.bookends.intro), outro: seg(p.bookends.outro), transition: p.bookends.transition, transitionSeconds: p.bookends.transitionSeconds } } : {}),
+    ...(p.bookends ? { bookends: { intro: seg(p.bookends.intro), outro: seg(p.bookends.outro), transition: p.bookends.transition, transitionSeconds: p.bookends.transitionSeconds, ...(p.bookends.cuts ? { cuts: p.bookends.cuts } : {}) } } : {}),
     ...(p.musicAssetId || p.nativeSound === "keep" || p.shotLength === "longer" ? { sound: { ...(p.musicAssetId ? { musicUrl: urlOf(p.musicAssetId) } : {}), nativeSound: p.nativeSound, ...(p.shotLength === "longer" ? { shotLength: "longer" as const } : {}) } } : {}),
     r2Keys: [],
     rightsSources,

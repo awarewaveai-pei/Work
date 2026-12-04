@@ -342,7 +342,7 @@ def _validate_bookends(payload: dict):
     (a rendered template video, https only, fetched like a scene asset). Refused with the legacy intro_title (one intro)."""
     intro, outro = payload.get("intro"), payload.get("outro")
     # A transition with neither intro nor outro joins the shots (operator 2026-11-30: 轉場就是片子之間).
-    if intro is None and outro is None and payload.get("transition", "none") in (None, "none"):
+    if intro is None and outro is None and payload.get("transition", "none") in (None, "none") and payload.get("cuts") is None:
         return None
     if payload.get("intro_title"):
         raise ValueError("intro 與 intro_title 只能擇一")
@@ -370,18 +370,32 @@ def _validate_bookends(payload: dict):
             raise ValueError(f"{name}.duration 需 0–15 秒")
         return {"title": title.strip(), "duration": duration}
 
-    transition = payload.get("transition", "none")
     # card R2: "none", an FFmpeg xfade name (the transitions module's), or a name sent before it (crossfade / fade-black)
+    join = _validate_join(payload.get("transition", "none"), payload.get("transition_duration", 0.5), "transition", "transition_duration")
+    out = {"intro": seg(intro, "intro"), "outro": seg(outro, "outro"), **join}
+    # Card D2: cuts = one join per cut between shots ([{transition, duration}], len(scenes) - 1); absent = every cut is
+    # `transition` (as before D2).
+    if payload.get("cuts") is not None:
+        cuts = payload["cuts"]
+        if not isinstance(cuts, list) or len(cuts) != len(payload.get("scenes") or []) - 1 or not all(isinstance(c, dict) for c in cuts):
+            raise ValueError("cuts 必須是陣列，每兩個鏡頭之間一個 {transition, duration}")
+        out["cuts"] = [_validate_join(c.get("transition"), c.get("duration", 0.5), f"cuts[{i}].transition", f"cuts[{i}].duration")
+                       for i, c in enumerate(cuts)]
+    return out
+
+
+def _validate_join(transition, duration, name_t: str, name_d: str) -> dict:
+    """One join: "none" or an FFmpeg xfade name (old names too), and its length 0.2-2 s when it is not "none"."""
     kind = pipeline.xfade_kind(transition) if isinstance(transition, str) else ""
     if kind is not None and kind not in pipeline.xfade_names():
-        raise ValueError("transition 必須是 none 或 FFmpeg xfade 的轉場名稱")
+        raise ValueError(f"{name_t} 必須是 none 或 FFmpeg xfade 的轉場名稱")
     try:
-        transition_s = float(payload.get("transition_duration", 0.5))
+        seconds = float(duration)
     except (TypeError, ValueError):
-        raise ValueError("transition_duration 必須是數字")
-    if transition != "none" and (not math.isfinite(transition_s) or transition_s < 0.2 or transition_s > 2):
-        raise ValueError("transition_duration 需 0.2–2 秒")
-    return {"intro": seg(intro, "intro"), "outro": seg(outro, "outro"), "transition": transition, "transition_s": transition_s}
+        raise ValueError(f"{name_d} 必須是數字")
+    if kind is not None and (not math.isfinite(seconds) or seconds < 0.2 or seconds > 2):
+        raise ValueError(f"{name_d} 需 0.2–2 秒")
+    return {"transition": transition, "transition_s": seconds}
 
 
 def _validate_sound(payload: dict, multiformat: bool):
@@ -916,6 +930,8 @@ class _Handler(BaseHTTPRequestHandler):
                     # 2026-12-03: shot_length "longer" (a shot = the longer of its voice and clip); next-admin sends it
                     # only to a service that says so here
                     "shot_length": True,
+                    # card D2: "cuts" (one join per cut between shots); next-admin sends them only to a service that says so
+                    "cut_joins": True,
                 },
                 "formats": list(config.FORMATS.keys()),
             })  # healthcheck 免認證
