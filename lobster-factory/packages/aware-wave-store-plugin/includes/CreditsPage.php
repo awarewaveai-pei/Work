@@ -46,9 +46,9 @@ final class CreditsPage {
 		if ( ( $data['role'] ?? '' ) !== 'manager' || ! isset( $data['ledger'] ) ) {
 			return '<p>點數紀錄只有單位管理者看得到</p>';
 		}
-		$out = '<h3>點數紀錄</h3><p>目前點數 ' . self::e( number_format( (float) $data['balance'] ) ) . '</p>';
+		$out = '<style>' . MyAccountDoors::CSS . '</style><h3>點數紀錄</h3><p>目前點數 ' . self::e( number_format( (float) $data['balance'] ) ) . '</p>';
 		if ( ! empty( $data['buy_url'] ) ) {
-			$out .= '<a class="button awbridge-btn" href="' . self::e( $data['buy_url'] ) . '">購買點數</a>';
+			$out .= '<div class="awbridge-actions awbridge-buy">' . '<a class="button awbridge-btn" href="' . self::e( $data['buy_url'] ) . '">購買點數</a>' . '</div>';
 		}
 		$out .= '<table class="awbridge-ledger"><thead><tr><th>日期</th><th>項目</th><th>點數</th></tr></thead><tbody>';
 		$rows = $data['ledger'];
