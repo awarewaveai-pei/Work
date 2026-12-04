@@ -29,6 +29,23 @@
 
 **[rollback]** `git revert` 本 commit。
 
+## 2026-12-04（續29）執行環境到期清單：離官方到期 180 天亮紅，接 B1 計齡（監工台 D2）
+
+**[根因]** 沒有任何東西在看執行環境的官方到期日：next-admin `Dockerfile:2` 還在 node:20（2026-04-30 已到期），沒人發現。D1 的 Dependabot 只開升級 PR，不說「哪個已過期」。
+
+**[已修改]**
+- `scripts/check-runtime-eol.mjs`（新）：讀 `scripts/runtime-eol-sources.json`（新：部署中 18 個 Dockerfile＋12 個 compose、映像→endoflife.date 產品規則、自建／應用程式映像清單）列的檔，抽 FROM／image（ARG 預設、`${VAR:-預設}`、digest、多階段都處理），對 endoflife.date API；同一版本線合併一列；≤180 天或已過＝紅；浮動 tag／變數／查無版本線＝「無到期資料」不算綠；有映像沒規則＝未分類。API 失敗用 ≤14 天快取（`agency-os/.agency-state/eol-cache/`，.gitignore）。輸出 `agency-os/reports/status/runtime-eol-LATEST.{md,json}`。
+- `scripts/check-smoke-tests.ps1` Check 11：每條紅版本線是自己的檢查 `eol_<產品>_<版本線>` → B1 since 檔各自計齡、7 天進 blocker、`red-acceptances.json` 各自接受；`runtime_eol`（清單能不能信）進 `$criticalChecks`；整支失敗時上次的紅 key 以 skip 帶回（不重算年齡）。
+- 路選筆電（smoke），不選主機日報：版本來源是 repo Dockerfile（sg-deploy 從 repo 建），主機 next-admin 容器裡沒有。
+- `scripts/__tests__/check-runtime-eol.test.mjs`（新，6 測）；runbook 自動排程監控 §9.1。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=node scripts/check-runtime-eol.mjs（真實 API）→ 紅 6：grafana 10.4（-547 天）、clickhouse 25.7（-398）、mysql 8.0（-218）、nodejs 20（-218，5 檔）、php 8.2（27 天）、nodejs 22（147 天）；無到期資料 1（nginx:stable）；綠 9；未分類 0。powershell check-smoke-tests.ps1（worktree）exit 0：runtime_eol=warn:no_eol_data_nginx_nginx:stable，6 個 eol_* warn，since 檔寫入 6 個 smoke:eol_* | exit=0 | ms=90000
+- 測試：node --test scripts/__tests__/check-runtime-eol.test.mjs 8 pass；突變兩次（`days <= warnDays`→`<`；拿掉 API 失敗沿用上次紅列）各自指名測試變紅、還原綠。
+- REVIEW_DONE: critic=Standard | verdict=warn→fixed | findings=0c/1m/5n（M1 單一產品 API 失敗清掉紅燈年齡→沿用上次紅列＋測試；m1 eol 缺欄／壞日期改 nodata；m2 執行環境無日期列讓 runtime_eol 黃；m3 Dockerfile 清單完整性測試；m4 暫存檔名加 pid；m5 ClickHouse 政策鎖在已到期版本→維持紅，交監工）
+- BUGHUNT_DONE: scope=agency-os,scripts,runbooks,lobster-factory | grep=runtime-eol | hits=6（本次新檔 4＋check-smoke-tests.ps1＋runbook；其他文件無過時描述）
+
+**[避免再發生]** 新增可部署服務時把 Dockerfile／compose 加進 `runtime-eol-sources.json`（runbook §9.1 已寫）。
 ## 2026-12-04（續27）紅燈計齡：紅超過 7 天每天提醒，到修好或寫明接受到哪天（監工台 B1）
 
 **[根因]** 只有 CI 檢查（`scripts/check-ci-health.ps1:263-283`）與雲端排程新鮮度會算天數；主機排程日報（`next-admin lib/schedules/alerts.ts` formatDigest）只列「需要注意」不帶天數，筆電群組更被設成不推播；筆電 smoke 檢查（mainline 落後、Docker 守門等）每次重算、不記第一次紅的時間。結果：筆電狀態報告 2026-10-30 起停推 35 天、每週安全稽核紅 11 天，都沒有每天提醒。

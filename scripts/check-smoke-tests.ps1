@@ -665,11 +665,50 @@ try {
     $noEvidence["gate_failures"] = $true
 }
 
+# --- Check 12: runtime end of life (card D2, scripts/check-runtime-eol.mjs) ---
+# Each runtime release line within 180 days of its official end of life (endoflife.date) becomes its OWN check key
+# "eol_<product>_<cycle>", so the red-age block below ages and accepts each one separately (smoke:eol_nodejs_20 in
+# red-acceptances.json). runtime_eol itself = can the list be trusted: API unreachable (no cache) or an image no rule
+# classifies, or a runtime row without a date -> warn. A product the API cannot answer keeps last report's red rows
+# (check-runtime-eol.mjs); a failed run keeps last report's red keys as skip -- an outage never resets an age.
+$eolKeys = @()
+$eolReport = Join-Path $root "agency-os\reports\status\runtime-eol-LATEST.json"
+try {
+    $eolOut = (Invoke-WithUtf8Console { & node (Join-Path $root "scripts\check-runtime-eol.mjs") --root $root --write --json 2>$null } | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $eolOut) { throw "check-runtime-eol exit $LASTEXITCODE" }
+    $eol = $eolOut | ConvertFrom-Json
+    foreach ($r in @($eol.red)) {
+        $k = "eol_" + $r.key
+        $eolKeys += $k
+        $when = if ($null -eq $r.days) { "ended" } elseif ($r.days -lt 0) { "ended_" + (-$r.days) + "d_ago" } else { "ends_in_" + $r.days + "d" }
+        $results[$k] = "warn:" + $when + "_" + $r.eol + "_used_by_" + @($r.sources).Count + "_files"
+    }
+    if (@($eol.apiErrors).Count -gt 0) {
+        $results["runtime_eol"]    = "warn:api_unreachable_" + (@($eol.apiErrors | Sort-Object -Unique) -join ",")
+        $noEvidence["runtime_eol"] = $true
+    } elseif (@($eol.unclassified).Count -gt 0 -or @($eol.missingSources).Count -gt 0) {
+        $results["runtime_eol"] = "warn:unclassified_" + @($eol.unclassified).Count + "_missing_sources_" + @($eol.missingSources).Count + "_see_runtime-eol-LATEST.md"
+    } elseif (@($eol.nodataKeys).Count -gt 0) {
+        # A runtime with no date (floating tag like nginx:stable) is not green: pin the tag, or accept smoke:runtime_eol.
+        $results["runtime_eol"] = "warn:no_eol_data_" + (@($eol.nodataKeys) -join ",")
+    } else {
+        $results["runtime_eol"] = "ok:" + $eol.ok + "_ok_" + @($eol.red).Count + "_red_" + $eol.nodata + "_no_eol_data"
+    }
+} catch {
+    $results["runtime_eol"]    = "warn:check_failed"
+    $noEvidence["runtime_eol"] = $true
+    try {
+        foreach ($r in @((Get-Content -LiteralPath $eolReport -Raw -Encoding UTF8 | ConvertFrom-Json).red)) {
+            $k = "eol_" + $r.key; $eolKeys += $k; $results[$k] = "skip:check_failed"
+        }
+    } catch { }
+}
+
 # --- Verdict ---
 # Computed BEFORE the JSON write so the report carries the conclusion. Without it every
 # reader (Claude in AO-RESUME §1, a human skimming the file) has to re-derive the verdict
 # by hand, and each re-derivation is a chance to repeat the swallow-the-skip bug below.
-$checks    = @("n8n_mcp","repair_center","pod_order_inbox","client_sites","n8n_failures","client_mail","docker_watchdog","codex_parity","deploy_hold","mainline_parity","ci_health","nightly_health","gate_failures")
+$checks    = @("n8n_mcp","repair_center","pod_order_inbox","client_sites","n8n_failures","client_mail","docker_watchdog","codex_parity","deploy_hold","mainline_parity","ci_health","nightly_health","gate_failures","runtime_eol") + $eolKeys
 
 # Checks that are the ONLY detector of a silent-failure class. For these, "skip" means
 # monitoring has stopped, so reporting PASS would repeat the mistake that caused the
@@ -679,7 +718,8 @@ $checks    = @("n8n_mcp","repair_center","pod_order_inbox","client_sites","n8n_f
 # the same reason (WORKLOG 2026-09-23): each is the only thing watching its class of gate.
 # repair_center: sole automated watcher of the Auto-Repair SSH probes (WORKLOG 2026-09-24).
 # pod_order_inbox: sole watcher of paid Woo orders whose Printful draft has not happened (2026-09-26).
-$criticalChecks = @("repair_center","pod_order_inbox","client_mail","docker_watchdog","codex_parity","mainline_parity","ci_health","nightly_health","gate_failures")
+# runtime_eol: sole watcher of runtime end-of-life dates (card D2, 2026-12-04).
+$criticalChecks = @("repair_center","pod_order_inbox","client_mail","docker_watchdog","codex_parity","mainline_parity","ci_health","nightly_health","gate_failures","runtime_eol")
 
 $hasWarn    = @($checks | Where-Object { $results[$_] -like "warn:*" -or $results[$_] -like "fail:*" })
 # Keyed on "produced no measurement", not on the verdict prefix: warn:ssh_exit255 and

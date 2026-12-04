@@ -121,6 +121,15 @@ LC_ALL=C.UTF-8 bash /root/Work/scripts/routine-output-watchdog.sh --dry-run
 - **接受到哪天（兩邊共用一個檔）**：`lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib/schedules/red-acceptances.json`，`[{"key":"host-schedule:<key>"|"smoke:<check>","until":"YYYY-MM-DD","reason":"…"}]`。台灣日期過了 until 自動失效；until 超過今天 +30 天、不是真的日期、沒寫理由、同一個 key 兩筆（續期請改原本那筆）、檔案不是陣列或讀不了＝不算。筆電的 since 檔壞了會改名 `.bad-<時間>` 從頭算並記 blind spot `red_age:since_corrupt_restarted`。只關掉 7 天提醒，紅燈本身照列。主機那邊要 commit 上 main、當晚自動部署後才生效。
 - **Rollback**：`git revert` 該 commit（日報回到不帶天數；筆電 blocker 消失）；`smoke-red-since.json` 可直接刪（天數從 0 重算）。
 
+### 9.1 執行環境到期（2026-12-04 D2）
+
+- `scripts/check-runtime-eol.mjs`：讀 `scripts/runtime-eol-sources.json` 列的部署中 Dockerfile／compose，抽出映像版本，對 endoflife.date API 的官方到期日；離到期 ≤ 180 天（或已過）= 紅。清單 `agency-os/reports/status/runtime-eol-LATEST.md`。
+- 接在筆電這條路（`check-smoke-tests.ps1` Check 11），不在主機日報：版本的來源是 repo 的 Dockerfile（sg-deploy 從 repo 建），主機 next-admin 容器裡沒有它們；筆電本來就每次 AO-RESUME 跑 smoke。
+- 每條紅的版本線是自己的檢查 `eol_<產品>_<版本線>`，照上面的 since 檔計齡、7 天進 blocker；要暫時接受某一條就寫 `smoke:eol_<產品>_<版本線>`（例：`smoke:eol_clickhouse_25.7`）。某產品這次 API 讀不到（且沒有 14 天內快取 `agency-os/.agency-state/eol-cache/`）→ 沿用上次報告的紅列（備註「沿用上次結果」），年齡不歸零。
+- `runtime_eol` 本身管「清單能不能信」：API 讀不到＝ blind spot；有映像沒規則或設定列的檔不見＝黃，去 `runtime-eol-sources.json` 加規則；執行環境列沒有日期（浮動 tag 如 `nginx:stable`、變數沒預設、查無版本線）＝黃，把 tag 釘到版本，或接受 `smoke:runtime_eol`。endoflife.date 寫「仍支援、未公布到期日」（`eol:false`）算綠。應用程式映像（n8n、Supabase 服務等）列在清單末尾「無到期資料」，不算執行環境、不亮燈。版本升級歸 Dependabot（`.github/dependabot.yml`），這裡只管到期日。
+- `scripts/__tests__/check-runtime-eol.test.mjs` 擋「repo 裡有 Dockerfile 卻沒列進設定」。
+- 新增可部署服務：把它的 Dockerfile 或 compose 加進 `runtime-eol-sources.json`。
+
 ---
 
 ## Related

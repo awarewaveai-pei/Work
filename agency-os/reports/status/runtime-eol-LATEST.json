@@ -1,0 +1,507 @@
+{
+ "generatedAtUtc": "2026-12-04T06:33:38.703Z",
+ "today": "2026-12-04",
+ "warnDays": 180,
+ "rows": [
+  {
+   "key": "grafana_10.4",
+   "product": "grafana",
+   "version": "10.4",
+   "images": [
+    "grafana/grafana:10.4.3"
+   ],
+   "sources": [
+    "lobster-factory/infra/hetzner-phase1-core/docker-compose.observability.yml"
+   ],
+   "cycle": "10.4",
+   "status": "red",
+   "eol": "2025-06-05",
+   "days": -547,
+   "note": ""
+  },
+  {
+   "key": "clickhouse_25.7",
+   "product": "clickhouse",
+   "version": "25.7",
+   "images": [
+    "bitnamilegacy/clickhouse:${CLICKHOUSE_IMAGE_TAG:-25.7.5-debian-12-r0}"
+   ],
+   "sources": [
+    "lobster-factory/infra/trigger/docker-compose.yml"
+   ],
+   "cycle": "25.7",
+   "status": "red",
+   "eol": "2025-11-01",
+   "days": -398,
+   "note": ""
+  },
+  {
+   "key": "mysql_8.0",
+   "product": "mysql",
+   "version": "8.0",
+   "images": [
+    "mysql:8.0"
+   ],
+   "sources": [
+    "lobster-factory/infra/mainwp/docker-compose.yml"
+   ],
+   "cycle": "8.0",
+   "status": "red",
+   "eol": "2026-04-30",
+   "days": -218,
+   "note": ""
+  },
+  {
+   "key": "nodejs_20",
+   "product": "nodejs",
+   "version": "20",
+   "images": [
+    "node:20-alpine",
+    "node:20-slim"
+   ],
+   "sources": [
+    "Projects/internal/hci30/Dockerfile",
+    "Projects/internal/hci30/infra/local/fetch-runner/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/node-api/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/remotion-service/Dockerfile"
+   ],
+   "cycle": "20",
+   "status": "red",
+   "eol": "2026-04-30",
+   "days": -218,
+   "note": ""
+  },
+  {
+   "key": "php_8.2",
+   "product": "php",
+   "version": "8.2",
+   "images": [
+    "soulful-wordpress:php8.2.35-r1",
+    "wordpress:php8.2-apache"
+   ],
+   "sources": [
+    "lobster-factory/infra/hetzner-phase1-core/apps/wordpress/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/scripts/templates/client-wp/Dockerfile",
+    "lobster-factory/infra/mainwp/docker-compose.yml",
+    "lobster-factory/infra/soulful/Dockerfile",
+    "lobster-factory/infra/soulful/docker-compose.yml"
+   ],
+   "cycle": "8.2",
+   "status": "red",
+   "eol": "2026-12-31",
+   "days": 27,
+   "note": ""
+  },
+  {
+   "key": "nodejs_22",
+   "product": "nodejs",
+   "version": "22",
+   "images": [
+    "node:22-alpine"
+   ],
+   "sources": [
+    "Projects/internal/cognitive-engineering-os/apps/cognitive-web/Dockerfile",
+    "Projects/internal/ziwei-doushu/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/aw-image-probe/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/r2-egress-proxy/Dockerfile"
+   ],
+   "cycle": "22",
+   "status": "red",
+   "eol": "2027-04-30",
+   "days": 147,
+   "note": ""
+  },
+  {
+   "key": "nginx_nginx:stable",
+   "product": "nginx",
+   "version": null,
+   "images": [
+    "nginx:stable"
+   ],
+   "sources": [
+    "lobster-factory/infra/hetzner-phase1-core/docker-compose.yml"
+   ],
+   "status": "nodata",
+   "note": "浮動 tag「stable」看不出版本"
+  },
+  {
+   "key": "postgresql_15",
+   "product": "postgresql",
+   "version": "15",
+   "images": [
+    "postgres:15.8",
+    "supabase/postgres:15.8.1.085"
+   ],
+   "sources": [
+    "lobster-factory/infra/hetzner-phase1-core/docker-compose.yml",
+    "lobster-factory/infra/supabase/docker-compose.yml"
+   ],
+   "cycle": "15",
+   "status": "ok",
+   "eol": "2027-11-11",
+   "days": 342,
+   "note": ""
+  },
+  {
+   "key": "nodejs_24",
+   "product": "nodejs",
+   "version": "24",
+   "images": [
+    "node:24.14.0-bookworm-slim"
+   ],
+   "sources": [
+    "lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/Dockerfile"
+   ],
+   "cycle": "24",
+   "status": "ok",
+   "eol": "2028-04-30",
+   "days": 513,
+   "note": ""
+  },
+  {
+   "key": "mariadb_11.8",
+   "product": "mariadb",
+   "version": "11.8",
+   "images": [
+    "mariadb:11",
+    "mariadb:11.8.8"
+   ],
+   "sources": [
+    "lobster-factory/infra/hetzner-phase1-core/docker-compose.yml",
+    "lobster-factory/infra/soulful/docker-compose.yml"
+   ],
+   "cycle": "11.8",
+   "status": "ok",
+   "eol": "2028-06-04",
+   "days": 548,
+   "note": ""
+  },
+  {
+   "key": "python_3.12",
+   "product": "python",
+   "version": "3.12",
+   "images": [
+    "python:3.12-slim"
+   ],
+   "sources": [
+    "Projects/internal/cognitive-engineering-os/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/video-service/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/video-whisper-worker/Dockerfile"
+   ],
+   "cycle": "3.12",
+   "status": "ok",
+   "eol": "2028-10-31",
+   "days": 697,
+   "note": ""
+  },
+  {
+   "key": "postgresql_16",
+   "product": "postgresql",
+   "version": "16",
+   "images": [
+    "postgres:${POSTGRES_IMAGE_TAG:-16}",
+    "postgres:16"
+   ],
+   "sources": [
+    "lobster-factory/infra/postiz/docker-compose.yml",
+    "lobster-factory/infra/trigger/docker-compose.yml"
+   ],
+   "cycle": "16",
+   "status": "ok",
+   "eol": "2028-11-09",
+   "days": 706,
+   "note": ""
+  },
+  {
+   "key": "ubuntu_24.04",
+   "product": "ubuntu",
+   "version": "24.04",
+   "images": [
+    "mcr.microsoft.com/playwright:v1.60.0-noble"
+   ],
+   "sources": [
+    "lobster-factory/infra/hetzner-phase1-core/apps/renderer/Dockerfile"
+   ],
+   "cycle": "24.04",
+   "status": "ok",
+   "eol": "2029-05-31",
+   "days": 909,
+   "note": ""
+  },
+  {
+   "key": "redis_7.2",
+   "product": "redis",
+   "version": "7.2",
+   "images": [
+    "redis:7.2-alpine"
+   ],
+   "sources": [
+    "lobster-factory/infra/postiz/docker-compose.yml"
+   ],
+   "cycle": "7.2",
+   "status": "ok",
+   "eol": "2029-12-01",
+   "days": 1093,
+   "note": ""
+  },
+  {
+   "key": "redis_7.4",
+   "product": "redis",
+   "version": "7.4",
+   "images": [
+    "redis:${REDIS_IMAGE_TAG:-7-alpine}",
+    "redis:7-alpine",
+    "redis:7.4.11-alpine"
+   ],
+   "sources": [
+    "lobster-factory/infra/hetzner-phase1-core/docker-compose.yml",
+    "lobster-factory/infra/soulful/docker-compose.yml",
+    "lobster-factory/infra/trigger/docker-compose.yml"
+   ],
+   "cycle": "7.4",
+   "status": "ok",
+   "eol": "2029-12-01",
+   "days": 1093,
+   "note": ""
+  },
+  {
+   "key": "kong-gateway_3.9",
+   "product": "kong-gateway",
+   "version": "3.9",
+   "images": [
+    "kong/kong:3.9.1"
+   ],
+   "sources": [
+    "lobster-factory/infra/supabase/docker-compose.yml"
+   ],
+   "cycle": "3.9",
+   "status": "ok",
+   "eol": "仍支援，未公布到期日",
+   "days": null,
+   "note": ""
+  }
+ ],
+ "red": [
+  {
+   "key": "grafana_10.4",
+   "product": "grafana",
+   "version": "10.4",
+   "images": [
+    "grafana/grafana:10.4.3"
+   ],
+   "sources": [
+    "lobster-factory/infra/hetzner-phase1-core/docker-compose.observability.yml"
+   ],
+   "cycle": "10.4",
+   "status": "red",
+   "eol": "2025-06-05",
+   "days": -547,
+   "note": ""
+  },
+  {
+   "key": "clickhouse_25.7",
+   "product": "clickhouse",
+   "version": "25.7",
+   "images": [
+    "bitnamilegacy/clickhouse:${CLICKHOUSE_IMAGE_TAG:-25.7.5-debian-12-r0}"
+   ],
+   "sources": [
+    "lobster-factory/infra/trigger/docker-compose.yml"
+   ],
+   "cycle": "25.7",
+   "status": "red",
+   "eol": "2025-11-01",
+   "days": -398,
+   "note": ""
+  },
+  {
+   "key": "mysql_8.0",
+   "product": "mysql",
+   "version": "8.0",
+   "images": [
+    "mysql:8.0"
+   ],
+   "sources": [
+    "lobster-factory/infra/mainwp/docker-compose.yml"
+   ],
+   "cycle": "8.0",
+   "status": "red",
+   "eol": "2026-04-30",
+   "days": -218,
+   "note": ""
+  },
+  {
+   "key": "nodejs_20",
+   "product": "nodejs",
+   "version": "20",
+   "images": [
+    "node:20-alpine",
+    "node:20-slim"
+   ],
+   "sources": [
+    "Projects/internal/hci30/Dockerfile",
+    "Projects/internal/hci30/infra/local/fetch-runner/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/node-api/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/remotion-service/Dockerfile"
+   ],
+   "cycle": "20",
+   "status": "red",
+   "eol": "2026-04-30",
+   "days": -218,
+   "note": ""
+  },
+  {
+   "key": "php_8.2",
+   "product": "php",
+   "version": "8.2",
+   "images": [
+    "soulful-wordpress:php8.2.35-r1",
+    "wordpress:php8.2-apache"
+   ],
+   "sources": [
+    "lobster-factory/infra/hetzner-phase1-core/apps/wordpress/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/scripts/templates/client-wp/Dockerfile",
+    "lobster-factory/infra/mainwp/docker-compose.yml",
+    "lobster-factory/infra/soulful/Dockerfile",
+    "lobster-factory/infra/soulful/docker-compose.yml"
+   ],
+   "cycle": "8.2",
+   "status": "red",
+   "eol": "2026-12-31",
+   "days": 27,
+   "note": ""
+  },
+  {
+   "key": "nodejs_22",
+   "product": "nodejs",
+   "version": "22",
+   "images": [
+    "node:22-alpine"
+   ],
+   "sources": [
+    "Projects/internal/cognitive-engineering-os/apps/cognitive-web/Dockerfile",
+    "Projects/internal/ziwei-doushu/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/aw-image-probe/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/r2-egress-proxy/Dockerfile"
+   ],
+   "cycle": "22",
+   "status": "red",
+   "eol": "2027-04-30",
+   "days": 147,
+   "note": ""
+  }
+ ],
+ "apiErrors": [],
+ "nodata": 1,
+ "nodataKeys": [
+  "nginx_nginx:stable"
+ ],
+ "ok": 9,
+ "unclassified": [],
+ "missingSources": [],
+ "self": [
+  "aw-image-probe",
+  "hci30-app",
+  "lobster-phase1-next-admin",
+  "lobster-phase1-node-api",
+  "lobster-phase1-renderer",
+  "lobster-phase1-video-workbench",
+  "lobster-phase1-wordpress",
+  "lobster-remotion-service",
+  "lobster-video-service",
+  "lobster-video-whisper",
+  "oracle-web"
+ ],
+ "vendor": [
+  {
+   "image": "bitnamilegacy/minio",
+   "reason": "MinIO application image"
+  },
+  {
+   "image": "darthsim/imgproxy",
+   "reason": "imgproxy application image"
+  },
+  {
+   "image": "docker.n8n.io/n8nio/n8n",
+   "reason": "n8n application image"
+  },
+  {
+   "image": "electricsql/electric",
+   "reason": "Electric application image"
+  },
+  {
+   "image": "ghcr.io/gitroomhq/postiz-app",
+   "reason": "Postiz application image"
+  },
+  {
+   "image": "ghcr.io/triggerdotdev/supervisor",
+   "reason": "Trigger.dev application image"
+  },
+  {
+   "image": "ghcr.io/triggerdotdev/trigger.dev",
+   "reason": "Trigger.dev application image"
+  },
+  {
+   "image": "grafana/loki",
+   "reason": "Loki/Promtail: endoflife.date has no product for them"
+  },
+  {
+   "image": "grafana/promtail",
+   "reason": "Loki/Promtail: endoflife.date has no product for them"
+  },
+  {
+   "image": "postgrest/postgrest",
+   "reason": "PostgREST application image"
+  },
+  {
+   "image": "registry",
+   "reason": "Docker registry application image"
+  },
+  {
+   "image": "supabase/edge-runtime",
+   "reason": "Supabase service image (its Postgres is a runtime row)"
+  },
+  {
+   "image": "supabase/gotrue",
+   "reason": "Supabase service image (its Postgres is a runtime row)"
+  },
+  {
+   "image": "supabase/logflare",
+   "reason": "Supabase service image (its Postgres is a runtime row)"
+  },
+  {
+   "image": "supabase/postgres-meta",
+   "reason": "Supabase service image (its Postgres is a runtime row)"
+  },
+  {
+   "image": "supabase/realtime",
+   "reason": "Supabase service image (its Postgres is a runtime row)"
+  },
+  {
+   "image": "supabase/storage-api",
+   "reason": "Supabase service image (its Postgres is a runtime row)"
+  },
+  {
+   "image": "supabase/studio",
+   "reason": "Supabase service image (its Postgres is a runtime row)"
+  },
+  {
+   "image": "supabase/supavisor",
+   "reason": "Supabase service image (its Postgres is a runtime row)"
+  },
+  {
+   "image": "tecnativa/docker-socket-proxy",
+   "reason": "socket proxy application image"
+  },
+  {
+   "image": "temporalio/auto-setup",
+   "reason": "Temporal application image"
+  },
+  {
+   "image": "timberio/vector",
+   "reason": "Vector application image"
+  }
+ ]
+}

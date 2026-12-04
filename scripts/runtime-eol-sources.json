@@ -1,0 +1,80 @@
+{
+  "$comment": [
+    "Which deployed images scripts/check-runtime-eol.mjs reads, and how an image maps to an endoflife.date product.",
+    "Card D2 (agency-os/handoffs/2026-12-04-harness-self-maintenance). Versions are read from these files, never typed here.",
+    "dockerfiles = the directories sg-deploy builds (same list as .github/dependabot.yml docker); compose = stacks running",
+    "on ks-aw-01 per agency-os/docs/operations/AWAREWAVE_STACK_QUICKREF.md. Repo compose files are reference copies of the",
+    "host's own (AGENTS.md section 0), so a compose row can lag the host; Dockerfile rows are what sg-deploy actually builds.",
+    "runtimes: first rule whose image regex matches wins; version = first capture of the tag regex. An image no rule and no",
+    "self/vendor entry matches is 'unclassified' and turns the smoke check yellow: add a rule here, do not ignore it."
+  ],
+  "warnDays": 180,
+  "dockerfiles": [
+    "lobster-factory/infra/hetzner-phase1-core/apps/next-admin/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/node-api/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/aw-image-probe/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/Dockerfile.gate",
+    "lobster-factory/infra/hetzner-phase1-core/apps/remotion-service/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/renderer/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/r2-egress-proxy/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/video-service/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/video-whisper-worker/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/apps/wordpress/Dockerfile",
+    "lobster-factory/infra/hetzner-phase1-core/scripts/templates/client-wp/Dockerfile",
+    "lobster-factory/infra/soulful/Dockerfile",
+    "Projects/internal/hci30/Dockerfile",
+    "Projects/internal/hci30/infra/local/fetch-runner/Dockerfile",
+    "Projects/internal/ziwei-doushu/Dockerfile",
+    "Projects/internal/cognitive-engineering-os/Dockerfile",
+    "Projects/internal/cognitive-engineering-os/apps/cognitive-web/Dockerfile"
+  ],
+  "compose": [
+    "lobster-factory/infra/hetzner-phase1-core/docker-compose.yml",
+    "lobster-factory/infra/hetzner-phase1-core/docker-compose.observability.yml",
+    "lobster-factory/infra/hetzner-phase1-core/apps/aw-image-probe/docker-compose.yml",
+    "lobster-factory/infra/hetzner-phase1-core/apps/remotion-service/docker-compose.remotion.yml",
+    "lobster-factory/infra/hetzner-phase1-core/apps/video-service/docker-compose.video.yml",
+    "lobster-factory/infra/hetzner-phase1-core/apps/video-whisper-worker/docker-compose.whisper.yml",
+    "lobster-factory/infra/supabase/docker-compose.yml",
+    "lobster-factory/infra/trigger/docker-compose.yml",
+    "lobster-factory/infra/n8n/docker-compose.yml",
+    "lobster-factory/infra/postiz/docker-compose.yml",
+    "lobster-factory/infra/mainwp/docker-compose.yml",
+    "lobster-factory/infra/soulful/docker-compose.yml"
+  ],
+  "runtimes": [
+    { "image": "^(node|library/node)$", "product": "nodejs", "tag": "^v?(\\d+)" },
+    { "image": "^python$", "product": "python", "tag": "^(\\d+\\.\\d+)" },
+    { "image": "^(postgres|supabase/postgres)$", "product": "postgresql", "tag": "^(\\d+)" },
+    { "image": "^pgvector/pgvector$", "product": "postgresql", "tag": "^pg(\\d+)" },
+    { "image": "^(wordpress|[a-z0-9-]+-wordpress)$", "product": "php", "tag": "php(\\d+\\.\\d+)" },
+    { "image": "^redis$", "product": "redis", "tag": "^(\\d+(?:\\.\\d+)?)" },
+    { "image": "^nginx$", "product": "nginx", "tag": "^(\\d+\\.\\d+)" },
+    { "image": "^mariadb$", "product": "mariadb", "tag": "^(\\d+(?:\\.\\d+)?)" },
+    { "image": "^mysql$", "product": "mysql", "tag": "^(\\d+\\.\\d+)" },
+    { "image": "^(clickhouse/clickhouse-server|bitnamilegacy/clickhouse)$", "product": "clickhouse", "tag": "^(\\d+\\.\\d+)" },
+    { "image": "^grafana/grafana$", "product": "grafana", "tag": "^(\\d+\\.\\d+)" },
+    { "image": "^kong/kong$", "product": "kong-gateway", "tag": "^(\\d+\\.\\d+)" },
+    { "image": "^mcr\\.microsoft\\.com/playwright$", "product": "ubuntu", "tag": "-(noble|jammy|focal)$", "codename": true }
+  ],
+  "self": {
+    "image": "^(lobster-[a-z0-9-]+|aw-image-probe|hci30-app|oracle-web)$",
+    "reason": "built from a Dockerfile in this list; its runtime is that Dockerfile's row"
+  },
+  "vendor": [
+    { "image": "^(docker\\.n8n\\.io/n8nio/n8n|n8nio/n8n)$", "reason": "n8n application image" },
+    { "image": "^supabase/(?!postgres$)", "reason": "Supabase service image (its Postgres is a runtime row)" },
+    { "image": "^postgrest/postgrest$", "reason": "PostgREST application image" },
+    { "image": "^bitnamilegacy/minio$", "reason": "MinIO application image" },
+    { "image": "^darthsim/imgproxy$", "reason": "imgproxy application image" },
+    { "image": "^electricsql/electric$", "reason": "Electric application image" },
+    { "image": "^ghcr\\.io/triggerdotdev/", "reason": "Trigger.dev application image" },
+    { "image": "^ghcr\\.io/gitroomhq/postiz-app$", "reason": "Postiz application image" },
+    { "image": "^grafana/(loki|promtail)$", "reason": "Loki/Promtail: endoflife.date has no product for them" },
+    { "image": "^temporalio/", "reason": "Temporal application image" },
+    { "image": "^timberio/vector$", "reason": "Vector application image" },
+    { "image": "^registry$", "reason": "Docker registry application image" },
+    { "image": "^tecnativa/docker-socket-proxy$", "reason": "socket proxy application image" }
+  ]
+}
