@@ -43,6 +43,8 @@ _paid-plugins/
 # The logs were tracked 2026-08-25..2026-10-22; nothing read them and they polluted oracle packets,
 # bughunt greps and file claims (WORKLOG 2026-10-22). The record of work = commits + WORKLOG.
 .claude/sessions/
+# runner.js rule log (one line per rule run, every session appends): machine-local, same reason as sessions/.
+.claude/rule-log/
 .claude/shell-snapshots/
 .claude/skills/*
 # All project skill folders + .skill files are tracked (cross-machine sync via git symlink).
