@@ -53,6 +53,8 @@ _paid-plugins/
 !.claude/skills/*.skill
 # Claude desktop app writes skills-plugin bundles here (uuid buckets); app-owned, not repo assets.
 .claude/skills/synced/
+# Claude desktop app moves removed skills here (<timestamp>-<id>/ buckets); deleted copies, not assets.
+.claude/skills/.trash/
 .claude/skills/.cache/
 .claude/skills/*/.cache/
 
