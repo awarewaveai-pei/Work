@@ -21,8 +21,6 @@ export type ClaudeEffort = "low" | "medium" | "high" | "xhigh" | "max";
 export const CLAUDE_DEFAULT_MODEL = "claude-opus-5-5";
 /** Cheap short structured tasks (titles, keywords, JSON extraction, classification). */
 export const CLAUDE_FAST_MODEL = "claude-haiku-5-5";
-/** The middle tier (banner 生成文案 default, operator 2026-11-26). */
-export const CLAUDE_MID_MODEL = "claude-sonnet-5-5";
 
 /** Added to the answer budget on models that always think (thinking counts toward max_tokens). */
 export const THINKING_HEADROOM_TOKENS = 8000;

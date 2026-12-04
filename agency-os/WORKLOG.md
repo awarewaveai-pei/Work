@@ -88,6 +88,27 @@
 
 **[rollback]** `git revert` 本 commit。
 
+## 2026-12-04（續25）D3 補：banner 模型改為功能自己的預設，不再綁全站預設
+
+**[任務]** 監工處理 D3（續24）RISKS r1：banner 的模型是 bake-off 選出的功能決定，不能跟著全站預設變。
+
+**[根因]** 續24 把 banner 預設綁到 `CLAUDE_DEFAULT_MODEL`／新加的 `CLAUDE_MID_MODEL`；改全站預設時 banner 會被靜默換掉。
+
+**[已修改]**
+- `lib/ai/text-model-options.ts` 既有 `TEXT_FEATURE_DEFAULTS` 加 `bannerCopy`（claude-sonnet-5-5）／`bannerDesign`（claude-opus-5-5），值同 bake-off 原值。
+- `app/(shell)/tools/banner/banner-design.ts` 預設、選單、實測價表鍵改引用這兩條。
+- `lib/ai/claude-params.ts` 刪掉只為 banner 加的 `CLAUDE_MID_MODEL`（已無引用）。
+- `lib/ai/__tests__/openai-fallback.test.ts` 逐功能表加兩條：banner 沒選時預設 Claude，不是 gpt-6.2-sol。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit ＋ npm test（全套 vitest：775 檔通過、6461 測試通過）| exit=0 | ms=387554
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n（自讀 diff：banner 兩個預設與選單四個值不變）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=CLAUDE_MID_MODEL | hits=2（只剩 WORKLOG 續24 的歷史記錄）
+
+**[剩餘風險]**
+- r1 banner 選單另兩個（`CLAUDE_FAST_MODEL`、`OPENAI_WRITER_MODEL`）仍是共用常數；改它們會換掉選單項目，實測價表會對到新模型。
+
+**[rollback]** `git revert` 本 commit；無資料變更。
 ## 2026-12-04（續24）D3 模型代號：next-admin 只准 lib/ai 集中檔寫 id，守衛擴到 COS／紫微／兩支腳本
 
 **[任務]** 監工台「系統自我維護」卡 D3（切法 A，監工 2026-12-04 定）。盤點 `agency-os/handoffs/2026-12-04-harness-self-maintenance/progress-model-ids.md`。

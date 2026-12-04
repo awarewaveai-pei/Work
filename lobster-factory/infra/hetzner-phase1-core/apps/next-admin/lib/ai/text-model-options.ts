@@ -39,6 +39,10 @@ export const TEXT_FEATURE_DEFAULTS = {
   socialRewrite: { model: "gpt-6.2-sol", claude: CLAUDE_FAST_MODEL },
   humanize: { model: "gpt-6.2-sol", claude: CLAUDE_DEFAULT_MODEL },
   outreach: { model: "gpt-6.2-sol", claude: CLAUDE_FAST_MODEL },
+  // Banner 生成文案／一鍵設計: bake-off picks (production ai_call_logs 2026-11-26, operator), a feature decision -- not tied
+  // to CLAUDE_DEFAULT_MODEL / the shared defaults, so changing those never swaps the banner's model silently.
+  bannerCopy: { model: "claude-sonnet-5-5", claude: "claude-sonnet-5-5" },
+  bannerDesign: { model: "claude-opus-5-5", claude: "claude-opus-5-5" },
 } as const satisfies Record<string, { model: AiTextModel; claude: AiTextModel }>;
 export type TextFeature = keyof typeof TEXT_FEATURE_DEFAULTS;
 export const DEFAULT_ARTICLE_TEXT_MODEL: AiTextModel = TEXT_FEATURE_DEFAULTS.article.model;
