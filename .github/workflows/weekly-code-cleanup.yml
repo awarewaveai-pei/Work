@@ -1,0 +1,101 @@
+name: weekly code cleanup
+
+# Once a week: delete unused imports in ONE next-admin directory (scripts/weekly-cleanup.mjs, the TypeScript
+# compiler's own detector and fix -- no AI), prove typecheck + tests, open a DRAFT PR. Never merges.
+# Nothing to clean, or a cleanup PR still open = no new PR. Closing a PR unmerged means "leave that directory alone".
+# A GITHUB_TOKEN push starts no workflow, so the two next-admin gates are dispatched on the branch.
+
+on:
+  schedule:
+    - cron: "30 2 * * 1" # Monday 10:30 Asia/Taipei, after Dependabot
+  workflow_dispatch:
+
+concurrency:
+  group: weekly-code-cleanup
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      APP: lobster-factory/infra/hetzner-phase1-core/apps/next-admin
+      PREFIX: chore/weekly-cleanup-
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - name: Check for an open cleanup PR and rejected directories
+        id: prs
+        run: |
+          set -euo pipefail
+          # the whole PR history (gh pages through it): a rejected directory must stay rejected
+          gh pr list --state all --limit 100000 --json headRefName,state,body > /tmp/prs.json
+          mine='[.[] | select(.headRefName | startswith(env.PREFIX))]'
+          echo "open=$(jq "$mine | map(select(.state == \"OPEN\")) | length" /tmp/prs.json)" >> "$GITHUB_OUTPUT"
+          skip="$(jq -r "$mine"' | map(select(.state == "CLOSED") | .body | capture("cleanup-dir: (?<d>[^\r\n]+)").d) | join(",")' /tmp/prs.json)"
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node
+        if: steps.prs.outputs.open == '0'
+        uses: actions/setup-node@v5
+        with:
+          node-version: "20.x"
+          cache: "npm"
+          cache-dependency-path: lobster-factory/infra/hetzner-phase1-core/apps/next-admin/package-lock.json
+
+      - name: Install dependencies
+        if: steps.prs.outputs.open == '0'
+        working-directory: ${{ env.APP }}
+        run: npm ci
+
+      - name: Detect and clean one directory
+        id: clean
+        if: steps.prs.outputs.open == '0'
+        env:
+          SKIP: ${{ steps.prs.outputs.skip }}
+        run: |
+          set -euo pipefail
+          node scripts/weekly-cleanup.mjs --apply --skip "$SKIP" | tee /tmp/cleanup.txt
+          echo "dir=$(sed -n 's/^dir=//p' /tmp/cleanup.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: Typecheck and test
+        if: steps.clean.outputs.dir != ''
+        working-directory: ${{ env.APP }}
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144 # tsc runs out of the default heap (next-admin-typecheck.yml)
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Open a draft PR
+        if: steps.clean.outputs.dir != ''
+        env:
+          DIR: ${{ steps.clean.outputs.dir }}
+        run: |
+          set -euo pipefail
+          branch="$PREFIX$GITHUB_RUN_ID"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          # only the files the script named: typecheck may regenerate others
+          sed -n 's/^file=//p' /tmp/cleanup.txt | tr '\n' '\0' | xargs -0 git --literal-pathspecs add --
+          git commit -q -m "chore(cleanup): remove unused imports (weekly bot)" -m "System: harness-self-maintenance"
+          git push -q origin "$branch"
+          {
+            echo "每週自動清理：刪掉沒用到的 import（TypeScript 編譯器偵測與修法，沒有用 AI）。型別檢查與測試在開 PR 前已通過。"
+            echo "不會自動合併。不想清這個資料夾就直接關閉本 PR，之後不再挑它。合併後 next-admin 當晚自動部署。"
+            echo
+            sed -n 's/^file=/- /p' /tmp/cleanup.txt
+            echo
+            echo "cleanup-dir: $DIR"
+          } > /tmp/body.md
+          gh pr create --draft --base main --head "$branch" --title "每週清理：沒用到的 import" --body-file /tmp/body.md
+          gh workflow run next-admin-test.yml --ref "$branch"
+          gh workflow run next-admin-typecheck.yml --ref "$branch"

@@ -29,6 +29,15 @@
 - ORACLE_WAIVED: 只動文件與資料搬移，沒有程式改動
 
 **[避免再發生]** TASKS.md 只放待辦。寫法規則改在 `TASKS_FORMAT.md`；`file_caps_tasks` 超過 500 行會亮紅。
+## 2026-12-04（續36）— 卡 E3：每週自動清一小塊程式碼，開草稿 PR（不用 AI）
+
+- 缺口：現有偵測（文件月巡、repo-hygiene、Dependabot）沒有一個會固定清程式碼；repo-hygiene 兩類需要人判斷，不能自動改。
+- 做法：`.github/workflows/weekly-code-cleanup.yml`（週一台灣 10:30＋手動）跑 `scripts/weekly-cleanup.mjs`：用 TypeScript 編譯器自己的偵測與修法刪 next-admin 一個資料夾沒用到的 import（最多 5 檔）；會讓某模組最後一個值 import 消失的檔不動（副作用）。typecheck＋test 過才開草稿 PR，不合併；已有開著的清理 PR／沒東西＝不開；關掉不合併的資料夾之後略過。分支 `chore/weekly-cleanup-<run id>` 由 bot 建（同 Dependabot）。排程成敗由主機 `report-host-schedules.py` 自動納入（`gha_weekly_code_cleanup`）。
+- [驗證結果] 本機乾跑列出 `ops/clients/[slug]/__tests__` 2 檔；`--apply` 各刪一個 `beforeEach`；typecheck 綠、全套 test 775 files／6468 pass；`--skip` 後改挑 `ops/repairs`；workflow YAML 可解析、各 run 區塊 `bash -n` 過、PR 查詢的 jq 式用 `gh --jq` 實跑。清理改動已還原（留給 workflow 開 PR）。
+- 未驗：本機沒有 actionlint／act；workflow 推上 main 後需 workflow_dispatch 實跑一次。
+- REALTEST_EVIDENCE: tool=Bash | cmd=node scripts/weekly-cleanup.mjs --apply ; npm run typecheck ; npm test | exit=0 | ms=300000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/2m/0n
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,.github,lobster-factory | grep=weekly-cleanup | hits=23
 ## 2026-12-04（續32）E2：監工台卡標 done 要附跑過的檢查指令
 
 **[任務]** done 原本只要附 commit，由 agent 自己標。改成新標 done 的卡必須有 `verify`。
