@@ -42,6 +42,15 @@
 - Codex 第二輪 4 項：F2/F3 成立（同一段 code 第二次被報 → 不變量：「每位已驗證會員的 FluentCRM 聯絡人終究帶『已驗證會員』」：`apply()` 找不到標籤回 false；backfill 只有 FluentCRM 在、且全部成功才標完成；`onVerified` 任何失敗（例外／false／FluentCRM 沒開）刪完成標記 → 下次後台載入重跑，貼標可重複）；F4 成立（既有 SKU 必須在同點數的已發布商品上，否則停）；F1 接受不改：會員 > 500 時每小時排程回 502、/ops/schedules 變紅（看得到），正式站現 3 人。本機實測：SKU 在沒點數的商品上 → 停；補上後 26 頁發布；backfill 重設後 1 位、再跑 0；phpunit 90 OK。
 - 已知：`tests/host-scripts/host-schedules.test.py` 在 Windows 3 fail＋1 error（cp950 讀檔），未改的 origin/main 同樣結果，非本次引入。
 
+**上線（操作者「我點頭」四步）**：
+- 店面外掛 v1.6.4 發版＋rollout（1.6.3→1.6.4，health 200；備份 `lobster-wordpress-pre-awstore-1.6.4-20261204T115646Z.sql`）；backfill 補貼「已驗證會員」5 位。筆電 php.exe 被 Windows 應用程式控制擋 → release 的 `php -l` 改用 Docker php 暫代。
+- next-admin `sg-deploy` 31f04c47c（healthy 15 s、smoke 5/5）。
+- 正式站頁面：DB 備份 `lobster-wordpress-pre-aw-brand-20261204T120604Z.sql`；import-assets → apply-theme → write-pages（26 頁）→ apply-theme。正式站 `/start/` 是舊頁（page 15「客戶建站諮詢」轉 app.aware-wave.com/intake，非本系統）→ 新手頁改 `/get-started/`（5a46316cd）；先建的兩條草稿自動化（0 人）刪掉重建（3、4），表單 5 跳轉改 `/get-started/`。點數包 382/162–165 SKU 由 write-pages 補上；/pricing/ 5 顆購買鈕、/trial/ 表單 5 皆在。
+- FluentCRM 自動化 3、4 已發布，`fluentcrm_funnel_settings` = 標籤加上＋表單送出。首次會員同步前查過：3 位會員中 2 位客戶 0 點且 30 天無花用 → 不寄。
+- 排程：手動 poke exit 0；`install-host-schedules.sh`（只差 crm_member_sync 一行；備份 `.state/cron-backup-20261204T121220Z`）；14:15 自動執行 exit 0。
+- REALTEST_EVIDENCE: tool=SSH | cmd=rollout store 1.6.4；sg-deploy next-admin；write-pages publish；curl /trial/ /get-started/ /pricing/ 200；/var/lib/awarewave/jobs/crm_member_sync.json exit_code 0 | exit=0 | ms=900000
+- 剩：商店仍「即將推出」、付款未開（操作者決定）；wp-bridge `radius` 未發版（不影響，全站圓角已設）。
+
 **rollback**：頁面 `wp eval-file write-pages.php rollback`＋`apply-theme.php rollback`（自動化設回草稿）；外掛 rollout 回 1.6.3；排程 `install-host-schedules.sh --rollback <備份目錄>`；商品 382 `wp post delete 382 --force`。
 ## 2026-12-04（續47）D:\Work next-admin node_modules 被清空：worktree 防護規則擋不到迴圈變數
 
