@@ -7,7 +7,10 @@
 // press, and the account it signed in to is shown with 「不是我的帳號」 before the door opens. A door already signed in to
 // the very account the link is for (uid) just continues: same person, nothing to choose. A link whose bind matches the
 // press cookie of this very browser (`pressed`, lib/auth/door-bind.ts) walks in without a click, still showing the
-// account's email for ENTERING_MS with 「不是我的帳號」.
+// account's email for ENTERING_MS with 「不是我的帳號」. That pressing browser also replaces an open session of ANOTHER
+// account (screenshot 2026-12-04: a Google session left on the door turned the test member's 「進入」 into another
+// person's 工作台): pressing 「進入」 on aware-wave.com is the newest proof of who sits here. A forwarded link (no
+// matching press) still never replaces anything.
 import { markLoginPending } from "@/app/LoginSucceeded";
 import { useEffect, useRef, useState } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/ssr";
@@ -45,6 +48,16 @@ export function pressedByThisBrowser(pressed: string | null, linkBind: string): 
 /** getUser() answered "no session" (not some other failure, which may hide an open session): only then is direct
  *  entry allowed to sign in. */
 export const noSession = (error: unknown): boolean => error === null || isAuthSessionMissingError(error);
+
+export type FirstStep = "continue" | "switch" | "alreadyIn" | "enter" | "ask";
+
+/** What the door does first. `sessionUserId` = the open session ("" none); `lookupError` = getUser()'s error. */
+export function firstStep(sessionUserId: string, lookupError: unknown, linkUid: string, hasToken: boolean, direct: boolean): FirstStep {
+  if (sessionUserId && sameAccount(sessionUserId, linkUid)) return "continue";
+  if (sessionUserId) return hasToken && direct ? "switch" : "alreadyIn";
+  if (hasToken && direct && noSession(lookupError)) return "enter";
+  return "ask";
+}
 
 /** An open session on this door goes on without a question only when it is the account the link was minted for. */
 export function sameAccount(sessionUserId: string | undefined, linkUid: string): boolean {
@@ -89,9 +102,13 @@ export function WpSignIn({ pressed }: { pressed: string | null }) {
     const ask = (): void => setState(token ? { kind: "ready", token, next } : { kind: "failed" });
     createSupabaseBrowserClient().auth.getUser()
       .then(({ data, error }) => {
-        if (data.user && sameAccount(data.user.id, uid)) window.location.replace(next);
-        else if (data.user) setState({ kind: "alreadyIn", email: data.user.email ?? "", next });   // never replaced, pressed or not
-        else if (token && direct && noSession(error)) void enter(token, next, true);
+        const step = firstStep(data.user?.id ?? "", error, uid, token !== null, direct);
+        if (step === "continue") window.location.replace(next);
+        // "switch" = the same exchange as "enter": a successful verifyOtp replaces this browser's session only, and a
+        // used or revoked link leaves the other account signed in. No signOut(): its default scope is global and would
+        // end that account on every device (Codex oracle 2026-12-04).
+        else if ((step === "switch" || step === "enter") && token) void enter(token, next, true);
+        else if (step === "alreadyIn") setState({ kind: "alreadyIn", email: data.user?.email ?? "", next });   // forwarded link: never replaced
         else ask();
       })
       .catch(ask);

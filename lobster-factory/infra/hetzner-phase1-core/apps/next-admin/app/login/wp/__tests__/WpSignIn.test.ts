@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { AuthRetryableFetchError, AuthSessionMissingError } from "@supabase/supabase-js";
-import { noSession, pressedByThisBrowser, readWpBind, readWpNext, readWpUid, sameAccount } from "../WpSignIn";
+import { firstStep, noSession, pressedByThisBrowser, readWpBind, readWpNext, readWpUid, sameAccount } from "../WpSignIn";
 
 describe("readWpNext (where the door lands after the one-time exchange)", () => {
   it.each([
@@ -53,5 +53,23 @@ describe("direct entry never replaces a session it could not see (Codex oracle 2
   it("a failed lookup (network, server) asks the questions instead", () => {
     expect(noSession(new AuthRetryableFetchError("fetch failed", 0))).toBe(false);
     expect(noSession(new Error("boom"))).toBe(false);
+  });
+});
+
+describe("firstStep (screenshot 2026-12-04: another account's session on the door swallowed the member's 進入)", () => {
+  const A = "ee33a23c-4f7d-4846-98b0-0543cdbe0dd2";
+  const OTHER = "11111111-1111-4111-8111-111111111111";
+  it("the browser that pressed 進入 replaces another account's session", () => {
+    expect(firstStep(OTHER, null, A, true, true)).toBe("switch");
+  });
+  it("a forwarded link never replaces an open session", () => {
+    expect(firstStep(OTHER, null, A, true, false)).toBe("alreadyIn");
+    expect(firstStep(OTHER, null, A, false, true)).toBe("alreadyIn");
+  });
+  it("same account continues; no session enters directly only after a clean 'no session' answer", () => {
+    expect(firstStep(A, null, A, true, false)).toBe("continue");
+    expect(firstStep("", null, A, true, true)).toBe("enter");
+    expect(firstStep("", new Error("boom"), A, true, true)).toBe("ask");
+    expect(firstStep("", null, A, true, false)).toBe("ask");
   });
 });
