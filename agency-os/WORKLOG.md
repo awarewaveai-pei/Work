@@ -1,4 +1,30 @@
 # Worklog
+## 2026-12-04（續8）工具畫面：客戶看點數、員工看進貨價
+
+**[任務]** 操作者：「目前我們都有標真實成本，這樣使用者不都看到了？」→「好」（照建議做）。
+
+**[根因]** 工具按鈕直接印進貨價（`NT$`），不分身分；客戶實扣 = 進貨價 × 3 點（`lib/entitlements/credit-price.ts`）。客戶一看就知道加價倍數，且標示與扣款不一致。
+
+**[已修改]**（next-admin）
+- 新 `lib/pricing/viewer-money.ts`＋`use-viewer-money.ts`：身分取自外框 `ClientContext.viewer`；沒有外框＝當客戶（只在確定是員工時才顯示進貨價）。員工看 `NT$`，客戶看「N 點」，算法與扣款同一支（`creditsForTwd`／`creditsForCost`）。批次用 `batch`（逐次進位再相加）。
+- `lib/entitlements/credit-price.ts`：把純算式從 `ledger.ts` 搬出，`ledger.ts` 轉出口。
+- 換成共用顯示：塔羅、Mockup（3 檔）、Studio、內容（ContentStudio、CostChip、題目板、每日題目、配圖選項 2 檔）、社群（ArticleSource、Writer）、開發信（收件匣、名單研究）、影片（ReleaseDeliveryPanel、ScriptForge、一鍵到草稿含花費上限輸入）、`components/tools`（ImageStyleControls、TextChainButtons）。
+- 檢查 `lib/pricing/__tests__/no-raw-cost-on-tool-screens.test.ts`：工具畫面任何一行自己寫 `NT$`／`US$` 就紅。
+- 6 個既有測試改成以員工身分檢查（`lib/pricing/testing.ts`）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit -p . ＋ npx vitest run（772 檔、6417 通過）＋突變：預設身分改 staff → use-viewer-money.test 變紅 → 還原變綠 | exit=0 | ms=240000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/0n（Codex：批次估價先加總再換點會少算，3 張顯示 17 實扣 18 → 已改 `batch` 並加測試；另一項說檢查漏掉 `NT${…}` 不成立，正則 `(NT|US)\$` 會命中。artifact agency-os/reports/oracle/2026-12-04-review-86b214cf.md）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=creditsForCost | hits=9（log-ai-call.ts、service-usage.ts、ledger.ts 轉出口、credit-price.ts、CostChip.tsx、測試；無第二份算式）
+
+**[剩餘風險]**（尚未處理，客戶仍可能看到進貨價的地方）
+- m1 編輯器共用積木 `public/editor-shared/block-ui.js:29`、`blocks/ai-edit.js:36`、`ai-fill.js:208`、`genfx.js:60`（純 JS，拿不到外框身分）。
+- m2 影片工作台是另一個 app：`apps/video-workbench` 7 個檔含 `NT$`（`shared/paid-price.js` 等）。
+- m3 伺服器回的訊息帶金額：`lib/content/topics/budget.ts:70`、`lib/content/video/auto-run-budget.ts:29`、`lib/script-forge/run-store.ts:37,56`、`app/api/video/projects/route.ts:161`（一鍵到草稿的錯誤訊息已在畫面端轉換，其餘未轉）。
+- m4 沒有用客戶帳號在瀏覽器實看（註冊與付款尚未開放，目前沒有真實客戶）。
+- 今晚 03:00 自動部署會帶上線。
+
+**[rollback]** `git revert` 本 commit；無資料變更。
 ## 2026-12-04（續7）影片工作台 G4 生圖模型帶角色圖＋G5 場景時間與光線（已上線）
 - 根因 G4：鏡頭卡選了指定生圖模型時，只送文字、不送角色參考圖，人物就跑掉；按鈕也沒標哪些模型能帶圖。G5：場景沒有時間／光線欄位，每一鏡光線忽明忽暗。
 - 做法：正本 `next-admin/public/editor-shared/image-models.js` `VIDEO_SCENE_REFS`／`sceneRefLimit`（照 `lib/tarot/image-gen.ts` 實際接法）；scene-image route 驗張數／檔頭／8 MB → R2 → 畫完 finally 刪；工作台 `backend/scene-image.cjs` 送 data URL、標價加每張參考圖；鏡頭卡標「帶角色圖／不帶角色圖／要先選出場角色」＋紅框警告；`shared/story-cast.js` `timeLight` 多一行「時間與光線：…」。細節與 R73–R80 在 `agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md` 批 12。commit df78f848b（merge 34bed37fc）。
