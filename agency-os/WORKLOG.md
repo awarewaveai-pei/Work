@@ -1,4 +1,28 @@
 # Worklog
+## 2026-12-05（續3）aware-wave.com 英文頁分頁標題翻成英文
+
+**操作者**：「add the snippet」（免費 TranslatePress 不翻 `<title>`；選加小段程式而非買付費版）。
+
+**根因**：TranslatePress 3.4.1 免費版取字串時明確略過 `<title>`（`class-translation-render.php` 文字掃描 `$parent->tag != 'title'`），`page_title` 類型只在付費 SEO Pack 產生；字典裡沒有任何「頁名 – Aware Wave」。
+
+**改了什麼**：
+- 新 mu-plugin `lobster-factory/infra/hetzner-phase1-core/apps/wordpress/mu-plugins/aw-trp-document-title.php`：只載入並掛上 oracle 外掛既有的 `packages/oracle-wp-plugin/includes/Seo/TranslatedTitles.php`（同一份邏輯，不另寫；2026-11-24 已在算命站上線）。標題各段（頁名、站名、標語）各自查 TranslatePress 字典；後台、feed、sitemap、翻譯編輯器預覽不動；缺檔或沒 TranslatePress 就不掛。
+- `en.json` 加 2 條只出現在分頁標題的頁名：工具分類、網站架設與代操服務（860 條）。
+- `HOW-TO-RUN.md` §3／§4：兩檔部署方式與回滾。
+- 我先自己寫了一版，抓蟲時發現 oracle 外掛已有更完整的同功能 → 改成載入那份，自己那版丟掉。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=curl | cmd=本機與正式站 26 頁 × 中／英 `<title>`：英文頁 0 個中文字（例 `/en/pricing/` Credit packs – Aware Wave）、中文頁不變、全 200；translate-en pending `[]` | exit=0 | ms=120000
+- 突變：本機拿掉 `TranslatedTitles.php` → `/en/pricing/` 標題回中文、200 不壞；放回 → 英文。
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n（php -l 過；新邏輯只有 20 行載入器，翻譯邏輯是已上線、已審過的 oracle 類別）
+- ORACLE_WAIVED: Codex 額度用盡（同日續2 已 set）；載入器 20 行，以突變＋26 頁實測代替。
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=trp_translate|document_title_parts|TranslatedTitles | hits=4（oracle 外掛本身與 README、WORKLOG 舊紀錄；無需改）
+
+**上線**：mu-plugin 兩檔 `docker cp` 進 `lobster-wordpress`（新檔，未動既有資料，不需 DB 備份）＋ translate-en apply（2 條）。
+
+**剩餘風險**：之後改 oracle 的 `TranslatedTitles.php`，aware-wave.com 不會自動跟著換，要再複製一次（HOW-TO-RUN §3 有寫）。
+
+**rollback**：刪 `wp-content/mu-plugins/aw-trp-document-title.php` 與 `aw-trp-document-title/` 資料夾。
 ## 2026-12-05（續2）aware-wave.com 我的帳號頁改版
 
 **操作者**：「改我的帳號頁」。
