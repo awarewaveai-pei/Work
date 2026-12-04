@@ -1,4 +1,20 @@
 # Worklog
+## 2026-12-04（續14）W7 上線：next-admin 手動部署＋店面外掛 1.6.0→1.6.1；第 5、6 步走完
+
+- **授權**：操作者「如果要先部署才能做 就先部署」→ 不等 03:00，手動 sg-deploy next-admin（298dd497b，previous bbd5b37d8；healthy 15 s，smoke 5/5 OK）。
+- **外掛**：rollout 1.5.3→1.6.0（備份 `/root/backups/wordpress/lobster-wordpress-pre-awstore-1.6.0-20261204T022338Z.sql`），再 1.6.0→1.6.1（`…-pre-awstore-1.6.1-20261204T022941Z.sql`）。
+- **線上驗收**（W7 測試會員，Chrome）：
+  - 我的帳號：單位：、點數 45、購買點數、進入我的工作台＋說明、六產品「方案內（N 項功能扣點）」、設計編輯器／行銷開發信「尚未開放購買」；側欄無下載／地址，有點數紀錄。
+  - 點數紀錄：8 筆，新到舊，+50 +1 −1 −5 = 45 對得上。
+  - 直達：社群發文（門上無 session）→「已登入：w7-test…／不是我的帳號」約 1.5 秒後自動進入，零點擊；塔羅（已登入同帳號）直接進入。
+  - 第 5 步：社群頁搜「做簡報」→ 找不到＋表單，送出「收到了，我們會看」；`search_gaps` id 1 no_result、id 2 request；`/ops/search-gaps` 兩區都看得到。
+  - 第 6 步：390 px 框架兩頁 scrollWidth 370＝clientWidth 370，不破版。
+- **第 6 步抓到的外觀**（根因）：購買點數連結是裸 `<a>`，緊貼工作台按鈕；`CreditsPage::html` 沒印 `MyAccountDoors::CSS`，表格無樣式、「點數」表頭在手機斷兩行 → 1.6.1 包 `.awbridge-buy`、點數紀錄頁載入樣式、最後一欄不換行（b5c829187）；上線後重看已修。
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh next-admin; rollout-wp-bridge.ps1 -Plugin store ×2; plugin phpunit 87 tests; live Chrome walkthrough + select from search_gaps | exit=0 | ms=420000
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/2n（兩項外觀即上列，已修）
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=awbridge-buy | hits=3
+- ORACLE_WAIVED: 1.6.1 只有 CSS 與包一層 div，線上目視驗證
+- **退回**：外掛 `rollout-wp-bridge.ps1 -Plugin store` 指回 v1.6.0／v1.5.3（備份如上）；app `sg-deploy` 回 bbd5b37d8。
 ## 2026-12-04（續13）客戶看點數第四段：顯示的點數＝實扣的點數
 
 **[任務]** 操作者：「好，改」（把從四捨五入文字換點數的標籤改成用原始數字）；途中問扣點規則怎麼定的 → 回答後「維持，繼續改」。
