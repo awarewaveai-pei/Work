@@ -215,6 +215,19 @@
 - R80 部署後線上檢查（12-04）：「開啟剪輯」（同 `openEdit`，這集已有剪輯檔）打開的是「實測｜深夜的塔羅牌」自己的剪輯檔，沒停在工具列表；使用教學兩支片真人點擊都會播、切分頁另一支暫停、章節跳到 75.7／63.9 秒，features 28219825 bytes、兩支 Range 206。CI「Shared asset gates」紅：0186–0188 三個 migration 少 `scripts/*_down.sql`（別的 session 的工作，不是部署閘）。
 - R79 Codex r2：刪不掉的 R2 暫存檔原本沒人知道 → 共用的 `cleanupVideoInputKeys` 改成寫 log（員工影片流程也受惠）；不是圖片的位元組 → 檢查 PNG／JPEG／WebP 檔頭，不對就 400。Codex r3：只有檔頭、內容壞掉的圖仍會過 → 不修：呼叫端只有我們自己的工作台（內部 token），送的是上傳時已收過的檔；供應商拒收時那次失敗、不扣錢。
 
+## 批 13（2026-12-04）路線圖 P1 第一波（免費；工人不推 main、不部署；監工全波驗收後處理 RISKS → 合併 → 一次部署）
+共用 brief：`briefs/P1-COMMON.md`。每條線一張卡做完 → 監工驗收 → clear → 下一張。
+
+| 線 | session | 卡（順序） | 擁有的檔 | 模型 |
+|---|---|---|---|---|
+| L1 輸出 | vw-p1-render | D2 → D3 → E3 | VW `shared/episode-spine.js`、`backend/quick-render.cjs`、⑤ 接法 UI、AI 分鏡接法欄；VS `pipeline.py`、`server.py` `_validate_*`；NA quick-render route | Opus |
+| L2 生成 | vw-p1-gen | C2 → H2 → I1 | VW `backend/generation-policy.cjs`、`backend/replicate-video.cjs`、`scripts/projects-0.js` 動起來區；NA `lib/ai/video-motion-models.ts` | Opus（H2 Sonnet） |
+| L3 審片 | vw-p1-qc | H1 → B3 | VS `server.py` 審片函式（`:263-291` 一帶）；VW `scripts/projects-bible.js`、`backend/auto-run.cjs` | Opus |
+第二波（第一波部署後）：A3、G2（動 `auto-run.cjs`＋`projects-0.js`，等 L2/L3 合併）、I2（等操作者開供應商帳號）。
+
+| 卡 | 狀態 |
+|---|---|
+
 ## RISKS 紀錄
 ### 批 5（2026-11-30）— W10＋W11，一起看過
 - R18 Kling 只收 PNG／JPEG：WebP 圖送出前就擋、白話說明（Codex 第 1 輪）→ 接受；角色圖多為 PNG。
