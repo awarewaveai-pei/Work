@@ -23,5 +23,15 @@
     "cmd": "node agency-os/handoffs/2026-11-22-platform-membership-ux/check.mjs",
     "ranAt": "2026-12-04T07:03:01.512Z",
     "exit": 0
+  },
+  "E1": {
+    "cmd": "bash scripts/test-hooks.sh",
+    "ranAt": "2026-12-04T07:46:50.193Z",
+    "exit": 0
+  },
+  "E3": {
+    "cmd": "node scripts/weekly-cleanup.mjs",
+    "ranAt": "2026-12-04T07:46:50.280Z",
+    "exit": 1
   }
 }

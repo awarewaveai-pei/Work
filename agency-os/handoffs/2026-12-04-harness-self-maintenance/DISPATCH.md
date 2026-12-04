@@ -27,10 +27,11 @@
 | 3 | C2 | hook-guard | Sonnet | 完成 |
 | 3 | C3 | file-caps | Opus | 退回補 4 件 |
 | 3 | D2 | ci-fix | Opus | 完成（push ce6406e32）|
-| 4 | D6 第一項 php | parity | Opus | 派出（只備好，不部署）|
-| 4 | C4 第一段 | repair-live | Opus | 派出 |
-| 4 | E2 | hook-guard | Sonnet | 派出 |
-| 5 | E1、E3、D6 其餘 | — | — | 等批 4 |
+| 4 | D6 第一項 php | parity | Opus | 備好 8a8523c6b（未推，等她）|
+| 4 | C4 第一段 | repair-live | Opus | 清單好，等她授權改檔 |
+| 4 | E2 | hook-guard | Sonnet | 完成 |
+| 4 | C3 收尾、E1、E3、D2 合約 | file-caps、model-ids、weekly-review、ci-fix | — | 完成（push 78f060457）|
+| 待她 | C4（授權改指令檔）、F2（換金鑰）、D6（php 部署同意）、待決 8 | | | |
 | 擱置 | A1、A2、D4、D5（High／要她同意）；C4、E1、E2（Fable） | | | |
 
 ## 監工收批流程

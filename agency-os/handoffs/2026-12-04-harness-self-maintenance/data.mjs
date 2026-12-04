@@ -134,12 +134,13 @@ const STEP_LIST = [
     decided: '2026-12-04 實跑第 1 步（issue 36）：分流正確選了「只分析」，但 Claude 0.15 秒就失敗、花費 0。GitHub 上的 ANTHROPIC_API_KEY 最後更新 2026-05-13，最可能是額度用完或失效。換好金鑰後從 issue 36 接著跑。' },
   // E 先前對照出的缺口
   { code: 'E1', group: 'E', title: '工具重疊盤點', plain: '檔案操作、GitHub、瀏覽器各有兩三套工具。列出重疊的，每一類留一套，其餘關掉。',
-    gate: '每一類只剩一套；工具路由文件同步更新。', risk: 'Medium', model: THINK, status: 'not_started', depends: [] },
+    decided: '盤點發現：改檔、合併、部署如果走某些外掛工具，會繞過所有檢查。2026-12-04 起這類工具在 Claude 端禁用（GitHub 合併 PR、外掛寫檔），SSH 外掛下的指令改成也要過部署檢查。',
+    gate: '每一類只剩一套；工具路由文件同步更新。', risk: 'Medium', model: THINK, verify: { cmd: 'bash scripts/test-hooks.sh' }, status: 'done', commit: '78f060457', before: '待決 8', depends: [] },
   { code: 'E2', group: 'E', title: '完成狀態綁測試', plain: '監工台的卡現在是 agent 自己標完成。改成「完成的樣子」那條檢查真的跑過才能標完成。',
     what: '在共用的監工台檢查裡加：完成的卡必須附一條跑得出結果的指令。',
     gate: '一張沒附檢查指令的卡標成完成時，檢查會擋。', risk: 'Medium', model: THINK, verify: { cmd: 'node agency-os/handoffs/2026-11-22-platform-membership-ux/check.mjs' }, status: 'done', commit: 'd9efc77ba', depends: [] },
   { code: 'E3', group: 'E', title: '每週小型清理', plain: '每週自動挑一小塊程式碼做清理，開一個小 PR。現在只有文件的月巡和手動的衛生檢查。',
-    gate: '第一個清理 PR 出現，改動小於一個檔案群組。', risk: 'Low', model: OPUS, status: 'not_started', depends: ['D1'] },
+    gate: '第一個清理 PR 出現，改動小於一個檔案群組。', risk: 'Low', model: OPUS, verify: { manual: '要在 GitHub Actions 上手動跑一次 weekly-code-cleanup；本機乾跑已過，但筆電沒裝 next-admin 的套件' }, status: 'done', commit: '1d1fed199', depends: ['D1'] },
 ];
 
 export const STEPS = STEP_LIST.map((s, i) => ({ n: i + 1, ...s }));
@@ -149,6 +150,7 @@ export const OPEN = [
   { n: 2, before: 'A5', what: '如果查出來是排程的 GitHub 授權過期，要請你到 claude.ai/code/routines 重新授權。查完才知道需不需要。', src: '授權只有你能按' },
   { n: 3, before: 'C2', what: '刪規則之前，看這一頁的規則表，逐條同意才刪。', src: '你 2026-12-04：要給我看什麼沒觸發' },
   { n: 4, before: 'D6', what: '同意升級會動到客戶網站和正式資料庫的部分（php、mysql、ClickHouse）。每一項動手前會先說影響哪些網站、停機多久、怎麼退回。', src: '正式環境屬於高風險' },
+  { n: 8, before: 'E1', what: '兩件只能你在介面上做：① 打開 %APPDATA% 底下 Claude 資料夾的 claude_desktop_config.json，刪掉 work-global、github、airtable、replicate、wordpress 五項（裡面有金鑰，不要貼給我）；② Claude app 設定 → Extensions，停用 Desktop Commander。它們的寫入工具在 Claude Code 已經禁用，這兩步是把重複的工具整個拿掉。', src: '這兩個設定不在 repo' },
   { n: 7, before: 'F2', what: '到 Anthropic Console 確認 API 額度或換一把新金鑰，再到 GitHub repo 的 Settings → Secrets 更新 ANTHROPIC_API_KEY。金鑰只有你能碰，不要貼給我。做完說一聲，我接著跑 F2。', src: '自動修程式從 2026-05-22 起一直不能用' },
   { n: 5, before: 'D4', what: '同意租一台臨時機器做重建演練。動手前會先報價（NT$）和預計幾小時。', src: '要花錢' },
   { n: 6, before: 'D5', what: '決定金鑰的加密副本放哪裡（例如你的密碼管理器）。放的動作由你做。', src: '金鑰只有你能碰' },
@@ -182,6 +184,7 @@ export const RULES = [
   { name: 'sensitive-file-block', block: true, plain: '擋寫入 .env、金鑰這類檔。' },
   { name: 'git-log-injector', block: true, plain: '第一次改檔前先看 git 紀錄。' },
   { name: 'worklog-entry-number-guard', block: true, plain: '擋 WORKLOG 的重複編號。' },
+  { name: 'github-mcp-write-guard', block: true, plain: '擋 GitHub 外掛直接寫進這個 repo（推檔、開分支）。' },
   { name: 'auto-repair-guard', block: true, plain: '改自動修復的程式前先停一下確認。' },
   { name: 'config-protection', block: true, plain: '不准為了過檢查去改檢查工具的設定。' },
   { name: 'file-path-router', block: true, plain: '依檔案路徑提示該找哪個專門的小幫手。' },
