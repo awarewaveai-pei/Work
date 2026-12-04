@@ -25,6 +25,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot 'lib\repo-text.ps1')
+. (Join-Path $PSScriptRoot 'lib\routine-output-age.ps1')
 
 # Resolve $WorkRoot robustly. ao-resume.ps1 always passes -WorkRoot; the fallback only
 # matters for standalone runs. ($PSScriptRoot can be empty during param-default binding,
@@ -47,22 +48,17 @@ $lines += ("- generated: " + (Get-Date).ToString("yyyy-MM-dd HH:mm") + " (local)
 $lines += ""
 $anyStale = $false
 
+Update-RoutineOutputRef -Root $WorkRoot
 foreach ($r in $routines) {
-    $full = Join-Path $WorkRoot $r.Path
-    if (Test-Path -LiteralPath $full) {
-        $mtime = (Get-Item -LiteralPath $full).LastWriteTime
-        # [Math]::Floor (not [int], which banker's-rounds and fires ~12h early).
-        # Clamp to 0 so a future-dated mtime (git checkout / clock skew) never reads "-1d".
-        $ageDays = [Math]::Max(0, [Math]::Floor(((Get-Date) - $mtime).TotalDays))
-        if ($ageDays -gt $r.MaxAgeDays) {
-            $anyStale = $true
-            $lines += ("- WARN  {0}: {1}d old (max {2}d) -- routine {3} may have stopped firing or its source drifted; check https://claude.ai/code/routines" -f $r.Name, $ageDays, $r.MaxAgeDays, $r.Routine)
-        } else {
-            $lines += ("- OK    {0}: {1}d old (max {2}d)" -f $r.Name, $ageDays, $r.MaxAgeDays)
-        }
-    } else {
+    $ageDays = Get-RoutineOutputAgeDays -Root $WorkRoot -RelPath $r.Path
+    if ($null -eq $ageDays) {
         $anyStale = $true
-        $lines += ("- WARN  {0}: report MISSING -- routine {1} has never landed output in this repo; check https://claude.ai/code/routines" -f $r.Name, $r.Routine)
+        $lines += ("- WARN  {0}: report MISSING on origin/main -- routine {1} has never landed output in this repo; check https://claude.ai/code/routines" -f $r.Name, $r.Routine)
+    } elseif ($ageDays -gt $r.MaxAgeDays) {
+        $anyStale = $true
+        $lines += ("- WARN  {0}: {1}d old on origin/main (max {2}d) -- routine {3} may have stopped firing or its source drifted; check https://claude.ai/code/routines" -f $r.Name, $ageDays, $r.MaxAgeDays, $r.Routine)
+    } else {
+        $lines += ("- OK    {0}: {1}d old (max {2}d)" -f $r.Name, $ageDays, $r.MaxAgeDays)
     }
 }
 

@@ -49,6 +49,15 @@
 - 未跑：WSL 下 `test_real_registry_passes_with_no_dead_paths`（worktree .git 指向 Windows 路徑）與 `test_live_supervisor_page...`（WSL 無 node）——環境差異，CI 有；Windows 兩者皆綠。CI 本身要 push 後才看得到。
 
 **[避免再發生]** 「registry 每條路徑存在」改由每次 push 的 shared-asset-gates 守，不再依賴無關檔案觸發。
+## 2026-12-04（續18）— 卡 A5：每週回顧「17 天沒產出」是誤報；三層新鮮度檢查改看遠端 main
+
+- 根因：排程 `trig_01WanBfvAZvx5TR8xAXjxKVp` 啟用中，來源倉庫正確，11-30 執行成功並推上 `16d6a68e4`。`scripts/check-routine-freshness.ps1` 與 `system-health-check.ps1` §11 讀本機檔案時間；本機 `D:\Work` main 與遠端分岔（領先 1、落後 342）拉不下來，檔案停在 11-16。11-23 那次另因 5 小時額度用完而沒產出（run `cse_01XLtHWz7qy3j4jqfDcYJGcd`）。非授權過期、非改名、非路徑變更。
+- 修法：共用 `scripts/lib/routine-output-age.ps1`（先 fetch、確認檔案仍在 `origin/main`、取最後提交時間）；主機 `routine-output-watchdog.sh` 補「檔案仍存在」判斷。上限未動。
+- [驗證結果] 暫存腳本實跑：週報 4d、Phase4 6d、月報 33d，全 OK；不存在路徑與已刪檔回 null；§11 區塊抽出實跑三列同值；三支 ps1 解析 0 錯、`bash -n` 過。watchdog 以改過 REPO／STATE 的副本 `--dry-run`：無過期。
+- 未處理：watchdog 在主機 fetch 失敗時直接退出（`routine-output-watchdog.sh:39`，原有行為）。雲端週報 prompt 的提交步驟與本 repo 閘不合，11-30 那行 WORKLOG 沒推上；改 prompt 屬雲端設定，未動。
+- REALTEST_EVIDENCE: tool=Bash | cmd=powershell -File wr-test.ps1 (check-routine-freshness.ps1 on worktree) | exit=0 | ms=5000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/0n
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,runbooks,lobster-factory | grep=check-routine-freshness | hits=18
 ## 2026-12-04（續17）客戶看點數第五段：整趟估價＝逐筆扣點加總
 
 **[任務]** 操作者：「整趟估價也要改成逐次呼叫算點數嗎??」→「你決定」。決定：改（客戶看到的點數少於實扣＝報價不實，開放註冊前要修）。

@@ -55,7 +55,11 @@ declare -A rname=( [phase4]=Phase4Weekly [weekly]=WeeklyReview [monthly]=Monthly
 stale_lines=""
 stale_set=""
 for k in "${keys[@]}"; do
-  ts=$(git log -1 --format=%ct origin/main -- "${rpath[$k]}" 2>/dev/null)
+  ts=""
+  # a deletion is also a commit touching the path: age only a report that still exists
+  if [ -n "$(git ls-tree --name-only origin/main -- "${rpath[$k]}" 2>/dev/null)" ]; then
+    ts=$(git log -1 --format=%ct origin/main -- "${rpath[$k]}" 2>/dev/null)
+  fi
   if [ -z "$ts" ]; then
     stale_lines+="- ${rname[$k]}: report never produced"$'\n'
     stale_set+="${k}:missing "

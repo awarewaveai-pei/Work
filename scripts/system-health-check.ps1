@@ -744,7 +744,7 @@ if (Test-Path -LiteralPath $memValidateScript) {
 $routineOutputs = @(
     @{
         Name        = "Phase 4 weekly report freshness"
-        Path        = (Join-Path $monoRoot "agency-os\reports\repair-center\phase4-LATEST.md")
+        Path        = "agency-os\reports\repair-center\phase4-LATEST.md"
         MaxAgeDays  = 8
         Routine     = "AgencyOS-RepairCenterPhase4Weekly"
         Hint        = "https://claude.ai/code/routines"
@@ -756,14 +756,14 @@ $routineOutputs = @(
     # (routine disabled / wrong source / GitHub auth lapsed / crashed) at the next health gate.
     @{
         Name        = "Weekly review report freshness"
-        Path        = (Join-Path $monoRoot "agency-os\reports\weekly\weekly-automation-LATEST.md")
+        Path        = "agency-os\reports\weekly\weekly-automation-LATEST.md"
         MaxAgeDays  = 9   # cron: Monday (every 7d) + 2d grace
         Routine     = "AgencyOS-WeeklyReview"
         Hint        = "https://claude.ai/code/routines"
     },
     @{
         Name        = "Monthly review report freshness"
-        Path        = (Join-Path $monoRoot "agency-os\reports\monthly\monthly-review-LATEST.md")
+        Path        = "agency-os\reports\monthly\monthly-review-LATEST.md"
         MaxAgeDays  = 35  # cron: 1st of month (~28-31d) + grace
         Routine     = "AgencyOS-MonthlyReview"
         Hint        = "https://claude.ai/code/routines"
@@ -777,25 +777,20 @@ if (-not (Test-Path -LiteralPath $agencyDir)) {
         Add-Check -Name $r.Name -Pass $true -Detail ("Skipped: monoRoot layout drift — '" + $agencyDir + "' missing; cannot resolve routine output paths")
     }
 } else {
+    . (Join-Path $monoRoot "scripts\lib\routine-output-age.ps1")
+    Update-RoutineOutputRef -Root $monoRoot
     foreach ($r in $routineOutputs) {
-        if (Test-Path -LiteralPath $r.Path) {
-            try {
-                $mtime = (Get-Item -LiteralPath $r.Path).LastWriteTime
-                # [Math]::Floor (not [int]) — [int] uses banker's rounding which fires alerts
-                # ~12h late. Clamp to 0 to avoid nonsense "-1d old" on future-dated mtime
-                # (git checkout / clock skew).
-                $ageDaysRaw = [Math]::Floor(((Get-Date) - $mtime).TotalDays)
-                $ageDays = [Math]::Max(0, $ageDaysRaw)
-                if ($ageDays -gt $r.MaxAgeDays) {
-                    Add-Check -Name $r.Name -Pass $true -Detail ("WARN: " + $ageDays + "d old (max " + $r.MaxAgeDays + "d) — routine " + $r.Routine + " may have stopped firing; check " + $r.Hint)
-                } else {
-                    Add-Check -Name $r.Name -Pass $true -Detail ($ageDays.ToString() + "d old (routine " + $r.Routine + ")")
-                }
-            } catch {
-                Add-Check -Name $r.Name -Pass $true -Detail ("Skipped: " + $_.Exception.Message.Substring(0, [Math]::Min(80, $_.Exception.Message.Length)))
+        try {
+            $ageDays = Get-RoutineOutputAgeDays -Root $monoRoot -RelPath $r.Path
+            if ($null -eq $ageDays) {
+                Add-Check -Name $r.Name -Pass $true -Detail ("WARN: report missing on origin/main — routine " + $r.Routine + " never ran or path wrong; check " + $r.Hint)
+            } elseif ($ageDays -gt $r.MaxAgeDays) {
+                Add-Check -Name $r.Name -Pass $true -Detail ("WARN: " + $ageDays + "d old on origin/main (max " + $r.MaxAgeDays + "d) — routine " + $r.Routine + " may have stopped firing; check " + $r.Hint)
+            } else {
+                Add-Check -Name $r.Name -Pass $true -Detail ($ageDays.ToString() + "d old (routine " + $r.Routine + ")")
             }
-        } else {
-            Add-Check -Name $r.Name -Pass $true -Detail ("WARN: report file missing — routine " + $r.Routine + " never ran or path wrong; check " + $r.Hint)
+        } catch {
+            Add-Check -Name $r.Name -Pass $true -Detail ("Skipped: " + $_.Exception.Message.Substring(0, [Math]::Min(80, $_.Exception.Message.Length)))
         }
     }
 }
