@@ -42,6 +42,8 @@ export interface VideoServiceCapability {
   audio_mix?: boolean;
   /** 2026-12-03: shot_length "longer" -- a shot lasts the longer of its voice and its clip (pipeline.py _shot_seconds). */
   shot_length?: boolean;
+  /** Card D2: "cuts" -- one join per cut between shots (video-service server.py _validate_bookends). */
+  cut_joins?: boolean;
   formats: string[];
 }
 
@@ -53,6 +55,8 @@ export interface RenderBookends {
   /** video-service's name for it (public/editor-shared/transitions.js Transitions.wire: "none" or the FFmpeg xfade name). */
   transition: string;
   transitionSeconds: number;
+  /** Card D2: one join per cut between shots (scenes - 1), each a wire name like `transition`; absent = every cut is it. */
+  cuts?: { transition: string; transitionSeconds: number }[];
 }
 /** Card W19: one music bed under the shots (an https url the service fetches like a scene asset) and whether video
  * shots keep their own sound under the narration. nativeSound "off" without music sends nothing (the old sound). */
@@ -92,7 +96,7 @@ async function assertNativeMultiformat(base: string, formats: string[]): Promise
     });
     const body = (await r.json().catch(() => ({}))) as {
       ok?: boolean;
-      capabilities?: { native_multiformat?: boolean; format_assets?: boolean; output_dimensions?: boolean; openai_tts?: boolean; bookends?: boolean; bookend_xfade?: boolean; audio_mix?: boolean; shot_length?: boolean };
+      capabilities?: { native_multiformat?: boolean; format_assets?: boolean; output_dimensions?: boolean; openai_tts?: boolean; bookends?: boolean; bookend_xfade?: boolean; audio_mix?: boolean; shot_length?: boolean; cut_joins?: boolean };
       formats?: string[];
     };
     const serviceFormats = new Set(body.formats ?? []);
@@ -115,6 +119,7 @@ async function assertNativeMultiformat(base: string, formats: string[]): Promise
           bookend_xfade: body.capabilities?.bookend_xfade === true,
           audio_mix: body.capabilities?.audio_mix === true,
           shot_length: body.capabilities?.shot_length === true,
+          cut_joins: body.capabilities?.cut_joins === true,
           formats: body.formats ?? [],
         },
       };
@@ -190,6 +195,10 @@ export async function submitRender(
   // does not) knows only its old names: the ones it has get them (the transitions module's old names, read back), the
   // others are refused -- so 無／溶解／黑場 keep working whichever deploys first.
   let bookends = opts?.bookends;
+  // Card D2: an older service would ignore the cuts and join every shot with `transition` -- refused, never silent.
+  if (bookends?.cuts && !serviceCapability?.cut_joins) {
+    return { ok: false, status: 503, error: "video-service 尚未部署「每個接點各自選接法」版本（/health 需回報 cut_joins）；請先更新 video-service。" };
+  }
   if (bookends && !serviceCapability?.bookend_xfade) {
     const old = Object.keys(Transitions.LEGACY).find((k) => /^[a-z-]+$/.test(k) && Transitions.wire(k) === bookends!.transition);
     if (!old) return { ok: false, status: 503, error: "video-service 尚未部署全部轉場的片頭接合版本（/health 需回報 bookend_xfade）；請先更新 video-service，或改用無、溶解、黑場。" };
@@ -227,6 +236,7 @@ export async function submitRender(
           ...(bookends.outro && { outro: segmentBody(bookends.outro) }),
           transition: bookends.transition,
           transition_duration: bookends.transitionSeconds,
+          ...(bookends.cuts && { cuts: bookends.cuts.map((c) => ({ transition: c.transition, duration: c.transitionSeconds })) }),
         }),
         ...(sound?.musicUrl && { music: { asset_url: sound.musicUrl } }),
         ...(sound?.nativeSound === "keep" && { native_sound: "keep" }),

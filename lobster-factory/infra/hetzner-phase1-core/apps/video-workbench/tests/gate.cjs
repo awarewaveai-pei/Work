@@ -64,6 +64,7 @@ const tests = [
   "w2-motion",
   "w17-step-bookends",
   "w18-transition-seconds",
+  "d2-cut-joins",
   "w19-quick-render-sound",
   "w20-character-sheets",
   "w4-image-price",

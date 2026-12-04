@@ -80,6 +80,18 @@ describe("POST /api/internal/video/workbench/quick-render", () => {
     expect(submitDraftRender).toHaveBeenCalledWith(expect.objectContaining({ bookends: { intro: undefined, outro: undefined, transition: "fade", transitionSeconds: 0.5 } }));
   });
 
+  // Card D2: one join per cut between scenes reaches video-service as wire names; a wrong count or name is refused.
+  it("cuts: one per cut, sent with the bookends; refused when the count or a name is wrong", async () => {
+    const two = { scenes: [{ narration: "第一句", assetId: mine }, { narration: "第二句", assetId: mine }] };
+    expect((await call(mine, { ...two, transition: "none", cuts: [{ transition: "crossfade", transitionSeconds: 1 }] })).status).toBe(202);
+    expect(submitDraftRender).toHaveBeenCalledWith(expect.objectContaining({ bookends: { intro: undefined, outro: undefined, transition: "none", transitionSeconds: 0.5, cuts: [{ transition: "fade", transitionSeconds: 1 }] } }));
+    submitDraftRender.mockClear();
+    expect((await call(mine, { ...two, cuts: [] })).status).toBe(400);
+    expect((await call(mine, { ...two, cuts: [{ transition: "nope" }] })).status).toBe(400);
+    expect((await call(mine, { ...two, cuts: [{ transition: "fade", transitionSeconds: 3 }] })).status).toBe(400);
+    expect(submitDraftRender).not.toHaveBeenCalled();
+  });
+
   // Card W19: the music is an audio asset of this org (url read from the row, host-checked like the scenes); missing
   // sound fields = the old sound (no sound sent).
   it("music of this org + keep: sent as sound from the row's url; another org's music refused", async () => {

@@ -755,7 +755,8 @@ def compose_base_video(scenes: list, visual_files: list, audio_files: list, out_
 
 # ── Plan U5.4 片頭／片尾接成一支 ──
 # bookends = {"intro": seg | None, "outro": seg | None, "transition": "none" | an FFmpeg xfade transition name,
-# "transition_s": float}; seg = {"title": str, "duration": float} (a title card) or {"asset": local path} (a rendered
+# "transition_s": float, "cuts"?: [{"transition", "transition_s"}] one per cut between shots (card D2; absent = every cut
+# is "transition", as before D2)}; seg = {"title": str, "duration": float} (a title card) or {"asset": local path} (a rendered
 # template video; "duration" is filled by resolve_bookends). bookends None = the old path, untouched (concat only).
 # Card R2: the name is the one the transitions module gives every transition (next-admin
 # public/editor-shared/transitions.js xfade), checked against FFmpeg's own list (xfade_names), so every choice the
@@ -880,16 +881,23 @@ def _join_bookends(scene_paths: list, scene_s: list, bookends: dict, out_path: s
     planned = (float(intro["duration"]) if intro else 0.0) + main_s + (float(outro["duration"]) if outro else 0.0)
     stills = lambda length: ([(0.0, float(intro["duration"]))] if intro else []) + \
         ([(length - float(outro["duration"]), length)] if outro else [])
-    # The chosen transition joins the shots too (operator 2026-11-30: 轉場就是片子之間), not only 片頭／片尾.
-    between = bool(kind) and len(scene_paths) > 1
+    t = float(bookends["transition_s"])
+    # Card D2: each cut between shots has its own join; without "cuts" every one is the bookends' transition, which
+    # joins the shots too (operator 2026-11-30: 轉場就是片子之間).
+    cuts = [(xfade_kind(c["transition"]), float(c["transition_s"])) for c in bookends["cuts"]] if "cuts" in bookends \
+        else [(kind, t)] * (len(scene_paths) - 1)
+    between = any(k for k, _ in cuts)
     if not between and (not kind or not (intro or outro)):
         _concat_uniform(parts, "concat.txt", out_path, _stills_tag(stills(planned)))
         return _check_joined_length(out_path, planned)
-    t = float(bookends["transition_s"])
     if not (intro or outro):
-        return _xfade_scenes(scene_paths, scene_s, kind, t, out_path, fps)
-    main_path = (_xfade_scenes(scene_paths, scene_s, kind, t, str(config.TEMP_DIR / "bookend_main.mp4"), fps) if between
+        return _xfade_scenes(scene_paths, scene_s, cuts, out_path, fps)
+    main_path = (_xfade_scenes(scene_paths, scene_s, cuts, str(config.TEMP_DIR / "bookend_main.mp4"), fps) if between
                  else _concat_uniform(scene_paths, "concat.txt", str(config.TEMP_DIR / "bookend_main.mp4")))
+    if not kind:  # D2: shots joined by their own cuts, 片頭／片尾 by a plain cut (every part has the scenes' encoding)
+        _concat_uniform(parts[:1] * bool(intro) + [main_path] + parts[-1:] * bool(outro), "concat.txt", out_path,
+                        _stills_tag(stills(planned)))
+        return _check_joined_length(out_path, planned)
     main_audio = _concat_audio_exact(scene_paths, scene_s, str(config.TEMP_DIR / "bookend_main_audio.wav"))
     segs = ([(parts[0], float(intro["duration"]), "intro")] if intro else []) + [(main_path, main_s, "main")] + \
            ([(parts[-1], float(outro["duration"]), "outro")] if outro else [])
@@ -917,21 +925,25 @@ def _join_bookends(scene_paths: list, scene_s: list, bookends: dict, out_path: s
     return _check_joined_length(out_path, planned - t * (len(segs) - 1))
 
 
-def _xfade_scenes(scene_paths: list, scene_s: list, kind: str, t: float, out_path: str, fps: int) -> str:
-    """The shots joined with the chosen xfade transition, without moving the narration: every shot but the last holds its
-    last frame for the transition's length, and the next shot starts at exactly its planned time, so the video lasts
-    sum(scene_s) like the plain concat and the narration (joined exactly, _concat_audio_exact) stays under its shot.
-    A transition longer than half the shortest shot is shortened to that."""
-    t = min(t, min(scene_s) / 2)
+def _xfade_scenes(scene_paths: list, scene_s: list, cuts: list, out_path: str, fps: int) -> str:
+    """The shots joined cut by cut (card D2: cuts = [(xfade kind | None = a plain cut, seconds)], one per cut), without
+    moving the narration: a shot before a transition holds its last frame for that transition's length, and the next
+    shot starts at exactly its planned time, so the video lasts sum(scene_s) like the plain concat and the narration
+    (joined exactly, _concat_audio_exact) stays under its shot. A transition longer than half the shortest shot is
+    shortened to that (W18)."""
+    half = min(scene_s) / 2
+    cuts = [(k, min(t, half) if k else 0.0) for k, t in cuts]
     audio = _concat_audio_exact(scene_paths, scene_s, str(config.TEMP_DIR / "scenes_xfade_audio.wav"))
     n = len(scene_paths)
+    pad = [t for _, t in cuts] + [0.0]
     inputs = sum((["-i", p] for p in scene_paths), []) + ["-i", audio]
-    chain = [f"[{i}:v]trim=end={d:.6f},setpts=PTS-STARTPTS,fps={fps},settb=AVTB,format=yuv420p" + (f",tpad=stop_mode=clone:stop_duration={t:.6f}" if i < n - 1 else "") +
+    chain = [f"[{i}:v]trim=end={d:.6f},setpts=PTS-STARTPTS,fps={fps},settb=AVTB,format=yuv420p" + (f",tpad=stop_mode=clone:stop_duration={pad[i]:.6f}" if pad[i] else "") +
              f"[p{i}]" for i, d in enumerate(scene_s)]
-    v, length = "[p0]", scene_s[0] + t
+    v, length = "[p0]", scene_s[0] + pad[0]
     for i in range(1, n):
-        chain.append(f"{v}[p{i}]xfade=transition={kind}:duration={t:.6f}:offset={length - t:.6f}[x{i}]")
-        v, length = f"[x{i}]", length + scene_s[i] + (t if i < n - 1 else 0.0) - t
+        kind, t = cuts[i - 1]
+        chain.append(f"{v}[p{i}]" + (f"xfade=transition={kind}:duration={t:.6f}:offset={length - t:.6f}" if kind else "concat=n=2:v=1:a=0") + f"[x{i}]")
+        v, length = f"[x{i}]", length + scene_s[i] + pad[i] - t
     _run_ffmpeg([
         "ffmpeg", "-y", *inputs, "-filter_complex", ";".join(chain), "-map", v, "-map", f"{n}:a", "-r", str(fps),
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "fast", "-crf", "21",

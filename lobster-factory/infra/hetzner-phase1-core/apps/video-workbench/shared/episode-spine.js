@@ -370,6 +370,32 @@
   // has one keeps its own (old ones: 0.5).
   const TRANSITION_SECONDS = [0.5, 1, 1.5, 2];
   const bookendTransitionSeconds = (episode) => (episode?.join || episode?.intro || episode?.outro ? episodeTransition(episode).transitionSeconds : 1);
+  // Card D2: each cut between shots has its own join: shot.cut (a shot after the first) = a Transitions name joining it to
+  // the shot before (Transitions.CUTS offered), at the episode's transition length. An episode where no shot has one was
+  // saved before D2: every cut is its episode transition, as it rendered then (cutOf). keepCuts writes those down before
+  // the first cut is chosen, so no other cut changes; from then on a cut with no value is a plain cut (無).
+  const ownCuts = (episode) => (episode?.shots || []).some((s, i) => i > 0 && s?.cut !== undefined);
+  const cutOf = (episode, i) => (ownCuts(episode) ? episode.shots[i]?.cut ?? "無" : episodeTransition(episode).transition);
+  function keepCuts(episode) {
+    if (ownCuts(episode)) return;
+    const was = (episode?.shots || []).map((s, i) => cutOf(episode, i));
+    (episode?.shots || []).forEach((s, i) => i > 0 && s && (s.cut = was[i]));
+  }
+  // AI 分鏡's join for its shot i (one of Transitions.CUTS, else 無): every shot it makes after the first has one, so
+  // its episodes start with their own cuts, a plain cut by default.
+  const DIRECTOR_CUTS = Transitions.CUTS.map(([id, when]) => id + "＝" + when).join("、"); // what its prompt says
+  const directorCut = (s, i) => (i > 0 ? { cut: Transitions.CUTS.some(([id]) => id === s?.cut) ? s.cut : "無" } : {});
+  // false = no such cut or a join not offered.
+  function setCut(episode, index, cut) {
+    const shot = episode?.shots?.[index];
+    if (!(index > 0) || !shot || !Transitions.offered(cut)) return false;
+    keepCuts(episode);
+    shot.cut = Transitions.name(cut);
+    return true;
+  }
+  // What the render gets: one { transition, transitionSeconds } per cut, or null for an episode saved before D2 (its
+  // shots are joined by its episode transition, as before).
+  const renderCuts = (episode) => (ownCuts(episode) ? episode.shots.slice(1).map((s, i) => ({ transition: cutOf(episode, i + 1), transitionSeconds: bookendTransitionSeconds(episode) })) : null);
   // What a template bookend renders for one ratio: the remotion-template job input (scripts/editor-panes/text.js
   // title-generate shape). Fields left empty are filled from the episode: the first text field = the project title,
   // later ones = the shots' lines; image fields = the shots' pictures in order. { input } or { problem }.
@@ -565,7 +591,8 @@
     // 2. Template bookends, one per ratio, each rendered once (reused when one with the same key exists).
     const bookends = {};
     for (const ratio of run.ratios) {
-      const b = episodeTransition(episode);
+      const b = episodeTransition(episode), cuts = renderCuts(episode);
+      if (cuts) b.cuts = cuts;
       for (const which of ["intro", "outro"]) {
         const end = episode[which];
         if (!bookendOn(end)) continue;
@@ -579,7 +606,8 @@
         b[which] = { kind: "template", url: st.url };
       }
       // W17: a transition alone joins the shots (backend/quick-render.cjs sends it); 無 alone = nothing, as before.
-      if (b.intro || b.outro || b.transition !== "無") bookends[ratio] = b;
+      // D2: an episode's own cuts are always sent (all 無 still overrides its episode transition between shots).
+      if (b.intro || b.outro || b.transition !== "無" || b.cuts) bookends[ratio] = b;
     }
     // 3. The quick renders not sent yet in this run (a ratio already sent is never sent twice; its newest job failing
     // stops the run there).
@@ -736,7 +764,7 @@
   }
 
   const api = { editId, editTitle, newProject, newShot, castOf, castShots, setShots, adopt, keepSpine, findByEdit, TOOL_STEP, settle, setShot, QUICK_RATIOS, quickScenes, quickRenderJobs,
-    TEMPLATE_RATIOS, normalizeBookend, setBookends, episodeTransition, bookendTransition, TRANSITION_SECONDS, bookendTransitionSeconds, joinProblem, bookendJob, bookendKey, bookendState, AUTO_RUN_STEP, autoRunFailure, readStop, normalizeAutoRun, setAutoRun, autoRunNext, current, isStale, shotsSwapped, cutOutdated, staleClip, outputStale, lineage, stepStates, nextAction };
+    TEMPLATE_RATIOS, normalizeBookend, setBookends, episodeTransition, bookendTransition, TRANSITION_SECONDS, bookendTransitionSeconds, ownCuts, cutOf, keepCuts, setCut, renderCuts, DIRECTOR_CUTS, directorCut, joinProblem, bookendJob, bookendKey, bookendState, AUTO_RUN_STEP, autoRunFailure, readStop, normalizeAutoRun, setAutoRun, autoRunNext, current, isStale, shotsSwapped, cutOutdated, staleClip, outputStale, lineage, stepStates, nextAction };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.EpisodeSpine = api;
 })(typeof globalThis === "object" ? globalThis : this);

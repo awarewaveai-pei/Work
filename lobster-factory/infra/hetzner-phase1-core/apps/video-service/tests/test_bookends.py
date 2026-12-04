@@ -53,6 +53,68 @@ class BookendValidation(unittest.TestCase):
             self.assertEqual(pipeline.xfade_kind(b["transition"]), kind, old)
 
 
+class CutJoins(unittest.TestCase):
+    """Card D2: one join per cut between shots ("cuts"); without it every cut is "transition", as before D2."""
+    SCENES = [{"narration": "一"}, {"narration": "二"}, {"narration": "三"}]
+
+    def test_validation(self):
+        b = _validate_bookends({"format_assets": FA, "scenes": self.SCENES, "transition": "none",
+                                "cuts": [{"transition": "fade", "duration": 1}, {"transition": "none"}]})
+        self.assertEqual(b["cuts"], [{"transition": "fade", "transition_s": 1.0}, {"transition": "none", "transition_s": 0.5}])
+        self.assertNotIn("cuts", _validate_bookends({"format_assets": FA, "scenes": self.SCENES, "transition": "fade"}))
+        for cuts, msg in [([{"transition": "fade"}], "每兩個鏡頭"), ("fade", "每兩個鏡頭"), (["fade", "none"], "每兩個鏡頭"),
+                          ([{"transition": "wipe"}, {"transition": "none"}], r"cuts\[0\]\.transition"),
+                          ([{"transition": "none"}, {"transition": "fade", "duration": 3}], r"cuts\[1\]\.duration")]:
+            with self.assertRaisesRegex(ValueError, msg):
+                _validate_bookends({"format_assets": FA, "scenes": self.SCENES, "transition": "none", "cuts": cuts})
+
+    def chain(self, bookends, scene_s=(2.5, 2.5, 2.5)):
+        """The ffmpeg commands _join_bookends runs for three scenes (no ffmpeg needed)."""
+        calls = []
+        with mock.patch.object(pipeline, "_run_ffmpeg", side_effect=lambda cmd, *a: calls.append(cmd)),                 mock.patch.object(pipeline, "_concat_uniform", side_effect=lambda parts, *a: calls.append(["concat", *parts])),                 mock.patch.object(pipeline, "_check_joined_length", side_effect=lambda p, s: p):
+            pipeline._join_bookends(["a.mp4", "b.mp4", "c.mp4"], list(scene_s), bookends, "out.mp4", 640, 360, 24)
+        return calls
+
+    def graph(self, calls):
+        return next(g for g in (c[c.index("-filter_complex") + 1] for c in calls if "-filter_complex" in c) if "[p0]" in g)
+
+    def test_old_episode_joins_exactly_as_before(self):
+        # the filtergraph pre-D2 _xfade_scenes built for 3 x 2.5 s with a 1 s dissolve (written out by hand)
+        old = ("[0:v]trim=end=2.500000,setpts=PTS-STARTPTS,fps=24,settb=AVTB,format=yuv420p,tpad=stop_mode=clone:stop_duration=1.000000[p0];"
+               "[1:v]trim=end=2.500000,setpts=PTS-STARTPTS,fps=24,settb=AVTB,format=yuv420p,tpad=stop_mode=clone:stop_duration=1.000000[p1];"
+               "[2:v]trim=end=2.500000,setpts=PTS-STARTPTS,fps=24,settb=AVTB,format=yuv420p[p2];"
+               "[p0][p1]xfade=transition=fade:duration=1.000000:offset=2.500000[x1];"
+               "[x1][p2]xfade=transition=fade:duration=1.000000:offset=5.000000[x2]")
+        legacy = {"intro": None, "outro": None, "transition": "fade", "transition_s": 1.0}
+        self.assertEqual(self.graph(self.chain(legacy)), old)
+        same = dict(legacy, cuts=[{"transition": "fade", "transition_s": 1.0}] * 2)
+        self.assertEqual(self.graph(self.chain(same)), old)
+
+    def test_each_cut_its_own_join(self):
+        b = {"intro": None, "outro": None, "transition": "none", "transition_s": 1.0,
+             "cuts": [{"transition": "none", "transition_s": 1.0}, {"transition": "fadeblack", "transition_s": 2.0}]}
+        g = self.graph(self.chain(b, (2.5, 3.0, 4.0)))
+        # a plain cut holds no frame; the dip to black is held 1.25 s = half the shortest shot (W18)
+        self.assertIn("[0:v]trim=end=2.500000,setpts=PTS-STARTPTS,fps=24,settb=AVTB,format=yuv420p[p0]", g)
+        self.assertIn("tpad=stop_mode=clone:stop_duration=1.250000[p1]", g)
+        self.assertIn("[p0][p1]concat=n=2:v=1:a=0[x1]", g)
+        self.assertIn("[x1][p2]xfade=transition=fadeblack:duration=1.250000:offset=5.500000[x2]", g)
+
+    def test_all_plain_cuts_override_the_bookend_transition(self):
+        b = {"intro": None, "outro": None, "transition": "fade", "transition_s": 1.0,
+             "cuts": [{"transition": "none", "transition_s": 1.0}] * 2}
+        self.assertEqual(self.chain(b), [["concat", "a.mp4", "b.mp4", "c.mp4"]])
+
+    def test_plain_bookends_with_cut_transitions(self):
+        b = {"intro": {"title": "片頭", "duration": 2.0}, "outro": None, "transition": "none", "transition_s": 1.0,
+             "cuts": [{"transition": "fade", "transition_s": 1.0}, {"transition": "none", "transition_s": 1.0}]}
+        with mock.patch.object(pipeline, "_bookend_segment", return_value="intro.mp4"):
+            calls = self.chain(b)
+        self.assertIn("xfade=transition=fade", self.graph(calls))
+        self.assertEqual(calls[-1][0], "concat")
+        self.assertEqual(calls[-1][1:3], ["intro.mp4", str(pipeline.config.TEMP_DIR / "bookend_main.mp4")])
+
+
 class OldPathUnchanged(unittest.TestCase):
     def test_without_bookends_the_scenes_are_only_concatenated(self):
         calls = []
