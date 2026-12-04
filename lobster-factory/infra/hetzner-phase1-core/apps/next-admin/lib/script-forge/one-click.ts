@@ -1,7 +1,7 @@
 // 「主題 → 完整腳本」一鍵 (video-unify-plan §12 第 1 級、§13 C8): 手動生成 module's own `script` task, run once
 // with the module defaults, no angle picked. Price shown before the click comes from cost-model.ts rates.
 import { textCallCostUsd, usdToNtd } from "@/lib/ai/cost-calculator";
-import { TEXT_FEATURES } from "@/lib/ai/cost-model";
+import { TEXT_FEATURES, TWD_RATE } from "@/lib/ai/cost-model";
 
 /** Platform used when none is picked (first on the platform list): decides word count and pace. */
 export const ONE_CLICK_PLATFORM = "reels";
@@ -19,6 +19,11 @@ export function oneClickScriptTokens(sceneCount: number): number {
   return Math.round(((SCRIPT?.outputTok ?? 2200) * scenes) / PROFILE_SCENES);
 }
 
+/** The two calls of one 一鍵 run, each in NT$ unrounded (a customer is charged per call: useViewerMoney calls). */
+export function oneClickCallsNtd(model: string, sceneCount: number): number[] {
+  return [textCallCostUsd({ model, inputTokens: SCRIPT?.inputTok ?? 1200, outputTokens: oneClickScriptTokens(sceneCount) }), textCallCostUsd({ model, ...SCORE_TOKENS })]
+    .map((usd) => usd * TWD_RATE);
+}
 /** Estimated NT$ of one 一鍵 run on `model` (script + score). */
 export function oneClickEstimateNtd(model: string, sceneCount: number): number {
   const script = textCallCostUsd({ model, inputTokens: SCRIPT?.inputTok ?? 1200, outputTokens: oneClickScriptTokens(sceneCount) });

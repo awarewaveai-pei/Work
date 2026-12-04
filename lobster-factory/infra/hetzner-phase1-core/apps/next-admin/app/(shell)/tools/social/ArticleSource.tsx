@@ -84,7 +84,7 @@ export default function ArticleSource({ brand, accounts, siteId, postId, title, 
       <PfMark platform="wordpress" />
       <span className="sm-ellipsis" style={{ flex: 1, minWidth: 0 }} title={title}>{title}</span>
       <button type="button" disabled={!!busy} onClick={useExcerpt}>{busy === "excerpt" ? "讀取中…" : "用文章摘要"}</button>
-      <button type="button" disabled={!!busy} onClick={useAi}>{busy === "ai" ? "改寫中…" : `AI 改寫（約 ${money.twd(rewriteCostTwd().usual)}，太長要重寫時最多 ${money.twd(rewriteCostTwd().max)}）`}</button>
+      <button type="button" disabled={!!busy} onClick={useAi}>{busy === "ai" ? "改寫中…" : `AI 改寫（約 ${money.twd(rewriteCostTwd().usual)}，太長要重寫時最多 ${money.batch(rewriteCostTwd().callTwd, rewriteCostTwd().maxCalls, rewriteCostTwd().max)}）`}</button>
       {note && <span className={note.error ? "sm-err" : "sm-muted"} style={{ flexBasis: "100%" }}>{note.text}</span>}
     </div>
   );

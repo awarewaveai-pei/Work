@@ -157,7 +157,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
   // 文字 AI 走法 (operator 2026-11-30: 【API】【Claude 訂閱】【Codex 訂閱】【GPT 訂閱】); the owner starts on GPT 訂閱
   const [route, setRoute] = useState<BannerTextRoute>(() => (staff.subscriptionOwner ? "gpt" : "api"));
   const textPrice = (ntd: number, r: BannerTextRoute = route) =>
-    money.text(r === "gpt" ? "GPT 訂閱 0 元" : r === "api" ? ntdLabel(ntd) : `${r === "claude" ? "Claude" : "Codex"} 訂閱 0 元，不行才走 API ${ntdLabel(ntd)}`);
+    r === "api" ? money.calls(ntdLabel(ntd), [ntd]) : money.text(r === "gpt" ? "GPT 訂閱 0 元" : `${r === "claude" ? "Claude" : "Codex"} 訂閱 0 元，不行才走 API ${ntdLabel(ntd)}`);
   const [designModel, setDesignModel] = useState<BannerAiModel>(DEFAULT_DESIGN_MODEL);
   // C10: the AI button whose answer did not parse and is being asked once more
   const [aiRetrying, setAiRetrying] = useState<"copy" | "design" | null>(null);
@@ -167,7 +167,7 @@ export default function StepAi({ slot, s, set, setS, flow, sRef, staff, brand, s
       {BANNER_AI_MODELS.map((mo) => (
         <button key={mo.value} type="button" className={value === mo.value ? "btn btn-primary" : "btn btn-ghost"}
           style={{ fontSize: 11, padding: "2px 7px", lineHeight: 1.3 }} onClick={() => onPick(mo.value)} data-testid={`banner-model-${task}-${mo.value}`}>
-          {mo.label}<span style={{ opacity: 0.75, marginLeft: 4 }}>{money.text(ntdLabel(bannerCallNtd(mo.value, task, task === "design" ? selectedSizes(s).length : 1)))}</span>
+          {mo.label}<span style={{ opacity: 0.75, marginLeft: 4 }}>{money.calls(ntdLabel(bannerCallNtd(mo.value, task, task === "design" ? selectedSizes(s).length : 1)), [bannerCallNtd(mo.value, task, task === "design" ? selectedSizes(s).length : 1)])}</span>
         </button>
       ))}
     </div>

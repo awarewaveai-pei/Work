@@ -32,9 +32,10 @@ export function articleFromWp(raw: {
 
 /** What one rewrite costs, from the cost model: usual = one syndicate call whatever the number of channels; max = with
  *  the one shorter rewrite write-posts.ts makes when a post is over its platform's limit. */
-export function rewriteCostTwd(): { usual: number; max: number } {
+/** callTwd x maxCalls: the same max call by call, unrounded (a customer is charged per call: useViewerMoney batch). */
+export function rewriteCostTwd(): { usual: number; max: number; callTwd: number; maxCalls: number } {
   const f = TEXT_FEATURES.find((x) => x.key === "syndicate");
   if (!f) throw new Error("cost-model has no syndicate feature");
   const twd = (calls: number) => Math.ceil(featureUnitCostUsd(f) * calls * TWD_RATE * 10) / 10;
-  return { usual: twd(1), max: twd(MAX_WRITER_CALLS) };
+  return { usual: twd(1), max: twd(MAX_WRITER_CALLS), callTwd: featureUnitCostUsd(f) * TWD_RATE, maxCalls: MAX_WRITER_CALLS };
 }
