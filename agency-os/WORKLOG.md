@@ -1,4 +1,21 @@
 # Worklog
+## 2026-12-04（續22）CI「Weekly workflows security audit」連紅：ws override 下限過低致正式依賴高危（監工台 A4）
+
+**[根因]**
+- C1 每週 `npm audit`（`lobster-factory/scripts/audit-workflows-security.mjs`）判定依公告更新：11-23／11-30 為 toolchain，本機 2026-12-04 重跑已升為 **shipped=5**（`ws 8.0.0–8.22.2` GHSA-37g9-w4hg-h9qr 經 @trigger.dev/core→socket.io-client→engine.io-client）。`overrides.ws` 寫 `^8.20.1` 允許修好版但 lockfile 停在 8.22.0——正是掃描器「stale override (b)」那一類：下限沒拉高，npm 不會自己升。
+- C2 工具鏈另有 cross-spawn（critical，<7.1.0）、effect（<=3.22.0）、tar 17 條（<8.0.0）未登記。
+
+**[已修改]**
+- `lobster-factory/packages/workflows/package.json` overrides：`ws ^8.23.1`、新增 `cross-spawn ^7.1.2`、`effect ^3.22.6`（全在同大版本）；`package-lock.json` 隨之更新（3 個套件）。
+- `agency-os/reports/security/workflows-npm-audit-LATEST.{md,json}`＋`-2026-12-04-051410.md`：修後重跑結果。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=node lobster-factory/scripts/audit-workflows-security.mjs（修前 verdict=shipped shipped=5 total=16；修後 verdict=toolchain shipped=0 total=7 high=3 只剩 tar）；packages/workflows `npm test` 136 pass、`npm run typecheck` exit 0；`npm ls tar --omit=dev` 空 | exit=0 | ms=60000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/1n（註解位置錯置，已修）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep="ws": "^8.2[0-2] (其他 package.json 同樣過低的 ws 下限) | hits=0
+- CI 仍會紅（verdict=toolchain）：tar 只有 8.x 修，跨大版本；trigger.dev 4.9.1 仍要 tar ^7.5.13，且 `trigger.dev/dist/esm/deploy/{archiveContext,bundleArchive}.js` 用 tar 打包部署內容 → 換 tar 8 會動到部署路徑，本機無法驗。未加風險接受（不為了讓 CI 閉嘴加豁免）→ 交監工／操作者決定。
+
+**[避免再發生]** 正式依賴修正要上線須重新部署 Trigger.dev workflows（High，未做）。
 ## 2026-12-04（續21）CI「Backup scripts tests」連紅 12 天：systems-import 鎖檔沒關＋registry 死路徑（監工台 A3）
 
 **[根因]**
