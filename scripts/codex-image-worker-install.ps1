@@ -5,7 +5,7 @@
 # origin/main; then end both tasks in Task Scheduler (the next 10-minute check starts the new code).
 #  - Two Windows logon tasks keep them running while the operator sleeps or is out (2026-12-04): started at logon,
 #    re-checked every 10 minutes. A running worker is left alone (MultipleInstances IgnoreNew + each worker's own pid
-#    lock); one that died is started again. No window (conhost --headless); output appended to
+#    lock); one that died is started again. No window (hidden PowerShell); output appended to
 #    %LOCALAPPDATA%\awarewave\<worker>.log. Shown on /ops/schedules as 「筆電工人」 (lib/schedules/adapters/laptop-workers.ts).
 #  - The awarewave-codex:// link, so the app's 「啟動筆電」 button can also start them in minimized windows.
 #
@@ -52,14 +52,21 @@ Set-ItemProperty -Path "$key\shell\open\command" -Name "(default)" -Value $comma
 
 $logDir = Join-Path $env:LOCALAPPDATA "awarewave"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-$conhost = Join-Path $env:SystemRoot "System32\conhost.exe"
+$powershell = Join-Path $PSHOME "powershell.exe"
 foreach ($t in $tasks.Keys) {
   $script = Join-Path $PSScriptRoot "$($tasks[$t]).mjs"
   $log = Join-Path $logDir "$($tasks[$t]).log"
-  $action = New-ScheduledTaskAction -Execute $conhost -WorkingDirectory $workDir `
-    -Argument "--headless `"$env:ComSpec`" /c `"`"$node`" `"$script`" >> `"$log`" 2>&1`""
-  $trigger = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
-  $trigger.Repetition = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 10)).Repetition
+  # A hidden PowerShell stays up as long as node does, so the task sees a dead worker and the next check restarts it.
+  # (conhost --headless exits at once and leaves nothing running: tried 2026-12-04.)
+  $action = New-ScheduledTaskAction -Execute $powershell -WorkingDirectory $workDir `
+    -Argument "-NoProfile -WindowStyle Hidden -Command `"[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '$node' '$script' 2>&1 | Out-File -FilePath '$log' -Append -Encoding utf8`""
+  # Two triggers: at logon (after a reboot), and from now on (a logon trigger's 10-minute repeat only begins at the
+  # next logon, so without this one the session it is installed in gets no checks: NextRunTime was empty).
+  $every10 = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 10)).Repetition
+  $atLogon = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"
+  $atLogon.Repetition = $every10
+  $fromNow = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 10)
+  $trigger = @($atLogon, $fromNow)
   $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
     -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero)
   Register-ScheduledTask -TaskName $t -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
