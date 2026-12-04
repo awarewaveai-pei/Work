@@ -1,4 +1,26 @@
 # Worklog
+## 2026-12-04（續15）會員「我的帳號」控制台改版（aware-wave-store 1.6.2）
+
+**[任務]** 操作者：「設計太醜 去改到國際頂尖設計師的程度」（附 live /my-account/ 截圖）。
+
+**[根因]** `MyAccountDoors::html` 只輸出裸 h3、一行「單位 點數 45」、兩顆上下疊的主題按鈕、平鋪清單（進入鈕擠到最右）；CSS 用 `:where()` 零權重，外觀全交給主題 `.button`，沒有層次。
+
+**[改動]** commit 9ab27bd36
+- 控制台：點數卡（單位、大字點數、主按鈕「進入我的工作台」＋外框「購買點數」、說明）＋產品卡片格（可進入的在前、未開通的虛線框在後；字全部沿用 app 回傳）。
+- 點數紀錄：同款點數卡＋細線帳目表（加點金色）。
+- 顏色取主題調色盤 `--global-paletteN`（非 Kadence 主題退回 currentColor）；`.awbridge` 內規則權重 (0,2,0) 不被主題 `.button` 蓋；邀請頁沿用舊按鈕規則不變。
+- 問候改一行淡字（登出在側欄）。版本 1.6.2。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=docker composer:2 vendor/bin/phpunit（87 tests, 488 assertions）＋ php -l | exit=0 | ms=300
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/0n（Codex artifact agency-os/reports/oracle/2026-12-04-review-ca9b563e.md；唯一 finding 在另一個 session 未完成的 next-admin 改動，不屬本 commit）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=awbridge-row | hits=0
+- 畫面：新 markup 注入 live /my-account/ 瀏覽器分頁（網站本身未改）1568 px 實看。
+
+**[剩餘風險]**
+- 尚未上線 aware-wave.com（外掛上線＝prod，待操作者點頭）；手機寬度只靠 media query，上線後再實看 390 px。
+
+**[rollback]** `git revert 9ab27bd36`；已上線則重裝 1.6.1。
 ## 2026-12-04（續14）W7 上線：next-admin 手動部署＋店面外掛 1.6.0→1.6.1；第 5、6 步走完
 
 - **授權**：操作者「如果要先部署才能做 就先部署」→ 不等 03:00，手動 sg-deploy next-admin（298dd497b，previous bbd5b37d8；healthy 15 s，smoke 5/5 OK）。
