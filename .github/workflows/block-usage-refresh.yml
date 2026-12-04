@@ -32,12 +32,12 @@ jobs:
       GEN: lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib/systems/block-usage.generated.json
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
 
       - name: Set up Node
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v6
         with:
           node-version: "20.x"
           cache: "npm"

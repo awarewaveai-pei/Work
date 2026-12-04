@@ -65,7 +65,7 @@ jobs:
     env:
       PGPASSWORD: drill-source-${{ github.run_id }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Ensure postgresql-client (psql/pg_dump/pg_dumpall) is present
         run: |
@@ -105,7 +105,7 @@ jobs:
       - name: pg_dumpall --roles-only (documented for a future generic-replay drill, not consumed by this one)
         run: pg_dumpall --roles-only --no-role-passwords -f /tmp/roles.sql
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: hci-wave1-drill-artifacts
           path: |
@@ -133,7 +133,7 @@ jobs:
     env:
       PGPASSWORD: drill-target-${{ github.run_id }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Ensure postgresql-client (psql/pg_restore) is present
         run: |
@@ -142,7 +142,7 @@ jobs:
             sudo apt-get install -y --no-install-recommends postgresql-client
           fi
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: hci-wave1-drill-artifacts
           path: /tmp

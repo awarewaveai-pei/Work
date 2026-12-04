@@ -45,7 +45,7 @@ jobs:
   tests:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: R2 upload retries transient errors
         run: bash lobster-factory/infra/eu-backup/upload-to-r2.test.sh
       - name: Coverage check guards and the shipped inventory
