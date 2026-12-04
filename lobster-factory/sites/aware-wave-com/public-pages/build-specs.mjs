@@ -251,23 +251,6 @@ function start(c, list) {
   ];
 }
 
-function english(c, list) {
-  const e = c.en;
-  const tool = Object.fromEntries(e.tools.items.map(i => [i.key, i]));
-  return [
-    {
-      type: 'section',
-      options: { background: 'palette9', bg_image: { media: 'hero', position: 'right bottom' }, mobile_bg_image: { media: 'hero', position: 'center bottom', size: 'contain', color: 'palette9' }, overlay: { color: 'palette9', opacity: 25 }, min_height: [720, 580], valign: 'middle', padding: [96, 24, 96, 24], mobile_padding: [72, 20, 220, 20], layout: 'left-golden' },
-      columns: [{ blocks: [eyebrow(e.hero.eyebrow), h1(e.hero.title, { size: [56, 36], max_width: 560 }), lead(e.hero.sub, { size: [19, 17], max_width: 440 }), gap(36), buttons([btn(e.hero.cta_primary, '/tools/'), btn(e.hero.cta_secondary, '/services/', 'outline')])], style: { valign: 'middle' } }, { blocks: [] }],
-    },
-    band(rows(e.pillars.map((p, i) => box(num(i + 1), h3(p.title), body(p.text))), 3)),
-    band([h2(e.tools.title, { align: 'center' }), lead(e.tools.sub, { align: 'center' }), gap(48), ...rows(list.filter(p => tool[p.key]).map(p => cardCell(tool[p.key].name, tool[p.key].text, `/tools/${p.key}/`, TOOL_ICON[p.key] ?? 'fe_star')), 4)], { background: 'palette8' }),
-    split([picture('bridge', e.bridge.title)], [h2(e.bridge.title), lead(e.bridge.sub), gap(24), points(e.bridge.points)]),
-    band([h2(e.modes.title, { align: 'center' }), gap(40), ...rows(e.modes.items.map(m => box(h3(m.title), body(m.text))), 3)], { background: 'palette8' }),
-    finalCta(e.final.title, e.final.sub, [btn(e.final.cta, TRIAL), btn('Contact', '/contact/', 'outline')]),
-  ];
-}
-
 export function buildSpecs(catalog, copy) {
   const c = copy;
   // extra_tools (copy.json): a tool shown on the site before it is a product in the app catalog. It carries
@@ -287,7 +270,6 @@ export function buildSpecs(catalog, copy) {
     { path: '/contact/', title: '聯絡我們', description: c.contact.hero.sub, blocks: contact(c) },
     { path: '/trial/', title: k_trial.hero.title, description: k_trial.hero.sub, blocks: trial(c) },
     { path: '/get-started/', title: c.start.hero.title, description: c.start.hero.sub, blocks: start(c, list) },
-    { path: '/en/', title: 'Aware Wave — AI tools, websites and managed content', description: c.en.hero.sub, blocks: english(c, list) },
   ];
   const trial_form = { options: list.map(p => (p.status ? `${p.name}（${p.status}）` : p.name)), fields: k_trial.fields, consent_option: k_trial.consent_option, submit: k_trial.submit, after: k_trial.after, after_cta: k_trial.after_cta, after_link: ACCOUNT, redirect: '/get-started/', emails: trialEmails(c, list), low_points_email: c.low_points_email };
   return { contact_form: { options: c.contact.options, after: c.contact.after }, trial_form, pages };

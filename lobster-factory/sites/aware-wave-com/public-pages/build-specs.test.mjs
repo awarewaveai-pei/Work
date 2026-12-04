@@ -57,5 +57,5 @@ test('colours are palette tokens and every tool has its page', () => {
   const specs = buildSpecs(catalog, copy);
   assert.doesNotMatch(JSON.stringify(specs.pages), /#[0-9A-Fa-f]{6}\b/);
   for (const p of catalog.products) assert.ok(specs.pages.some(x => x.path === `/tools/${p.key}/`), p.key);
-  for (const path of ['/', '/tools/', '/services/', '/pricing/', '/about/', '/contact/', '/en/']) assert.ok(specs.pages.some(x => x.path === path), path);
+  for (const path of ['/', '/tools/', '/services/', '/pricing/', '/about/', '/contact/']) assert.ok(specs.pages.some(x => x.path === path), path);
 });

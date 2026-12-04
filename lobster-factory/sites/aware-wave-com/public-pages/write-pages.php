@@ -234,4 +234,22 @@ foreach ( $planned as $page ) {
 	$ids[ $path ] = $id;
 	WP_CLI::log( $path . ' -> ' . $id . ' (' . get_post_status( $id ) . ')' );
 }
+// A managed page that is no longer in pages.json (e.g. the old hand-written /en/, replaced by TranslatePress) is
+// retired on publish: drafted, never deleted; its previous state goes into the backup like any updated page.
+// Rollback returns the site to before the FIRST managed run, so a retired page that a managed run created is trashed.
+if ( $publish ) {
+	foreach ( get_posts( array( 'post_type' => 'page', 'post_status' => 'publish', 'meta_key' => AW_PUBLIC_PAGES_META, 'meta_value' => '1', 'numberposts' => -1, 'fields' => 'ids' ) ) as $old_id ) {
+		$old_id = (int) $old_id;
+		if ( in_array( $old_id, $ids, true ) ) {
+			continue;
+		}
+		if ( ! in_array( $old_id, $backup['created'], true ) && ! isset( $backup['updated'][ $old_id ] ) ) {
+			$old = get_post( $old_id );
+			$backup['updated'][ $old_id ] = array( 'title' => $old->post_title, 'excerpt' => $old->post_excerpt, 'content' => $old->post_content, 'parent' => (int) $old->post_parent, 'status' => $old->post_status, 'meta' => array() );
+			update_option( AW_PUBLIC_PAGES_BACKUP, $backup, false );
+		}
+		aw_public_save( $old_id, array( 'post_status' => 'draft' ) );
+		WP_CLI::log( get_page_uri( $old_id ) . ' -> ' . $old_id . ' (retired: draft)' );
+	}
+}
 WP_CLI::success( count( $planned ) . ' managed pages saved' . ( $publish ? ' and published.' : '; new pages are drafts.' ) );

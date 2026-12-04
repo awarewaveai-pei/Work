@@ -1,4 +1,28 @@
 # Worklog
+## 2026-12-04（續50）aware-wave.com 英文版改用 TranslatePress（全站逐頁英文）＋手機價格列修正
+
+**操作者**：問「為什麼不直接用翻譯外掛?」→ 採 TranslatePress；「我也看不懂 你處理就好」＝英文整件含上線授權。
+
+**根因**：舊 `/en/` 是手寫的精簡首頁一頁，其他頁沒英文、內容與中文版各自漂移。改用翻譯外掛：每頁同一份版面，英文只是字串對照。
+
+**改了什麼**（`lobster-factory/sites/aware-wave-com/public-pages/`）：
+- `apply-theme.php`：TranslatePress 設定（預設 zh_TW、加 en_US、網址 `/en/`、浮動切換鈕關、旗子不顯示；改前存備份）；選單 `@language` 項＝TranslatePress 的「另一語言」項（中文頁顯示 English、英文頁顯示 繁體中文，同分頁切換）。手機價格列：價格與按鈕不斷行、窄螢幕換行（原本 NT$50 / 0 斷開、按鈕字斷行，正式站已存在）。
+- 新 `translate-en.php`（`apply` 寫入 `en.json`、狀態「人工審過」；`pending` 列出已收集但沒英文的中文字串）＋ `en.json` 772 條（GPT 三批，`reports/oracle/2026-12-04-inspect-dc022d34.md`、`-aa7e1b19.md`、`-84e2dea8.md`，附用語表）。
+- `build-specs.mjs`／`copy.json`／`pages.json`：刪手寫 `/en/`（25 頁）；`write-pages.php` publish 時把已不在清單的受管頁改草稿（不刪，前狀態進備份）。`HOW-TO-RUN.md` 加英文步驟與例外。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=node --test build-specs.test.mjs（5 pass）；docker php -l 三檔 0 錯；本機 WP 中英手機截圖（價格列修好）；translate-en pending 0 | exit=0 | ms=200000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/5m/0n（Codex 三輪 `reports/oracle/2026-12-04-review-5b921385.md`、`-b716ee77.md`、`-78caae1c.md`：HOW-TO-RUN 沒寫英文步驟→補；語言連結不開新分頁→刻意，文件列為例外；rollback 會丟掉舊 /en/→設計如此（rollback＝回到第一次受管執行前，該頁就是那時建的），程式註解寫明；pending 不查外掛文字→外掛原文即英文，最終檢查改為掃渲染後頁面，文件寫明；同次執行讀舊設定→流程本來就跑兩次 apply-theme，第二次生效）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=english()|/en/|英文 | hits=2（DESIGN.md:47 頁面表、:79 未做清單，同 commit 改）
+- 已知限制：分頁標題 `<title>` 英文頁仍中文（免費版 TranslatePress 不翻 title；正式站無 SEO 外掛）。
+
+**上線**（操作者授權「你處理就好」）：
+- DB 備份 `/root/backups/wordpress/lobster-wordpress-pre-aw-english-20261204T151452Z.sql`（25.9 MB，Dump completed）。
+- `wp plugin install translatepress-multilingual --activate`（3.4.1，active）；import-assets → apply-theme → write-pages publish（25 頁；舊 `/en/` page 186 改草稿）→ apply-theme → translate-en apply（768 條）。
+- 逐頁開 28 個 `/en/...`（含 my-account/shop/cart）→ pending 列出 4 條 WooCommerce 隱私文字 → 補進 en.json（772）→ 再 apply → pending `[]`。
+- REALTEST_EVIDENCE: tool=curl | cmd=28 個 https://aware-wave.com/en/... 全 200；渲染後內文中文字元掃描 27 頁 0、/get-started/ 1（引用中文信件主旨，刻意）；中文首頁選單有 English 連結；無浮動切換鈕；Playwright 截圖 /en/、/en/pricing/、/pricing/ 桌機＋手機 | exit=0 | ms=300000
+
+**rollback**：停用 TranslatePress（中文站不依賴它）＋ `wp eval-file apply-theme.php rollback`；舊 /en/ 頁 186 改回 publish；或還原上列 DB 備份。
 ## 2026-12-04（續49）單一登出：WP 登出＝所有產品門一起登出；登入會過期；WP 登入 CSRF 關閉
 
 - **症狀**：操作者「會自動抓 google 帳號和登入很怪」——10-30 用 Google 註冊的 soulfulexpression01 在產品門的登入一直活著。
