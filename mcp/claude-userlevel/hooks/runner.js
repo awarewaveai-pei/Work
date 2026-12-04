@@ -48,7 +48,10 @@ const MANIFEST_PATH = path.join(HOME_DIR, 'rules.manifest.json');
 // shared lib is loaded defensively: if it is broken/missing we still fail-open
 // (passthrough) instead of crashing before any logging is possible.
 let shared = null;
-try { shared = require('./lib/shared'); } catch (_) { /* degraded mode below */ }
+try { shared = require('./lib/shared'); } catch (e) {
+  // degraded mode below; record it here too -- an event that matches no rule would otherwise leave no trace
+  try { require('./lib/fail-log').logFailOpen('runner shared-lib', e); } catch (_) { /* nothing left to write with */ }
+}
 let codexAdapter = null;
 try { codexAdapter = require('./lib/codex-adapter'); } catch (_) { /* Codex payloads then reach rules untranslated */ }
 let codexHeartbeat = null;
@@ -58,7 +61,9 @@ function failOpenLog(name, err) {
   try {
     if (shared) { shared.logFailOpen(name, err); return; }
   } catch (_) { /* fall through */ }
-  // Degraded mode: shared lib itself unavailable — stderr is all we have.
+  // Degraded mode: shared lib itself unavailable. The log still has to be written: the smoke check reads it,
+  // and a crash that only reaches stderr would read there as "no failures".
+  try { require('./lib/fail-log').logFailOpen(name, err); } catch (_) { /* stderr below */ }
   process.stderr.write(`[Hook][fail-open] ${name}: ${(err && err.message) || err}\n`);
 }
 

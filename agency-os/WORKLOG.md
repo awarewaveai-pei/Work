@@ -1,4 +1,15 @@
 # Worklog
+## 2026-12-04（續31）— 卡 B2：閘故障接進筆電巡檢；收工提交不到狀態報告
+
+- 根因 1：hook 閘 fail-open 只寫 `~/.claude/verify-gate-failures.log`，沒有偵測器讀；`shared.js` 載入失敗時 `runner.js` 連這個檔都不寫。
+- 根因 2（35 天沒推）：10-30 02:01 之後沒跑過 AO-CLOSE；且 `Get-AoCloseStagePaths` 只收「本次執行中狀態有變」的檔，開工時已改髒的報告永遠不入提交。D:\Work 分岔不是原因（已對齊仍有 25 個未提交報告）。
+- 修法：`check-smoke-tests.ps1` 新檢查 `gate_failures`（近 7 天、只列規則名與次數、讀不了＝blind spot、進 B1 計齡）；寫入器抽成零相依 `hooks/lib/fail-log.js`，`shared.js` 與 `runner.js` 共用（不變量：每次放行故障都寫進巡檢讀的兩個位置之一）；AO-CLOSE 把 `agency-os/reports/status/` 髒檔整批納入（別人已暫存的除外）。
+- 報告推送：一次性手動推 `07a0377af`（pathspec 只含該資料夾），主機的過期判定以此提交起算。
+- [驗證結果] 假 USERPROFILE 用真的 `logFailOpen` 製造 2 筆 → `warn:fail_open_7d:b2-seeded-gatex2`，訊息內容不在報告；起點改 9 天前 → `[紅 9 天] smoke:gate_failures`；無紀錄 → ok 且鍵刪除；紀錄檔路徑是資料夾 → `warn:log_unreadable`＋blind spot；壞掉的 `shared.js` → 仍寫紀錄、主路徑不可寫時落 tmpdir；`tests/ao-close-index-scope.test.ps1` 14 pass；test-hooks 全綠；build gates 323/325（唯一失敗＝sync 檢查 H1／H2／H4）。
+- 限制：完整 AO-CLOSE 未實跑；沒收工就沒人推報告（超過 3 天主機標過時）。`worktree-reparse-guard` 遇未展開變數路徑會 crash（紀錄檔 12-04 一筆），本卡未改。
+- REALTEST_EVIDENCE: tool=Bash | cmd=powershell -File b2-test.ps1 (seeded gate failure -> check-smoke-tests.ps1) | exit=0 | ms=120000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/5m/0n
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,mcp,runbooks,lobster-factory | grep=logFailOpen | hits=35
 ## 2026-12-04（續27）紅燈計齡：紅超過 7 天每天提醒，到修好或寫明接受到哪天（監工台 B1）
 
 **[根因]** 只有 CI 檢查（`scripts/check-ci-health.ps1:263-283`）與雲端排程新鮮度會算天數；主機排程日報（`next-admin lib/schedules/alerts.ts` formatDigest）只列「需要注意」不帶天數，筆電群組更被設成不推播；筆電 smoke 檢查（mainline 落後、Docker 守門等）每次重算、不記第一次紅的時間。結果：筆電狀態報告 2026-10-30 起停推 35 天、每週安全稽核紅 11 天，都沒有每天提醒。

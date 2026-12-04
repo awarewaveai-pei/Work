@@ -116,6 +116,8 @@ LC_ALL=C.UTF-8 bash /root/Work/scripts/routine-output-watchdog.sh --dry-run
 
 - **主機（筆電關著也會跑）**：每天 09:00 的排程日報（`next-admin lib/schedules/alerts.ts` formatDigest，cron `schedule_digest`）在最後加「🔴 紅超過 7 天」段，每天重列到修好。天數＝該列目前那段 ops_incidents 事件的開始（`last_seen_at`）；筆電群組（不開事件）用「上次正常是 N 天前」（row.lastAt）——筆電報告停推 7 天以上也會進這段。這段排在日報最上面（Telegram 4000 字截斷時先保住它）。主機列算不出起點（missing／unregistered）→「❔ 紅了但算不出天數」每天一行；筆電列沒有 lastAt（laptop_workers 的 lastAt 在記憶體，每次部署歸零）不列。
 - **筆電**：`scripts/check-smoke-tests.ps1` 把每個 warn/fail 檢查第一次紅的時間存 `agency-os/.agency-state/smoke-red-since.json`（本機，轉綠刪鍵）；紅 ≥7 天加一條 `[紅 N 天] smoke:<check>` blocker，AO-RESUME §6 逐行印。
+- **閘故障（2026-12-04 B2）**：筆電檢查 `gate_failures` 讀 `~/.claude/verify-gate-failures.log`（含 tmpdir 備援檔），近 7 天有紀錄＝`warn:fail_open_7d:<規則名>x<次數>`（不印訊息內容）；讀不了＝blind spot。照上一條計齡與接受。
+- **筆電狀態報告推送**：只有 AO-CLOSE 會推 `agency-os/reports/status/`（該夾全是腳本產物，髒了就整批提交）；沒收工超過 3 天主機就標過時。
 - **接受到哪天（兩邊共用一個檔）**：`lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib/schedules/red-acceptances.json`，`[{"key":"host-schedule:<key>"|"smoke:<check>","until":"YYYY-MM-DD","reason":"…"}]`。台灣日期過了 until 自動失效；until 超過今天 +30 天、不是真的日期、沒寫理由、同一個 key 兩筆（續期請改原本那筆）、檔案不是陣列或讀不了＝不算。筆電的 since 檔壞了會改名 `.bad-<時間>` 從頭算並記 blind spot `red_age:since_corrupt_restarted`。只關掉 7 天提醒，紅燈本身照列。主機那邊要 commit 上 main、當晚自動部署後才生效。
 - **Rollback**：`git revert` 該 commit（日報回到不帶天數；筆電 blocker 消失）；`smoke-red-since.json` 可直接刪（天數從 0 重算）。
 

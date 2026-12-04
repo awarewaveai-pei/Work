@@ -22,6 +22,8 @@
     6. Local Docker Desktop launch guard (laptop only; 'Docker Desktop Runtime
        Preflight' task enabled and no HKCU Run bypass,
        runbooks/DOCKER-DESKTOP-LOCAL-RECOVERY.md) — CRITICAL where the task exists
+    11. Gate failures (key gate_failures): hooks fail open, so a crashed rule only leaves a line in
+       verify-gate-failures.log; entries in the last 7 days -> warn with rule names and counts — CRITICAL
   ops-console-smoke skipped here — requires TenantId which varies by tenant.
   Run /smoke-test manually for full DoD including ops-console.
 #>
@@ -635,11 +637,39 @@ if ($null -eq $statusDigest) {
     }
 }
 
+# --- Check 11: governance gate crashes (fail-open) --- CRITICAL
+# hooks/lib/shared.js logFailOpen: "<ISO time>`t<hook>`t<code>`t<message>" in ~/.claude, tmpdir as fallback.
+# A crashed gate lets the call through, and this line is the only trace. Only hook name + count leave the
+# file: the message can carry command text. Continuation lines of a multi-line message do not match.
+try {
+    $gateSince = [DateTime]::UtcNow.AddDays(-7)
+    $gateCounts = @{}
+    foreach ($gateLog in @((Join-Path $env:USERPROFILE ".claude\verify-gate-failures.log"), (Join-Path ([IO.Path]::GetTempPath()) "verify-gate-failures.log"))) {
+        # Only "not found" means no failures: Test-Path also says false for a path it may not read.
+        $gateLines = @()
+        try { $gateLines = @(Get-Content -LiteralPath $gateLog -Encoding UTF8 -ErrorAction Stop) }
+        catch [System.Management.Automation.ItemNotFoundException] { continue }
+        foreach ($line in $gateLines) {
+            if ($line -notmatch "^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)`t([^`t]+)`t") { continue }
+            $at = [DateTime]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()
+            $name = (($Matches[2] -replace '^rule ', '') -replace '[^A-Za-z0-9_.:-]', '_')
+            if ($name.Length -gt 60) { $name = $name.Substring(0, 60) }
+            if ($at -ge $gateSince) { $gateCounts[$name] = 1 + [int]$gateCounts[$name] }
+        }
+    }
+    $results["gate_failures"] = if ($gateCounts.Count -eq 0) { "ok:none_7d" } else {
+        "warn:fail_open_7d:" + (($gateCounts.GetEnumerator() | Sort-Object -Property @{ Expression = "Value"; Descending = $true }, Name | ForEach-Object { "{0}x{1}" -f $_.Name, $_.Value }) -join ",")
+    }
+} catch {
+    $results["gate_failures"]    = "warn:log_unreadable"
+    $noEvidence["gate_failures"] = $true
+}
+
 # --- Verdict ---
 # Computed BEFORE the JSON write so the report carries the conclusion. Without it every
 # reader (Claude in AO-RESUME §1, a human skimming the file) has to re-derive the verdict
 # by hand, and each re-derivation is a chance to repeat the swallow-the-skip bug below.
-$checks    = @("n8n_mcp","repair_center","pod_order_inbox","client_sites","n8n_failures","client_mail","docker_watchdog","codex_parity","deploy_hold","mainline_parity","ci_health","nightly_health")
+$checks    = @("n8n_mcp","repair_center","pod_order_inbox","client_sites","n8n_failures","client_mail","docker_watchdog","codex_parity","deploy_hold","mainline_parity","ci_health","nightly_health","gate_failures")
 
 # Checks that are the ONLY detector of a silent-failure class. For these, "skip" means
 # monitoring has stopped, so reporting PASS would repeat the mistake that caused the
@@ -649,7 +679,7 @@ $checks    = @("n8n_mcp","repair_center","pod_order_inbox","client_sites","n8n_f
 # the same reason (WORKLOG 2026-09-23): each is the only thing watching its class of gate.
 # repair_center: sole automated watcher of the Auto-Repair SSH probes (WORKLOG 2026-09-24).
 # pod_order_inbox: sole watcher of paid Woo orders whose Printful draft has not happened (2026-09-26).
-$criticalChecks = @("repair_center","pod_order_inbox","client_mail","docker_watchdog","codex_parity","mainline_parity","ci_health","nightly_health")
+$criticalChecks = @("repair_center","pod_order_inbox","client_mail","docker_watchdog","codex_parity","mainline_parity","ci_health","nightly_health","gate_failures")
 
 $hasWarn    = @($checks | Where-Object { $results[$_] -like "warn:*" -or $results[$_] -like "fail:*" })
 # Keyed on "produced no measurement", not on the verdict prefix: warn:ssh_exit255 and

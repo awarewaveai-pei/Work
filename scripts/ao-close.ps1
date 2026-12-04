@@ -498,6 +498,12 @@ function Get-AoCloseStagePaths {
     # comparison semantics happen to be).
     $targetSet = New-Object System.Collections.Generic.HashSet[string] ([StringComparer]::Ordinal)
     foreach ($p in ($pipelinePaths + $sessionRelPaths)) { [void]$targetSet.Add($p) }
+    # D: agency-os/reports/status/ holds only script-written detector reports, so AO-CLOSE owns every
+    # dirty one. AO-RESUME rewrites them before this run's baseline (" M" before and after = invisible to
+    # B), and the host measures "laptop still reporting" by the last commit under this folder.
+    foreach ($p in @($currentMap.Keys)) {
+        if ($p.StartsWith('agency-os/reports/status/', [StringComparison]::Ordinal) -and -not $currentInfo.Unmerged.Contains($p) -and $foreignStagedResetPaths -cnotcontains $p) { [void]$targetSet.Add($p) }
+    }
     # Only paths ACTUALLY dirty right now: drops anything from the session tracker
     # that was already committed/reverted some other way, and avoids a no-op `git add`
     # warning for a clean path.

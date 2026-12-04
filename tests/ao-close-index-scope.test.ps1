@@ -42,6 +42,11 @@ try {
     foreach ($p in 'f.md', 'A.md', 'B.md', 'D.md') { W $p "$p line 1`n$p line 2`n$p line 3`n" }
     G @('add', '-A') | Out-Null; G @('commit', '-q', '-m', 'init') | Out-Null
     G @('rm', '-q', '--cached', 'f.md') | Out-Null   # another session untracks f.md; file stays on disk
+    New-Item -ItemType Directory -Path (Join-Path $repo 'agency-os/reports/status') -Force | Out-Null
+    W 'agency-os/reports/status/x-LATEST.md' "dirty before this run`n"   # AO-RESUME wrote it earlier
+    W 'D.md' "another session's edit`n"
+    W 'agency-os/reports/status/y-LATEST.md' "staged by another session`n"
+    G @('add', '--', 'agency-os/reports/status/y-LATEST.md') | Out-Null
     $baseline = (Invoke-WithUtf8Console { git -c core.quotepath=false status --porcelain -z --untracked-files=all }) -join ''
     W 'A.md' "A.md v2`n"                              # this run's pipeline output
     G @('mv', 'B.md', 'C.md') | Out-Null              # this session's own rename ...
@@ -51,6 +56,10 @@ try {
     $r = Get-AoCloseStagePaths -RepoRoot $repo -BaselineStatusRawZ $baseline
     Assert-True (@($r.ForeignStagedAtBaseline) -contains 'f.md') 'I1 staged deletion with file on disk is foreign'
     Assert-True (@($r.StagePaths) -contains 'A.md') 'I1 pipeline edit is staged'
+    Assert-True (@($r.StagePaths) -contains 'agency-os/reports/status/x-LATEST.md') 'I4 status report dirty before the run is staged'
+    Assert-True (-not (@($r.StagePaths) -contains 'D.md')) 'I4 other file dirty before the run is not staged'
+    Assert-True (-not (@($r.StagePaths) -contains 'agency-os/reports/status/y-LATEST.md')) 'I4 a report another session staged is left alone'
+    G @('reset', '-q', '--', 'agency-os/reports/status/y-LATEST.md') | Out-Null
 
     G @('add', '--', 'A.md') | Out-Null
     W 'E.md' "foreign`n"; G @('add', '--', 'E.md') | Out-Null   # another session stages after the scope check
