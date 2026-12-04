@@ -1,4 +1,28 @@
 # Worklog
+## 2026-12-04（續13）客戶看點數第四段：顯示的點數＝實扣的點數
+
+**[任務]** 操作者：「好，改」（把從四捨五入文字換點數的標籤改成用原始數字）；途中問扣點規則怎麼定的 → 回答後「維持，繼續改」。
+
+**[根因]** 客戶的點數有些是從「已經為員工四捨五入過的 NT$」再乘 3 進位。先四捨五入可能跨過整點（成本 NT$0.34 → 印「約 NT$0.3」→ 顯示 1 點、實扣 2 點）。
+
+**[清查與處理]**
+- 固定單價（圖片模型、改圖工具、文章配圖來源、按次工具；`nt(usd)`／`usdToNtd` 取到小數兩位）：新測試 `lib/pricing/__tests__/shown-credits-match-charge.test.ts` 逐列比對「畫面算出的點數」與「帳本實扣」，目前全部相等，不用改畫面；以後新增一列若不相等測試就紅。
+- 取到小數一位的（`ntdLabel`、`formatNtd`）改用原始數字：Banner 文案／設計兩顆（`StepAi.tsx`，`money.calls`）、腳本一鍵（`ScriptForge.tsx`，新 `oneClickCallsNtd` 兩次呼叫分開算）、社群 AI 改寫的「最多」（`ArticleSource.tsx`，`money.batch(callTwd, maxCalls)`；`rewriteCostTwd` 多回 `callTwd`、`maxCalls`）。
+- 無條件進位到 0.1 的單次估價（`planCostTwd`、`dailyCostTwd`、`syndicateCostTwd`、`subRoadNote`）：只會多不會少，不改。
+- 扣點規則本身沒動（1 點＝NT$1；成本 × 3、每次呼叫進位、最少 1；2026-10-30 commit 33afaf874 定案，紀錄裡沒寫 3 倍是誰定的）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit -p . ＋ npx vitest run（774 檔、6426 通過） | exit=0 | ms=400000
+- REVIEW_DONE: critic=Standard | verdict=warn | findings=0c/1m/0n（Codex，artifact agency-os/reports/oracle/2026-12-04-review-9a478a1b.md：社群改寫「最多」只算 2 次寫作請求；OpenAI 已計費但回空、改由 Claude 補答時（`write-posts-claude.ts` 的 `ask`），帳本會多扣。已查證屬實，屬失敗備援路徑，未改，列 r1）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=rewriteCostTwd | hits=8（wp-article.ts 定義、ArticleSource.tsx、測試；回傳多兩欄，舊呼叫點不受影響）
+
+**[剩餘風險]**
+- r1 社群 AI 改寫：供應商回空又計費時的備援呼叫，不在「最多」裡（原本就是如此）。
+- r2 整趟估價（題目每題約／最多、一鍵到草稿的報價、近 30 天實際花費中位數）是多次呼叫的總成本換點數，實扣是逐次進位，客戶實扣會比顯示多幾點。要對齊得讓估價逐次列出呼叫。
+- r3 沒有用客戶帳號在瀏覽器實看（註冊未開放）。
+- 今晚 03:00 自動部署帶上線。
+
+**[rollback]** `git revert` 本 commit；無資料變更。
 ## 2026-12-04（續12）W7 第 15 卡「我的帳號」六項修正＋點數紀錄頁；店面外掛 1.6.0 發版
 
 - **根因**：「我的帳號」區塊與工作台徽章用最好的來源描述整個產品——任一功能在方案內就寫「方案內，不另外扣點」，實際 tarot.image 每次扣 1 點；另缺購買點數、「未開通」無路可走、WooCommerce 運送／下載殘留、單位名沒標籤、兩種「進入」；沒有點數紀錄。
