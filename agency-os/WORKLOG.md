@@ -10,6 +10,25 @@
 - REALTEST_EVIDENCE: tool=Bash | cmd=powershell -File b2-test.ps1 (seeded gate failure -> check-smoke-tests.ps1) | exit=0 | ms=120000
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/5m/0n
 - BUGHUNT_DONE: scope=agency-os,scripts,.claude,mcp,runbooks,lobster-factory | grep=logFailOpen | hits=35
+## 2026-12-04（續28）C2：規則命中數自動彙整成 rule-hits.json
+
+**[任務]** 監工台「每條規則有沒有觸發」表要從 C1 的 `~/.claude/rule-log/*.tsv` 自動產生。
+
+**[已修改]** 新 `scripts/gen-rule-hits.mjs` → `agency-os/handoffs/2026-12-04-harness-self-maintenance/rule-hits.json`（hits＝block+warn、last、firstLog、candidates＝該規則自己的紀錄滿 180 天且 0 次；沒有任何紀錄檔就不覆寫）。`ao-close.ps1` 在 git add 前跑它（失敗不擋收工），並固定納入暫存目標（否則收工重跑時它前後都是 M，永遠不會被提交）。data.mjs 接線歸監工。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=node scripts/gen-rule-hits.mjs（真實 rule-log，40 條規則、0 候選；空紀錄夾則不覆寫）；powershell -File tests/ao-close-index-scope.test.ps1（11 passed） | exit=0 | ms=20000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/4m/0n（Codex 兩輪，agency-os/reports/oracle/2026-12-04-review-889d84f8.md、-585ca611.md）
+  - 頁面未接線 → 卡片指定歸監工。
+  - 收工重跑漏提交 → 修。
+  - 從未執行的新規則會立刻變候選 → 修（沒有自己的紀錄就不列）。
+  - 固定暫存可能帶進別人改過的 json → 不改：此檔純由腳本產生，不手改。
+- BUGHUNT_DONE: scope=scripts,agency-os,.claude,mcp,tests | grep=gen-rule-hits | hits=ao-close.ps1 呼叫端，無其他
+
+**[剩餘風險]** 只有跑 AO-CLOSE 才更新；hits 是從現存紀錄檔重算，日後清舊紀錄會讓數字變小；本來就不會擋或提醒的規則滿 180 天也會進候選。
+
+**[rollback]** `git revert` 本 commit。
+
 ## 2026-12-04（續27）紅燈計齡：紅超過 7 天每天提醒，到修好或寫明接受到哪天（監工台 B1）
 
 **[根因]** 只有 CI 檢查（`scripts/check-ci-health.ps1:263-283`）與雲端排程新鮮度會算天數；主機排程日報（`next-admin lib/schedules/alerts.ts` formatDigest）只列「需要注意」不帶天數，筆電群組更被設成不推播；筆電 smoke 檢查（mainline 落後、Docker 守門等）每次重算、不記第一次紅的時間。結果：筆電狀態報告 2026-10-30 起停推 35 天、每週安全稽核紅 11 天，都沒有每天提醒。

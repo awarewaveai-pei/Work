@@ -504,6 +504,9 @@ function Get-AoCloseStagePaths {
     foreach ($p in @($currentMap.Keys)) {
         if ($p.StartsWith('agency-os/reports/status/', [StringComparison]::Ordinal) -and -not $currentInfo.Unmerged.Contains($p) -and $foreignStagedResetPaths -cnotcontains $p) { [void]$targetSet.Add($p) }
     }
+    # Purely script-generated (gen-rule-hits.mjs): also stage it when it was already dirty at baseline (a re-run
+    # after a failed gate shows the same " M" before and after, so the status diff above would skip it forever).
+    [void]$targetSet.Add('agency-os/handoffs/2026-12-04-harness-self-maintenance/rule-hits.json')
     # Only paths ACTUALLY dirty right now: drops anything from the session tracker
     # that was already committed/reverted some other way, and avoids a no-op `git add`
     # warning for a clean path.
@@ -1101,6 +1104,17 @@ if (Test-Path -LiteralPath $rotateScript) {
         if ($LASTEXITCODE -ne 0) { Write-Warning "AO-CLOSE: rotate-worklog exited $LASTEXITCODE (non-fatal; will retry next close)" }
     } catch {
         Write-Warning "AO-CLOSE: rotate-worklog failed (non-fatal): $_"
+    }
+}
+
+# Rule hit counts for the harness supervisor page, from ~/.claude/rule-log. Best-effort, before git add.
+$ruleHitsScript = Join-Path $WorkRoot "scripts\gen-rule-hits.mjs"
+if (Test-Path -LiteralPath $ruleHitsScript) {
+    try {
+        & node $ruleHitsScript
+        if ($LASTEXITCODE -ne 0) { Write-Warning "AO-CLOSE: gen-rule-hits exited $LASTEXITCODE (non-fatal)" }
+    } catch {
+        Write-Warning "AO-CLOSE: gen-rule-hits failed (non-fatal): $_"
     }
 }
 
