@@ -4,7 +4,7 @@
 # core files live in the pre-populated volume; the base supplies PHP/Apache/extensions.
 # See
 # tenants/company-soulful-expression/core/LIVE_RUNTIME_BASELINE_20260827.md.
-FROM wordpress:php8.2-apache@sha256:4c0263fcef6cf083a927a4fb6ec9f9744710a333b583f9edd0ac1fa2e269cdff
+FROM wordpress:php8.2-apache@sha256:2786db67508e6571257ecd08b7aab47130f16b4cd7625ccd17abae5574d74114
 
 # Already compiled into the pinned base; verified against the live extension list:
 #   bcmath ctype curl dom exif fileinfo filter gd hash iconv imagick intl mbstring

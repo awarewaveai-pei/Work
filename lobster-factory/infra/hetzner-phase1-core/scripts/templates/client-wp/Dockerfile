@@ -7,7 +7,7 @@
 # compose-new runs `up --no-build`: the caller builds this image first (render.sh "caller contract").
 #
 # Base = the digest soulful already runs on this host (PHP 8.2.35, PHP2Shell fix 2026-10-21).
-FROM wordpress:php8.2-apache@sha256:4c0263fcef6cf083a927a4fb6ec9f9744710a333b583f9edd0ac1fa2e269cdff
+FROM wordpress:php8.2-apache@sha256:2786db67508e6571257ecd08b7aab47130f16b4cd7625ccd17abae5574d74114
 
 RUN set -eux; \
     curl -fsSL -o /tmp/wp.phar \

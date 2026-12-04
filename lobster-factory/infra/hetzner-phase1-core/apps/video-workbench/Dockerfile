@@ -1,7 +1,7 @@
 # video-workbench image (P6 L5). Build context = this directory plus .awarewave/: the next-admin runtime files
 # listed in awarewave-files.txt (paths relative to next-admin), placed there by the deploy step before
 # `docker compose build`. A missing or incomplete .awarewave/ fails the build (check below).
-FROM node:24.14.0-bookworm-slim
+FROM node:26.14.0-bookworm-slim
 
 # Blender runtime libs + EGL/Mesa: headless Eevee needs an EGL context; no GPU here, so Mesa llvmpipe renders on CPU.
 RUN apt-get update && apt-get install -y --no-install-recommends \

@@ -1,7 +1,7 @@
 # video-service — render-only 微服務（EU 部署）。
 # python + ffmpeg + Noto CJK 字型（字幕）+ requirements。
 # 不帶任何金鑰；render 端點靠 RENDER_AUTH_TOKEN（shared secret）保護，產出上傳 R2。
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg fonts-noto-cjk ca-certificates \

@@ -1,4 +1,4 @@
-FROM wordpress:php8.2-apache@sha256:4c0263fcef6cf083a927a4fb6ec9f9744710a333b583f9edd0ac1fa2e269cdff
+FROM wordpress:php8.2-apache@sha256:2786db67508e6571257ecd08b7aab47130f16b4cd7625ccd17abae5574d74114
 
 # Install Sentry PHP SDK via Composer at build time
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

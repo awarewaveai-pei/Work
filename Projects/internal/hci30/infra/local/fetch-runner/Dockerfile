@@ -3,7 +3,7 @@
 # capability bounding set and no_new_privs before node runs (ADR-0029 "Where the egress policy is
 # applied"). Do not add USER here -- the policy would never apply. curl + bind-tools stay: the isolation
 # tests probe from inside THIS netns (tests/architecture/fetch-runner-network-isolation.test.ps1).
-FROM node:20-alpine
+FROM node:26-alpine
 # setpriv = util-linux build; it replaces busybox's /bin/setpriv, which lacks --reuid/--bounding-set.
 # The grep fails the BUILD if that ever stops being true, instead of a crash-looping container.
 RUN apk add --no-cache curl bind-tools iptables setpriv \

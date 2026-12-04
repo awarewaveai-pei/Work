@@ -7,7 +7,7 @@
 #            .github/workflows/cognitive-os-full-suite.yml runs, on a dependency/runtime change.
 # Base pinned by index digest, Python deps by requirements*.lock (scripts/lock-deps.sh regenerates them inside
 # this same base): a base or dependency change is a commit, and the workflow's path filter runs the suite on it.
-FROM python:3.12-slim@sha256:f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f AS runtime
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS runtime
 
 WORKDIR /app
 
