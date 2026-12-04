@@ -2,11 +2,12 @@
 # scripts/laptop-video-worker.mjs). Current user only, no admin rights. The tasks run the scripts beside this file, so
 # run it from a checkout nothing else edits or switches: the laptop uses D:\Worktrees\laptop-workers (detached on
 # origin/main). To update the workers: git -C D:\Worktrees\laptop-workers fetch origin; ... checkout --detach
-# origin/main; then end both tasks in Task Scheduler (the next 10-minute check starts the new code).
+# origin/main; then run this installer again: it stops the running workers first (by their pid lock file, whole process
+# tree -- ending the task in Task Scheduler only ends wscript and leaves the old node running).
 #  - Two Windows logon tasks keep them running while the operator sleeps or is out (2026-12-04): started at logon,
 #    re-checked every 10 minutes. A running worker is left alone (MultipleInstances IgnoreNew + each worker's own pid
-#    lock); one that died is started again. No window (hidden PowerShell); output appended to
-#    %LOCALAPPDATA%\awarewave\<worker>.log. Shown on /ops/schedules as 「筆電工人」 (lib/schedules/adapters/laptop-workers.ts).
+#    lock); one that died is started again. No window at all (wscript + docker-desktop-runtime-hidden-launch.vbs runs
+#    laptop-worker-run.ps1); output appended to %LOCALAPPDATA%\awarewave\<worker>.log. Shown on /ops/schedules as 「筆電工人」 (lib/schedules/adapters/laptop-workers.ts).
 #  - The awarewave-codex:// link, so the app's 「啟動筆電」 button can also start them in minimized windows.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\codex-image-worker-install.ps1            # install
@@ -20,12 +21,23 @@ $key = "HKCU:\Software\Classes\awarewave-codex"
 # Task name -> worker script (scripts/<name>.mjs). The names are what /ops/schedules tells the operator to look for.
 $tasks = [ordered]@{ "AwareWave 筆電生圖工人" = "codex-image-worker"; "AwareWave 筆電影片工人" = "laptop-video-worker" }
 
-if ($Uninstall) {
-  Remove-Item -Path $key -Recurse -Force -ErrorAction SilentlyContinue
+# Stop-ScheduledTask ends only the process the task started (wscript); node keeps running old code and holds the pid
+# lock, so a new worker would exit at once. Each worker writes its pid to %LOCALAPPDATA%\awarewave\<worker>.pid.
+function Stop-Workers {
   foreach ($t in $tasks.Keys) {
     Stop-ScheduledTask -TaskName $t -ErrorAction SilentlyContinue
-    Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction SilentlyContinue
+    $pidFile = Join-Path $env:LOCALAPPDATA "awarewave\$($tasks[$t]).pid"
+    $workerPid = (Get-Content -LiteralPath $pidFile -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($workerPid -match '^\d+$' -and (Get-Process -Id $workerPid -ErrorAction SilentlyContinue).ProcessName -eq "node") {
+      & taskkill.exe /PID $workerPid /T /F | Out-Null
+    }
   }
+}
+
+if ($Uninstall) {
+  Remove-Item -Path $key -Recurse -Force -ErrorAction SilentlyContinue
+  Stop-Workers
+  foreach ($t in $tasks.Keys) { Unregister-ScheduledTask -TaskName $t -Confirm:$false -ErrorAction SilentlyContinue }
   Write-Output "已移除 awarewave-codex:// 連結與兩個筆電工人排程。"
   exit 0
 }
@@ -52,14 +64,17 @@ Set-ItemProperty -Path "$key\shell\open\command" -Name "(default)" -Value $comma
 
 $logDir = Join-Path $env:LOCALAPPDATA "awarewave"
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
-$powershell = Join-Path $PSHOME "powershell.exe"
+$wscript = Join-Path $env:SystemRoot "System32\wscript.exe"
+$launcher = Join-Path $PSScriptRoot "docker-desktop-runtime-hidden-launch.vbs"
+$runner = Join-Path $PSScriptRoot "laptop-worker-run.ps1"
+foreach ($f in $launcher, $runner) { if (-not (Test-Path $f)) { throw "找不到 $f" } }
+Stop-Workers
 foreach ($t in $tasks.Keys) {
-  $script = Join-Path $PSScriptRoot "$($tasks[$t]).mjs"
-  $log = Join-Path $logDir "$($tasks[$t]).log"
-  # A hidden PowerShell stays up as long as node does, so the task sees a dead worker and the next check restarts it.
-  # (conhost --headless exits at once and leaves nothing running: tried 2026-12-04.)
-  $action = New-ScheduledTaskAction -Execute $powershell -WorkingDirectory $workDir `
-    -Argument "-NoProfile -WindowStyle Hidden -Command `"[Console]::OutputEncoding = [Text.Encoding]::UTF8; & '$node' '$script' 2>&1 | Out-File -FilePath '$log' -Append -Encoding utf8`""
+  # wscript waits on the hidden PowerShell, which waits on node: the task stays Running while the worker lives, and a
+  # dead worker lets the next check restart it. powershell -WindowStyle Hidden flashed a window on every check
+  # (2026-12-04); conhost --headless exits at once and leaves nothing running (tried 2026-12-04).
+  $action = New-ScheduledTaskAction -Execute $wscript -WorkingDirectory $workDir `
+    -Argument "//B //Nologo `"$launcher`" `"$runner`" -Worker $($tasks[$t]) -Node `"$node`""
   # Two triggers: at logon (after a reboot), and from now on (a logon trigger's 10-minute repeat only begins at the
   # next logon, so without this one the session it is installed in gets no checks: NextRunTime was empty).
   $every10 = (New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 10)).Repetition

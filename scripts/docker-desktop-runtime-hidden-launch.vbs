@@ -1,4 +1,5 @@
-' Zero-window launcher for the Docker Desktop runtime scheduled tasks.
+' Zero-window launcher for the Docker Desktop runtime scheduled tasks and the
+' laptop worker tasks (scripts/codex-image-worker-install.ps1).
 ' powershell.exe -WindowStyle Hidden still creates a console window and then
 ' hides it - under an interactive task that flashes a window on every run
 ' (2026-09-07: the operator saw it). WScript.Shell.Run with window style 0
