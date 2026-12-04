@@ -1,4 +1,26 @@
 # Worklog
+## 2026-12-04（續48）aware-wave.com 改版＋申請試用後流程（信件／新手頁／提醒／點數快用完）
+
+**操作者**：「照這樣做」（四項）；上線四步「我點頭」。設計 SSOT `agency-os/handoffs/2026-12-04-aware-wave-site-redesign/DESIGN.md` §7–§9.1。
+
+**根因（舊 bug）**：表單 CRM 串接寫在 `_fluentform_fluentcrm_feeds`，FluentCRM 只讀 `fluentcrm_feeds`（一筆一列、id）→ 正式站聯絡表單從沒進 FluentCRM。`apply-theme.php` 改寫正確格式。
+
+**改了什麼**：
+- 頁面：`public-pages/build-specs.mjs`／`copy.json`（GPT 六輪，`reports/oracle/2026-12-04-inspect-*.md`）→ `pages.json` 26 頁（新 `/trial/`、`/start/`）；`apply-theme.php` 字型／圓角／頁首鈕、試用表單（送出跳 `/start/`）、兩條 FluentCRM 自動化（匯入端點，草稿）；`write-pages.php` 點數包 SKU 自動補（`_awarewave_credit_units`=N 唯一商品，否則整批停）。
+- 店面外掛 1.6.4 `includes/CrmMemberTag.php`：驗證當下貼「已驗證會員」；`backfill()` 在 `admin_init` 一次補舊會員（Codex 第一輪 finding 2）。
+- next-admin：`AW·點數快用完` 併入既有會員標籤同步（`lib/entitlements/member-tags.ts` `lowCredits`、`member-crm-sync.ts` `crmTags`）；新 `app/api/internal/crm/member-sync`（`SCHEDULE_INGEST_TOKEN`，只為有變動／失敗的會員記稽核）；主機排程 `crm_member_sync` 每小時 :15。
+- 刪：自寫的 `lib/crm/low-points.ts`＋route＋test（全套測試抓到：繞過正式環境變更閘、直接讀 `customer_identities`、用 app profile Email 而非 WordPress Email；重複既有 `member-crm-sync`）。
+- wp-bridge `BlockLibrary` buttons `radius`（未發版；正式站 0.25.1 忽略此欄，Kadence 全站圓角已由 apply-theme 設）。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=next-admin npm test（775 檔／6473 pass）；tsc --noEmit 0；store phpunit 89 OK；build-specs node --test 5 pass；本機 WP（FluentCRM 3.1.8+Pro 同正式站）：送出試用表單 → /start/；已驗證者 2 封、未驗證者 3 封；點數 12→8→300→15 = 寄、不重寄、拿掉、再寄；backfill 舊會員 1 位貼標、第二次 0；write-pages SKU 補上 1 筆、重複商品時拒絕且未寫 | exit=0 | ms=600000
+- 突變：拿掉 `lowCredits` 的「有點數或 30 天內有花」條件 → member-tags.test 1 紅，還原綠。
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/6m/0n（Codex 三輪：第一輪 2 項、第二輪 4 項，5 項修、1 項接受；artifact `reports/oracle/2026-12-04-review-1d81fe94.md`、`-42f33582.md`、第三輪 `-fef3c6b5.md` NO FINDINGS）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=crm_low_points|crm/low-points|lowPointsSpec | hits=0（DESIGN.md 已改寫）
+- Codex 第二輪 4 項：F2/F3 成立（同一段 code 第二次被報 → 不變量：「每位已驗證會員的 FluentCRM 聯絡人終究帶『已驗證會員』」：`apply()` 找不到標籤回 false；backfill 只有 FluentCRM 在、且全部成功才標完成；`onVerified` 任何失敗（例外／false／FluentCRM 沒開）刪完成標記 → 下次後台載入重跑，貼標可重複）；F4 成立（既有 SKU 必須在同點數的已發布商品上，否則停）；F1 接受不改：會員 > 500 時每小時排程回 502、/ops/schedules 變紅（看得到），正式站現 3 人。本機實測：SKU 在沒點數的商品上 → 停；補上後 26 頁發布；backfill 重設後 1 位、再跑 0；phpunit 90 OK。
+- 已知：`tests/host-scripts/host-schedules.test.py` 在 Windows 3 fail＋1 error（cp950 讀檔），未改的 origin/main 同樣結果，非本次引入。
+
+**rollback**：頁面 `wp eval-file write-pages.php rollback`＋`apply-theme.php rollback`（自動化設回草稿）；外掛 rollout 回 1.6.3；排程 `install-host-schedules.sh --rollback <備份目錄>`；商品 382 `wp post delete 382 --force`。
 ## 2026-12-04（續47）D:\Work next-admin node_modules 被清空：worktree 防護規則擋不到迴圈變數
 
 - **元凶**：「系統功能範圍」session 06:22:51Z 用迴圈 `git worktree remove /d/Worktrees/Work/$w` 刪 5 個 worktree，順著 node_modules junction 清空 `D:\Work` 共用那份（mtime 14:24；`~/.claude/bash-commands.log`）。受害：A5 session `tsc: No such file`。

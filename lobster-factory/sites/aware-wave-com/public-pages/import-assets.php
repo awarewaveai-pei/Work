@@ -27,7 +27,7 @@ $aw_assets = array(
 	'hero-loop' => array( 'aw-hero-loop.mp4', 'Aware Wave 金色波浪循環影片' ), // 5 s loop made from the hero picture by the local video engine
 );
 // One picture per tool page (name tool-<key>, file aw-tool-<key>.webp).
-foreach ( array( 'content' => '內容行銷', 'design' => '設計編輯器', 'studio' => '商品設計工作室', 'video' => '影片製作', 'social' => '社群發文', 'outreach' => '行銷開發信', 'tarot' => '塔羅製圖', 'cognitive' => 'AI LEGO Cognitive Engineering OS' ) as $aw_key => $aw_alt ) {
+foreach ( array( 'content' => '內容行銷', 'design' => '設計編輯器', 'studio' => '商品設計工作室', 'video' => '影片製作', 'social' => '社群發文', 'outreach' => '行銷開發信', 'tarot' => '塔羅製圖', 'cognitive' => 'AI LEGO Cognitive Engineering OS', 'meeting' => '會議即時翻譯' ) as $aw_key => $aw_alt ) {
 	$aw_assets[ 'tool-' . $aw_key ] = array( 'aw-tool-' . $aw_key . '.webp', $aw_alt );
 }
 $dir = dirname( __DIR__ ) . '/brand-assets';

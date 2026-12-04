@@ -16,7 +16,7 @@ import { checkProductionChangeAllowed } from "@/lib/system-modes/production-chan
 import { BLOCKED_CHANGE_CODE } from "@/lib/system-modes/blocked-change";
 import { PRODUCTS } from "@/lib/portal/products";
 import { billingLedger, type BillingLedger } from "./tables";
-import { memberTags, WAY_LABELS, type MemberTags } from "./member-tags";
+import { lowCredits, LOW_CREDITS_LABEL, memberTags, WAY_LABELS, type MemberTags } from "./member-tags";
 import { readExtras, type Extras } from "./member-tags-reads";
 
 /** The one prefix that marks a FluentCRM tag as this system's (C D3: computed, never typed). */
@@ -24,9 +24,10 @@ export const MANAGED_TAG_PREFIX = "AW·";
 /** The status of a FluentCRM contact this sync creates: never subscribed (syncing tags is not marketing consent). */
 export const MEMBER_CONTACT_STATUS = "transactional" as const;
 
-/** The FluentCRM tags of one member: role, each 「產品／方式」 pair, each way. Sorted, so the same data = the same list. */
-export function crmTags(t: MemberTags): string[] {
-  const titles = new Set<string>([t.role, ...t.pairs.map((p) => p.label), ...t.ways.map((w) => WAY_LABELS[w])].map((x) => `${MANAGED_TAG_PREFIX}${x}`));
+/** The FluentCRM tags of one member: role, each 「產品／方式」 pair, each way, and 點數快用完 when `low`. Sorted, so the same
+ *  data = the same list. Only a missing tag is attached, so FluentCRM's 點數快用完 automation mails once per drop. */
+export function crmTags(t: MemberTags, low = false): string[] {
+  const titles = new Set<string>([t.role, ...t.pairs.map((p) => p.label), ...t.ways.map((w) => WAY_LABELS[w]), ...(low ? [LOW_CREDITS_LABEL] : [])].map((x) => `${MANAGED_TAG_PREFIX}${x}`));
   return [...titles].sort();
 }
 
@@ -71,7 +72,8 @@ async function allLedger(db: SupabaseClient): Promise<{ rows: LedgerRow[]; parti
 
 const productName = (key: string) => PRODUCTS.find((p) => p.key === key)?.name ?? key;
 
-/** Sync every aware-wave.com member (or one unit's) into FluentCRM tags and the TEST role. Staff-triggered only. */
+/** Sync every aware-wave.com member (or one unit's) into FluentCRM tags and the TEST role. Staff button
+ *  (/api/ops/member-crm-sync) and the hourly host schedule (/api/internal/crm/member-sync). */
 export async function syncMemberCrm(opts: { organizationId?: string }, deps: MemberCrmDeps): Promise<MemberCrmResult> {
   const { db } = deps;
   const env = deps.env ?? process.env;
@@ -110,7 +112,7 @@ export async function syncMemberCrm(opts: { organizationId?: string }, deps: Mem
       buyouts: ex.extras.buyouts.get(r.organization_id) ?? [],
       entitlements: [...(ex.extras.held.get(r.organization_id) ?? []), ...(ex.extras.resell.get(r.organization_id) ?? [])],
     }, productName);
-    planned.push({ organizationId: i.organization_id, wpUserId, test: t.role === "TEST", roleChanged: false, tags: crmTags(t) });
+    planned.push({ organizationId: i.organization_id, wpUserId, test: t.role === "TEST", roleChanged: false, tags: crmTags(t, lowCredits({ role: t.role, balance: r.balance, spent30d: r.spent_30d })) });
   }
   if (planned.length === 0) return { ok: true, members: [], missing: [], skipped };
 

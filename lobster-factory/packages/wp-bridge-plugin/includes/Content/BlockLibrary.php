@@ -501,7 +501,7 @@ final class BlockLibrary {
 	 * Button row: Kadence advanced buttons holding several single buttons. A "fill" button takes the theme's
 	 * button colours; an "outline" button takes the outline* theme tokens.
 	 *
-	 * @param array<int,array<string,mixed>> $buttons each: {text, link, style: fill|outline, size: small|standard|large}
+	 * @param array<int,array<string,mixed>> $buttons each: {text, link, style: fill|outline, size: small|standard|large, radius: px}
 	 * @param array<string,mixed>            $opts    align (left|center|right), mobile_align, gap [desktop, mobile] (xs|sm|md|lg)
 	 */
 	public function buttons( array $buttons, array $opts = array(), array &$unknown = array() ): string {
@@ -538,6 +538,9 @@ final class BlockLibrary {
 			}
 			if ( in_array( $b['size'] ?? '', array( 'small', 'large' ), true ) ) {
 				$a['sizePreset'] = $b['size'];
+			}
+			if ( isset( $b['radius'] ) && is_int( $b['radius'] ) && $b['radius'] >= 0 ) {
+				$a['borderRadius'] = array( $b['radius'], $b['radius'], $b['radius'], $b['radius'] ); // Kadence's own corner setting on the button
 			}
 			if ( isset( $b['icon'] ) && is_string( $b['icon'] ) && preg_match( '/^[a-z]{2,3}_[A-Za-z0-9-]+$/', $b['icon'] ) ) {
 				$a['icon']     = $b['icon'];

@@ -46,7 +46,7 @@ $aw_mods = array(
 	'site_background'                 => array( 'desktop' => array( 'color' => 'palette9' ) ),
 	'content_background'              => array( 'desktop' => array( 'color' => 'palette9' ) ),
 	'base_font'                       => array( 'family' => 'Noto Sans TC', 'google' => true, 'fallback' => $aw_cjk, 'weight' => '400', 'variant' => 'regular', 'size' => array( 'desktop' => 17 ), 'lineHeight' => array( 'desktop' => 1.75 ), 'color' => 'palette4' ),
-	'heading_font'                    => array( 'family' => 'Noto Sans TC', 'google' => true, 'variant' => array( '500', '700' ), 'fallback' => $aw_cjk ),
+	'heading_font'                    => array( 'family' => 'Noto Serif TC', 'google' => true, 'variant' => array( '600', '700' ), 'fallback' => '"Songti TC", "PMingLiU", serif' ),
 	'load_fonts_local'                => true,
 	'header_desktop_items'            => array( 'main' => array( 'main_left' => array( 'logo' ), 'main_left_center' => array(), 'main_center' => array( 'navigation' ), 'main_right_center' => array(), 'main_right' => array( 'button' ) ) ),
 	'header_mobile_items'             => array( 'popup' => array( 'popup_content' => array( 'mobile-navigation', 'mobile-button' ) ), 'main' => array( 'main_left' => array( 'mobile-logo' ), 'main_center' => array(), 'main_right' => array( 'popup-toggle' ) ) ),
@@ -61,13 +61,13 @@ $aw_mods = array(
 	'primary_navigation_color'        => array( 'color' => 'palette4', 'hover' => 'palette1', 'active' => 'palette1' ),
 	'primary_navigation_typography'   => array( 'size' => array( 'desktop' => 16 ), 'weight' => '500', 'variant' => '500' ),
 	'primary_navigation_spacing'      => array( 'size' => 2.2, 'unit' => 'em' ),
-	'header_button_label'             => '我的帳號',
-	'header_button_link'              => home_url( '/my-account/' ),
+	'header_button_label'             => '申請免費試用',
+	'header_button_link'              => home_url( '/trial/' ),
 	'header_button_target'            => true,
 	'header_button_style'             => 'filled',
 	'header_button_size'              => 'medium',
-	'mobile_button_label'      => '我的帳號',
-	'mobile_button_link'       => home_url( '/my-account/' ),
+	'mobile_button_label'      => '申請免費試用',
+	'mobile_button_link'       => home_url( '/trial/' ),
 	'mobile_button_target'     => true,
 	'mobile_trigger_color'            => array( 'color' => 'palette3', 'hover' => 'palette1' ),
 	'header_popup_background'         => array( 'desktop' => array( 'color' => 'palette8' ) ),
@@ -76,8 +76,8 @@ $aw_mods = array(
 	'mobile_navigation_typography'    => array( 'size' => array( 'desktop' => 18 ) ),
 	'buttons_color'                   => array( 'color' => 'palette9', 'hover' => 'palette9' ),
 	'buttons_background'              => array( 'color' => 'palette1', 'hover' => 'palette2' ),
-	'buttons_border_radius'           => array( 'size' => array( 'mobile' => '', 'tablet' => '', 'desktop' => 4 ) ),
-	'buttons_typography'              => array( 'weight' => '700', 'variant' => '700' ),
+	'buttons_border_radius'           => array( 'size' => array( 'mobile' => '', 'tablet' => '', 'desktop' => 999 ) ),
+	'buttons_typography'              => array( 'weight' => '600', 'variant' => '600' ),
 	'footer_items'                    => array(
 		'top'    => array( 'top_1' => array(), 'top_2' => array(), 'top_3' => array(), 'top_4' => array(), 'top_5' => array() ),
 		'middle' => array( 'middle_1' => array(), 'middle_2' => array(), 'middle_3' => array(), 'middle_4' => array(), 'middle_5' => array() ),
@@ -136,6 +136,9 @@ if ( in_array( 'rollback', $aw_args, true ) ) {
 		null === $v ? delete_option( $k ) : update_option( $k, $v );
 	}
 	set_theme_mod( 'nav_menu_locations', $bk['menu_locations'] );
+	if ( array_key_exists( 'custom_css', $bk ) ) {
+		wp_update_custom_css_post( (string) $bk['custom_css'] );
+	}
 	foreach ( $bk['menus_created'] as $mid ) {
 		wp_delete_nav_menu( (int) $mid );
 	}
@@ -145,12 +148,18 @@ if ( in_array( 'rollback', $aw_args, true ) ) {
 	foreach ( (array) ( $bk['post_title'] ?? array() ) as $id => $title ) {
 		wp_update_post( array( 'ID' => (int) $id, 'post_title' => $title ) );
 	}
-	if ( ! empty( $bk['form_created'] ) ) {
+	foreach ( array( 'form_created', 'trial_form_created' ) as $made ) {
+		if ( ! empty( $bk[ $made ] ) ) {
+			global $wpdb;
+			$wpdb->update( $wpdb->prefix . 'fluentform_forms', array( 'status' => 'unpublished' ), array( 'id' => (int) $bk[ $made ] ) );
+		}
+	}
+	foreach ( (array) ( $bk['funnels_created'] ?? array() ) as $fid ) {
 		global $wpdb;
-		$wpdb->update( $wpdb->prefix . 'fluentform_forms', array( 'status' => 'unpublished' ), array( 'id' => (int) $bk['form_created'] ) );
+		$wpdb->update( $wpdb->prefix . 'fc_funnels', array( 'status' => 'draft' ), array( 'id' => (int) $fid ) );
 	}
 	delete_option( AW_BRAND_BACKUP );
-	WP_CLI::success( 'Site frame rolled back (the contact form is kept, unpublished).' );
+	WP_CLI::success( 'Site frame rolled back (the contact and trial forms are kept, unpublished; the email automations are kept as drafts).' );
 	return;
 }
 
@@ -176,6 +185,9 @@ foreach ( $aw_test_posts + $aw_test_pages as $id => $status ) {
 		$bk['post_status'][ $id ] = $p->post_status;
 	}
 }
+if ( ! array_key_exists( 'custom_css', $bk ) ) {
+	$bk['custom_css'] = (string) wp_get_custom_css();
+}
 update_option( AW_BRAND_BACKUP, $bk, false );
 
 // ---- palette, theme settings, site name
@@ -194,6 +206,14 @@ foreach ( $aw_mods as $k => $v ) {
 foreach ( $aw_options as $k => $v ) {
 	update_option( $k, $v );
 }
+// Customizer > Additional CSS (the one place for site CSS). WooCommerce's [add_to_cart] prints the price and the
+// button with no space between them and has no setting for it; this block is replaced on every run.
+$aw_css = "/* aw-brand:start */
+.add_to_cart_inline{display:flex;align-items:center;justify-content:flex-end;gap:20px;margin:0;font-size:20px;color:var(--global-palette3)}
+@media (max-width:767px){.add_to_cart_inline{justify-content:space-between}}
+/* aw-brand:end */";
+wp_update_custom_css_post( trim( preg_replace( '~/\* aw-brand:start \*/.*?/\* aw-brand:end \*/~s', '', (string) wp_get_custom_css() ) . "
+" . $aw_css ) );
 
 // ---- logo + site icon
 $logo = aw_brand_asset( 'logo' );
@@ -273,23 +293,215 @@ if ( $form_id <= 0 || ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $forms W
 		$wpdb->insert( $fmeta, array( 'form_id' => $form_id, 'meta_key' => 'formSettings', 'value' => wp_json_encode( $settings ) ) );
 	}
 	$wpdb->insert( $fmeta, array( 'form_id' => $form_id, 'meta_key' => '_primary_email_field', 'value' => 'email' ) );
-	$feed = json_decode( (string) $wpdb->get_var( "SELECT value FROM $fmeta WHERE form_id = 3 AND meta_key = '_fluentform_fluentcrm_feeds'" ), true );
-	if ( is_array( $feed ) && isset( $feed[0] ) && is_array( $feed[0] ) ) {
-		$one               = $feed[0];
-		$one['feed_name']  = 'Aware Wave 聯絡表單';
-		$one['first_name'] = '{inputs.name}';
-		$one['last_name']  = '';
-		$one['email']      = '{inputs.email}';
-		$one['tags']       = 'prospect,website-inquiry';
-		$one['note']       = '項目:{inputs.topics} 網站:{inputs.website} 需求:{inputs.message}';
-		$wpdb->insert( $fmeta, array( 'form_id' => $form_id, 'meta_key' => '_fluentform_fluentcrm_feeds', 'value' => wp_json_encode( array( $one ) ) ) );
-	}
 	update_option( AW_BRAND_FORM_OPTION, $form_id, false );
 	$bk['form_created'] = $form_id;
 	update_option( AW_BRAND_BACKUP, $bk, false );
 	WP_CLI::log( "contact form $form_id created" );
 } else {
 	$wpdb->update( $forms, array( 'status' => 'published' ), array( 'id' => $form_id ) ); // a rollback leaves it unpublished
+}
+
+// ---- trial application form (Fluent Forms): same recipe as the contact form above. The FluentCRM feed is added
+// below for both forms; nothing here sends mail. Created once; later runs leave the form alone (edit it in Fluent Forms).
+$trial_id   = (int) get_option( 'aw_brand_trial_form', 0 );
+$trial_spec = (array) ( $aw_spec['trial_form'] ?? array() );
+if ( $trial_spec && ( $trial_id <= 0 || ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $forms WHERE id = %d", $trial_id ) ) ) ) {
+	$src = json_decode( (string) $wpdb->get_var( "SELECT form_fields FROM $forms WHERE id = 3" ), true );
+	$tpl = array();
+	foreach ( (array) ( $src['fields'] ?? array() ) as $f ) {
+		$key = ( $f['element'] ?? '' ) === 'input_checkbox' ? ( ( $f['attributes']['name'] ?? '' ) === 'pages_needed' ? 'input_checkbox' : '' ) : ( $f['element'] ?? '' );
+		if ( $key !== '' && ! isset( $tpl[ $key ] ) ) {
+			$tpl[ $key ] = $f;
+		}
+	}
+	foreach ( array( 'input_text', 'input_email', 'input_checkbox', 'textarea' ) as $need ) {
+		if ( ! isset( $tpl[ $need ] ) ) {
+			WP_CLI::error( "Form 3 has no $need field to copy the shape from; trial form not created." );
+		}
+	}
+	$L     = (array) ( $trial_spec['fields'] ?? array() );
+	$field = function ( string $element, string $name, string $label, bool $required, array $choices = array() ) use ( $tpl ): array {
+		$f                                  = $tpl[ $element ];
+		$f['attributes']['name']            = $name;
+		$f['attributes']['id']              = 'fluentform_aw_trial_' . $name;
+		$f['attributes']['placeholder']     = '';
+		$f['attributes']['value']           = $element === 'input_checkbox' ? array() : '';
+		$f['settings']['label']             = $label;
+		$f['settings']['admin_field_label'] = $name;
+		$f['settings']['help_message']      = '';
+		$f['settings']['validation_rules']['required'] = array( 'value' => $required, 'message' => '請填寫' . $label );
+		if ( isset( $f['settings']['conditional_logics'] ) ) {
+			$f['settings']['conditional_logics'] = array( 'type' => 'any', 'status' => false, 'conditions' => array( array( 'field' => '', 'value' => '', 'operator' => '' ) ) );
+		}
+		if ( $choices ) {
+			$f['settings']['advanced_options'] = array_map( function ( $c ) { return array( 'label' => $c, 'value' => $c, 'calc_value' => '' ); }, $choices );
+		}
+		$f['editor_options']['title'] = $label;
+		$f['uniqElKey']               = 'el_aw_trial_' . $name;
+		return $f;
+	};
+	$fields = array(
+		$field( 'input_text', 'name', (string) ( $L['name'] ?? '姓名' ), true ),
+		$field( 'input_email', 'email', (string) ( $L['email'] ?? 'Email' ), true ),
+		$field( 'input_text', 'brand', (string) ( $L['brand'] ?? '品牌或公司' ), false ),
+		$field( 'input_checkbox', 'tools', (string) ( $L['tools'] ?? '想試用的工具' ), true, array_values( (array) ( $trial_spec['options'] ?? array() ) ) ),
+		$field( 'textarea', 'goal', (string) ( $L['goal'] ?? '想解決的事' ), false ),
+		$field( 'input_checkbox', 'consent', (string) ( $L['consent'] ?? '訂閱' ), true, array( (string) ( $trial_spec['consent_option'] ?? '訂閱電子報' ) ) ),
+	);
+	foreach ( $fields as $i => $f ) {
+		$fields[ $i ]['index'] = $i;
+	}
+	$submit                                 = $src['submitButton'];
+	$submit['settings']['btn_text']         = (string) ( $trial_spec['submit'] ?? '送出' );
+	$submit['settings']['button_ui']        = array( 'type' => 'default', 'text' => $submit['settings']['btn_text'], 'img_url' => '' );
+	$submit['settings']['button_style']     = '';
+	$submit['settings']['background_color'] = 'var(--global-palette1)';
+	$submit['settings']['color']            = 'var(--global-palette9)';
+	$now = current_time( 'mysql' );
+	$wpdb->insert( $forms, array( 'title' => 'Aware Wave 免費試用申請', 'status' => 'published', 'form_fields' => wp_json_encode( array( 'fields' => $fields, 'submitButton' => $submit ) ), 'has_payment' => 0, 'type' => 'form', 'created_by' => get_current_user_id(), 'created_at' => $now, 'updated_at' => $now ) );
+	$trial_id = (int) $wpdb->insert_id;
+	if ( $trial_id <= 0 ) {
+		WP_CLI::error( 'Trial form insert failed: ' . $wpdb->last_error );
+	}
+	$settings = json_decode( (string) $wpdb->get_var( "SELECT value FROM $fmeta WHERE form_id = 3 AND meta_key = 'formSettings'" ), true );
+	if ( ! is_array( $settings ) ) { // Fluent Forms shows nothing for a form that has no settings row
+		$wpdb->delete( $forms, array( 'id' => $trial_id ) );
+		WP_CLI::error( 'Form 3 has no formSettings to copy; trial form not created.' );
+	}
+	if ( is_array( $settings ) ) {
+		if ( ! empty( $trial_spec['redirect'] ) ) { // after submit the applicant lands on the 新手開始 page
+			$settings['confirmation']['redirectTo'] = 'customUrl';
+			$settings['confirmation']['customUrl']  = home_url( (string) $trial_spec['redirect'] );
+		}
+		$settings['confirmation']['messageToShow'] = '<p>' . esc_html( (string) ( $trial_spec['after'] ?? '' ) ) . '</p><p><a class="button" href="' . esc_url( home_url( (string) ( $trial_spec['after_link'] ?? '/my-account/' ) ) ) . '">' . esc_html( (string) ( $trial_spec['after_cta'] ?? '建立帳號' ) ) . '</a></p>';
+		$wpdb->insert( $fmeta, array( 'form_id' => $trial_id, 'meta_key' => 'formSettings', 'value' => wp_json_encode( $settings ) ) );
+	}
+	$wpdb->insert( $fmeta, array( 'form_id' => $trial_id, 'meta_key' => '_primary_email_field', 'value' => 'email' ) );
+	update_option( 'aw_brand_trial_form', $trial_id, false );
+	$bk['trial_form_created'] = $trial_id;
+	update_option( AW_BRAND_BACKUP, $bk, false );
+	WP_CLI::log( "trial form $trial_id created" );
+} elseif ( $trial_id > 0 ) {
+	$wpdb->update( $forms, array( 'status' => 'published' ), array( 'id' => $trial_id ) );
+}
+
+// ---- FluentCRM feed of both forms: FluentCRM's own Fluent Forms integration reads one `fluentcrm_feeds` meta row
+// per feed (FluentCRM app/Services/ExternalIntegrations/FluentForm/Bootstrap.php). The older `_fluentform_fluentcrm_feeds`
+// row this script used to write is read by nothing, so no contact was ever made; it is removed here. A form that
+// already has a `fluentcrm_feeds` row is left alone (edit it in Fluent Forms > 整合).
+if ( function_exists( 'FluentCrmApi' ) ) {
+	$crm_ids = function ( string $api, array $items ): array {
+		$ids = array();
+		foreach ( (array) FluentCrmApi( $api )->importBulk( $items ) as $row ) {
+			$ids[] = (string) $row->id;
+		}
+		return $ids;
+	};
+	$list = $crm_ids( 'lists', array( array( 'title' => '潛在客戶', 'slug' => 'aw-prospects' ) ) );
+	foreach ( array(
+		array( $form_id, 'Aware Wave 聯絡表單', array( array( 'title' => '潛在客戶', 'slug' => 'prospect' ), array( 'title' => '網站詢問', 'slug' => 'website-inquiry' ) ) ),
+		array( $trial_id, 'Aware Wave 免費試用申請', array( array( 'title' => '潛在客戶', 'slug' => 'prospect' ), array( 'title' => '試用申請', 'slug' => 'trial-applicant' ) ) ),
+	) as $one ) {
+		list( $fid, $feed_name, $tags ) = $one;
+		if ( $fid <= 0 ) {
+			continue;
+		}
+		$wpdb->delete( $fmeta, array( 'form_id' => $fid, 'meta_key' => '_fluentform_fluentcrm_feeds' ) );
+		if ( $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $fmeta WHERE form_id = %d AND meta_key = 'fluentcrm_feeds'", $fid ) ) ) {
+			continue;
+		}
+		$wpdb->insert( $fmeta, array( 'form_id' => $fid, 'meta_key' => 'fluentcrm_feeds', 'value' => wp_json_encode( array(
+			'name' => $feed_name, 'first_name' => '', 'last_name' => '', 'full_name' => '{inputs.name}', 'email' => 'email',
+			'other_fields' => array( array( 'item_value' => '', 'label' => '' ) ), 'company_fields' => array( array( 'item_value' => '', 'label' => '' ) ),
+			'list_id' => (string) ( $list[0] ?? '' ), 'tag_ids' => $crm_ids( 'tags', $tags ), 'tag_ids_selection_type' => 'simple', 'tag_routers' => array(),
+			'skip_if_exists' => false, 'double_opt_in' => false, 'force_subscribe' => false, 'skip_primary_data' => false,
+			'conditionals' => array( 'conditions' => array(), 'status' => false, 'type' => 'all' ), 'run_events_only' => array(), 'remove_tags' => array(), 'enabled' => true,
+		) ) ) );
+		WP_CLI::log( "FluentCRM feed added to form $fid" );
+	}
+	// ---- two FluentCRM automations, built through FluentCRM's own import endpoint, which always saves a DRAFT.
+	// Nothing is sent until someone publishes them in FluentCRM > 自動化. Each is created once; later runs leave it
+	// alone (edit the emails there). Run with --user=<admin>: the import runs as that user.
+	//  1. 試用申請後信件: starts on a trial-form submission; the last email (the reminder) goes only to contacts without
+	//     the tag 已驗證會員, which the store plugin adds when a member verifies the email (CrmMemberTag).
+	//  2. 點數快用完: starts each time the tag AW·點數快用完 is added; next-admin's hourly member sync adds it when a
+	//     wallet drops below 20 and removes it after a top-up, so the next low balance mails again (member-tags.ts
+	//     lowCredits). The title must stay byte-identical to that one: the bridge matches tags by title.
+	// The yes/no check needs FluentCRM Pro (fluentcampaign-pro), and so does the tag trigger.
+	$verified_tag = $crm_ids( 'tags', array( array( 'title' => '已驗證會員', 'slug' => 'aw-verified-member' ) ) );
+	$low_tag      = $crm_ids( 'tags', array( array( 'title' => 'AW·點數快用完', 'slug' => 'aw-low-points' ) ) );
+	$mock         = json_decode( wp_json_encode( \FluentCrm\App\Models\FunnelCampaign::getMock() ), true ); // its `settings` is an object; the import reads arrays
+	$email_step   = function ( int $id, array $e, array $extra = array() ) use ( $mock ): array {
+		return $extra + array( 'id' => $id, 'type' => 'action', 'action_name' => 'send_custom_email', 'title' => (string) $e['subject'], 'description' => '', 'settings' => array(
+			'send_email_to_type' => 'contact', 'send_email_custom' => '', 'is_scheduled' => 'no', 'scheduled_at' => '', 'skip_if_overdue' => 'no',
+			'mailer_settings'    => array( 'from_name' => '', 'from_email' => '', 'reply_to_name' => '', 'reply_to_email' => '', 'is_custom' => 'no' ),
+			'campaign'           => array_merge( $mock, array( 'title' => (string) $e['subject'], 'email_subject' => (string) $e['subject'], 'email_pre_header' => (string) ( $e['preheader'] ?? '' ), 'email_body' => (string) $e['body_html'] ) ),
+		) );
+	};
+	$wait_step = function ( int $id, int $days ): array {
+		return array( 'id' => $id, 'type' => 'action', 'action_name' => 'fluentcrm_wait_times', 'title' => "等 $days 天", 'description' => '', 'settings' => array( 'wait_type' => 'unit_wait', 'wait_time_amount' => (string) $days, 'wait_time_unit' => 'days', 'is_timestamp_wait' => '', 'wait_date_time' => '', 'to_day' => array(), 'to_day_time' => '' ) );
+	};
+	$import_funnel = function ( string $option, array $funnel, array $steps ) use ( $wpdb, &$bk ): void {
+		$have = (int) get_option( $option, 0 );
+		if ( $have > 0 && $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$wpdb->prefix}fc_funnels WHERE id = %d", $have ) ) ) {
+			return;
+		}
+		if ( ! current_user_can( 'manage_options' ) ) {
+			WP_CLI::error( 'Run with --user=<admin>: the email automations are imported as that user.' );
+		}
+		$req = new WP_REST_Request( 'POST', '/fluent-crm/v2/funnels/import' );
+		$req->set_param( 'funnel', $funnel );
+		$req->set_param( 'sequences', $steps );
+		$res  = rest_do_request( $req );
+		$data = $res->get_data();
+		$fid  = (int) ( is_array( $data ) ? ( is_object( $data['funnel'] ?? null ) ? $data['funnel']->id : ( $data['funnel']['id'] ?? 0 ) ) : 0 );
+		if ( $res->is_error() || $fid <= 0 ) {
+			WP_CLI::error( "Automation \"{$funnel['title']}\" import failed: " . wp_json_encode( $data ) );
+		}
+		update_option( $option, $fid, false );
+		$bk['funnels_created'][] = $fid;
+		update_option( AW_BRAND_BACKUP, $bk, false );
+		WP_CLI::log( "automation $fid \"{$funnel['title']}\" created as a draft" );
+	};
+	if ( ! class_exists( '\FluentCampaign\App\Services\Funnel\Conditions\FunnelCondition' ) ) {
+		WP_CLI::warning( 'FluentCRM Pro is not active: the two email automations are not created.' );
+	} else {
+		$emails = (array) ( $trial_spec['emails'] ?? array() );
+		if ( $emails && $trial_id > 0 ) {
+			$steps = array();
+			$id    = 0;
+			$last  = count( $emails ) - 1;
+			foreach ( $emails as $i => $e ) {
+				if ( (int) $e['wait_days'] > 0 ) {
+					$steps[] = $wait_step( ++$id, (int) $e['wait_days'] );
+				}
+				if ( $i === $last && $i > 0 ) { // the reminder: only for contacts not yet verified
+					$check   = ++$id;
+					$steps[] = array( 'id' => $check, 'type' => 'conditional', 'action_name' => 'funnel_condition', 'title' => '還沒驗證會員？', 'description' => '', 'settings' => array( 'conditions' => array( array( array( 'source' => array( 'segment', 'tags' ), 'operator' => 'not_in', 'value' => array_map( 'intval', $verified_tag ) ) ) ) ) );
+					$steps[] = $email_step( ++$id, $e, array( 'parent_id' => $check, 'condition_type' => 'yes' ) );
+				} else {
+					$steps[] = $email_step( ++$id, $e );
+				}
+			}
+			$import_funnel( 'aw_brand_trial_funnel', array(
+				'title'        => 'Aware Wave 試用申請後信件',
+				'trigger_name' => 'fluentform_submission_inserted',
+				'settings'     => array( 'form_id' => (string) $trial_id, 'primary_fields' => array( 'first_name' => '{inputs.name}', 'last_name' => '', 'email' => '{inputs.email}' ), 'other_fields' => array( array( 'field_key' => '', 'field_value' => '' ) ), 'subscription_status' => 'subscribed' ),
+				'conditions'   => array( 'update_type' => 'update', 'run_only_one' => 'yes' ),
+			), $steps );
+		}
+		$low = (array) ( $trial_spec['low_points_email'] ?? array() );
+		if ( $low ) {
+			$import_funnel( 'aw_brand_low_points_funnel', array(
+				'title'        => 'Aware Wave 點數快用完',
+				'trigger_name' => 'fluentcrm_contact_added_to_tags',
+				'settings'     => array( 'tags' => array_map( 'intval', $low_tag ), 'select_type' => 'any' ),
+				'conditions'   => array( 'run_multiple' => 'yes' ),
+			), array( $email_step( 1, $low ) ) );
+		}
+	}
+} else {
+	WP_CLI::warning( 'FluentCRM is not active: the forms save entries but add no contact.' );
 }
 
 // ---- menus: this script's own two menus; every item opens in a new tab (WordPress' own menu-item switch)

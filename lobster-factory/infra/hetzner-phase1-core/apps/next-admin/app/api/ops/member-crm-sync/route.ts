@@ -1,6 +1,6 @@
 // POST /api/ops/member-crm-sync {organizationId?} -- owner/admin staff push the member tags into aware-wave.com's FluentCRM
 // and the TEST role into its WordPress (M4; lib/entitlements/member-crm-sync.ts). No body / no organizationId = every
-// member. Staff-triggered only, no schedule. Each member gets its audit row as soon as its writes are done; the answer
+// member. Also run every hour by the host schedule (app/api/internal/crm/member-sync). Each member gets its audit row as soon as its writes are done; the answer
 // carries no email.
 import { NextResponse } from "next/server";
 import { getSupabaseWriteClient } from "@/lib/supabase-server";

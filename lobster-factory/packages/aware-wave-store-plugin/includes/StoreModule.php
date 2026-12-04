@@ -130,6 +130,7 @@ final class StoreModule {
 		( new MemberInvite( $settings, $http, new WpMembers(), new TransientSummaryCache() ) )->register();
 		( new GoogleSignup() )->register();
 		( new WelcomeGift( $settings->welcomeProductId, $shop ) )->register();
+		( new CrmMemberTag() )->register(); // FluentCRM tag 已驗證會員 on the same verification moment
 		( new CheckoutGate( $shop, $settings ) )->register();
 		$summary = new Summary( $settings, $http, new TransientSummaryCache() );
 		( new MyAccountDoors( $settings, $shop, $http, $summary ) )->register();

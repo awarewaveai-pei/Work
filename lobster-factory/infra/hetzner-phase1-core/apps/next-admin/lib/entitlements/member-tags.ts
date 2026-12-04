@@ -34,6 +34,15 @@ export interface MemberTags {
   unclassified: Array<{ product: string; reason: "other" }>;
 }
 
+/** 點數快用完 (operator 2026-12-04: 「已開帳號並試用的人 點數快用完寄信」): a customer's wallet under LOW_CREDITS that is
+ *  being used -- points left, or points spent in the last 30 days. A member who never had points (not verified yet,
+ *  subscription only) is not "running low". FluentCRM mails when the tag is added (public-pages/apply-theme.php). */
+export const LOW_CREDITS = 20;
+export const LOW_CREDITS_LABEL = "點數快用完";
+export function lowCredits(i: { role: Role; balance: number; spent30d: number }): boolean {
+  return i.role === "客戶" && i.balance < LOW_CREDITS && (i.balance > 0 || i.spent30d > 0);
+}
+
 export function memberRole(kind: MemberTagsInput["kind"], parentKind?: MemberTagsInput["parentKind"]): Role {
   if (kind === "test" || parentKind === "test") return "TEST";
   return (parentKind ?? kind) === "internal" ? "Admin" : "客戶";

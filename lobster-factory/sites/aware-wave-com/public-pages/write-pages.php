@@ -91,6 +91,13 @@ $aw_resolve = function ( $node ) use ( &$aw_resolve, &$aw_media, $aw_form_id ) {
 		}
 		return array( 'type' => 'form', 'form_id' => $aw_form_id );
 	}
+	if ( ( $node['type'] ?? '' ) === 'trial_form' ) {
+		$trial = (int) get_option( 'aw_brand_trial_form', 0 );
+		if ( $trial <= 0 ) {
+			aw_public_fail( 'Trial form missing: run apply-theme.php first.' );
+		}
+		return array( 'type' => 'form', 'form_id' => $trial );
+	}
 	if ( isset( $node['media'] ) && is_string( $node['media'] ) ) {
 		$name = $node['media'];
 		if ( ! isset( $aw_media[ $name ] ) ) {
@@ -111,7 +118,7 @@ $aw_resolve = function ( $node ) use ( &$aw_resolve, &$aw_media, $aw_form_id ) {
 };
 
 // Dark site: cards sit on the page background (palette9) or a raised band (palette8); they take the other one's border.
-$library   = new \AwareWave\WpBridge\Content\BlockLibrary( array( 'cardBg' => 'palette8', 'accTitleBg' => 'palette8', 'accContentBg' => 'palette8', 'outlineBorder' => 'palette6' ) );
+$library   = new \AwareWave\WpBridge\Content\BlockLibrary( array( 'cardBg' => 'palette8', 'accTitleBg' => 'palette8', 'accContentBg' => 'palette8', 'outlineBorder' => 'palette1' ) );
 $validator = new \AwareWave\WpBridge\Validation\KadenceValidator();
 $planned   = array();
 $seen      = array();
@@ -142,6 +149,41 @@ foreach ( $planned as $page ) {
 		aw_public_fail( $page['path'] . ': parent page missing.' );
 	}
 }
+// Credit-pack buy buttons ([add_to_cart sku="aw-credits-N"]) print nothing when no product has that SKU. The pack is
+// the one published product whose _awarewave_credit_units is N; give it the SKU when it has none, refuse otherwise.
+$aw_skus = array();
+foreach ( $planned as $page ) {
+	preg_match_all( '/sku=(?:\\\\u0022|"|&quot;)(aw-credits-(\d+))/', $page['content'], $m, PREG_SET_ORDER );
+	foreach ( $m as $hit ) {
+		$aw_skus[ $hit[1] ] = $hit[2];
+	}
+}
+$aw_sku_writes = array();
+foreach ( $aw_skus as $sku => $units ) {
+	if ( ! function_exists( 'wc_get_product_id_by_sku' ) ) {
+		aw_public_fail( 'WooCommerce required for the credit packs.' );
+	}
+	$owner = wc_get_product_id_by_sku( $sku );
+	if ( $owner ) {
+		// the SKU must still sit on a published pack of the same size, or the button would sell the wrong thing
+		if ( get_post_status( $owner ) !== 'publish' || (string) get_post_meta( $owner, '_awarewave_credit_units', true ) !== (string) $units ) {
+			aw_public_fail( "Credit pack $sku: product $owner has that SKU but is not a published $units-credit pack." );
+		}
+		continue;
+	}
+	$packs = get_posts( array( 'post_type' => 'product', 'post_status' => 'publish', 'meta_key' => '_awarewave_credit_units', 'meta_value' => $units, 'numberposts' => 2, 'fields' => 'ids' ) );
+	if ( count( $packs ) !== 1 || wc_get_product( $packs[0] )->get_sku() !== '' ) {
+		aw_public_fail( "Credit pack $sku: need exactly one published product with $units credit units and no SKU (found " . count( $packs ) . ').' );
+	}
+	$aw_sku_writes[ (int) $packs[0] ] = $sku;
+}
+foreach ( $aw_sku_writes as $pid => $sku ) {
+	$product = wc_get_product( $pid );
+	$product->set_sku( $sku );
+	$product->save();
+	WP_CLI::log( "Product $pid SKU set to $sku" );
+}
+
 usort( $planned, function ( $a, $b ) { return substr_count( $a['path'], '/' ) <=> substr_count( $b['path'], '/' ) ?: strcmp( $a['path'], $b['path'] ); } );
 if ( ! is_array( $backup ) ) {
 	$backup = array( 'created' => array(), 'updated' => array() );

@@ -23,7 +23,7 @@ function fakeDb(): SupabaseClient {
 const ledgerRow = (organization_id: string, kind: "customer" | "test", contracts: Array<{ product_key: string; status: string }> = []) =>
   ({ organization_id, name: "", slug: "", kind, balance: 0, granted_30d: 0, spent_30d: 0, frozen_since: null, reasons: [], contracts: contracts.map((c) => ({ ...c, plan_key: "p", current_period_end: null })), last_payment: null }) as unknown as BillingLedger["rows"][number];
 
-function setup(ops: Array<{ productKey: string; operatedBy: string }>) {
+function setup(ops: Array<{ productKey: string; operatedBy: string }>, cust: Partial<{ balance: number; spent_30d: number }> = {}) {
   const extras: Extras = { held: new Map(), operations: new Map([[CUST, ops]]), buyouts: new Map(), resell: new Map(), partial: false };
   const storeCalls: Array<{ body: string; headers: Record<string, string> }> = [];
   const upserts: Array<Record<string, unknown>> = [];
@@ -34,7 +34,7 @@ function setup(ops: Array<{ productKey: string; operatedBy: string }>) {
     nonce: () => "fixed-nonce",
     gate: async () => ({ allowed: true, mode: "normal" as never }),
     bridgeClients: async () => [{ id: "env:aw", name: "aw", baseUrl: "https://aware-wave.com" }],
-    ledger: async () => ({ rows: [ledgerRow(CUST, "customer", [{ product_key: "content", status: "active" }]), ledgerRow(TEST, "test")], partial: false }),
+    ledger: async () => ({ rows: [{ ...ledgerRow(CUST, "customer", [{ product_key: "content", status: "active" }]), ...cust }, ledgerRow(TEST, "test")], partial: false }),
     extras: async () => ({ extras, failed: false }),
     fetchImpl: (async (_url: string, init: RequestInit) => {
       storeCalls.push({ body: String(init.body), headers: init.headers as Record<string, string> });
@@ -92,5 +92,15 @@ describe("syncMemberCrm (M4)", () => {
     await syncMemberCrm({}, deps);
     expect(MEMBER_CONTACT_STATUS).toBe("transactional");
     expect(upserts.map((u) => u.new_contact_status)).toEqual(["transactional", "transactional"]);
+  });
+
+  it("sends AW·點數快用完 while a customer's points run low, and drops it once topped up", async () => {
+    const tags = async (cust: { balance: number; spent_30d: number }) => {
+      const { deps, upserts } = setup([], cust);
+      await syncMemberCrm({}, deps);
+      return upserts.find((u) => u.email === "u7@example.com")!.tags as string[];
+    };
+    expect(await tags({ balance: 12, spent_30d: 38 })).toContain(`${MANAGED_TAG_PREFIX}點數快用完`);
+    expect(await tags({ balance: 300, spent_30d: 38 })).not.toContain(`${MANAGED_TAG_PREFIX}點數快用完`);
   });
 });

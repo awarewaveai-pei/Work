@@ -31,6 +31,7 @@ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 5 0 * * * root /root/lobster-phase1/scripts/cron-run.sh social_rotation '/root/lobster-phase1/scripts/poke.sh social_rotation /api/internal/social/rotation SOCIAL_DISPATCH_TOKEN'
 30 19 * * * root /root/lobster-phase1/scripts/cron-run.sh social_metrics '/root/lobster-phase1/scripts/poke.sh social_metrics /api/internal/social/metrics SOCIAL_DISPATCH_TOKEN'
 0 1 * * * root /root/lobster-phase1/scripts/cron-run.sh entitlements_expire '/root/lobster-phase1/scripts/poke.sh entitlements_expire /api/internal/entitlements/expire SCHEDULE_INGEST_TOKEN'
+15 * * * * root /root/lobster-phase1/scripts/cron-run.sh crm_member_sync '/root/lobster-phase1/scripts/poke.sh crm_member_sync /api/internal/crm/member-sync SCHEDULE_INGEST_TOKEN'
 30 0 * * * root /root/lobster-phase1/scripts/cron-run.sh outreach_sender_health '/root/lobster-phase1/scripts/poke.sh outreach_sender_health /api/internal/outreach/sender-health OUTREACH_SYNC_TOKEN'
 */10 * * * * root /root/lobster-phase1/scripts/cron-run.sh outreach_gmail_sync '/root/lobster-phase1/scripts/poke.sh outreach_gmail_sync /api/internal/outreach/gmail-sync OUTREACH_SYNC_TOKEN'
 20 1 * * * root /root/lobster-phase1/scripts/cron-run.sh billing_reconcile '/root/lobster-phase1/scripts/poke.sh billing_reconcile /api/internal/billing/reconcile SCHEDULE_INGEST_TOKEN'

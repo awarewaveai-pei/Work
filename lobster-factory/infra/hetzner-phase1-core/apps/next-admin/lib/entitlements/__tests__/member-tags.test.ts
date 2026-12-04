@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { memberRole, memberTags, type MemberTagsInput } from "../member-tags";
+import { memberRole, memberTags, type MemberTagsInput, lowCredits } from "../member-tags";
 
 const base: MemberTagsInput = { kind: "customer", contracts: [], entitlements: [], operations: [], balance: 0 };
 const ent = (productKey: string, featureKey: string, o: { source?: string; sourceRef?: string | null; limits?: Record<string, unknown> } = {}) =>
@@ -97,3 +97,14 @@ describe("memberTags: ADR 021 §2 examples and the three layers", () => {
     expect(memberRole("customer", "customer")).toBe("客戶");
   });
 });
+
+describe("lowCredits (點數快用完)", () => {
+  it("is a customer under 20 points who has points or spent some lately; never a member who never had points", () => {
+    expect(lowCredits({ role: "客戶", balance: 19, spent30d: 0 })).toBe(true);
+    expect(lowCredits({ role: "客戶", balance: 0, spent30d: 50 })).toBe(true);
+    expect(lowCredits({ role: "客戶", balance: 20, spent30d: 50 })).toBe(false);
+    expect(lowCredits({ role: "客戶", balance: 0, spent30d: 0 })).toBe(false);
+    expect(lowCredits({ role: "TEST", balance: 5, spent30d: 5 })).toBe(false);
+  });
+});
+

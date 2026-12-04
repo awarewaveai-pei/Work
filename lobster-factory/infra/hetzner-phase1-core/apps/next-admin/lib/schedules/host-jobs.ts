@@ -61,6 +61,7 @@ export const HOST_JOBS: Record<string, HostJob> = {
   cs_inbound_sweep: { label: "客服漏接轉人工", description: "每 5 分鐘找出 AI 未完成回覆的客服訊息，轉交員工處理。", group: "site" },
   pod_order_inbox_sweep: { label: "印製訂單重送", description: "每 10 分鐘重送已付款、但尚未送到 Printful 的訂單。", group: "site" },
   entitlements_expire: { label: "方案到期處理", description: "每天關閉已到期的方案與試用，並為新功能補上預設權限。", group: "site" },
+  crm_member_sync: { label: "會員標籤同步", description: "每小時把 aware-wave.com 每位會員的標籤同步到 FluentCRM（客戶／訂閱／點數…）；點數低於 20 點貼「AW·點數快用完」，儲值回到 20 點以上拿掉。貼上時 FluentCRM 的「點數快用完」自動化會寄信（要先在 FluentCRM 發布）。", group: "site", fail: "連不到網站或資料庫，或有會員同步失敗時本列變紅；下一小時會重試，沒同步到的會員不會漏掉。" },
   outreach_sender_health: { label: "寄件信箱健康檢查", description: "每天檢查寄件池每個信箱：網域的 SPF、DKIM、DMARC，7 天退信率，以及暖機能否升階；並清掉 31 天前的寄送名額紀錄。", group: "site", fail: "信箱設定有缺或退信過多時，Telegram 會收到通知；本列失敗代表有信箱沒檢查到。" },
   outreach_gmail_sync: { label: "外聯回信同步", description: "每 10 分鐘查每個連上的 Gmail：草稿寄出了沒有，以及名單的回信、退訂與退信；回信分類後停掉追蹤信。", group: "site", fail: "有信箱讀不到信時本列變紅。Google 授權失效（invalid_grant）時，收件匣會多一筆「<信箱> Gmail 需要重新授權」：到 /tools/outreach/connectors 在該信箱按「🔗 重新連接」重新登入；下一輪同步成功後事件自動結案，再按寄件信箱的「補掃 N 天」補回漏掉的信。" },
   fx_fetch_cbc: { label: "會計匯率抓取", description: "每天 17:00 從中央銀行開放資料抓美元兌新台幣每日收盤價，供成本頁月報算每月會計匯率；央行約每月更新一次，當月通常要等下次更新才有資料。", group: "site", fail: "抓取失敗或資料格式改變時，營運收件匣會開一筆事件；修好後在成本頁月報按「立刻抓匯率」補抓。" },

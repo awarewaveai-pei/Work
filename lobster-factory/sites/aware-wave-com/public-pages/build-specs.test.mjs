@@ -35,6 +35,7 @@ test('all brick types exist in BlockLibrary manifest', () => {
   const names = new Set([...manifest.matchAll(/array\( 'type' => '([^']+)'/g)].map(m => m[1]));
   assert.ok(names.size > 5);
   names.add('contact_form'); // placeholder: write-pages.php turns it into the form brick
+  names.add('trial_form'); // same, for the trial application form
   const walk = node => {
     if (Array.isArray(node)) return node.forEach(walk);
     if (node && typeof node === 'object') {
