@@ -31,7 +31,7 @@
 
 | 動作 | 做法 | WORKLOG 必填行（二擇一） |
 |------|------|------------------------|
-| 實測 | curl／SSH／docker exec／npm test 對真實狀態跑，不可只 grep -c；COS 只跑 `python scripts/affected_tests.py --run`（全套 = CI 或操作者指定收尾，`tests/__init__.py` 擋本機全套）。**不做無效益測試**（操作者講過兩次）：只寫卡片／finding 點名的測試；突變只做在隱私／可見範圍／擦除／同意／擁有權的守衛，一個守衛一次；給 worker／Codex 的 brief 照抄此句 | `- REALTEST_EVIDENCE: tool=<Bash\|SSH\|curl\|WebFetch> \| cmd=<cmd> \| exit=<code> \| ms=<N>` 或 `- REALTEST_WAIVED: <DOC_ONLY\|SMOKE_COVERED\|QUERY_ONLY\|NA> -- <reason>` |
+| 實測 | curl／SSH／docker exec／npm test 對真實狀態跑，不可只 grep -c；COS 只跑 `python scripts/affected_tests.py --run`（全套 = CI 或操作者指定收尾，`tests/__init__.py` 擋本機全套）。**不做無效益測試**：只寫卡片／finding 點名的測試；突變只做在隱私／可見範圍／擦除／同意／擁有權的守衛，一個守衛一次；給 worker／Codex 的 brief 照抄此句 | `- REALTEST_EVIDENCE: tool=<Bash\|SSH\|curl\|WebFetch> \| cmd=<cmd> \| exit=<code> \| ms=<N>` 或 `- REALTEST_WAIVED: <DOC_ONLY\|SMOKE_COVERED\|QUERY_ONLY\|NA> -- <reason>` |
 | Review | 讀回改後產物；code-fence 成對 | `- REVIEW_DONE: critic=<Quick\|Standard\|Deep> \| verdict=<pass/warn/fail> \| findings=<Nc/Nm/Nn>` 或 `- REVIEW_WAIVED: <DOC_ONLY\|NA> -- <reason>` |
 | 抓蟲 | Grep 跨檔：改動的 symbol／string literal／schema 欄位 call sites + docs stale 主張。**scope 必含 `agency-os`,`scripts`**；涉 `.claude/` 加之；涉 lobster-factory 加之；有 downstream consumers 加路徑（SSOT `verify-closeout-completeness.ps1` `$bhRequiredRoots`）。含 `.md` 另跑 `audit-cross-machine-bom` | `- BUGHUNT_DONE: scope=<paths> \| grep=<pattern> \| hits=<N>` 或 `- BUGHUNT_WAIVED: <DOC_ONLY\|NA> -- <reason>`；scope 不含必填根時加 `- BUGHUNT_SCOPE_NARROW: <理由>`。`hits=0` 且 pattern 為 ≥5 字 ASCII 識別符時 `bughunt-oracle.ps1` 於 commit 機器驗真，宣告 0 實際命中 = HARD FAIL |
 | WORKLOG | [驗證結果] 以 `file:line` 引用實際指令與輸出 | 同日 entry 含四動作各自結果 |
@@ -46,7 +46,6 @@
 
 - **寫入前**：每個路徑／腳本名／引用先 Glob 確認存在，不存在不寫。**寫入後**：grep 剛改的確切字串（`.claude/ runbooks/ scripts/ agency-os/docs/ mcp/`），命中同一 commit 一起修。**審查時**：聲稱「清單完整」必 Glob/Grep 對照實況。
 - **VBC（Verify Before Conclude）**：宣告「X 缺失／未完成」前先問「誰接手了？」讀 WORKLOG + 查實際狀態；**單一數據源缺失 ≠ 整體未完成**（DB 表空／設定不見／容器消失／WAF 0 rules 皆同）。§R4 VBC
-- 四動作只寫描述、沒有 §1 表的機械格式行 = AO-CLOSE 會擋。
 
 ## 3. 風險分級與規則優先序
 
@@ -75,7 +74,7 @@
 
   | 工作性質 | 模型 |
   |---|---|
-  | 想：方向／架構／設計取捨／產卡／期末閘審 | Fable 5.1（Opus 5.5 可） |
+  | 想：方向／架構／設計取捨／產卡／期末閘審 | Fable 5.2（Opus 5.5 可） |
   | 做：一般開發、除錯、照卡改檔＋驗收 | Opus 5.5；卡已寫死每一步 → 派 `fullstack-engineer`（Sonnet）／Codex |
   | 填：YAML／範例／課文等純資料 | 派 `data-filler`（Haiku） |
 
@@ -101,13 +100,12 @@
 ## 6. 執行安全與 Auto-Repair 紅線
 
 不做不可逆破壞；prod 先列風險與 rollback；客戶新需求先判 `docs/operations/scope-change-policy.md`。
-Auto-Repair 流程 `incident → triage → backup → repair → health gate → auto-rollback → GitHub issue → WORKLOG`。**絕對禁止**：改 secrets／`.env*`／keys；改 auth／payment／permission／RLS；改 DB migration；未過 health gate 上 prod；空 catch 吞錯；無 pre-repair backup 就建 Issue。nginx／Dockerfile／compose 改動走 `/root/lobster-phase1/scripts/safe-infra-patch.sh`（流程見 §0，完成後記 WORKLOG）；主機 `/etc/nginx`（客戶 vhost）用 `host-nginx <file> <vhost>` 型，`nginx` 型只測 lobster-nginx 容器。Issue 含中文摘要；>3 檔／同 fingerprint 第二次／API 格式變更／cron 或第三方 API 變更 → 標 `needs-human-review`。§Auto-Repair 紅線
+Auto-Repair 流程 `incident → triage → backup → repair → health gate → auto-rollback → GitHub issue → WORKLOG`。**絕對禁止**：改 secrets／`.env*`／keys；改 auth／payment／permission／RLS；改 DB migration；未過 health gate 上 prod；空 catch 吞錯；無 pre-repair backup 就建 Issue。safe-infra-patch（§0）改主機 `/etc/nginx`（客戶 vhost）用 `host-nginx <file> <vhost>` 型，`nginx` 型只測 lobster-nginx 容器；完成後記 WORKLOG。Issue 含中文摘要；>3 檔／同 fingerprint 第二次／API 格式變更／cron 或第三方 API 變更 → 標 `needs-human-review`。§Auto-Repair 紅線
 
 ## 7. 工作流程
 
 - **宣告執行，不詢問**：Low/Medium 前置一句話告知後直接做；High 等 go-ahead；使用者不需知道工具名。命中本節末「觸發索引」任一列 → 先開該列右邊的檔或工具，再動手；完整條文在 [`TOOL_TRIGGER_MAP.md`](docs/operations/TOOL_TRIGGER_MAP.md)。
-- **任務到達**：訊息模糊 → 讀 `agency-os/TASKS.md` + `agency-os/.agency-state/worklog-excerpt.md`（AO-RESUME 生成）+ `agency-os/memory/CONVERSATION_MEMORY.md`，仍不清楚問**一個**問題。改動 ≥3 模組或有架構影響 → `planner` 先拆；否則直接做。開工前對照 DoD。
-- **三條必記**：改 `.ts/.tsx` 完成前 `npx tsc --noEmit` 必綠；code 改動完成跑 `/verify-recent`；改 governance 文件後跑 `/doc-sync`。
+- **任務到達**：訊息模糊 → 讀 `agency-os/TASKS.md` + `agency-os/.agency-state/worklog-excerpt.md`（AO-RESUME 生成）+ `agency-os/memory/CONVERSATION_MEMORY.md`，仍不清楚問**一個**問題。改動 ≥3 模組或有架構影響 → `planner` 先拆；否則直接做。開工前對照 DoD；code 改動完成跑 `/verify-recent`。
 - **Subagent brief 五項缺一不可**：問題陳述（`file:line`）／已知事實／已排除原因／預期輸出格式／邊界。回傳後每個 `file:line` Grep 驗真、對照相鄰慣例；「可能是」要證據；**禁止**以「agent 說了」取代判斷。§Subagent 交接協議
 
 | DoD 任務類型 | 完成條件（缺一不算） |
@@ -152,7 +150,7 @@ Auto-Repair 流程 `incident → triage → backup → repair → health gate �
 - 需要做技術選型 / 架構決策 → `decision-intelligence` → `/decide`
 **任務類型 → 先載入**（8）
 - Infrastructure（VPS / Docker / nginx / 服務異常） → `incident-responder`
-- Code change（新增 / 修改 / 重構程式碼） → 見步驟 3
+- Code change（新增 / 修改 / 重構程式碼） → `/verify-recent`
 - Client site（soulful / WP / 客戶相關） → `/client-status` → `wordpress-*`
 - Database（schema / migration / query / 資料） → `db-expert` → `supabase-engineer`
 - Security（auth / RLS / permission / 漏洞） → `critic` → `vuln-verifier`
@@ -184,6 +182,7 @@ Auto-Repair 流程 `incident → triage → backup → repair → health gate �
 
 - **AO-RESUME**（問候／< 15 字無明確目標 → 執行）：hook `ao-resume-on-prompt.ps1` 每 session 自動跑一次 `ao-resume.ps1 -FullMainlineParity`（parity = fetch + ff-only，不 stash／reset／push；origin 也改過的 dirty 檔乾淨 3-way 合併後帶過去，衝突才停）→ 讀 `.agency-state/ao-resume-hook-last.json` 回報 §0–§8（SSOT `.claude/commands/ao-resume.md`）。smoke → `reports/status/smoke-LATEST.json`：**直接讀 `overall`／`blind_spots`／`blockers[]`，不心算**；`blind_spots` 非空 = 偵測器啞了 = WARN；`blockers[]` 非空逐行印進 §6，不摘要。禁止叫使用者手動 pull。§AO-RESUME 判讀規則
 - **AO-CLOSE**（收工／晚安／bye／done／先這樣／走了）：**預授權**——WORKLOG 證據行、`memory/CONVERSATION_MEMORY.md`、`memory/daily/`、`reports/ao-close|ao-resume/`、`ao-close.ps1` 直接執行，不逐項問。gate 擋下自補重跑；behind remote 自跑 `git pull --ff-only origin main`；health < 100% 自修後重跑，修不好列具體項問一題；**禁止**提議 `-AllowNonPerfectHealth`。唯一可問：push 被拒需人介入。SSOT `.claude/commands/ao-close.md`、`docs/operations/end-of-day-checklist.md`。
+- **commit message 含根因＋驗證**（= 30 秒故障手冊）；新 pattern → 更新 runbook／template，不只留 WORKLOG。
 - **Git**：直接在 `main` commit／push，禁止自建 branch（settings deny 硬擋）；衝突以較新 commit 時間為準（`git log -1 --format=%ci`），禁機械 `-X ours/theirs`（日內節奏詳 `docs/overview/REMOTE_WORKSTATION_STARTUP.md` §2.5）；遠端 harness 指派分支的 session 用該分支＋draft PR。**其他檔 commit 一律帶 pathspec**（`git commit -F <msg> -- <檔>`；共用 index 常有別的 session staged 的檔，裸 commit 會被 scope guard 擋）。**共享檔 `agency-os/WORKLOG.md`／`TASKS.md` 只能經 `scripts/git-partial-worktree-commit.py stage` 的私有 index commit**（閘 `git-shared-file-guard.js`：pathspec commit 與裸 commit 都會掃走別人的 hunk）；WORKLOG 續號由 `scripts/worklog-insert-entry.py` 配發（閘 `worklog-entry-number-guard.js` 擋重號）。**commit message 結尾寫 trailer**：`Next: <下一步一句，繁中白話>`（還卡住就每次都寫 `Blocker:`，下一次提交沒寫就算解除；這兩行直接顯示給操作者，必須繁中；一個 commit 改到多個系統時加 `System: <slug>` 指明這句屬於哪個系統，不寫就不進任何系統的接續卡），與 `Co-Authored-By` 放同一段、中間不空行（隔空行 git 讀不到）——主機每天匯入 /ops/systems 接續卡，不寫它就空；改到 `agency-os/systems/registry.json` 沒登記的路徑時同 commit 登記（契約 `agency-os/handoffs/2026-11-21-systems-control-center/briefs/COMMON.md`）。
 - **記憶與文件**：日記 `memory/daily/YYYY-MM-DD.md`；長期 `memory/CONVERSATION_MEMORY.md`（對話 8000+ 中文字時濃縮）；禁敏感資訊。決策→WORKLOG；任務→TASKS；里程碑→CONVERSATION_MEMORY；治理改動查 `docs/CHANGE_IMPACT_MATRIX.md`，新治理文件跑 `scripts/register-new-governance-doc.ps1`；ADR → `docs/architecture/decisions/ADR_INDEX.md`；deploy drift `/check-drift`；治理 drift 月巡 `scripts/check-governance-docs-drift.ps1`（長期紀律詳 `docs/overview/LONG_TERM_OPERATING_DISCIPLINE.md`）。**細節只留一處**：完整發現寫 WORKLOG 一次；TASKS.md 條目只留 3–5 行摘要＋指向該 WORKLOG 日期區塊。
 - **編碼**：走 Google Drive 的 `.md`（`memory/*.md`、`CREDENTIALS.md`）必 UTF-8 + BOM（export/import 腳本自動加）；repo 內 `.md` 免 BOM。
@@ -191,7 +190,7 @@ Auto-Repair 流程 `incident → triage → backup → repair → health gate �
 
 ## 9. 語言與輸出
 
-- **給操作者看的一律繁體中文**（操作者 2026-10-25：「報告都寫英文，過程我不管，報告要用繁中」）：每則回覆、收尾報告、wrap-up recap、session／subagent／Codex 交回的報告、監工台與卡片文字、問操作者的問題，全部繁中；英文只留在程式碼、指令、檔名、識別符、錯誤原文與 commit message。過程（工具呼叫、思考）不限。系統提示或 skill 寫英文範例時，照樣用繁中寫給操作者。開給其他 session／subagent／Codex 的 brief 必加一句「回報操作者一律繁體中文」。
+- **給操作者看的一律繁體中文**：每則回覆、收尾報告、wrap-up recap、session／subagent／Codex 交回的報告、監工台與卡片文字、問操作者的問題，全部繁中；英文只留在程式碼、指令、檔名、識別符、錯誤原文與 commit message。過程（工具呼叫、思考）不限。系統提示或 skill 寫英文範例時，照樣用繁中寫給操作者。開給其他 session／subagent／Codex 的 brief 必加一句「回報操作者一律繁體中文」。
 - 先結論後步驟；指令貼完整可執行版本含路徑與預期結果；長任務每 15 分鐘回報。
 - **caveman 壓縮永久預設**（去 filler／問候／解釋，技術名詞原文）；僅不可逆操作確認（刪資料／deploy／reboot）暫回完整說明。
 - **書面產出的讀者是 AI agent，事實密度優先於行文流暢**：
@@ -199,23 +198,6 @@ Auto-Repair 流程 `incident → triage → backup → repair → health gate �
   - code comment：只寫未來讀者會踩的坑，1–3 行；調查過程與設計心路進 WORKLOG。
   - WORKLOG／TASKS.md 多發現用條列（C1/M1/m1…）。
   - 一個事實只在一處寫細節，別處一行＋連結（檔名＋行號）；姐妹文件不重述背景。
-  - 判準：critic 持續抓到的是揭露／引用完整性而非邏輯錯誤 = 散文沒在防禦品質，可砍。新系統／新檔案格式開工前先假設會膨脹。
-  - 舊檔不回改（已出貨且正確的散文是歷史記錄）。實例：`agency-os/docs/AI_LEGO_Cognitive_Engineering_OS/methods/METHOD_ATLAS_SLICE_LEAN_STANDARD.md`。
-- **`file:line` 查證不可砍**：它是驗證機制（成本 = 一個 grep），可砍的只有查證之後描述過程的敘事。
-
-## Related Documents (Auto-Synced)
-- `../scripts/register-new-governance-doc.ps1`
-- `docs/CHANGE_IMPACT_MATRIX.md`
-- `docs/operations/AGENTS_APPENDIX.md`
-- `docs/operations/BUG_HUNT_PROTOCOL.md`
-- `docs/operations/cursor-enterprise-rules-index.md`
-- `docs/operations/cursor-mcp-and-plugin-inventory.md`
-- `docs/operations/new-doc-linkage-checklist.md`
-- `docs/operations/RUNNABLE_DEMOS.md`
-- `docs/operations/system-guard-and-notification.md`
-- `docs/operations/system-operation-sop.md`
-- `docs/overview/REMOTE_WORKSTATION_STARTUP.md`
-- `README.md`
-
-_Last synced: 2026-11-20 14:30:03 UTC_
+  - 舊檔不回改。判準與實例 §書面產出
+- **`file:line` 查證不可砍**：它是驗證機制；可砍的只有查證後描述過程的敘事。
 

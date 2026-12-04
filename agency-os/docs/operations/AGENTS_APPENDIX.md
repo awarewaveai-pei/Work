@@ -271,7 +271,28 @@ Repo 內 .md（WORKLOG / TASKS / runbooks）走 git，免 BOM。
 - §5 本機服務／Docker 探索：2026-09-06 案例一次調查連開 3 個 compose project，每次起停 10-20 秒。
 - §8 細節只留一處：2026-09-06 稽核，單一 TASKS.md 條目膨脹到 2000+ 字且與 WORKLOG 重複。
 - §9 書面產出壓縮：2026-09-06 實測，同一改動散文佔新增行數 62-65%，改一次要同步 4-5 個檔案是重工主因。
-- §9 `file:line` 查證不可砍：2026-09-07 session 實例，差點引用不存在的檔案、critic 抓到「宣稱超出證據」，皆靠查證擋下。
+- §1 不做無效益測試：操作者講過兩次。
+- §9 一律繁中：操作者 2026-10-25「報告都寫英文，過程我不管，報告要用繁中」。
+- §9 `file:line` 查證不可砍（成本 = 一個 grep）：2026-09-07 session 實例，差點引用不存在的檔案、critic 抓到「宣稱超出證據」，皆靠查證擋下。
+
+## 書面產出
+
+AGENTS.md §9 的判準：critic 持續抓到的是揭露／引用完整性而非邏輯錯誤 = 散文沒在防禦品質，可砍。新系統／新檔案格式開工前先假設會膨脹。舊檔不回改：已出貨且正確的散文是歷史記錄。實例 `agency-os/docs/AI_LEGO_Cognitive_Engineering_OS/methods/METHOD_ATLAS_SLICE_LEAN_STANDARD.md`。
+
+## 多機與換機
+
+2026-12-04 由 CLAUDE.md 每輪注入移來（單機，機制休眠勿刪）。
+
+| 項目 | SSOT | 同步 |
+|------|------|------|
+| commands／agents／skills／scripts／docs／runbooks | `repo/.claude/` + `agency-os/` + `scripts/` | `git pull`（`.claude` junction → `~/.claude/`） |
+| hooks／settings.json／mcp.json（user-level） | `mcp/claude-userlevel/` | `git pull` + `scripts/sync-claude-userlevel.ps1 -Mode merge` |
+| memory `~/.claude/projects/*/memory/` | 無 | 手動複製，不進 git |
+
+- `.claude` junction 只存在 main checkout（`.git` 為目錄）；linked worktree（`.git` 為檔案）裡 hooks／`ensure-claude-junction.ps1`／`sync-claude-userlevel.ps1` 一律 no-op。
+- 新機一鍵 `scripts/bootstrap-mcp-machine.ps1`；Secrets vault 各機獨立 `scripts/secrets-vault.ps1 -Action import-mcp`。
+- 本地 WP 棧：`scripts/bootstrap-local-wordpress-windows.ps1 -EnsurePhpIni`（`agency-os/docs/overview/REMOTE_WORKSTATION_STARTUP.md §1.5.1`）。
+- 雙 IDE 架構：`agency-os/docs/operations/dual-ide-coexistence-strategy.md`（Cursor 已退場，同一組腳本不重建第二套規則）。
 
 ## 已退場機制（勿重建）
 
@@ -282,7 +303,7 @@ Repo 內 .md（WORKLOG / TASKS / runbooks）走 git，免 BOM。
 > 它們描述的是當時為真的事。
 
 - Workflow tool：見 §Agent 扇出治理 路徑 B。
-- 多機同步：單機運作中，機制休眠保留（`CLAUDE.md` R1）。
+- 多機同步：單機運作中，機制休眠保留（§多機與換機）。
 - `suggest-compact.js` tool-call 計數版（每 50 次 WARN）：2026-10-15 由 transcript 量測版取代，見 §Session 衛生 1。
 
 ## 歷史版本

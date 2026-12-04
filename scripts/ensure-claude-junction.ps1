@@ -4,7 +4,7 @@
   Ensure d:\Work\.claude (monorepo .claude) is a junction (mount point) to ~/.claude.
 
 .DESCRIPTION
-  CLAUDE.md R1 mandates that repo-root `.claude/` is a junction to the user-level
+  AGENTS_APPENDIX (multi-machine section) mandates that repo-root `.claude/` is a junction to the user-level
   `~/.claude/`, so that:
     - Git tracks `.claude/{commands,agents,skills,plans,hooks}` content
     - User-level Claude Code edits land in the same inode as the git-tracked tree

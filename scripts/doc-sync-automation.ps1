@@ -53,6 +53,10 @@ function Upsert-RelatedBlock {
     if ($normRel -ieq 'README.md') {
         return $false
     }
+    # AGENTS.md is injected into every prompt; its related list lives in CHANGE_IMPACT_MATRIX.
+    if ($normRel -ieq 'AGENTS.md') {
+        return $false
+    }
     # tenants/README.md: curated tenant hub; do not flatten Related.
     if ($normRel -ieq 'tenants/README.md') {
         return $false

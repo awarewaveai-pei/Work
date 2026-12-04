@@ -1,4 +1,25 @@
 # Worklog
+## 2026-12-04（續41）C4 第一段：每輪注入的指令檔瘦身（CLAUDE.md 62→32、AGENTS.md 221→202）
+
+**[任務]** 監工台「系統自我維護」卡 C4 第一段；清單 `progress-slim.md`（repair-live 盤點），操作者在監工 session 說「你決定」授權。
+
+**[根因]** CLAUDE.md 與 AGENTS.md 重述同一規則（Git、runbook、WORKLOG 證據），休眠的多機機制與理由句每輪注入；AGENTS.md 尾端 15 行 doc-sync 指標每輪注入。
+
+**[已修改]**
+- CLAUDE.md：刪 §Git 分支、§緊急 Runbooks、R2 第 2 條（皆 AGENTS 已有）；R1＋§換機 → APPENDIX 新 §多機與換機，CLAUDE 留一行＋禁止條；R2 第 1、3 條 → AGENTS §8 新一行。
+- AGENTS.md：刪 :49（= :30 機械強制）、:110 三條必記（tsc = :30、doc-sync = 觸發索引，`/verify-recent` 併入 :109）；§6 safe-infra 句只留 host-nginx；理由句（:34、:194、:202-204）→ APPENDIX §規則事故依據／新 §書面產出；Fable 5.1→5.2；Related 區塊刪。
+- `scripts/doc-sync-automation.ps1`：AGENTS.md 不再寫 Related 區塊（同 README.md 例外）。
+- TOOL_TRIGGER_MAP：「見步驟 3」（已不存在）→ §1 四動作；「EU VPS」→ ks-aw-01；重產觸發索引。
+- 指向舊段名的註解：`ao-resume-on-prompt.ps1`、`ao-close.ps1`、`commit-checkpoint.ps1`、`ensure-claude-junction.ps1`；`ao-resume.md` Fable 5.2。
+- 未做（交第二段）：觸發索引選列規則（D9，設計決策）、MEMORY.md 合併、依 C2 命中移條文。三檔合計約 380 行，上限 250 仍紅。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=powershell.exe -File scripts/doc-sync-automation.ps1 -WorkspaceRoot <wt>/agency-os -ChangedFiles AGENTS.md -SkipReport（AGENTS.md 列為 impacted，仍 0 個 Related 區塊；其他檔未動）| exit=0 | ms=4000
+- `node scripts/verify-governance-pointers.mjs` PASSED（188 pointers）；`node --test tests/hooks/governance-pointers.test.mjs` 24/24；5 個 .ps1 Parser 0 error。
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n
+- BUGHUNT_DONE: scope=agency-os,scripts,mcp,.claude | grep=CLAUDE.md R1|CLAUDE.md R2|見步驟 3|Fable 5.1 | hits=5
+- ORACLE_WAIVED: .ps1 只有註解與一個 if 排除（實跑驗過）；其餘是規則搬家，逐句去向寫在 commit message
+- 避免再發生：C3 的 file-caps 紅燈會持續顯示超出上限，直到第二段完成。
 ## 2026-12-04（續40）aware-wave.com 開放註冊＋右上改用 Kadence Pro 帳號元件（登入／註冊 ↔ 我的帳號）
 
 - **授權**：操作者看首頁「沒有登入和註冊」→「打開註冊」；中途指示「應該要用 WP 的登入/註冊按鈕設定，你不要自己發明」→ 放棄外掛改字方案，改用佈景原生設定。

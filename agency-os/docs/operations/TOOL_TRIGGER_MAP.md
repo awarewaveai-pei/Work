@@ -89,7 +89,7 @@ MCP 分工完整表：`docs/operations/cursor-mcp-and-plugin-inventory.md`
 | 任務類型 | 判斷條件 | 預載 |
 |---------|---------|------|
 | Infrastructure | VPS / Docker / nginx / 服務異常 | `incident-responder` triage → runbook |
-| Code change | 新增 / 修改 / 重構程式碼 | 見步驟 3 |
+| Code change | 新增 / 修改 / 重構程式碼 | AGENTS.md §1 四動作 → `/verify-recent` |
 | Client site | soulful / WP / 客戶相關 | `/client-status` 先確認 → `wordpress-*` agent |
 | Database | schema / migration / query / 資料 | `db-expert` 先審 → `supabase-engineer`（如涉 Supabase）|
 | Security | auth / RLS / permission / 漏洞 | `critic` → `vuln-verifier` |

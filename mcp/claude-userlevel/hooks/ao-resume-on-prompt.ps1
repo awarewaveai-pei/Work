@@ -230,7 +230,7 @@ try {
     }
 
     # ── STEP 0: self-heal .claude junction BEFORE any git operation ────────────
-    # CLAUDE.md R1 mandates that repo-root `.claude/` is a junction to ~/.claude/.
+    # AGENTS_APPENDIX (multi-machine section) mandates that repo-root `.claude/` is a junction to ~/.claude/.
     # If junction is silently broken (became a real folder), the next auto-checkpoint
     # below will commit "deletions" of 49+ tracked files (observed 2026-05-28).
     # ensure-claude-junction.ps1 is idempotent — no-op when junction OK.
@@ -291,7 +291,7 @@ try {
     # follows, so behaviour is unchanged except that nothing is committed.
     #
     # It produced 2,568 commits (56.4% of this repo's history) with messages that carry
-    # neither root cause nor verification (violating CLAUDE.md R2), and six documented
+    # neither root cause nor verification (violating AGENTS.md §8 commit message rule), and six documented
     # harm classes, none of which any tuning could remove because they all stem from the
     # same thing - it authored commits nobody asked for:
     #   - committed 49 tracked files as deletions (2026-05-28, bad commit 0d63eb9)

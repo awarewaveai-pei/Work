@@ -4,7 +4,7 @@
 # fallback is gone, and every automated caller has been removed. It exists now for one job:
 # committing a NAMED set of paths on behalf of a command that knows exactly what it changed
 # (today: .claude/commands/tomo.md). For ordinary work use `git commit -m "<message>"` --
-# it is the same thing, and CLAUDE.md R2 wants the message to carry root cause + verification.
+# it is the same thing, and AGENTS.md §8 wants the message to carry root cause + verification.
 #
 # Why the change: as an automated whole-tree committer this script produced 2,568 commits
 # (56.4% of repo history) and six documented harm classes -- 49 tracked files committed as
