@@ -43,7 +43,8 @@ function runSpent(run, jobs, rate, models = []) {
 }
 const submission = (r, step) => ({ runId: r.runId, runAttempt: r.attempt, idempotencyKey: r.runId + ":" + step + ":" + r.attempt });
 
-// deps = { dataDir, getState, commit(fn) -> bool, jobs() -> [], submit(input, identity) -> job, lastFrame(url, parentAssetId)
+// deps = { dataDir, getState, commit(fn) -> bool, jobs() -> [], refresh(job) -> job (asks the vendor once, api.cjs refresh),
+// submit(input, identity) -> job, lastFrame(url, parentAssetId)
 // -> asset, templates, models(ratio), twdRate, styleRow(p), styleText(p), sceneModel(p, shot), log }
 function createAutoRun(deps) {
   const ownersFile = path.join(deps.dataDir, "auto-run-owners.json");
@@ -149,12 +150,18 @@ function createAutoRun(deps) {
       let rounds = 0;
       do {
         again = false;
-        const jobs = deps.jobs(),
-          moving = new Set(running(deps.getState()).map(({ p, e }) => p.id + "|" + e.id));
+        const moving = new Set(running(deps.getState()).map(({ p, e }) => p.id + "|" + e.id));
         if (!moving.size) break;
+        const linked = (j) => moving.has(j?.input?.link?.projectId + "|" + j?.input?.link?.episodeId);
+        // Card G1b: a vendor clip (providerId = the vendor's id, api.cjs start) moves only when someone asks the vendor; the
+        // page did that by polling, so with it closed a clip never finished. Asked here first, so its result or failure
+        // (status, error, errorCode) is on the job before this round settles it and picks the next step from it.
+        await Promise.all(deps.jobs().filter((j) => linked(j) && j.providerId && ["queued", "running"].includes(j.status))
+          .map((j) => Promise.resolve(deps.refresh(j)).catch((err) => deps.log?.("[vw] auto-run refresh:", j.id, err?.message))));
+        const jobs = deps.jobs();
         // A finished job linked to a moving episode lands on its shot (also with the page closed); idempotent per job. Only
         // those: an episode with no run is the open page's to settle (state writes stay rare, so a page's save is not refused).
-        deps.commit((state) => jobs.filter((j) => moving.has(j?.input?.link?.projectId + "|" + j?.input?.link?.episodeId)).reduce((changed, j) => Spine.settle(state.projects, j) || changed, false));
+        deps.commit((state) => jobs.filter(linked).reduce((changed, j) => Spine.settle(state.projects, j) || changed, false));
         for (const { p, e } of running(deps.getState())) {
           const run = e.autoRun, identity = owners[run.runId];
           if (!identity) continue; // started before this loop existed and never saved since: the page moves it (as before)

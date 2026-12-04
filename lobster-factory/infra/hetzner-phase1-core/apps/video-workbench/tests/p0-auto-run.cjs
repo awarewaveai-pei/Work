@@ -27,19 +27,32 @@ function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
       episodes: [{ id: "e1", name: "EP1", shots, steps: [], outputs: [] }] },
   ] };
   Spine.setAutoRun(state.projects, { projectId: "p1", episodeId: "e1", autoRun: { runId: "run-1", until: "video", budgetTwd, fill: "ai", ratios: ["16:9"], motion, prices: { perPictureTwd: 2, perRatioTwd: 10, byShotTwd: {} } } });
-  const jobs = [], sent = [];
+  const jobs = [], sent = [], vendor = new Map(), polls = [];
   let writes = 0;
   const api = createAutoRun({
     dataDir,
     getState: () => state,
     commit(fn) { if (!fn(state)) return false; state = { ...state, revision: state.revision + 1 }; writes++; return true; },
     jobs: () => jobs,
+    // card G1b: the vendor stub answers like api.cjs refreshOnce writes a job (no answer yet = still running)
+    async refresh(job) {
+      polls.push(job.id);
+      const a = vendor.get(job.providerId);
+      if (a === "throw") throw Error("vendor down");
+      if (!a) { job.status = "running"; return job; }
+      job.status = a.status;
+      if (a.error) job.error = a.error;
+      if (a.code) job.errorCode = a.code;
+      if (a.status === "succeeded") job.result = { url: "/generated/" + job.id + ".mp4", kind: "video", origin: { costUsd: 0.45 } };
+      return job;
+    },
     async submit(input, identity) {
       assert.equal(identity.userId, "u1", "every job is sent as the run's owner");
       const dup = jobs.find((j) => j.idempotencyKey === input.idempotencyKey);
       if (dup) return dup;
       const { idempotencyKey, retryOf, ...rest } = input;
       const job = { id: "j" + (jobs.length + 1), type: rest.type, input: rest, status: "queued", createdAt: new Date(Date.now() + jobs.length).toISOString(), idempotencyKey };
+      if (rest.type === "video" && !rest.operation) job.providerId = "pv-" + job.id; // a vendor clip, polled like api.cjs refreshOnce
       jobs.push(job);
       sent.push(rest);
       return job;
@@ -54,12 +67,12 @@ function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
   });
   if (owner) api.recordOwners(state, { userId: "u1", billingOrgId: "00000000-0000-0000-0000-000000000001" });
   const finish = (pred, kind) => {
-    for (const j of jobs.filter((x) => x.status === "queued" && pred(x))) {
+    for (const j of jobs.filter((x) => ["queued", "running"].includes(x.status) && pred(x))) {
       j.status = "succeeded";
       j.result = { url: "/generated/" + j.id + (j.type === "video" ? ".mp4" : ".png"), kind: kind || j.type, origin: { costUsd: j.type === "video" ? 0.45 : 0.04 } };
     }
   };
-  return { api, jobs, sent, finish, get state() { return state; }, get writes() { return writes; }, ep: () => state.projects[0].episodes[0] };
+  return { api, jobs, sent, finish, vendor, polls, get state() { return state; }, get writes() { return writes; }, ep: () => state.projects[0].episodes[0] };
 }
 
 (async () => {
@@ -150,6 +163,51 @@ function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
     assert.equal(w.ep().autoRun.status, "stopped");
     assert.equal(w.ep().autoRun.stop.step, "motion");
     assert.equal(w.ep().autoRun.stop.jobId, k.id);
+  }
+  // G1b: page closed, nobody polls -- the server asks the vendor itself; a clip the vendor finished lands and the run goes on.
+  {
+    const w = world();
+    await w.api.tick();
+    w.finish((j) => j.type === "image");
+    await w.api.tick();
+    const clip = (shotId) => w.jobs.find((j) => j.providerId && j.input.link.shotId === shotId);
+    await w.api.tick();
+    assert.equal(clip("s1").status, "running", "no vendor answer yet: still running, asked again next round");
+    assert.ok(w.polls.includes(clip("s1").id) && w.polls.includes(clip("s3").id), "every unfinished vendor clip of the run is asked");
+    w.vendor.set(clip("s1").providerId, { status: "succeeded" });
+    w.vendor.set(clip("s3").providerId, "throw"); // one vendor answer failing does not stop the round
+    await w.api.tick();
+    assert.equal(clip("s1").status, "succeeded");
+    assert.equal(w.ep().shots[0].video, "/generated/" + clip("s1").id + ".mp4", "the finished clip landed on its shot with no page");
+    assert.equal(w.ep().shots[1].image, "/generated/frame-of-" + clip("s1").id + ".mp4.png", "and the next step ran from it");
+    assert.equal(w.ep().autoRun.status, "running");
+    // only this run's episodes: a job linked to an episode with no running run is the open page's to poll
+    const other = { id: "jx", type: "video", providerId: "pv-x", status: "running", input: { link: { projectId: "p9", episodeId: "e9" } } };
+    w.jobs.push(other);
+    await w.api.tick();
+    assert.ok(!w.polls.includes("jx"));
+  }
+  // G1b + H2: a clip the vendor refused while nobody watched -- its failure (error + errorCode) is read by the server's own
+  // poll and acted on in that same round, before the job is a terminal record any history cleanup could drop.
+  {
+    const w = world();
+    await w.api.tick();
+    w.finish((j) => j.type === "image");
+    await w.api.tick();
+    const s3 = w.jobs.find((j) => j.providerId && j.input.link.shotId === "s3");
+    w.vendor.set(s3.providerId, { status: "failed", error: "這張圖被供應商判為敏感內容（E005）", code: "sensitive" });
+    const sentBefore = w.sent.length;
+    await w.api.tick();
+    assert.equal(s3.status, "failed");
+    assert.equal(s3.errorCode, "sensitive", "the failure was read from the vendor");
+    const resend = w.sent.slice(sentBefore).filter((j) => j.type === "video" && j.link.shotId === "s3");
+    assert.equal(resend.length, 1, "the same round sent the one resend (H2) from it");
+    assert.equal(resend[0].resend.from, "seedance-2-0-mini");
+    // history cleanup drops the failed record afterwards: the decision is already made and is not repeated
+    w.jobs.splice(w.jobs.indexOf(s3), 1);
+    await w.api.tick();
+    assert.equal(w.sent.filter((j) => j.type === "video" && j.link.shotId === "s3").length, 2, "no second resend after cleanup");
+    assert.equal(w.ep().autoRun.status, "running");
   }
   // Budget: a motion step that would pass the limit stops before sending.
   {

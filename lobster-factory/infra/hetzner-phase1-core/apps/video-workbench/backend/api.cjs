@@ -310,15 +310,20 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   // ...nor a paid job whose completed vendor run is not yet in usage (Codex 94927dcb F2: pruned = never charged).
   const owesUsage = (j) => !!j.paid && !j.usageReported && (j.status === "succeeded" || (["failed", "cancelled"].includes(j.status) && !!j.finishing));
   const pending = (j) => ["queued", "running"].includes(j.status) || !!(j.ledgerError || j.releaseTextError || j.coverRegisterError) || (!!main && unsettled(j)) || owesUsage(j);
+  // ...nor a job of an episode a one-click run is moving (card G1b): its tick settles that episode from these records (a
+  // failure it has not read yet, the spend it adds up); pruned first = the run never lands it. Read at save time only.
+  const moving = () => new Set((state?.projects || []).flatMap((p) => (p.episodes || []).filter((e) => e?.autoRun?.status === "running").map((e) => p.id + "|" + e.id)));
   // Per-job inputs that are not results (破框's lock mask): job-inputs/<job id>/, never served, never library assets. They
   // live exactly as long as their job's record: a retry reruns from the record and copies them; the history limit here is
   // the one place a record goes, and every save drops the folders of records it no longer keeps (bounded by the limit).
   const jobInputs = path.join(dataDir, "job-inputs");
   const persist = () => {
     const limit = Math.max(100, Number(vwEnv(env, "JOB_HISTORY_LIMIT")) || 2000),
-      terminal = jobs.filter((j) => !pending(j));
+      live = moving(),
+      held = (j) => pending(j) || live.has(j.input?.link?.projectId + "|" + j.input?.link?.episodeId),
+      terminal = jobs.filter((j) => !held(j));
     const keep = new Set(terminal.slice(-limit).map((j) => j.id)),
-      kept = jobs.filter((j) => keep.has(j.id) || pending(j));
+      kept = jobs.filter((j) => keep.has(j.id) || held(j));
     writeJson(ledgerFile, kept);
     const ids = new Set(kept.map((j) => j.id));
     for (const id of fs.existsSync(jobInputs) ? fs.readdirSync(jobInputs) : [])
@@ -1642,6 +1647,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       return true;
     },
     jobs: () => jobs,
+    refresh, // card G1b: the same per-job deduped vendor poll GET /generations/<id> runs
     // A job submitted with no HTTP request: the same start() a page's POST /generations runs, as the run's owner.
     async submit(input, identity) {
       const { idempotencyKey, retryOf, ...sent } = input, out = {};
