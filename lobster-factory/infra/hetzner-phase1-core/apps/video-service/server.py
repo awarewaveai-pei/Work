@@ -260,14 +260,66 @@ def _outside_seconds(span: tuple, stills: list) -> float:
     return 0.0 if _inside(span, stills) else (end - start) - sum(max(0.0, min(end, b) - max(start, a)) for a, b in stills)
 
 
-def _signal_probe(path: str, duration: float, stills: "list | None" = None) -> dict:
+_OPENING_S = 2.5      # card H1: how much of a shot's start is its "opening" (W8: the setup sheet showed 0-2 s)
+_BORDER_FILL = 0.94   # a frame whose non-black area is narrower or shorter than this share of the frame has a border
+_CUT_SCORE = 12.0     # scdet score of a hard cut (a crossfade or camera move stays well below)
+
+
+def _shot_openings(output: str, size: tuple, shots: list) -> list:
+    """Card H1, per shot (pipeline.shot_windows): the share of its opening frames with a black border, the share of its
+    later frames with one, and the first hard cut inside the opening -- read from the cropdetect / scdet lines of the
+    signal pass. W8 failure type: the reference / setup sheet with black edges for the first seconds, then the scene."""
+    w, h = size
+    crops = [(float(t), int(cw) < w * _BORDER_FILL or int(ch) < h * _BORDER_FILL)
+             for cw, ch, t in re.findall(r"\bw:(-?\d+) h:(-?\d+) .*?\bt:([0-9.]+)", output) if int(cw) > 0 and int(ch) > 0]
+    cuts = [float(t) for score, t in re.findall(r"lavfi\.scd\.score:\s*([0-9.]+),\s*lavfi\.scd\.time:\s*([0-9.]+)", output)
+            if float(score) >= _CUT_SCORE]
+    share = lambda frames: round(sum(frames) / len(frames), 3) if frames else 0.0
+    out = []
+    for n, (a, b) in enumerate(shots, 1):
+        opening_end = min(a + _OPENING_S, (a + b) / 2)
+        cut = next((t for t in cuts if a + 0.2 < t < opening_end), None)
+        out.append({"shot": n, "openingBorder": share([x for t, x in crops if a <= t < opening_end]),
+                    "laterBorder": share([x for t, x in crops if opening_end <= t < b]), "openingCutAt": cut})
+    return out
+
+
+def _shot_at(seconds: float, shots: list) -> "int | None":
+    """1-based shot whose span holds seconds (else the last one starting before it); None without shot spans."""
+    inside = [n for n, (a, b) in enumerate(shots, 1) if a <= seconds < b]
+    before = [n for n, (a, _) in enumerate(shots, 1) if a <= seconds]
+    return (inside or before or [None])[-1]
+
+
+def _captions_outside(burned: list, size: tuple, shots: list) -> list:
+    """Card H1: each burned caption laid out exactly as pipeline._drawtext lays it (_text_box + _fit_text, same font);
+    the ones whose text box is wider or taller than the room the frame gives it. burned = [{start_ms, end_ms, text}]."""
+    w, h = size
+    st = pipeline._text_box("caption", w, h)
+    out = []
+    for i, cue in enumerate(burned):
+        lines, font_size = pipeline._fit_text(cue["text"], st["size"], st["max_w"], st["max_h"])
+        font = pipeline._font(font_size)
+        width = max((font.getlength(line) for line in lines), default=0)
+        height = pipeline._text_height(len(lines), font, font_size) if lines else 0
+        if width > st["max_w"] or height > st["max_h"]:
+            out.append({"index": i, "shot": _shot_at((cue["start_ms"] + cue["end_ms"]) / 2000, shots),
+                        "widthPx": round(width), "heightPx": height, "maxWidthPx": st["max_w"], "maxHeightPx": st["max_h"]})
+    return out
+
+
+def _signal_probe(path: str, duration: float, stills: "list | None" = None, shots: "list | None" = None,
+                  size: "tuple | None" = None) -> dict:
     """Collect black/freeze/loudness evidence with one bounded ffmpeg pass. stills = spans the render made still on
     purpose (pipeline.still_windows): a freeze wholly inside one is not counted, black inside them is not black time.
-    A freeze that runs past a still span, or any freeze in the main video, still counts."""
+    A freeze that runs past a still span, or any freeze in the main video, still counts. shots + size (card H1) add each
+    shot's opening (cropdetect / scdet in the same pass)."""
     stills = stills or []
+    openings = bool(shots and size)
     res = subprocess.run(
         ["ffmpeg", "-hide_banner", "-nostats", "-i", path,
-         "-vf", "blackdetect=d=0.5:pic_th=0.98:pix_th=0.10,freezedetect=n=-60dB:d=0.5",
+         "-vf", "blackdetect=d=0.5:pic_th=0.98:pix_th=0.10,freezedetect=n=-60dB:d=0.5"
+         + (f",scdet=threshold={_CUT_SCORE:g},cropdetect=limit=24:round=2:reset=1:skip=0" if openings else ""),
          "-af", "ebur128=framelog=verbose", "-f", "null", "-"],
         capture_output=True, text=True, timeout=60,
     )
@@ -293,10 +345,13 @@ def _signal_probe(path: str, duration: float, stills: "list | None" = None) -> d
         "truePeakDb": peaks[-1] if peaks else None,
         "ffmpegExitCode": res.returncode,
         **({"stillWindows": [[a, b] for a, b in stills]} if stills else {}),
+        **({"shotOpenings": _shot_openings(output, size, shots)} if openings else {}),
     }
 
 
-def _build_output_meta(outputs: dict) -> dict:
+def _build_output_meta(outputs: dict, burned: "list | None" = None) -> dict:
+    """burned = the captions burned onto every output, as the burner took them ({start_ms, end_ms, text}); None = not
+    known here (the old single-format path burns per scene), so caption geometry is not checked."""
     meta = {}
     for fmt, path in outputs.items():
         probe = _probe_video(str(path))
@@ -325,8 +380,15 @@ def _build_output_meta(outputs: dict) -> dict:
                 )
         qa = evaluate_probe(probe, expected)
         item["technical_qa"] = qa
-        signal_qa = evaluate_signal_quality(probe, _signal_probe(str(path), float((probe.get("format") or {}).get("duration") or 0),
-                                                                 pipeline.still_windows(probe)))
+        shots, frame = pipeline.shot_windows(probe), (size["width"], size["height"])
+        signal = _signal_probe(str(path), float((probe.get("format") or {}).get("duration") or 0),
+                               pipeline.still_windows(probe), shots, frame)
+        if burned:
+            signal["captionsOutside"] = _captions_outside(burned, frame, shots)
+        target = pipeline.loudness_target(probe)
+        if target is not None:
+            signal["loudnessTarget"] = target
+        signal_qa = evaluate_signal_quality(probe, signal)
         item["signal_qa"] = signal_qa
         # A failed QA report is returned with the video (next-admin records both and shows why); throwing here
         # discarded a finished, paid-for render. Dimension mismatch above stays an exception: that is a broken render.
@@ -470,7 +532,9 @@ def _do_render(scenes, assets, out_name, tts_provider="edge", tts_voice="",
                     tts_provider=tts_provider, tts_voice=tts_voice,
                     intro_title=intro_title, intro_duration=intro_duration, caption_sink=caption_sink,
                 )
-            output_meta = _build_output_meta(outputs)
+            # what burn_script_captions burned (clean_sink filled = script captions burned onto the joined video)
+            output_meta = _build_output_meta(outputs, caption_utils.burn_cues(caption_sink["cues"], pipeline._split_narration)
+                                             if clean_sink and caption_sink.get("cues") else None)
             # D11: the voice is ours (script TTS), so captions come from the script + voice timing, not Whisper.
             caption_fields = ({"caption_source": "script_tts", "caption_cues": caption_sink["cues"],
                                "caption_srt": caption_sink["srt"], "caption_vtt": caption_sink["vtt"]}
@@ -674,7 +738,7 @@ def _do_render_footage(clips, formats, out_name, audio=None, captions=None) -> d
                 materialized_clips, formats, out_name,
                 audio=materialized_audio, captions=captions,
             )
-            output_meta = _build_output_meta(outputs)
+            output_meta = _build_output_meta(outputs, captions)
             if _r2_video_configured():
                 base_key = "video/" + os.path.basename(str(out_dir))
                 urls = {}
@@ -764,7 +828,7 @@ def _do_reburn(clean_url: str, cues: list, fmt: str, object_key: str) -> dict:
             clean = _materialize_asset(clean_url, 0)
             out_path = str(config.TEMP_DIR / f"reburn_{fmt}.mp4")
             pipeline.burn_script_captions(clean, cues, out_path)
-            output_meta = _build_output_meta({fmt: out_path})
+            output_meta = _build_output_meta({fmt: out_path}, caption_utils.burn_cues(cues, pipeline._split_narration))
             # New key per burn: overwriting object_key would leave CDN/browsers (and posts that embed the old URL) on the old bytes.
             out_key = _reburn_key(object_key, fmt)
             with open(out_path, "rb") as fh:

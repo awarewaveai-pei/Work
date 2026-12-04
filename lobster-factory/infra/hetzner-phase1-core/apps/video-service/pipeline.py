@@ -807,15 +807,94 @@ def _stills_tag(windows: list) -> list:
     return ["-metadata", "comment=" + _STILLS_PREFIX + ";".join(f"{a:.3f}-{b:.3f}" for a, b in windows)] if windows else []
 
 
-def still_windows(probe: dict) -> list:
-    """[(start_s, end_s)] read back from a probe that includes format_tags=comment; [] when absent or malformed."""
+def _spans(text: str) -> list:
+    return [(float(a), float(b)) for a, b in (part.split("-") for part in text.split(";"))] if text else []
+
+
+def _tag_fields(probe: dict) -> dict:
+    """The comment tag as {"stills": str, "shots": str, "lufs": str}. Card H1 appends "|shots=...|lufs=-14" after the
+    stills list (master_audio); a tag written before it is the stills list alone."""
     comment = str(((probe.get("format") or {}).get("tags") or {}).get("comment") or "")
     if not comment.startswith(_STILLS_PREFIX):
-        return []
+        return {}
+    stills, *rest = comment[len(_STILLS_PREFIX):].split("|")
+    return {"stills": stills, **dict(part.split("=", 1) for part in rest if "=" in part)}
+
+
+def still_windows(probe: dict) -> list:
+    """[(start_s, end_s)] read back from a probe that includes format_tags=comment; [] when absent or malformed."""
     try:
-        return [(float(a), float(b)) for a, b in (part.split("-") for part in comment[len(_STILLS_PREFIX):].split(";"))]
+        return _spans(_tag_fields(probe).get("stills", ""))
     except ValueError:
         return []
+
+
+def shot_windows(probe: dict) -> list:
+    """Card H1: [(start_s, end_s)] of shot 1..n where its own picture shows (no transition blending in), so the review
+    can name the shot; [] for a render made before H1 (the review then names none)."""
+    try:
+        return _spans(_tag_fields(probe).get("shots", ""))
+    except ValueError:
+        return []
+
+
+def loudness_target(probe: dict) -> "float | None":
+    """The integrated loudness master_audio brought this file to; None = not mastered (the review keeps its wide range)."""
+    try:
+        return float(_tag_fields(probe)["lufs"])
+    except (KeyError, ValueError):
+        return None
+
+
+def clean_shot_spans(shot_s: list, lead_s: float, bookends: "dict | None") -> list:
+    """Each shot's span on the finished timeline minus the transition that blends into it: _xfade_scenes blends the first
+    t (shortened to half the shortest shot) of every shot after the first, _join_bookends the first t of shot 1 after an
+    intro and the last t of the last shot before an outro. Keep in step with those two joins."""
+    kind = xfade_kind((bookends or {}).get("transition"))
+    t = float(bookends.get("transition_s", 0)) if kind else 0.0
+    between = min(t, min(shot_s) / 2) if t and len(shot_s) > 1 else 0.0
+    spans, start = [], lead_s
+    for i, d in enumerate(shot_s):
+        a = start + (between if i else (t if bookends.get("intro") else 0.0) if t else 0.0)
+        b = start + d - (t if t and i == len(shot_s) - 1 and bookends.get("outro") else 0.0)
+        spans.append((a, max(a, b)))
+        start += d
+    return spans
+
+
+LOUDNESS_LUFS = -14.0   # card H1: every mastered film lands here (the review fails it outside +-1 LU)
+LOUDNESS_TP = -2.0      # dBTP ceiling for loudnorm; leaves room for AAC so the review's -1 dBTP holds
+
+
+def master_audio(path: str, shots: list) -> str:
+    """Card H1: the finished film's sound brought to LOUDNESS_LUFS (two-pass loudnorm: measured, then applied linearly;
+    loudnorm itself falls back to dynamic when the peak forbids linear), picture copied. The comment tag is rewritten
+    with the stills already in it + shots + lufs, so the review measures against the target only on mastered files.
+    A silent film is left as it is (nothing to normalize) and gets no lufs mark. Replaces path in place."""
+    res = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=comment", "-of", "json", path],
+                         capture_output=True, text=True, timeout=60)
+    stills = still_windows(json.loads(res.stdout or "{}")) if res.returncode == 0 else []
+    norm = f"loudnorm=I={LOUDNESS_LUFS}:TP={LOUDNESS_TP}:LRA=20"
+    run = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-map", "0:a:0", "-af", norm + ":print_format=json",
+                          "-f", "null", "-"], capture_output=True, timeout=_FFMPEG_TIMEOUT_S)
+    m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", run.stderr.decode("utf-8", "ignore"))
+    measured = json.loads(m.group(0)) if run.returncode == 0 and m else {}
+    try:
+        audible = float(measured.get("input_i", "-inf")) > -60
+    except ValueError:
+        audible = False
+    tag = _STILLS_PREFIX + ";".join(f"{a:.3f}-{b:.3f}" for a, b in stills) + "|shots=" + \
+        ";".join(f"{a:.3f}-{b:.3f}" for a, b in shots) + (f"|lufs={LOUDNESS_LUFS:g}" if audible else "")
+    if audible:
+        keys = ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+        norm += ":" + ":".join(f"{k}={measured[v]}" for k, v in zip(("measured_I", "measured_TP", "measured_LRA",
+                                                                       "measured_thresh", "offset"), keys)) + ":linear=true"
+    out = path[:-4] + ".master.mp4"
+    _run_ffmpeg(["ffmpeg", "-y", "-i", path, "-map", "0:v", "-map", "0:a", "-map_metadata", "-1", "-metadata", "comment=" + tag,
+                 "-c:v", "copy", *(["-af", norm + ",aresample=44100"] if audible else []),
+                 "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", out], "loudness master failed")
+    os.replace(out, path)
+    return path
 
 
 def _media_info(path: str) -> tuple:
@@ -1252,6 +1331,7 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
         )
         if music:  # before the clean / captioned split, so both copies carry the same sound
             base_video = _mix_music(base_video, music, base_video[:-4] + ".music.mp4", main_lead, main_s)
+        master_audio(base_video, clean_shot_spans(shot_s, main_lead, bookends))  # card H1: before the split too
         # U5.5: keep the exact already-voiced main cut before its bookends. Rejoining must never call TTS again.
         if main_sink is not None and (bookends is not None or intro_title):
             main_path = str(out_dir / f"{fmt}.main.mp4")
@@ -1259,6 +1339,7 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
             _concat_uniform([str(config.TEMP_DIR / f"scene_{i:03d}.mp4") for i in range(len(scenes))], "main_concat.txt", raw_main)
             if music:
                 raw_main = _mix_music(raw_main, music, raw_main[:-4] + ".music.mp4", 0.0, main_s)
+            master_audio(raw_main, clean_shot_spans(shot_s, 0.0, None))
             if keep_clean:
                 lead = bookend_lead_s(bookends) if bookends is not None else intro_duration if intro_title else 0
                 cues = [{**c, "startMs": max(0, c["startMs"] - round(lead * 1000)),
