@@ -846,18 +846,32 @@ def loudness_target(probe: dict) -> "float | None":
         return None
 
 
+def cut_joins(bookends: "dict | None", scene_s: list) -> list:
+    """The join of each cut between shots as the render makes it: [(xfade kind | None = a plain cut, seconds)], one per
+    cut. Card D2: bookends["cuts"] gives each its own; without it every cut is the bookends' transition (as before D2).
+    W18: a transition longer than half the shortest shot is shortened to that; a plain cut lasts 0.
+    The one source for _join_bookends / _xfade_scenes and for the shot spans the review reads (clean_shot_spans)."""
+    b = bookends or {}
+    if "cuts" in b:
+        raw = [(xfade_kind(c["transition"]), float(c["transition_s"])) for c in b["cuts"]]
+    else:
+        raw = [(xfade_kind(b.get("transition")), float(b.get("transition_s", 0)))] * (len(scene_s) - 1)
+    half = min(scene_s) / 2 if scene_s else 0.0
+    return [(k, min(t, half) if k else 0.0) for k, t in raw]
+
+
 def clean_shot_spans(shot_s: list, lead_s: float, bookends: "dict | None") -> list:
-    """Each shot's span on the finished timeline minus the transition that blends into it: _xfade_scenes blends the first
-    t (shortened to half the shortest shot) of every shot after the first, _join_bookends the first t of shot 1 after an
-    intro and the last t of the last shot before an outro. Keep in step with those two joins."""
-    kind = xfade_kind((bookends or {}).get("transition"))
-    t = float(bookends.get("transition_s", 0)) if kind else 0.0
-    between = min(t, min(shot_s) / 2) if t and len(shot_s) > 1 else 0.0
+    """Card H1: each shot's span on the finished timeline minus the join that blends into it -- its cut (cut_joins: the
+    next shot's first t seconds blend with the held last frame, _xfade_scenes), the intro's transition into shot 1 and
+    the last shot's into the outro (_join_bookends: the bookends' own transition, a plain cut when it has none)."""
+    b = bookends or {}
+    t = float(b.get("transition_s", 0)) if xfade_kind(b.get("transition")) else 0.0
+    blend_in = [t if b.get("intro") else 0.0] + [s for _, s in cut_joins(bookends, shot_s)]
     spans, start = [], lead_s
     for i, d in enumerate(shot_s):
-        a = start + (between if i else (t if bookends.get("intro") else 0.0) if t else 0.0)
-        b = start + d - (t if t and i == len(shot_s) - 1 and bookends.get("outro") else 0.0)
-        spans.append((a, max(a, b)))
+        a = start + blend_in[i]
+        end = start + d - (t if i == len(shot_s) - 1 and b.get("outro") else 0.0)
+        spans.append((a, max(a, end)))
         start += d
     return spans
 
@@ -963,8 +977,7 @@ def _join_bookends(scene_paths: list, scene_s: list, bookends: dict, out_path: s
     t = float(bookends["transition_s"])
     # Card D2: each cut between shots has its own join; without "cuts" every one is the bookends' transition, which
     # joins the shots too (operator 2026-11-30: 轉場就是片子之間).
-    cuts = [(xfade_kind(c["transition"]), float(c["transition_s"])) for c in bookends["cuts"]] if "cuts" in bookends \
-        else [(kind, t)] * (len(scene_paths) - 1)
+    cuts = cut_joins(bookends, scene_s)
     between = any(k for k, _ in cuts)
     if not between and (not kind or not (intro or outro)):
         _concat_uniform(parts, "concat.txt", out_path, _stills_tag(stills(planned)))
@@ -1008,10 +1021,7 @@ def _xfade_scenes(scene_paths: list, scene_s: list, cuts: list, out_path: str, f
     """The shots joined cut by cut (card D2: cuts = [(xfade kind | None = a plain cut, seconds)], one per cut), without
     moving the narration: a shot before a transition holds its last frame for that transition's length, and the next
     shot starts at exactly its planned time, so the video lasts sum(scene_s) like the plain concat and the narration
-    (joined exactly, _concat_audio_exact) stays under its shot. A transition longer than half the shortest shot is
-    shortened to that (W18)."""
-    half = min(scene_s) / 2
-    cuts = [(k, min(t, half) if k else 0.0) for k, t in cuts]
+    (joined exactly, _concat_audio_exact) stays under its shot. cuts come from cut_joins (the W18 clamp is applied there)."""
     audio = _concat_audio_exact(scene_paths, scene_s, str(config.TEMP_DIR / "scenes_xfade_audio.wav"))
     n = len(scene_paths)
     pad = [t for _, t in cuts] + [0.0]

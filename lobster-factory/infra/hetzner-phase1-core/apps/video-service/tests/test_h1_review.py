@@ -64,6 +64,15 @@ class Tag(unittest.TestCase):
         # main starts at 1.5 (intro 2 - 0.5); shot 1 blends with the intro to 2.0, shot 2 with shot 1, shot 2 into the outro
         self.assertEqual(pipeline.clean_shot_spans([3.0, 4.0], 1.5, b), [(2.0, 4.5), (5.0, 8.0)])
         self.assertEqual(pipeline.clean_shot_spans([3.0, 4.0], 3.0, None), [(3.0, 6.0), (6.0, 10.0)])
+        # card D2 mixed cuts: hard / dissolve / black dip (3 s clamped to half the shortest shot = 1.5) + fade bookends
+        mixed = dict(b, cuts=[{"transition": "none", "transition_s": 0.5}, {"transition": "fade", "transition_s": 1.0},
+                              {"transition": "fadeblack", "transition_s": 3.0}])
+        self.assertEqual(pipeline.cut_joins(mixed, [3.0, 4.0, 3.0, 5.0]), [(None, 0.0), ("fade", 1.0), ("fadeblack", 1.5)])
+        self.assertEqual(pipeline.clean_shot_spans([3.0, 4.0, 3.0, 5.0], 1.5, mixed),
+                         [(2.0, 4.5), (4.5, 8.5), (9.5, 11.5), (13.0, 16.0)])
+        # bookends without a transition join by a plain cut: only the cuts blend
+        plain = dict(mixed, transition="none")
+        self.assertEqual(pipeline.clean_shot_spans([3.0, 4.0, 3.0, 5.0], 2.0, plain)[0], (2.0, 5.0))
 
 
 @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe") and pipeline._font_path(), "needs ffmpeg + fonts")
@@ -112,22 +121,27 @@ class RealRender(unittest.TestCase):
         run("-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30", "-f", "lavfi", "-i", "sine=frequency=220", "-t", "3",
             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", intro)
 
+        lines = ["第一句", "第二句", "第三句"]
+
         def speak(scenes, **kwargs):
-            kwargs["cues_out"].extend([[{"startMs": 0, "endMs": 900, "text": "第一句"}], [{"startMs": 0, "endMs": 900, "text": "第二句"}]])
-            return [voice, voice]
+            kwargs["cues_out"].extend([[{"startMs": 0, "endMs": 900, "text": t}] for t in lines])
+            return [voice] * 3
         clean, captions = {}, {}
-        b = {"intro": {"asset": intro}, "outro": None, "transition": "crossfade", "transition_s": 0.5}
+        # card D2: a plain cut, then a black dip, with an intro crossfade
+        b = {"intro": {"asset": intro}, "outro": None, "transition": "crossfade", "transition_s": 0.5,
+             "cuts": [{"transition": "none", "transition_s": 0.5}, {"transition": "fade-black", "transition_s": 0.5}]}
         with mock.patch.object(pipeline, "generate_audio", side_effect=speak), \
                 mock.patch.object(pipeline, "_audio_duration", return_value=2.5), \
                 mock.patch.object(pipeline.config, "OUTPUT_DIR", pathlib.Path(self.dir)), \
                 mock.patch.dict(pipeline.config.FORMATS, {"16x9": (640, 360)}, clear=True):
-            outputs, _ = pipeline.render_video_multiformat([{"id": 1, "narration": "第一句"}, {"id": 2, "narration": "第二句"}],
-                                                           {"16x9": [photo, photo]}, "h1", bookends=b, clean_sink=clean,
+            outputs, _ = pipeline.render_video_multiformat([{"id": i + 1, "narration": t} for i, t in enumerate(lines)],
+                                                           {"16x9": [photo] * 3}, "h1", bookends=b, clean_sink=clean,
                                                            caption_sink=captions)
             item = server._build_output_meta(outputs, pipeline.caption_utils.burn_cues(captions["cues"], pipeline._split_narration))["16x9"]
         probe = server._probe_video(outputs["16x9"])
-        # intro 3 s - 0.5 crossfade = main from 2.5; shot 1 clean after the blend (3.0), shot 2 after the shots' blend
-        self.assertEqual(pipeline.shot_windows(probe), [(3.0, 5.0), (5.5, 7.5)])
+        # intro 3 s - 0.5 crossfade = main from 2.5; shot 1 clean after the intro blend (3.0), shot 2 right at its plain
+        # cut (5.0), shot 3 after the black dip (7.5 + 0.5)
+        self.assertEqual(pipeline.shot_windows(probe), [(3.0, 5.0), (5.0, 7.5), (8.0, 10.0)])
         self.assertEqual(pipeline.still_windows(probe), [(0.0, 3.0)])
         qa = item["signal_qa"]
         self.assertEqual(qa["measurements"]["loudnessTarget"], -14.0)
