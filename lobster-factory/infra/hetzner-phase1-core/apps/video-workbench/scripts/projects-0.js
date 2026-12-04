@@ -120,9 +120,14 @@ const jobNote = (state, what) => resendNote(state?.resend) + regenNote(state?.re
 function shotSources(p, s, i) {
   const button = (act, label, extra = "") => `<button class="btn small outline" data-action="${act}" data-index="${i}"${extra}>${label}</button>`,
     video = shotJobsNow[s.id]?.video,
+    draftJob = shotJobsNow[s.id]?.draft,
     models = motionModels(p),
-    go = (route, r) =>
-      button("motionShot", `${r.model.id === best(route) ? "建議 · " : ""}${esc(r.model.label)} · ${esc(r.seconds)} 秒 · ${esc(VideoWorkbenchVideoModels.priceText(r.model, r.seconds))}`, ` data-route="${route}" data-value="${esc(r.model.id)}" data-seconds="${esc(r.seconds)}" data-paid="video.motion" data-paid-model="${esc(r.model.id)}"${video?.busy ? " disabled" : ""}`),
+    go = (route, r, lead = r.model.id === best(route) ? "建議 · " : "") =>
+      button("motionShot", `${lead}${esc(r.model.label)} · ${esc(r.seconds)} 秒 · 720p · ${esc(VideoWorkbenchVideoModels.priceText(r.model, r.seconds))}`, ` data-route="${route}" data-value="${esc(r.model.id)}" data-seconds="${esc(r.seconds)}" data-paid="video.motion" data-paid-model="${esc(r.model.id)}"${video?.busy ? " disabled" : ""}`) + draftButton(route, r),
+    // Card I1 草稿: beside each full run, its cheap run (StoryCast.motionDraft: lower resolution, or shorter on a 720p-only
+    // model) with its own price; it never becomes the shot's clip (shotDrafts below).
+    draftButton = (route, r) =>
+      r.draft ? button("motionShot", `草稿 · ${esc(r.draft.seconds)} 秒 · ${esc(r.draft.resolution)} · ${esc(VideoWorkbenchVideoModels.priceText({ usdPerSec: r.draft.usd / r.draft.seconds, estimate: r.draft.estimate }, r.draft.seconds))}`, ` data-route="${route}" data-value="${esc(r.model.id)}" data-seconds="${esc(r.seconds)}" data-draft="1" data-paid="video.motion" data-paid-model="${esc(r.model.id)}"${draftJob?.busy ? " disabled" : ""}`) : "",
     // Card P0-B2: the model the project's style recommends comes first and says so (StoryCast.recommendedMotion).
     kind = styleKindOf(p),
     best = (route) => StoryCast.recommendedMotion(kind, models, route)?.id,
@@ -146,8 +151,17 @@ function shotSources(p, s, i) {
   // measured model makes offers the models measured doing it, priced, as buttons (never switched by itself).
   const lead = s.image ? frame.find((r) => r.model.id === best("frame")) || frame[0] : cast.rows.find((r) => r.model.id === best("cast")) || cast.rows[0],
     plan = lead && StoryCast.cameraPlan(lead.model, s.camera, models),
-    swap = plan?.suggest.map((m) => (s.image && frame.find((r) => r.model.id === m.id) ? go("frame", frame.find((r) => r.model.id === m.id)) : cast.rows.find((r) => r.model.id === m.id) ? go("cast", cast.rows.find((r) => r.model.id === m.id)) : "")).join("") || "";
-  return `<div class="row">${button("swapShot", "換圖")}${VideoWorkbench.capabilities?.mainSystem ? button("stockShot", "圖庫素材") : ""}</div>${fromPrev}<div class="tiny"><strong>讓這鏡動起來</strong>${VideoWorkbench.capabilities?.personCheckUsd ? `　每支影片做好後自動檢查人物（約 ${esc(VideoWorkbenchMoney(VideoWorkbench.capabilities.personCheckUsd))}，併入影片費用）` : ""}</div>${cameraNote(s.camera, lead?.model, plan, swap)}${fromFrame}${fromCast}${personNote(s.videoCheck, rerunButton(p, ep(), s, i))}${jobNote(video, "影片")}`;
+    swap = plan?.suggest.map((m) => (s.image && frame.find((r) => r.model.id === m.id) ? go("frame", { ...frame.find((r) => r.model.id === m.id), draft: null }) : cast.rows.find((r) => r.model.id === m.id) ? go("cast", { ...cast.rows.find((r) => r.model.id === m.id), draft: null }) : "")).join("") || "";
+  // R42-A / B3: the host's person check of the clip on the shot; a changed person offers 重生這鏡 (rerunButton, its price).
+  // Card I1: the newest draft of this shot (made from its current picture), and its full run with that run's own price.
+  const draft = StoryCast.shotDrafts(ep(), s, { frame, cast: cast.rows })[0],
+    draftRow = draft && (draft.route === "frame" ? frame : cast.rows).find((r) => r.model.id === draft.model),
+    drafts = draft
+      ? `<div class="tiny"><strong>草稿</strong>　${esc(models.find((m) => m.id === draft.model)?.label || draft.model)} · ${esc(draft.seconds)} 秒 · ${esc(draft.resolution)}（不是這一鏡的正式影片）</div><video src="${esc(draft.url)}" controls muted playsinline style="width:100%;max-height:200px"></video>${
+          draftRow ? `<div class="row">${go(draft.route, { ...draftRow, draft: null }, "動作可以，正式生成 · ")}</div>` : '<p class="tiny">這個模型現在不能做這一鏡的正式影片，請從上面選一個。</p>'
+        }`
+      : "";
+  return `<div class="row">${button("swapShot", "換圖")}${VideoWorkbench.capabilities?.mainSystem ? button("stockShot", "圖庫素材") : ""}</div>${fromPrev}<div class="tiny"><strong>讓這鏡動起來</strong>${VideoWorkbench.capabilities?.personCheckUsd ? `　每支影片做好後自動檢查人物（約 ${esc(VideoWorkbenchMoney(VideoWorkbench.capabilities.personCheckUsd))}，併入影片費用）` : ""}</div>${cameraNote(s.camera, lead?.model, plan, swap)}${fromFrame}${fromCast}${personNote(s.videoCheck, rerunButton(p, ep(), s, i))}${drafts}${jobNote(draftJob, "草稿")}${jobNote(video, "影片")}`;
 }
 // R42-B: one line on how the chosen camera move is made (plan = StoryCast.cameraPlan); swap = the buttons of models
 // measured making it.
@@ -1011,7 +1025,8 @@ async function stockShot(index, kind, keyword, p = project(), e = ep()) {
 // Card U4 / W2: 讓這鏡動起來 -- route "frame": the shot's picture as the first frame; route "cast": the bound cast's and
 // scene's pictures as references (no picture needed). The row (model, seconds, pictures) is the one its button showed;
 // settle puts the video on the shot.
-async function motionShot(index, modelId, route, shown) {
+// Card I1: draft = the row's 草稿 (StoryCast.motionDraft), sent as a draft:<id> job; never the shot's clip.
+async function motionShot(index, modelId, route, shown, draft = false) {
   const p = project(),
     e = ep(),
     shot = e.shots[index],
@@ -1021,6 +1036,7 @@ async function motionShot(index, modelId, route, shown) {
   if (!cast && !shot.image) throw Error("這個鏡頭還沒有畫面");
   if (!shot.text?.trim()) throw Error("請先填寫鏡頭畫面描述");
   if (!row) throw Error(cast ? "這個影片模型不能用這個鏡頭的角色圖，請換一個" : "這個影片模型不能從這張圖開始，請換一個");
+  if (draft && !row.draft) throw Error(row.model.label + " 沒有比正式影片便宜的草稿");
   // L4: a last-frame model draws from this picture to shot.endFrame (endFrameRow); without one it is refused here.
   if (row.model.lastFrameRequired && !cast && !shot.endFrame?.url) throw Error(row.model.label + " 要有尾幀：先按「用下一鏡的分鏡圖當尾幀」");
   // The button's seconds and price were drawn before the 時長 was edited (Codex W2 r1 F1): redraw and ask for a new click.
@@ -1035,7 +1051,7 @@ async function motionShot(index, modelId, route, shown) {
   }
   // Cards W8 + W9 (prompt order) and P0-C1 (運鏡): the job shape the server runner sends too (story-cast.js motionJob).
   // paid: video.motion
-  const job = await VideoWorkbench.generations.create(StoryCast.motionJob(p, e, shot, styleText(p), { ...row, route: cast ? "cast" : "frame" }));
+  const job = await VideoWorkbench.generations.create(StoryCast.motionJob(p, e, shot, styleText(p), { ...row, route: cast ? "cast" : "frame", ...(draft ? { draftRun: row.draft } : {}) }));
   VideoWorkbench.showJob(job);
 }
 // Plan U5.3: the dialog's button groups (no dropdowns). off = a reason the button cannot be pressed.
@@ -1875,7 +1891,7 @@ async function action(a, button) {
     case "swapShot":
     case "motionShot":
       try {
-        if (a === "motionShot") await motionShot(index, button.dataset.value, button.dataset.route, Number(button.dataset.seconds));
+        if (a === "motionShot") await motionShot(index, button.dataset.value, button.dataset.route, Number(button.dataset.seconds), button.dataset.draft === "1");
         else {
           const [asset] = await VideoWorkbench.pickAssets({ kind: "image", limit: 1 });
           if (asset) await putOnShot(index, asset, "library");

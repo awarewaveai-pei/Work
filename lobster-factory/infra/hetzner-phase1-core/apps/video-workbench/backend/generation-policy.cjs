@@ -75,12 +75,20 @@ function videoModels(env, who) {
 function toolVideoModels(env, tool, who) {
   return allVideoModels(env, who).filter((m) => !m.onlyFor || m.onlyFor === tool);
 }
+// Card I1 草稿: the cheap run a model offers to see the motion before the full 720p one -- its lower resolution at the same
+// length (seconds null), else (720p only: Kling 4.0 Flash) its shortest length at 720p. usdPerSec = videoUsd at that
+// resolution, the function the charge uses, so the draft button's price is what the run is charged. 筆電 rows: none (free).
+function draftOf(id, resolutions, durations) {
+  const low = resolutions.find((r) => r !== "720p");
+  return low ? { resolution: low, seconds: null, usdPerSec: videoUsd(id, 1, null, low) } : { resolution: "720p", seconds: Math.min(...durations), usdPerSec: videoUsd(id, 1) };
+}
 const lastFrameFields = (m, required = false) =>
   m.lastFrame ? { lastFrame: true, lastFrameDurations: m.lastFrameDurations ? [...m.lastFrameDurations] : null, ...(required ? { lastFrameRequired: true } : {}) } : {};
 function allVideoModels(env, who) {
   // maxImages = the most pictures one run of this model takes (the vendor's own limit, next-admin video-motion-models.ts
   // and gemini-video.cjs MODELS); multiImageDurations = the lengths allowed with more than one (null = any of durations).
-  const row = (id, m, extra) => ({ id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: m.multiImageDurations ? [...m.multiImageDurations] : null, firstFrame: FIRST_FRAME_MODELS.has(id), audio: m.audio, canMute: !!m.canMute, breakout: !!m.breakout, onlyFor: m.onlyFor || null, note: VIDEO_NOTES[id] || "", breakoutNote: BREAKOUT_NOTES[id] || "", cameraMoves: { ...(CAMERA_MOVES[id] || {}) }, usdPerSec: videoUsd(id, 1), estimate: Object.hasOwn(GEMINI_VIDEO_RATES, id), free: false, ...lastFrameFields(m), ...extra });
+  // resolutions = what the vendor module sends (video-motion-models.ts / gemini-video.cjs MODELS); draft = draftOf.
+  const row = (id, m, extra) => ({ id, resolutions: [...m.resolutions], draft: draftOf(id, m.resolutions, m.durations), durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: m.multiImageDurations ? [...m.multiImageDurations] : null, firstFrame: FIRST_FRAME_MODELS.has(id), audio: m.audio, canMute: !!m.canMute, breakout: !!m.breakout, onlyFor: m.onlyFor || null, note: VIDEO_NOTES[id] || "", breakoutNote: BREAKOUT_NOTES[id] || "", cameraMoves: { ...(CAMERA_MOVES[id] || {}) }, usdPerSec: videoUsd(id, 1), estimate: Object.hasOwn(GEMINI_VIDEO_RATES, id), free: false, ...lastFrameFields(m), ...extra });
   const rows = [
     ...Object.entries(geminiVideo.MODELS).map(([id, m]) => row(id, m, { label: GEMINI_VIDEO_RATES[id].label, vendor: "Google", provider: "Google", model: id, keyName: "GEMINI_API_KEY", available: !!env.GEMINI_API_KEY })),
     ...Object.entries(replicateVideo.MOTION_MODELS).map(([id, m]) =>
@@ -88,7 +96,7 @@ function allVideoModels(env, who) {
     // Not row(): no vendor price (NT$0 on our own hardware). available = the laptop asked for work in the last 60 s;
     // wake = how the page starts it (laptop-video.cjs WAKE): a row with wake stays pickable while unavailable (queued).
     ...(laptopVideo.configured(env) && laptopVideo.allowed(who, env) ? Object.entries(laptopVideo.MODELS).map(([id, m]) => ({
-      id, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: null,
+      id, resolutions: ["720p"], draft: null, durations: [...m.durations], defaultDurationSec: m.defaultDurationSec, ratios: [...m.ratios], requiresImage: m.requiresImage, maxImages: m.maxReferenceImages, multiImageDurations: null,
       firstFrame: true, ...lastFrameFields(m, true), audio: m.audio, canMute: m.canMute, breakout: false, onlyFor: null, note: VIDEO_NOTES[id] || "", breakoutNote: "", cameraMoves: { ...(CAMERA_MOVES[id] || {}) }, usdPerSec: 0, estimate: false, free: false,
       label: m.label, vendor: "筆電", provider: "Laptop", model: id, keyName: "LAPTOP_VIDEO_SECRET", available: laptopVideo.alive(), wake: { ...laptopVideo.WAKE } })) : []),
   ];
@@ -208,7 +216,10 @@ function validate(input, type, env = process.env, who) {
   if (!vm.durations.includes(seconds)) throw Error(vm.label + " 支援 " + vm.durations.join("、") + " 秒；請調整影片長度後送出。");
   if (!vm.ratios.includes(ratio)) throw Error("目前影片服務支援 16:9 或 9:16");
   if (vm.requiresImage && !refs.length) throw Error(vm.label + " 需要一張參考圖當第一格畫面；請先加入圖片。");
-  if (settings.quality && settings.quality !== "720p") throw Error("目前影片服務只支援 720p");
+  const quality = settings.quality || "720p";
+  if (!vm.resolutions.includes(quality)) throw Error(vm.label + " 只能做 " + vm.resolutions.join("、") + "；請改解析度後送出。");
+  // Card I1: a shot's own clip (link.target shot:<id>) is always the full 720p run; a lower one is only a draft (draft:<id>).
+  if (quality !== "720p" && String(input.link?.target || "").startsWith("shot:")) throw Error("低解析度只能做草稿，不能當鏡頭的正式影片。");
   if (settings.subtitle === "開") throw Error("字幕燒錄服務尚未接入，請先關閉自動字幕。");
   if (settings.audio === "靜音" && vm.audio && !vm.canMute) throw muteError(vm, videoModels(env, who));
   if (settings.watermark && settings.watermark !== "不套用") throw Error("生成服務尚未支援浮水印；請在影片完成後使用浮水印工具。");

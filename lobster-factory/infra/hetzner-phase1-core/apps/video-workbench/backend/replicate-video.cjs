@@ -30,8 +30,10 @@ async function call(fetchImpl, env, url, init = {}) {
 
 /** Starts one prediction; returns its id. imageUrl = one data URL (the first frame); referenceImageUrls = two or more (subject references);
  *  endImageUrl = the last frame, beside imageUrl only (a model with lastFrame). audio false = 靜音 (read only by a model with canMute). */
-async function create({ model, prompt, imageUrl, endImageUrl, referenceImageUrls, ratio, seconds, audio, env, fetchImpl, signal }) {
+async function create({ model, prompt, imageUrl, endImageUrl, referenceImageUrls, ratio, seconds, resolution = "720p", audio, env, fetchImpl, signal }) {
   const config = MOTION_MODELS[model];
+  // Card I1: a resolution the schema lacks would be sent at another price than the one shown; refused before the call.
+  if (!config.resolutions.includes(resolution)) throw Object.assign(Error("這個影片模型沒有 " + resolution + " 解析度。"), { status: 400 });
   // Refused, never dropped: a clip sent without its last frame would be charged and not end where the shot said.
   if (endImageUrl && !(config.lastFrame && imageUrl && !referenceImageUrls?.length))
     throw Object.assign(Error(config.lastFrame ? "尾幀只能配一張首幀（從這張畫面開始），不能和角色參考圖一起送。" : "這個影片模型不收尾幀。"), { status: 400 });
@@ -42,7 +44,7 @@ async function create({ model, prompt, imageUrl, endImageUrl, referenceImageUrls
     if (type && !types.includes(type))
       throw Object.assign(Error("這個影片模型只接受 " + types.map((t) => t.toUpperCase()).join("、") + " 圖片；請把 " + type.toUpperCase() + " 圖片換成 PNG 或 JPEG 再送出。"), { status: 400 });
   }
-  const input = config.buildInput({ imageUrl, endImageUrl, referenceImageUrls, prompt, aspectRatio: ratio, durationSec: seconds, resolution: "720p", audio });
+  const input = config.buildInput({ imageUrl, endImageUrl, referenceImageUrls, prompt, aspectRatio: ratio, durationSec: seconds, resolution, audio });
   const prediction = await call(fetchImpl, env, API + "/models/" + config.slug + "/predictions", { method: "POST", body: JSON.stringify({ input }), signal });
   if (typeof prediction.id !== "string") throw Error("Replicate 沒有回傳任務編號");
   return prediction.id;

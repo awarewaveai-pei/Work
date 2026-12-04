@@ -200,11 +200,13 @@ export const MEDIA_MODELS: Record<string, MediaModel> = {
 // Record 鍵型別釘死 VideoMotionModel（非 string）：新增動態模型時，忘記在這裡補對應費率會直接
 // TS 編譯失敗，而不是靜默漏記那個模型的真實花費（IMAGE_RATES/TOOL_RATES 用 string 鍵的舊模式
 // 沒有這層保護，critic 2026-09-12 建議這張新的、金額較大的表從一開始就收緊）。
-export const VIDEO_MOTION_RATES: Record<import("./video-motion-models").VideoMotionModel, { usdPerSec: number; label: string; vendor: string; defaultDurationSec: number }> = {
-  // 5 s 720p with sound billed $0.45 (Replicate bill 2026-11-30).
-  "seedance-2-0-mini":  { usdPerSec: 0.09,  label: "Seedance 2.0 Mini",  vendor: "ByteDance/Replicate", defaultDurationSec: 5 },
-  // 5 s 720p with sound billed $0.75 (Replicate bill 2026-11-30). 破框 only.
-  "seedance-2-0-fast":  { usdPerSec: 0.15,  label: "Seedance 2.0 Fast",  vendor: "ByteDance/Replicate", defaultDurationSec: 5 },
+// usdPerSec = 720p. lowRes = the model's one lower resolution (video-motion-models.ts resolutions[0]) and its price: the
+// video-workbench 草稿 (card I1) runs at it. Absent = the model has 720p only (Kling 4.0 Flash: no resolution field).
+export const VIDEO_MOTION_RATES: Record<import("./video-motion-models").VideoMotionModel, { usdPerSec: number; label: string; vendor: string; defaultDurationSec: number; lowRes?: { resolution: "480p"; usdPerSec: number } }> = {
+  // 5 s 720p with sound billed $0.45 (Replicate bill 2026-11-30). 480p $0.04/s (replicate.com page, no video input, 2026-12-04).
+  "seedance-2-0-mini":  { usdPerSec: 0.09,  label: "Seedance 2.0 Mini",  vendor: "ByteDance/Replicate", defaultDurationSec: 5, lowRes: { resolution: "480p", usdPerSec: 0.04 } },
+  // 5 s 720p with sound billed $0.75 (Replicate bill 2026-11-30). 破框 only. 480p $0.07/s (page 2026-12-04).
+  "seedance-2-0-fast":  { usdPerSec: 0.15,  label: "Seedance 2.0 Fast",  vendor: "ByteDance/Replicate", defaultDurationSec: 5, lowRes: { resolution: "480p", usdPerSec: 0.07 } },
   // Page price $0.094/s; a 5.04 s run billed $0.47 (2026-11-30).
   "kling-v4-flash":     { usdPerSec: 0.094, label: "Kling 4.0 Flash",    vendor: "Kuaishou/Replicate",  defaultDurationSec: 5 },
 };
@@ -458,8 +460,9 @@ export function geminiMediaUsd(rate: GeminiMediaRate, u: GeminiMediaUsage): numb
 /** Gemini video (video-workbench backend/gemini-video.cjs), aistudio.google.com/docs/pricing 2026-11-10, Standard tier, USD per
  *  1M tokens: text/image in $1.50, video out $12, text and thinking out $9; 720p = 5,792 video tokens per second (~$0.0695/s,
  *  native audio included). The finished interaction's usage is charged (geminiMediaUsd). */
-export const GEMINI_VIDEO_RATES: Record<string, GeminiMediaRate & { label: string; videoTokensPerSec: number }> = {
-  "gemini-omni-1.2-flash": { label: "Gemini Omni 1.2 Flash", inputPerM: 1.5, outputPerM: 12, textOutPerM: 9, videoTokensPerSec: 5792 },
+/*  lowRes = 360p, 1,931 video tokens per second (~$0.023/s, the same pricing page 2026-12-04): the 草稿 resolution (card I1). */
+export const GEMINI_VIDEO_RATES: Record<string, GeminiMediaRate & { label: string; videoTokensPerSec: number; lowRes?: { resolution: "360p"; videoTokensPerSec: number } }> = {
+  "gemini-omni-1.2-flash": { label: "Gemini Omni 1.2 Flash", inputPerM: 1.5, outputPerM: 12, textOutPerM: 9, videoTokensPerSec: 5792, lowRes: { resolution: "360p", videoTokensPerSec: 1931 } },
 };
 /** Gemini image (lib/tarot/image-gen.ts generateGemini), aistudio.google.com/docs/pricing 2026-11-10, Standard tier, USD per 1M
  *  tokens: text/image in $1.50, image out $30, text and thinking out $7.50; 2K = 1,680 image tokens = $0.0504. The reply's
