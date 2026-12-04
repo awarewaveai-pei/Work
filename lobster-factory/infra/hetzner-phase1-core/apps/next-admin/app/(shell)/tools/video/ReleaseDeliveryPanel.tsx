@@ -8,6 +8,7 @@ import { RATIO_LABEL, ratioFor } from "@/lib/content/video/platform-ratio";
 import { ratioRowsOf } from "@/lib/content/video/ratio-rows";
 import { textsForAccounts, writerKeysFor } from "@/lib/social/write-posts";
 import { defaultCopy, syndicateCostTwd } from "@/lib/content/video/release-copy";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 const card: React.CSSProperties = { ...cardStyle(), padding: 14, display: "grid", gap: 9 };
 const field = inputStyle();
@@ -37,6 +38,7 @@ async function postJson(url: string, body: unknown): Promise<{ ok: boolean; json
 /** Release gate (one Release per finished ratio, only when its four QA kinds passed), then social drafts and a WordPress embed. */
 // organizationLocked = the video project owns the organization: no picker.
 export default function ReleaseDeliveryPanel({ initialOrganizationId, initialCandidateAssetId, onReleaseCreated, organizationLocked = false }: { initialOrganizationId?: string; initialCandidateAssetId?: string; onReleaseCreated?: (releaseId: string) => void; organizationLocked?: boolean } = {}) {
+  const money = useViewerMoney();
   const [organizationId, setOrganizationId] = useState(initialOrganizationId ?? "");
   const [candidateId, setCandidateId] = useState(initialCandidateAssetId ?? "");
   const [assets, setAssets] = useState<Asset[]>([]);
@@ -277,7 +279,7 @@ export default function ReleaseDeliveryPanel({ initialOrganizationId, initialCan
             </tbody>
           </table>
           {ticked.length > 0 && <>
-            <button type="button" disabled={busy} onClick={() => void writeCopy()} style={btn(!busy)}>用 AI 改寫各頻道文案（Claude Haiku，約 NT${syndicateCostTwd()}）</button>
+            <button type="button" disabled={busy} onClick={() => void writeCopy()} style={btn(!busy)}>用 AI 改寫各頻道文案（Claude Haiku，約 {money.twd(syndicateCostTwd())}）</button>
             {ticked.map((id) => <label key={id} style={{ fontSize: 11 }}>{accounts.find((a) => a.id === id)?.label} 的文案
               <textarea value={texts[id] ?? ""} onChange={(e) => setTexts((t) => ({ ...t, [id]: e.target.value }))} rows={3} style={{ ...field, marginTop: 4 }} /></label>)}
             <button type="button" disabled={busy || !tickedAll} onClick={() => void saveDrafts()} style={btn(!busy && tickedAll)}>存成社群草稿</button>

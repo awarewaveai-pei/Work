@@ -52,10 +52,10 @@ describe("Content Studio curated image models ↔ toolkit contract", () => {
         }
       });
 
-      it("accepts the article-body + hero aspect ratios (16:9 / 4:3 / 1:1) without throwing", () => {
+      it("accepts the article-body + hero aspect ratios (16:9 / 3:2 / 4:3 / 1:1) without throwing", () => {
         const cfg = TAROT_MODELS[m.value];
         if (cfg.provider === "replicate") {
-          for (const ar of ["16:9", "4:3", "1:1"] as const) {
+          for (const ar of ["16:9", "3:2", "4:3", "1:1"] as const) {
             expect(isAspectRatio(ar)).toBe(true);
             expect(() => cfg.buildInput!({ prompt: "x", aspectRatio: ar, seed: 1, referenceImages: [] })).not.toThrow();
           }

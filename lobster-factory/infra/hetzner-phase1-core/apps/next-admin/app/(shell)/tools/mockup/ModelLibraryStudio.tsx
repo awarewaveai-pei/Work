@@ -32,6 +32,7 @@ import { useCanvasReturn } from "@/components/tools/useCanvasReturn";
 import { useDoorHref } from "@/app/DoorContext";
 import { buildSemanticBase } from "@/lib/studio/semantic-filename";
 import { saveDesign, saveFailureText, urlToBlob } from "@/lib/studio/design-upload";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 // nano-banana-2 takes up to 14 reference images (lib/studio/model-options.ts), enough for a model's whole library.
 const GEN_MODEL = "nano-banana-2";
@@ -112,6 +113,7 @@ export default function ModelLibraryStudio({ photos, setPhotos }: {
   photos: LibraryPhoto[];
   setPhotos: (update: (prev: LibraryPhoto[]) => LibraryPhoto[]) => void;
 }) {
+  const money = useViewerMoney();
   const models = useMemo(() => groupModels(photos), [photos]);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -356,7 +358,7 @@ export default function ModelLibraryStudio({ photos, setPhotos }: {
       <section style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div>
           <h3 style={{ margin: "0 0 4px", fontSize: 15 }}>生成模特兒圖</h3>
-          <div style={{ fontSize: 12, opacity: 0.7 }}>素色衣服、含背景的模特兒照片。存進圖庫後，到主頁「模特」勾選＋設計圖就能合成商品 Mockup。每張約 NT${GEN_COST_NT}。</div>
+          <div style={{ fontSize: 12, opacity: 0.7 }}>素色衣服、含背景的模特兒照片。存進圖庫後，到主頁「模特」勾選＋設計圖就能合成商品 Mockup。每張約 {money.twd(GEN_COST_NT)}。</div>
         </div>
 
         <div style={{ fontSize: 12 }}>
@@ -400,7 +402,7 @@ export default function ModelLibraryStudio({ photos, setPhotos }: {
 
         <div>
           <button className="btn-primary" disabled={busy || poses.size === 0} onClick={() => void generate()}>
-            {busy ? "生成中…" : `生成 ${poses.size} 張模特兒圖（約 NT$${(poses.size * GEN_COST_NT).toFixed(1)}）`}
+            {busy ? "生成中…" : `生成 ${poses.size} 張模特兒圖（約 ${money.batch(GEN_COST_NT, poses.size, (poses.size * GEN_COST_NT).toFixed(1))}）`}
           </button>
         </div>
 

@@ -2,13 +2,13 @@
 // 「進入」 for a product they hold, or for their workspace (WORKSPACE_KEY, the portal launcher); the WordPress server (wp-bridge plugin) asks here, server to server, for a one-time
 // sign-in link, and sends the browser to it. Nothing about WordPress leaves this file.
 //
-// Request: POST /api/auth/wp-handoff, body {wp_user_id, product_key, ts, nonce, key_id?}, header
+// Request: POST /api/auth/wp-handoff, body {wp_user_id, product_key, ts, nonce, key_id?, bind?}, header
 // X-AwareWave-Handoff-Signature = the site's hand-off signature over the raw body (4c-2, lib/payments/sites.ts): key_id
 // names a seller_sites row and its handoff key verifies (ed25519); no key_id = aware-wave.com, base64(HMAC-SHA256(raw
 // body, AUTH_WP_HANDOFF_SECRET)). Its own key, not the payments one: a leaked login key must not record payments and
 // the other way round. A site with no hand-off key (or the env secret under 32 characters) = the source is off for it.
 // key_id is read before the signature is checked only to choose which key checks it.
-// Answer: {ok:true, url:"https://<door>/login/wp#token_hash=…&type=recovery&uid=…"}. The token is GoTrue's own one-time
+// Answer: {ok:true, url:"https://<door>/login/wp#token_hash=…&type=recovery&uid=…[&bind=…]"} (bind: lib/auth/door-bind.ts). The token is GoTrue's own one-time
 // recovery token (the type every invite link uses, lib/accounts/client-invite.ts header: "recovery" never creates a
 // user; each new link replaces the account's outstanding one, mailed set-password link included, and lives for GoTrue's
 // OTP expiry -- the 60 s below bound the request, not the link). Replay: ts within ±60 s and each nonce once. The nonce memory is this process's (one next-admin container,
@@ -30,8 +30,13 @@ import type { EntitlementRecord } from "@/lib/entitlements/can";
 import { rightLabel } from "@/lib/entitlements/right-label";
 import { heldProductRight, type RightCounts, type RightKind } from "@/lib/entitlements/product-right";
 import { checkDoorAccount, mintDoorLink } from "@/lib/auth/door-link";
+import { BIND_HASH } from "@/lib/auth/door-bind";
 import { portalHost, productHost, servedNextAdminProducts, type NextAdminProduct } from "@/lib/portal/doors";
 import type { heldDoors } from "@/lib/portal/held-doors";
+import { isAccountManager } from "@/lib/entitlements/account-manager";
+import { canTopUp } from "@/lib/portal/can-top-up";
+import { buyCreditsUrl } from "@/lib/portal/hosts";
+import { PRODUCTS } from "@/lib/portal/products";
 
 /** product_key for the member's workspace (the portal launcher: every product, held or not): no product can take this
  *  key (RESERVED_SUBDOMAINS), and only aware-wave.com members have a workspace here -- a seller's members buy from the
@@ -110,11 +115,15 @@ async function verifySignedMember(rawBody: string, signature: string | null, env
 
 export async function wpHandoff(rawBody: string, signature: string | null, env: Env, deps: HandoffDeps): Promise<HandoffOutcome> {
   let product: NextAdminProduct | null = null;
+  let bind: string | undefined;
   const v = await verifySignedMember(rawBody, signature, env, deps, (body, site) => {
     const workspace = body.product_key === WORKSPACE_KEY;
     product = workspace ? null : servedNextAdminProducts().find((p) => p.key === body.product_key) ?? null;
     if (!workspace && !product) return { ok: false, status: 400, error: "unknown_product" };
     if (!opensTo(siteIdentityProvider(site), product)) return { ok: false, status: 403, error: "login_source_not_allowed" };
+    if (body.bind !== undefined && (typeof body.bind !== "string" || !BIND_HASH.test(body.bind))) return { ok: false, status: 400, error: "invalid_bind" };
+    // only aware-wave.com can set the press cookie on the base domain; a reseller's bind is never used (critic S1)
+    bind = siteIdentityProvider(site) === "awarewave-wp" ? body.bind as string | undefined : undefined;
     return null;
   });
   if (v.ok === false) return v;
@@ -122,7 +131,7 @@ export async function wpHandoff(rawBody: string, signature: string | null, env: 
   if (door && !(await deps.holds({ organizationId: v.account.organizationId, productKey: door.key, now: v.now }))) {
     return { ok: false, status: 403, error: "product_not_held" };
   }
-  return mintDoorLink(deps.db, v.account, door ? productHost(door, env) : portalHost(env));
+  return mintDoorLink(deps.db, v.account, door ? productHost(door, env) : portalHost(env), undefined, bind);
 }
 
 // ---------- wp-summary ----------
@@ -138,12 +147,16 @@ export interface WpSummaryProduct {
   right: { kind: RightKind; label: string | null; until?: string; counts: RightCounts };
   /** = held (heldDoors). 「進入」 asks wp-handoff with `key` for the one-time link; `url` is the door, only when held. */
   can_enter: boolean;
+  opens_by_credits?: boolean;
   url?: string;
 }
 export interface WpSummary {
   ok: true;
   unit: { name: string };
   wallet: { balance: number; frozen: boolean };
+  role: "manager" | "member";
+  buy_url: string | null;
+  ledger?: Array<{ at: string; units: number; label: string }>;
   /** Every served door that takes aware-wave.com sign-ins (opensTo), registry order; not held = kind "none", can_enter false. */
   products: WpSummaryProduct[];
   fetched_at: string;
@@ -155,6 +168,9 @@ export interface SummaryDeps extends MemberDeps {
   account: typeof billingAccount;
   /** createEntitlementStore().listActiveEntitlements: one read for every held product. */
   entitlements: (input: { organizationId: string; productKeys: readonly string[]; now: number }) => Promise<EntitlementRecord[]>;
+  manager: typeof isAccountManager;
+  canTopUp: typeof canTopUp;
+  plans: (db: SupabaseClient) => Promise<Array<{ product_key: string; kind: string; features: string[]; limits: Record<string, { pay?: string }> }>>;
 }
 
 export async function wpSummary(rawBody: string, signature: string | null, env: Env, deps: SummaryDeps): Promise<SummaryOutcome> {
@@ -174,13 +190,17 @@ export async function wpSummary(rawBody: string, signature: string | null, env: 
   // billing_account resolves a brand to its root; a brand's member is not a member (ADR 021 D1: member links join root
   // organizations only), and the root's name and wallet are not theirs to see.
   if (account.organization_id !== orgId) return { ok: false, status: 403, error: "brand_unit_unsupported" };
+  const manager = await deps.manager(deps.db, orgId, v.account.userId);
+  const buyUrl = await deps.canTopUp() ? buyCreditsUrl(env) : null;
+  const plans = await deps.plans(deps.db);
   const doors = servedNextAdminProducts().filter((p) => opensTo("awarewave-wp", p));
   const held = new Set((await deps.held(orgId, undefined, v.now)).map((p) => p.key).filter((k) => doors.some((p) => p.key === k)));
   const records = held.size ? await deps.entitlements({ organizationId: orgId, productKeys: [...held], now: v.now }) : [];
   const products = doors.map((p): WpSummaryProduct => {
     if (!held.has(p.key)) {
       const l = rightLabel({ entry: null, door: "not_held", source: null, viewer: "manager", mode: "enforce", productName: p.name });
-      return { key: p.key, name: p.name, right: { kind: "none", label: l.label, counts: { covered: 0, gift: 0, credits: 0, locked: p.features.length } }, can_enter: false };
+      return { key: p.key, name: p.name, right: { kind: "none", label: l.label, counts: { covered: 0, gift: 0, credits: 0, locked: p.features.length } }, can_enter: false,
+        opens_by_credits: plans.some((plan) => plan.product_key === p.key && plan.kind === "addon" && plan.features.length > 0 && plan.features.every((f) => plan.limits[f]?.pay === "credits")) };
     }
     const right = heldProductRight(p, account, records, { organizationId: orgId, now: v.now });
     return { key: p.key, name: p.name, right, can_enter: true, url: `https://${productHost(p, env)}/` };
@@ -189,6 +209,14 @@ export async function wpSummary(rawBody: string, signature: string | null, env: 
     ok: true,
     unit: { name: account.name },
     wallet: { balance: account.balance, frozen: account.hold !== null },
+    role: manager ? "manager" : "member",
+    buy_url: buyUrl,
+    ...(manager ? { ledger: account.ledger.map((row) => {
+      const feature = row.reference_type === "entitlement" ? PRODUCTS.flatMap((p) => p.features.map((f) => ({ product: p.name, feature: f.name, key: f.feature_key }))).find((f) => f.key === row.reference_id) : undefined;
+      const label = row.entry_type === "grant" ? (row.reference_type === "payment" ? "購買點數" : "贈送點數")
+        : row.entry_type === "debit" && row.reference_type === "entitlement" ? (feature ? `${feature.product}・${feature.feature}` : "使用點數") : "點數調整";
+      return { at: row.at, units: row.units, label };
+    }) } : {}),
     products,
     fetched_at: new Date(v.now * 1000).toISOString(),
   };

@@ -29,6 +29,9 @@ import { findSiteByKeyId } from "@/lib/payments/sites";
 import { heldDoors } from "@/lib/portal/held-doors";
 import { readWebhookBody } from "@/lib/ops-inbox/readRequestBody";
 import { getSupabaseWriteClient } from "@/lib/supabase-server";
+import { isAccountManager } from "@/lib/entitlements/account-manager";
+import { canTopUp } from "@/lib/portal/can-top-up";
+import { creditAddonPlans } from "@/lib/entitlements/plans-admin";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,6 +46,7 @@ export async function POST(req: Request): Promise<Response> {
   try {
     const out = await wpSummary(body.raw, req.headers.get(HANDOFF_SIGNATURE_HEADER), process.env, {
       db, site: findSiteByKeyId, find: findBillingAccount, held: heldDoors, account: billingAccount, entitlements: createEntitlementStore(db).listActiveEntitlements,
+      manager: isAccountManager, canTopUp, plans: creditAddonPlans,
       now: () => Math.floor(Date.now() / 1000),
     });
     if (out.ok === false) return json({ ok: false, error: out.error }, out.status);

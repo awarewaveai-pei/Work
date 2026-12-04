@@ -1,7 +1,8 @@
 "use client";
 import type { TypeSizes } from "../banner-layers";
 import { FIELD_RANGES } from "../field-ranges";
-import { FONTS, FONT_PAIRS, WEIGHTS, applyLayout, type State, type TextAlignH, type TextPos } from "../banner-state";
+import { FONTS, FONT_PAIRS, WEIGHTS, editShown, type State, type TextAlignH, type TextPos } from "../banner-state";
+import { TEXT_POS_PRESETS } from "../composition";
 import type { StepSlot } from "./order";
 import { ShadowControls, StepCard, type StepCtx } from "./ui";
 
@@ -13,8 +14,8 @@ export default function StepText({ slot, s, set, setS, drawnType }: StepCtx & { 
   // from 自動字級, a moved px slider fixes both at the sizes on screen (the other one must not jump to a stale value);
   // by hand, only the moved one changes (the other keeps what was set, shrunk or not)
   const setPx = (k: "headlineSize" | "subtextSize", v: number) =>
-    setS((prev) => ({ ...prev, ...(prev.typeAuto ? shown : {}), typeAuto: false, [k]: v, saved: false, error: null }));
-  const place = (patch: Partial<State>) => setS((prev) => ({ ...applyLayout(prev, patch), saved: false, error: null }));
+    setS((prev) => ({ ...editShown(prev, { ...(prev.typeAuto ? shown : {}), typeAuto: false, [k]: v }), saved: false, error: null }));
+  const place = (patch: Partial<State>) => setS((prev) => ({ ...editShown(prev, patch), saved: false, error: null }));
   return (
     <StepCard title={slot.title} step={slot.no} icon="✍" summary={s.headline.replace(/\*\*/g, "").trim().slice(0, 14) || "未填標題"}>
       <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 4 }}>
@@ -119,7 +120,7 @@ export default function StepText({ slot, s, set, setS, drawnType }: StepCtx & { 
           <label className="form-label">字級</label>
           <button className={s.typeAuto ? "btn btn-primary" : "btn btn-ghost"} style={{ fontSize: 12, padding: "3px 10px" }}
             data-testid="banner-type-auto" aria-pressed={s.typeAuto}
-            onClick={() => setS((prev) => ({ ...prev, typeAuto: true, saved: false, error: null }))}>自動字級</button>
+            onClick={() => setS((prev) => ({ ...editShown(prev, { typeAuto: true }), saved: false, error: null }))}>自動字級</button>
           <span className="form-hint" style={{ marginLeft: 6 }}>{s.typeAuto ? "在這個尺寸的範圍內自動；拉下面滑桿改手動（只改這個尺寸）" : "手動字級；按「自動字級」回到自動"}</span>
         </div>
         {s.typeAuto && drawnType?.belowMin != null && (
@@ -141,16 +142,26 @@ export default function StepText({ slot, s, set, setS, drawnType }: StepCtx & { 
         <div className="form-row">
           <label className="form-label">垂直</label>
           <div style={{ display: "flex", gap: 6 }}>
-            {(["top", "center", "bottom"] as TextPos[]).map((pos) => (
+            {(Object.keys(TEXT_POS_PRESETS) as (keyof typeof TEXT_POS_PRESETS)[]).map((pos) => (
               <button key={pos}
-                className={s.textPos === pos ? "btn btn-primary" : "btn btn-ghost"}
+                className={s.textPos === TEXT_POS_PRESETS[pos] ? "btn btn-primary" : "btn btn-ghost"}
                 style={{ fontSize: 12, padding: "3px 10px" }}
-                data-testid={`banner-text-pos-${pos}`} onClick={() => place({ textPos: pos })}>
+                data-testid={`banner-text-pos-${pos}`} onClick={() => place({ textPos: TEXT_POS_PRESETS[pos] })}>
                 {{ top: "上", center: "中", bottom: "下" }[pos]}
               </button>
             ))}
           </div>
         </div>
+        {/* R4-J: any place between 上 and 下; Shift + 拖曳 the words on the preview moves the whole group too */}
+        <div className="form-row">
+          <label className="form-label">位置</label>
+          <input type="range" min={0} max={1} step={0.01} value={s.textPos} data-testid="banner-text-pos"
+            onChange={(e) => place({ textPos: Number(e.target.value) as TextPos })} style={{ flex: 1 }} />
+          <span style={{ fontSize: 12, opacity: 0.7, marginLeft: 6, minWidth: 28 }} data-testid="banner-text-pos-shown">
+            {Math.round(s.textPos * 100)}%
+          </span>
+        </div>
+        <div style={{ fontSize: 12, opacity: 0.7, marginTop: -4, marginBottom: 6 }}>預覽上按住 Shift 拖曳文字 = 整組上下移動</div>
         <div className="form-row">
           <label className="form-label">水平</label>
           <div style={{ display: "flex", gap: 6 }}>

@@ -5,7 +5,8 @@ import { optionalRendererAuthHeaders } from "@/lib/content/video/renderer-auth";
 import { IMAGE_RATES, OPENAI_TOKEN_PRICED_IMAGE_MODELS } from "@/lib/ai/cost-model";
 import { usdToNtd } from "@/lib/ai/cost-calculator";
 import { TWD_RATE } from "@/lib/ai/cost-model";
-import { forgeRunUpperTwd } from "@/lib/script-forge/run-budget";
+import { forgeRunUpperCallsTwd } from "@/lib/script-forge/run-budget";
+import { creditsForCost, creditsForTwd } from "@/lib/entitlements/credit-price";
 import { getSupabaseWriteClient } from "@/lib/supabase-server";
 import { listAccounts } from "@/lib/social/store";
 import { writerKeysFor } from "@/lib/social/write-posts";
@@ -13,7 +14,7 @@ import { renderSiteVoice, siteLanguage, type SiteContentDefaults } from "@/lib/c
 import { draftQuoteUsd } from "@/lib/content/video/auto-run-budget";
 import { MAX_WRITER_CALLS } from "@/lib/social/write-posts";
 import { normalizeAiTextModel } from "@/lib/ai/text-model-options";
-import { oneClickEstimateNtd, oneClickScriptTokens } from "@/lib/script-forge/one-click";
+import { oneClickCallsNtd, oneClickEstimateNtd, oneClickScriptTokens } from "@/lib/script-forge/one-click";
 import { signRunQuote } from "@/lib/script-forge/run-quote";
 
 export const runtime = "nodejs";
@@ -82,6 +83,8 @@ export async function POST(req: Request): Promise<Response> {
   if (voice.provider === "openai" && !openai) return fail(400, "openai voices unavailable on the render service");
 
   let fill = { pictures: 0, perPictureUsd: 0, perPictureTwd: 0, usd: 0, twd: 0, byShotTwd: {} as Record<string, number> };
+  // each AI picture is charged on its own: typical = each shot's model; max = every picture at the run's reservation unit
+  let fillCredits = 0, fillMaxCredits = 0;
   if (b.fill !== undefined) {
     const f = (b.fill && typeof b.fill === "object" ? b.fill : {}) as Record<string, unknown>, pictures = Number(f.pictures);
     if (typeof f.mode !== "string" || !FILL.has(f.mode) || !Number.isInteger(pictures) || pictures < 0 || pictures > MAX_SCENES) return fail(400, "invalid fill");
@@ -93,6 +96,8 @@ export async function POST(req: Request): Promise<Response> {
     const unit = prices.length ? Math.max(...prices.map((s) => s.usd!)) : 0;
     if (unit === null) return fail(400, "image model has no price");
     const usd = prices.reduce((sum, s) => sum + s.usd!, 0);
+    fillCredits = prices.reduce((n, s) => n + creditsForCost(s.usd!), 0);
+    fillMaxCredits = pictures * creditsForCost(unit);
     fill = { pictures, perPictureUsd: unit, perPictureTwd: usdToNtd(unit), usd, twd: usdToNtd(usd), byShotTwd: Object.fromEntries(prices.map((s) => [s.id, usdToNtd(s.usd!)])) };
   }
   const db = getSupabaseWriteClient();
@@ -110,7 +115,7 @@ export async function POST(req: Request): Promise<Response> {
     totalScenes: scenes, customScenes: 0, brollScenes: 0, includeScriptCost: false,
     ttsProvider: voice.provider, ttsVoice: voice.voice, ttsChars,
   }, STEPS);
-  let scriptUpperTwd = 0;
+  let scriptUpperTwd = 0, scriptUpperCalls: number[] = [];
   if (b.scriptPlan !== undefined) {
     const plan = b.scriptPlan as { model?: string; fields?: Record<string, unknown>; siteId?: string; lang?: string; sceneCount?: number; customScenes?: number };
     if (!plan || typeof plan !== "object" || !Number.isInteger(plan.sceneCount) || plan.sceneCount! < 1 || plan.sceneCount! > 20 || !plan.fields || typeof plan.fields !== "object") return fail(400, "invalid script plan");
@@ -122,7 +127,8 @@ export async function POST(req: Request): Promise<Response> {
       const defaults = site.data.content_defaults as SiteContentDefaults;
       brand = { voice: renderSiteVoice(defaults) || site.data.name, forbidden: defaults?.marketing?.forbiddenClaims || "" };
     }
-    scriptUpperTwd = forgeRunUpperTwd(plan, { lang: plan.lang || "繁體中文", sceneCount: plan.sceneCount!, customScenes: Math.max(0, Math.min(plan.sceneCount!, Number(plan.customScenes) || 0)), brand });
+    scriptUpperCalls = forgeRunUpperCallsTwd(plan, { lang: plan.lang || "繁體中文", sceneCount: plan.sceneCount!, customScenes: Math.max(0, Math.min(plan.sceneCount!, Number(plan.customScenes) || 0)), brand });
+    scriptUpperTwd = Math.round((scriptUpperCalls[0] + scriptUpperCalls[1]) * 100) / 100;
   }
   const scriptUsd = scriptUpperTwd / TWD_RATE;
   // N12 一鍵到草稿 (scriptPlan given): the only two numbers the page and the dialog show. maxTwd = the whole trip at every
@@ -132,6 +138,8 @@ export async function POST(req: Request): Promise<Response> {
   // typicalTwd = the price table at typical sizes: script + score at the cost-model profile, narration as long as that
   // profile's answer, one writer call instead of MAX_WRITER_CALLS. ai_call_logs cannot tell a one-click script call
   // from a manual one (logAiCall carries no run marker), so no median of actual spend is used.
+  // typicalCredits / maxCredits = the same two trips as a customer is charged: every call and job rounded up on its own
+  // (log-ai-call.ts chargeCall, service-usage.ts), never credits of the summed NT$.
   let oneClick = {};
   if (b.scriptPlan !== undefined) {
     const plan = b.scriptPlan as { model?: string; sceneCount: number }, model = normalizeAiTextModel(plan.model);
@@ -140,7 +148,12 @@ export async function POST(req: Request): Promise<Response> {
     const typicalRatioUsd = computeVideoCost({ totalScenes: scenes, customScenes: 0, brollScenes: 0, includeScriptCost: false,
       ttsProvider: voice.provider, ttsVoice: voice.voice, ttsChars: Math.min(ttsChars, oneClickScriptTokens(plan.sceneCount)) }, STEPS).totalUsd;
     const typicalTwd = Math.min(maxTwd, oneClickEstimateNtd(model, plan.sceneCount) + usdToNtd(fill.usd + typicalRatioUsd * ratios.length + draftsUsd / MAX_WRITER_CALLS));
-    oneClick = { typicalTwd: Math.round(typicalTwd * 100) / 100, maxTwd,
+    const writerCredits = draftsUsd > 0 ? creditsForCost(draftsUsd / MAX_WRITER_CALLS) : 0;
+    const maxCredits = scriptUpperCalls.reduce((n, twd) => n + creditsForTwd(twd), 0) + fillMaxCredits
+      + creditsForCost(cost.totalUsd) * ratios.length + writerCredits * MAX_WRITER_CALLS;
+    const typicalCredits = Math.min(maxCredits, oneClickCallsNtd(model, plan.sceneCount).reduce((n, twd) => n + creditsForTwd(twd), 0) + fillCredits
+      + creditsForCost(typicalRatioUsd) * ratios.length + writerCredits);
+    oneClick = { typicalTwd: Math.round(typicalTwd * 100) / 100, maxTwd, typicalCredits, maxCredits,
       ...(b.until === "drafts" ? { runQuote: signRunQuote({ organizationId: b.organizationId, model, sceneCount: plan.sceneCount, maxTwd }) } : {}) };
   }
   return NextResponse.json({

@@ -1,15 +1,19 @@
 import { headers } from "next/headers";
 import { requireClientOrg, PortalAccessError } from "@/lib/tenant-guard";
+import { listFavorites, type FavoriteItem } from "@/lib/portal/favorites";
+import { getSupabaseWriteClient } from "@/lib/supabase-server";
+import { FavoriteStar } from "@/components/portal/FavoriteStar";
 import { PRODUCTS } from "@/lib/portal/products";
 import { servedNextAdminProducts } from "@/lib/portal/doors";
 import { shopUrl } from "@/lib/portal/hosts";
 import { doorHref } from "@/lib/portal/door-href";
 import { heldDoors } from "@/lib/portal/held-doors";
 import { LogoutButton } from "@/app/LogoutButton";
-import { rightLabel, type RightLabel } from "@/lib/entitlements/right-label";
+import { productRightLabel, rightLabel, type RightLabel } from "@/lib/entitlements/right-label";
 import { ToolCard } from "@/components/portal/ToolCard";
 import { billingAccount, createEntitlementStore } from "@/lib/entitlements/tables";
 import { heldRightInput } from "@/lib/entitlements/product-right";
+import { liveBuyouts } from "@/lib/entitlements/buyouts";
 import type { NextAdminProduct } from "@/lib/portal/doors";
 import { CreditsLine } from "./CreditsLine";
 import { DoorForm, ResumeSection, loadResume } from "./ResumeSection";
@@ -45,7 +49,10 @@ async function getRights(organizationId: string, held: readonly NextAdminProduct
     const account = await billingAccount(organizationId);
     if (!account) return out;
     const records = await createEntitlementStore().listActiveEntitlements({ organizationId, productKeys: held.map((p) => p.key), now });
-    for (const p of held) out.set(p.key, rightLabel({ ...heldRightInput(p, account, records, { organizationId, now }).input, viewer: "member" }));
+    for (const p of held) {
+      const { input, counts } = heldRightInput(p, account, records, { organizationId, now });
+      out.set(p.key, productRightLabel(rightLabel({ ...input, viewer: "member" }), counts));
+    }
   } catch (error) {
     console.error("[portal/launcher] right read failed", { organizationId, error: error instanceof Error ? error.message : String(error) });
   }
@@ -94,17 +101,35 @@ export default async function PortalLauncherPage({ searchParams }: { searchParam
 
   const heldProducts = servedNextAdminProducts().filter((p) => held.has(p.key));
   const rights = failed ? new Map<string, RightLabel>() : await getRights(orgId, heldProducts);
+  const buyouts = await billingAccount(orgId).then((account) => account ? liveBuyouts(account.organization_id) : [], () => [])
+    .catch(() => []);
+  const buyoutByProduct = new Map(buyouts.map((b) => [b.productKey, b]));
   const resume = failed ? [] : await loadResume(orgId, held);
   // the person's own use only: the user id is middleware's header (stripped from requests, middleware.ts), never a request value
   const recent = failed ? { recent: [], frequent: [] } : await loadRecent(orgId, h.get("x-ops-user-id")?.trim() ?? "", held);
+  let favorites: FavoriteItem[] = [];
+  let favoritesFailed = false;
+  try {
+    const userId = h.get("x-ops-user-id")?.trim();
+    const db = getSupabaseWriteClient();
+    if (!userId || !db) throw new Error("missing favorite owner or service client");
+    favorites = await listFavorites(db, { orgId, userId });
+  } catch (error) {
+    favoritesFailed = true;
+    console.error("[portal/launcher] favorites read failed", String(error).slice(0, 200));
+  }
+  const starred = new Set(favorites.map((f) => f.itemKey));
+  const favorite = (itemKey: string) => favoritesFailed ? undefined : { itemKey, on: starred.has(itemKey) };
   const label = ({ key, name }: (typeof PRODUCTS)[number]): RightLabel => {
+    const buyout = buyoutByProduct.get(key);
+    if (buyout) return rightLabel({ entry: null, source: null, door: "not_held", buyout, viewer: "member", mode: "enforce", productName: name });
     const known = rights.get(key);
     if (known) return quiet(known);
     const door = failed ? "unavailable" : held.has(key) ? "open" : "not_held";
     return quiet(rightLabel({ entry: null, source: null, door, comingSoon: !served.has(key), viewer: "member", mode: "enforce", productName: name }));
   };
-  const open = failed ? [] : PRODUCTS.filter((p) => held.has(p.key));
-  const rest = PRODUCTS.filter((p) => !open.includes(p));   // heldDoors returns served doors only, so a held product is always served
+  const open = failed ? [] : PRODUCTS.filter((p) => held.has(p.key) && !buyoutByProduct.has(p.key));
+  const rest = PRODUCTS.filter((p) => !open.includes(p) && !buyoutByProduct.has(p.key));
 
   return (
     <div style={{ maxWidth: 960, margin: "0 auto", padding: "40px 16px" }}>
@@ -115,17 +140,44 @@ export default async function PortalLauncherPage({ searchParams }: { searchParam
         </p>
       )}
       <CreditsLine />
+      {favoritesFailed && <p role="status" style={{ color: "var(--text-muted)" }}>暫時讀不到收藏，請重新整理。</p>}
+      {favorites.length > 0 && (
+        <section aria-label="收藏">
+          <h2 style={H2}>收藏</h2>
+          <ul style={GRID}>
+            {favorites.map((item) => (
+              <li key={item.itemKey} className="card" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <span style={{ flex: 1 }}>
+                  <strong>{item.name}</strong>
+                  {item.kind === "feature" && <span style={{ display: "block", color: "var(--text-muted)", fontSize: 12 }}>{item.productName}</span>}
+                </span>
+                <FavoriteStar itemKey={item.itemKey} on name={item.name} />
+                {!failed && held.has(item.productKey) && <DoorForm productKey={item.productKey} label="開啟" />}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {/* the unit's newest works and drafts; orgId is requireClientOrg's, never a request value (card U17) */}
       {!failed && <ResumeSection items={resume} />}
       {/* 最近使用／常用: this person's own entitlement.usage rows, never a colleague's (card U24) */}
       {!failed && <RecentSection data={recent} />}
+      {buyouts.length > 0 && <section aria-label="買斷產品"><h2 style={H2}>買斷產品（{buyouts.length}）</h2><ul style={GRID}>
+        {PRODUCTS.filter((p) => buyoutByProduct.has(p.key)).map((product) => {
+          const buyout = buyoutByProduct.get(product.key)!;
+          return <li key={product.key} data-product={product.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <ToolCard name={product.name} catalog={product.catalog} right={label(product)} href={null} now={now} favorite={favorite(product.key)} />
+            <div><a className="btn-primary" href={`https://${buyout.domain}/`} target="_blank" rel="noopener noreferrer">前往我的網站</a></div>
+          </li>;
+        })}
+      </ul></section>}
       {failed && (
         <div style={{ margin: "0 0 24px" }}>
           <p style={{ fontSize: 13.5, color: "var(--badge-red-text)", margin: "0 0 8px" }}>讀取產品清單時發生錯誤，請重新整理頁面再試一次。</p>
           <a href="/portal/launcher" className="btn-primary">重新整理</a>
         </div>
       )}
-      {!failed && open.length === 0 && (
+      {!failed && open.length === 0 && buyouts.length === 0 && (
         <div className="card" style={{ margin: "0 0 28px" }}>
           <p style={{ fontWeight: 600, margin: "0 0 8px" }}>還沒有開通的產品</p>
           <a href={shopUrl()} className="btn-primary">了解產品</a>
@@ -141,7 +193,7 @@ export default async function PortalLauncherPage({ searchParams }: { searchParam
               const worksPath = works && works !== "/" ? works : null;
               return (
                 <li key={product.key} data-product={product.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  <ToolCard name={product.name} catalog={product.catalog} right={label(product)} href={null} now={now} />
+                  <ToolCard name={product.name} catalog={product.catalog} right={label(product)} href={null} now={now} favorite={favorite(product.key)} />
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <DoorForm productKey={product.key} label="開啟" />
                     {worksPath && <DoorForm productKey={product.key} next={worksPath} label="我的作品" />}
@@ -158,7 +210,7 @@ export default async function PortalLauncherPage({ searchParams }: { searchParam
           <ul style={GRID}>
             {rest.map((product) => (
               <li key={product.key} data-product={product.key} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                <ToolCard name={product.name} catalog={product.catalog} right={label(product)} href={null} now={now} />
+                <ToolCard name={product.name} catalog={product.catalog} right={label(product)} href={null} now={now} favorite={favorite(product.key)} />
                 {served.has(product.key) && !failed && <div><a href={shopUrl()} className="btn-primary">去了解</a></div>}
               </li>
             ))}

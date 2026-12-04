@@ -4,6 +4,7 @@
 import { readBackupCoverage } from "@/lib/backup/coverage";
 import type { SystemRow } from "../types";
 import { hostScheduleRows, sortSystemRows } from "./host-schedules";
+import { laptopWorkerRow } from "./laptop-workers";
 
 export async function hostStatusRows(now = Date.now()): Promise<SystemRow[]> {
   const rows: SystemRow[] = [];
@@ -38,6 +39,6 @@ export async function hostStatusRows(now = Date.now()): Promise<SystemRow[]> {
     rows.push({ ...backup, lastAt: null, state: "missing", detail: cov.reason });
   }
 
-  rows.push(...(await hostScheduleRows(undefined, now)));
+  rows.push(...(await hostScheduleRows(undefined, now)), laptopWorkerRow(now));
   return sortSystemRows(rows);
 }

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { TEXT_FEATURES, TWD_RATE } from "@/lib/ai/cost-model";
 import { featureUnitCostUsd } from "@/lib/ai/cost-calculator";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 // One lead's research and evidence (SPEC §5.1, §5.2). The button shows the ceiling cost before it is pressed; the run
 // happens in the background and is polled. Evidence from the lead's own website arrives approved; anything else waits
@@ -18,9 +19,9 @@ const CEILING_TWD = profile ? Math.max(1, Math.ceil(featureUnitCostUsd(profile) 
 
 // Which rung of the social ladder answered (lib/outreach/social-research.ts), in the operator's words.
 const LAYER: Record<string, string> = { meta_discovery: "IG 官方 API", serper: "Google 搜尋摘要", apify_instagram: "Apify 讀 IG", apify_facebook: "Apify 讀 FB" };
-const socialLine = (s: NonNullable<Outcome["social"]>) => {
+const socialLine = (s: NonNullable<Outcome["social"]>, twd: (n: string) => string) => {
   const skipped = s.layers.filter((l) => l.result === "skipped").map((l) => LAYER[l.layer] ?? l.layer);
-  const cost = s.costUsd > 0 ? `，約 NT$${(s.costUsd * TWD_RATE).toFixed(2)}` : "，免費";
+  const cost = s.costUsd > 0 ? `，約 ${twd((s.costUsd * TWD_RATE).toFixed(2))}` : "，免費";
   return `社群頁：${s.layer ? `用 ${LAYER[s.layer] ?? s.layer}` : "每一層都沒資料"}${cost}${skipped.length ? `（未設定、跳過：${skipped.join("、")}）` : ""}`;
 };
 
@@ -33,6 +34,7 @@ const OUTCOME: Record<Outcome["status"], string> = {
 };
 
 export default function LeadResearch({ leadId, hasWebsite, onDone }: { leadId: string; hasWebsite: boolean; onDone: () => void }) {
+  const money = useViewerMoney();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -64,7 +66,7 @@ export default function LeadResearch({ leadId, hasWebsite, onDone }: { leadId: s
         if (p.status === "error") throw new Error(p.error || "研究失敗");
         const o = (p.outcomes as Outcome[])[0];
         const parts = [OUTCOME[o.status], o.written ? `新證據 ${o.written} 條（自動核准 ${o.approved} 條）` : "",
-          o.pending ? `${o.pending} 條等你核准` : "", o.emailFound ? `找到 email：${o.emailFound}` : "", o.social ? socialLine(o.social) : "", o.error ?? ""];
+          o.pending ? `${o.pending} 條等你核准` : "", o.emailFound ? `找到 email：${o.emailFound}` : "", o.social ? socialLine(o.social, money.twd) : "", o.error ?? ""];
         setMsg({ ok: o.status === "done", text: parts.filter(Boolean).join("；") });
         setOpen(true);
         await load();
@@ -90,7 +92,7 @@ export default function LeadResearch({ leadId, hasWebsite, onDone }: { leadId: s
     <div style={{ display: "grid", gap: 6 }}>
       <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         <button type="button" className="btn-secondary" disabled={busy || !hasWebsite} title={hasWebsite ? "" : "這筆名單沒有網站，也沒有 IG／FB 頁"} onClick={() => void research()}>
-          {busy ? "研究中…" : `研究這家${CEILING_TWD ? `（最多約 NT$${CEILING_TWD}）` : ""}`}
+          {busy ? "研究中…" : `研究這家${CEILING_TWD ? `（最多約 ${money.twd(CEILING_TWD)}）` : ""}`}
         </button>
         <button type="button" className="btn-secondary" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "收起證據" : "證據"}</button>
       </span>

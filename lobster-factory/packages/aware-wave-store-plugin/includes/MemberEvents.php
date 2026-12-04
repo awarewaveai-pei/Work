@@ -26,28 +26,34 @@ final class MemberEvents {
 	private $settings;
 	/** @var HttpClient */
 	private $http;
-	/** @var callable(int,array):void at (0 = as soon as possible), job */
+	/** @var callable(int,array):mixed at (0 = as soon as possible), job; false = not scheduled */
 	private $schedule;
 	/** @var callable():int */
 	private $clock;
 	/** @var callable(string):void */
 	private $log;
+	/** @var HeldDelivery */
+	private $held;
 
-	public function __construct( Settings $settings, HttpClient $http, ?callable $schedule = null, ?callable $clock = null, ?callable $log = null ) {
+	public function __construct( Settings $settings, HttpClient $http, ?callable $schedule = null, ?callable $clock = null, ?callable $log = null, ?HeldDelivery $held = null ) {
+		$this->held     = $held ?? new HeldDelivery();
 		$this->settings = $settings;
 		$this->http     = $http;
 		$this->clock    = $clock ?? 'time';
 		$this->log      = $log ?? function ( string $line ): void {
 			error_log( $line ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions -- the only trace of a dropped event
 		};
-		$this->schedule = $schedule ?? function ( int $at, array $job ): void {
+		$this->schedule = $schedule ?? function ( int $at, array $job ): bool {
+			$id = 0;
 			if ( $at <= 0 && function_exists( 'as_enqueue_async_action' ) ) {
-				as_enqueue_async_action( self::ACTION, array( $job ), self::GROUP );
+				$id = as_enqueue_async_action( self::ACTION, array( $job ), self::GROUP );
 			} elseif ( $at > 0 && function_exists( 'as_schedule_single_action' ) ) {
-				as_schedule_single_action( $at, self::ACTION, array( $job ), self::GROUP );
-			} else {
-				call_user_func( $this->log, 'AwareWave: Action Scheduler unavailable, member event ' . $job['event_id'] . ' not queued.' );
+				$id = as_schedule_single_action( $at, self::ACTION, array( $job ), self::GROUP );
 			}
+			if ( ! $id ) {
+				call_user_func( $this->log, 'AwareWave: Action Scheduler unavailable or refused, member event ' . $job['event_id'] . ' not queued.' );
+			}
+			return (bool) $id;
 		};
 	}
 
@@ -65,14 +71,34 @@ final class MemberEvents {
 		);
 	}
 
-	private function queue( array $body ): void {
-		call_user_func( $this->schedule, 0, array( 'event_id' => $body['event_id'], 'body' => (string) json_encode( $body, JSON_UNESCAPED_SLASHES ), 'attempt' => 0 ) );
+	/** @return bool false = the scheduler refused (a void test callable counts as scheduled) */
+	private function queue( array $body ): bool {
+		return false !== call_user_func( $this->schedule, 0, array( 'event_id' => $body['event_id'], 'body' => (string) json_encode( $body, JSON_UNESCAPED_SLASHES ), 'attempt' => 0 ) );
+	}
+
+	/**
+	 * One-off for a user WordPress deleted while this plugin was not active (no event was ever made): the same event, the
+	 * same signed route, the same app-side delete. Refused while the WP user still exists.
+	 * @param callable(int):bool|null $exists
+	 * @return string queued | user_exists | bad_id | schedule_failed
+	 */
+	public function resendDeleted( int $userId, ?callable $exists = null ): string {
+		if ( $userId < 1 ) {
+			return 'bad_id';
+		}
+		$exists = $exists ?? function ( int $id ): bool {
+			return function_exists( 'get_userdata' ) && get_userdata( $id ) !== false;
+		};
+		if ( call_user_func( $exists, $userId ) ) {
+			return 'user_exists';
+		}
+		return $this->queue( $this->stamp( 'member_deleted', $userId ) ) ? 'queued' : 'schedule_failed';
 	}
 
 	/** delete_user (single site) / wpmu_delete_user (multisite): only the id is sent. */
 	public function onDeleteUser( $userId ): void {
 		$uid = (int) $userId;
-		if ( $uid > 0 && $this->settings->enabled ) {
+		if ( $uid > 0 ) {
 			$this->queue( $this->stamp( 'member_deleted', $uid ) );
 		}
 	}
@@ -81,7 +107,7 @@ final class MemberEvents {
 	public function onEmailChange( int $userId, string $oldEmail, string $newEmail ): void {
 		$old = strtolower( trim( $oldEmail ) );
 		$new = strtolower( trim( $newEmail ) );
-		if ( $userId < 1 || ! $this->settings->enabled || $old === '' || $new === '' || $old === $new ) {
+		if ( $userId < 1 || $old === '' || $new === '' || $old === $new ) {
 			return;
 		}
 		$this->queue( $this->stamp( 'member_email_changed', $userId ) + array( 'old_email' => $old, 'new_email' => $new ) );
@@ -95,7 +121,12 @@ final class MemberEvents {
 		$eventId = (string) ( $job['event_id'] ?? '' );
 		$attempt = (int) ( $job['attempt'] ?? 0 );
 		if ( ! $this->settings->enabled || ! $this->settings->paymentsReady() ) {
-			call_user_func( $this->log, 'AwareWave: switch off or key unset, member event ' . $eventId . ' not sent.' );
+			// Kept, not dropped (also queued while off): sent once the switch is on / the key is set.
+			if ( ! HeldDelivery::isHeld( $job ) ) {
+				call_user_func( $this->log, 'AwareWave: switch off or key unset, member event ' . $eventId . ' held, sent once it is on.' );
+			}
+			[ $at, $held ] = HeldDelivery::hold( $job, (int) call_user_func( $this->clock ) );
+			call_user_func( $this->schedule, $at, $held );
 			return 'disabled';
 		}
 		$body = (string) ( $job['body'] ?? '' );
@@ -110,7 +141,11 @@ final class MemberEvents {
 			return 'final';
 		}
 		if ( $attempt + 1 >= self::MAX_ATTEMPTS ) {
-			call_user_func( $this->log, 'AwareWave: member event ' . $eventId . ' failed ' . self::MAX_ATTEMPTS . ' times (' . $why . '), given up.' );
+			if ( empty( $job['tailed'] ) ) {
+				call_user_func( $this->log, 'AwareWave: member event ' . $eventId . ' failed ' . self::MAX_ATTEMPTS . ' times (' . $why . '), retried every 6 h from now.' );
+			}
+			[ $at, $tail ] = $this->held->tail( $job, (int) call_user_func( $this->clock ), '會員事件', $why );
+			call_user_func( $this->schedule, $at, $tail );
 			return 'gave_up';
 		}
 		$job['attempt'] = $attempt + 1;

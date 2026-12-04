@@ -1,0 +1,512 @@
+{
+ "breakout": {
+  "id": "607bf4fa-1878-48d8-94de-9c04b8c3080c",
+  "type": "video",
+  "input": {
+   "type": "video",
+   "operation": "breakout",
+   "prompt": "小夜拿著塔羅牌，從照片裡往下走出來，越過按讚列",
+   "referenceMode": "first",
+   "references": {
+    "firstFrame": [
+     {
+      "url": "/generated/058abded-1d5c-41f4-aca7-db98f80c9c04.png",
+      "type": "image/png",
+      "name": "破框貼文第一格"
+     }
+    ]
+   },
+   "settings": {
+    "model": "seedance-2-0-mini",
+    "duration": 5,
+    "ratio": "9:16",
+    "outputRatio": "9:16",
+    "quality": "720p",
+    "audio": "有聲",
+    "layout": "burst",
+    "style": "IG 風格",
+    "theme": "淺色",
+    "sourceImage": "/generated/285a1ba8-911d-4ca4-8702-9dd576d06888.png",
+    "post": {
+     "account": "awarewave",
+     "place": "台北市",
+     "caption": "新品上架！優惠只到這週末 🔥 #新品 #週末限定",
+     "likes": 12456,
+     "comments": 389,
+     "shares": 127
+    },
+    "lock": {
+     "stored": true
+    }
+   }
+  },
+  "status": "succeeded",
+  "progress": 100,
+  "createdAt": "2026-11-30T01:25:22.655Z",
+  "result": {
+   "url": "/generated/0cb7d62d-7560-4dcf-801e-e02f555ad62e.mp4",
+   "origin": {
+    "kind": "ai_generated",
+    "model": "bytedance/seedance-2.0-mini",
+    "provider": "Replicate",
+    "costUsd": 0.45
+   },
+   "ratio": "9:16",
+   "textLock": {
+    "restoredPixels": 1836358,
+    "openedCells": 323
+   },
+   "assetId": "5340272d-2235-4cb7-af17-c07254498c5b",
+   "checksumSha256": "d5b2e291b3c31915f6651a42f771572c022dcc483655e9b862d22e80d5101c5e",
+   "thumbUrl": "/generated/0cb7d62d-7560-4dcf-801e-e02f555ad62e.thumb.jpg"
+  },
+  "costUsd": 0.45
+ },
+ "shot": {
+  "id": "3005a6ed-c61d-42a5-ad54-70806ebdc275",
+  "type": "video",
+  "input": {
+   "type": "video",
+   "prompt": "Every frame, from the first to the last, is a full-bleed 16:9 shot of the scene described below with the characters in it, with no black bars, no split screen and no text.\nArt style: Hand-cut paper art, single sheet scissored and knifed into flat silhouettes and hollowed lattice patterns, tiny fibers feathering the cut edges, layers casting faint shadow. Marks made by removing paper to carve positive and negative shapes, edges sharp and intricate, often mirror-symmetrical, light reading as crisp solid against open cutaway voids. Flat folk ornament built from interlocking solids and holes. Cinnabar red, paper white, black, gold, blue-green. Folk-inspired, flat, decorative. Every frame of the whole video is drawn in this art style.\nThe character reference images are design sheets: keep each character's design (face, hairstyle, outfit, the objects they carry) and the sheets' art style and texture; the sheets' plain backgrounds and layouts are not part of the picture and are replaced entirely by the scene.\n小夜將塔羅牌拿近胸前，牌面忽然浮起細碎金光，金色星星從卡面一顆顆分離，像被看不見的風托起，沿著窗邊向外飄去；室內的暗影被星光切出層層紙片般的光影邊界，神秘而溫柔。\n角色：小夜，深夜裡一位睡不著的年輕女生，黑色齊肩短髮略顯蓬鬆，神情安靜而帶著一絲倦意。她穿著米白色寬鬆毛衣，柔軟厚實的針織質感包裹著身形，營造出溫暖而靜謐的氛圍。她微微低頭，手中輕捏著一張塔羅牌，卡面是深藍色底色，點綴著細緻閃亮的金色星星圖案，在昏暗光線下散發神秘而優雅的氣息。整體畫面帶有夜晚獨處的寂靜感與淡淡的占卜氛圍。",
+   "model": "seedance-2-0-mini",
+   "duration": 4,
+   "ratio": "16:9",
+   "settings": {
+    "model": "seedance-2-0-mini",
+    "ratio": "16:9",
+    "duration": 4
+   },
+   "references": {
+    "images": [
+     {
+      "url": "/generated/285a1ba8-911d-4ca4-8702-9dd576d06888.png"
+     },
+     {
+      "url": "/generated/ac9939d1-0cf2-4541-8fbf-2715a144c134.png"
+     }
+    ]
+   },
+   "link": {
+    "projectId": "project_1795776088120",
+    "episodeId": "ep1_41526",
+    "shotId": "4b641591-b96d-46c7-abb4-cea7bdf1059e",
+    "tool": "generator",
+    "step": "shot",
+    "target": "shot:4b641591-b96d-46c7-abb4-cea7bdf1059e"
+   }
+  },
+  "status": "succeeded",
+  "progress": 100,
+  "createdAt": "2026-11-29T18:45:41.860Z",
+  "result": {
+   "url": "/generated/6d58a706-cf2c-4b47-9683-64682e990764.mp4",
+   "origin": {
+    "kind": "ai_generated",
+    "model": "bytedance/seedance-2.0-mini",
+    "provider": "Replicate",
+    "costUsd": 0.36
+   },
+   "assetId": "fad7d976-6159-4a26-9a3b-66de9db6501f",
+   "checksumSha256": "1753b486444723799b99e9c8eb488e7813bc2230d52c0c690678c9e030d7aa99",
+   "thumbUrl": "/generated/6d58a706-cf2c-4b47-9683-64682e990764.thumb.jpg"
+  },
+  "costUsd": 0.36
+ },
+ "generator": {
+  "id": "65f90a4d-644d-4e11-8707-1974dbd50279",
+  "type": "video",
+  "input": {
+   "type": "reference",
+   "mode": "reference",
+   "prompt": "The peach circle slowly drifts to the right on a plain background, soft light.",
+   "settings": {
+    "model": "runway-gen4-turbo",
+    "ratio": "16:9",
+    "quality": "720p",
+    "duration": 5,
+    "audio": "有聲",
+    "watermark": "不套用",
+    "subtitle": "關",
+    "subtitleOptions": {
+     "languages": [
+      "原文"
+     ],
+     "style": "白字黑邊",
+     "size": "中",
+     "position": "下方"
+    },
+    "skill": "不套用技能",
+    "skills": []
+   },
+   "references": {
+    "images": [
+     {
+      "id": "55f573cf-f125-4709-9cd9-ef02d6218617",
+      "url": "/generated/2070126d-17e1-4189-bcc5-33c25f176731.png",
+      "origin": {
+       "kind": "upload",
+       "rightsConfirmed": false
+      },
+      "name": "示範角色・頭",
+      "kind": "image",
+      "type": "image/png",
+      "size": 1958,
+      "assetId": "35b04b84-79f1-42c5-a963-a74fe311cff4",
+      "checksumSha256": "4e2810e67e685218854b1dc9d4db280b9c96598fb699fe772b4a612edc92c8be",
+      "createdAt": "2026-11-05T10:15:59.763Z",
+      "references": []
+     }
+    ]
+   },
+   "referenceMode": "all",
+   "productUrl": "",
+   "draftPrompt": "The peach circle slowly drifts to the right on a plain background, soft light."
+  },
+  "status": "succeeded",
+  "progress": 100,
+  "createdAt": "2026-11-06T11:50:22.662Z",
+  "result": {
+   "url": "/generated/64222ca6-a196-4257-bad6-d2779af176e7.mp4",
+   "origin": {
+    "kind": "ai_generated",
+    "model": "runwayml/gen4-turbo",
+    "provider": "Replicate",
+    "costUsd": 0.25
+   },
+   "assetId": "9c39eebd-6524-410a-a0f0-626d5ec5a19a",
+   "checksumSha256": "48fe797ea53bf3ec3d9019feaabe280b8fb2d973706ab980828c69f63cd79869"
+  }
+ },
+ "quickRender": {
+  "id": "d5944c6c-763f-4036-9fcc-36e36867bdaa",
+  "type": "video",
+  "input": {
+   "type": "video",
+   "operation": "quick-render",
+   "prompt": "快速輸出 9:16",
+   "settings": {
+    "ratio": "9:16",
+    "title": "讓工作桌更專注的三個小習慣",
+    "scenes": [
+     {
+      "narration": "你的桌子是不是亂到連筆在哪都找不到？",
+      "url": "/media/f90e5fcb0fdf4d3656d558506b2b59f6f6bbccbca7e34bed1f5ee7cf3e47e7b1/original.mp4"
+     },
+     {
+      "narration": "第一個習慣，清空桌面。桌上只留現在要用的東西，其他的先收起來。",
+      "url": "/media/e222f6cc506033d4c6ae9525344b058f24f06e15fc4d90e61311bd8282020943/original.mp4"
+     },
+     {
+      "narration": "第二個習慣，固定開工儀式。每天用同一套小動作開始，大腦會慢慢知道：該專心了。",
+      "url": "/media/9adda22f94a0d62477ecf05194424e884b8a81df0ef39796747bf9b567cc09b5/original.mp4"
+     },
+     {
+      "narration": "第三個，一次只放一件事。眼睛看到的少，注意力就跑得少。",
+      "url": "/media/ea1c2320796fc9f902b16f643f26271e63e4dbdaba02e99d44b15d91aa079913/original.mp4"
+     },
+     {
+      "narration": "試試看這三個小習慣，專注會比你想像的更容易找回來。",
+      "url": "/media/28689eaa2a9b16d7fb04ba07e2bcd692284086831f4181144e88fdb558ee4e47/original.mp4"
+     },
+     {
+      "narration": "喜歡這類小習慣的話，記得追蹤我，我們下次再聊。",
+      "url": "/media/5e178e9fd0a72080c709b2a9697c9fbfefe958cb9f747c7e408617652a170980/original.mp4"
+     }
+    ],
+    "tts": {
+     "provider": "edge",
+     "voice": "zh-TW-HsiaoChenNeural"
+    },
+    "bookends": {
+     "transition": "crossfade",
+     "transitionSeconds": 0.5,
+     "intro": {
+      "kind": "title",
+      "title": "讓工作桌更專注的三個小習慣",
+      "seconds": 3
+     }
+    },
+    "until": "drafts",
+    "embedSiteId": "7aa8ab64-3e2b-48bc-9c6b-9b09e735bb5e",
+    "autoBudget": {
+     "runId": "20f43282-f46b-41c9-bcad-e20622c7b316",
+     "episodeId": "ep-c3fd129e-6913-4932-960c-44b3cc6eea58",
+     "budgetTwd": 1,
+     "spentTwd": 0,
+     "renderRatios": [
+      "9x16"
+     ]
+    }
+   },
+   "link": {
+    "projectId": "project-c3fd129e-6913-4932-960c-44b3cc6eea58",
+    "episodeId": "ep-c3fd129e-6913-4932-960c-44b3cc6eea58",
+    "tool": "quick-render",
+    "step": "export",
+    "target": "output",
+    "from": [
+     {
+      "slot": "shot:636a31d5-14e4-4d4e-afaf-05ff613f7f60",
+      "key": "/media/f90e5fcb0fdf4d3656d558506b2b59f6f6bbccbca7e34bed1f5ee7cf3e47e7b1/original.mp4"
+     },
+     {
+      "slot": "shot:bb93f5bc-1b2c-41bb-bd5f-f90319dab675",
+      "key": "/media/e222f6cc506033d4c6ae9525344b058f24f06e15fc4d90e61311bd8282020943/original.mp4"
+     },
+     {
+      "slot": "shot:6cd1a752-3c12-46a8-8719-abfff63a10d4",
+      "key": "/media/9adda22f94a0d62477ecf05194424e884b8a81df0ef39796747bf9b567cc09b5/original.mp4"
+     },
+     {
+      "slot": "shot:62d852b3-64f6-4565-8231-e2202a15f6b2",
+      "key": "/media/ea1c2320796fc9f902b16f643f26271e63e4dbdaba02e99d44b15d91aa079913/original.mp4"
+     },
+     {
+      "slot": "shot:b8f08c7a-c489-4bdb-8f1c-60d7caa7f482",
+      "key": "/media/28689eaa2a9b16d7fb04ba07e2bcd692284086831f4181144e88fdb558ee4e47/original.mp4"
+     },
+     {
+      "slot": "shot:f5cfef7c-fe2f-4126-9923-747c8d3916a8",
+      "key": "/media/5e178e9fd0a72080c709b2a9697c9fbfefe958cb9f747c7e408617652a170980/original.mp4"
+     }
+    ]
+   },
+   "runId": "20f43282-f46b-41c9-bcad-e20622c7b316",
+   "runAttempt": 0
+  },
+  "status": "succeeded",
+  "progress": 100,
+  "createdAt": "2026-11-19T02:02:29.952Z",
+  "quickRenderJobId": "858008e2-bbd8-44bf-a72c-7ec91575ff19",
+  "quickRenderDone": {
+   "ok": true,
+   "status": "done",
+   "ratio": "9x16",
+   "assetId": "451d59ca-9dee-41ff-8f80-57ac98326fcd",
+   "checksumSha256": "30fe21e8ac5cafdca4788251ab4b72e3fa6153d61b3b90d6ba6a476334f014a6",
+   "url": "https://pub-bd79a1c3b4554025bd92a6192b032427.r2.dev/video/39ad4149_ec2fa00a7d_讓工作桌更專注的三個小習慣/9x16.mp4",
+   "rightsSources": [
+    {
+     "url": "/media/f90e5fcb0fdf4d3656d558506b2b59f6f6bbccbca7e34bed1f5ee7cf3e47e7b1/original.mp4",
+     "kind": "pexels",
+     "sourceRef": "https://videos.pexels.com/video-files/8085795/8085795-hd_720_1366_25fps.mp4"
+    },
+    {
+     "url": "/media/e222f6cc506033d4c6ae9525344b058f24f06e15fc4d90e61311bd8282020943/original.mp4",
+     "kind": "pexels",
+     "sourceRef": "https://videos.pexels.com/video-files/39121933/16647358_360_640_60fps.mp4"
+    },
+    {
+     "url": "/media/9adda22f94a0d62477ecf05194424e884b8a81df0ef39796747bf9b567cc09b5/original.mp4",
+     "kind": "pexels",
+     "sourceRef": "https://videos.pexels.com/video-files/31425591/13404961_360_640_30fps.mp4"
+    },
+    {
+     "url": "/media/ea1c2320796fc9f902b16f643f26271e63e4dbdaba02e99d44b15d91aa079913/original.mp4",
+     "kind": "pexels",
+     "sourceRef": "https://videos.pexels.com/video-files/8094323/8094323-hd_720_1280_25fps.mp4"
+    },
+    {
+     "url": "/media/28689eaa2a9b16d7fb04ba07e2bcd692284086831f4181144e88fdb558ee4e47/original.mp4",
+     "kind": "pexels",
+     "sourceRef": "https://videos.pexels.com/video-files/37120407/15725530_360_640_30fps.mp4"
+    },
+    {
+     "url": "/media/5e178e9fd0a72080c709b2a9697c9fbfefe958cb9f747c7e408617652a170980/original.mp4",
+     "kind": "pexels",
+     "sourceRef": "https://videos.pexels.com/video-files/35247780/14932939_360_640_30fps.mp4"
+    }
+   ],
+   "mainUrl": "https://pub-bd79a1c3b4554025bd92a6192b032427.r2.dev/videomain/39ad4149_ec2fa00a7d_讓工作桌更專注的三個小習慣/9x16.mp4",
+   "cleanUrl": "https://pub-bd79a1c3b4554025bd92a6192b032427.r2.dev/videoclean/39ad4149_ec2fa00a7d_讓工作桌更專注的三個小習慣/9x16.mp4",
+   "captionCues": [
+    {
+     "text": "你的桌子是不是亂到連筆在哪都找不到？",
+     "endMs": 6637,
+     "startMs": 2600
+    },
+    {
+     "text": "第一個習慣，清空桌面。",
+     "endMs": 10254,
+     "startMs": 7267
+    },
+    {
+     "text": "桌上只留現在要用的東西，其他的先收起來。",
+     "endMs": 14854,
+     "startMs": 10254
+    },
+    {
+     "text": "第二個習慣，固定開工儀式。",
+     "endMs": 18917,
+     "startMs": 15517
+    },
+    {
+     "text": "每天用同一套小動作開始，大腦會慢慢知道：該專心了。",
+     "endMs": 24692,
+     "startMs": 18917
+    },
+    {
+     "text": "第三個，一次只放一件事。",
+     "endMs": 28575,
+     "startMs": 25350
+    },
+    {
+     "text": "眼睛看到的少，注意力就跑得少。",
+     "endMs": 32262,
+     "startMs": 28575
+    },
+    {
+     "text": "試試看這三個小習慣，專注會比你想像的更容易找回來。",
+     "endMs": 38658,
+     "startMs": 32933
+    },
+    {
+     "text": "喜歡這類小習慣的話，記得追蹤我，我們下次再聊。",
+     "endMs": 44591,
+     "startMs": 39266
+    }
+   ],
+   "mainCaptionCues": [
+    {
+     "text": "你的桌子是不是亂到連筆在哪都找不到？",
+     "endMs": 4137,
+     "startMs": 100
+    },
+    {
+     "text": "第一個習慣，清空桌面。",
+     "endMs": 7754,
+     "startMs": 4767
+    },
+    {
+     "text": "桌上只留現在要用的東西，其他的先收起來。",
+     "endMs": 12354,
+     "startMs": 7754
+    },
+    {
+     "text": "第二個習慣，固定開工儀式。",
+     "endMs": 16417,
+     "startMs": 13017
+    },
+    {
+     "text": "每天用同一套小動作開始，大腦會慢慢知道：該專心了。",
+     "endMs": 22192,
+     "startMs": 16417
+    },
+    {
+     "text": "第三個，一次只放一件事。",
+     "endMs": 26075,
+     "startMs": 22850
+    },
+    {
+     "text": "眼睛看到的少，注意力就跑得少。",
+     "endMs": 29762,
+     "startMs": 26075
+    },
+    {
+     "text": "試試看這三個小習慣，專注會比你想像的更容易找回來。",
+     "endMs": 36158,
+     "startMs": 30433
+    },
+    {
+     "text": "喜歡這類小習慣的話，記得追蹤我，我們下次再聊。",
+     "endMs": 42091,
+     "startMs": 36766
+    }
+   ],
+   "title": "讓工作桌更專注的三個小習慣",
+   "script": "你的桌子是不是亂到連筆在哪都找不到？\n第一個習慣，清空桌面。桌上只留現在要用的東西，其他的先收起來。\n第二個習慣，固定開工儀式。每天用同一套小動作開始，大腦會慢慢知道：該專心了。\n第三個，一次只放一件事。眼睛看到的少，注意力就跑得少。\n試試看這三個小習慣，專注會比你想像的更容易找回來。\n喜歡這類小習慣的話，記得追蹤我，我們下次再聊。",
+   "jobId": "858008e2-bbd8-44bf-a72c-7ec91575ff19"
+  },
+  "result": {
+   "url": "/media/30fe21e8ac5cafdca4788251ab4b72e3fa6153d61b3b90d6ba6a476334f014a6/original.mp4",
+   "previewUrl": "/media/30fe21e8ac5cafdca4788251ab4b72e3fa6153d61b3b90d6ba6a476334f014a6/original.mp4",
+   "thumbUrl": "/media/30fe21e8ac5cafdca4788251ab4b72e3fa6153d61b3b90d6ba6a476334f014a6/thumb.jpg",
+   "width": 1080,
+   "height": 1920,
+   "duration": 45.084,
+   "cleanUrl": "https://pub-bd79a1c3b4554025bd92a6192b032427.r2.dev/videoclean/39ad4149_ec2fa00a7d_讓工作桌更專注的三個小習慣/9x16.mp4",
+   "mainUrl": "/media/feed66d78af0a538888671954b7741d50513f3028e2c0a835943b0eded167145/original.mp4",
+   "mainCaptionCues": [
+    {
+     "text": "你的桌子是不是亂到連筆在哪都找不到？",
+     "endMs": 4137,
+     "startMs": 100
+    },
+    {
+     "text": "第一個習慣，清空桌面。",
+     "endMs": 7754,
+     "startMs": 4767
+    },
+    {
+     "text": "桌上只留現在要用的東西，其他的先收起來。",
+     "endMs": 12354,
+     "startMs": 7754
+    },
+    {
+     "text": "第二個習慣，固定開工儀式。",
+     "endMs": 16417,
+     "startMs": 13017
+    },
+    {
+     "text": "每天用同一套小動作開始，大腦會慢慢知道：該專心了。",
+     "endMs": 22192,
+     "startMs": 16417
+    },
+    {
+     "text": "第三個，一次只放一件事。",
+     "endMs": 26075,
+     "startMs": 22850
+    },
+    {
+     "text": "眼睛看到的少，注意力就跑得少。",
+     "endMs": 29762,
+     "startMs": 26075
+    },
+    {
+     "text": "試試看這三個小習慣，專注會比你想像的更容易找回來。",
+     "endMs": 36158,
+     "startMs": 30433
+    },
+    {
+     "text": "喜歡這類小習慣的話，記得追蹤我，我們下次再聊。",
+     "endMs": 42091,
+     "startMs": 36766
+    }
+   ],
+   "title": "讓工作桌更專注的三個小習慣",
+   "script": "你的桌子是不是亂到連筆在哪都找不到？\n第一個習慣，清空桌面。桌上只留現在要用的東西，其他的先收起來。\n第二個習慣，固定開工儀式。每天用同一套小動作開始，大腦會慢慢知道：該專心了。\n第三個，一次只放一件事。眼睛看到的少，注意力就跑得少。\n試試看這三個小習慣，專注會比你想像的更容易找回來。\n喜歡這類小習慣的話，記得追蹤我，我們下次再聊。",
+   "origin": {
+    "kind": "render",
+    "engine": "quick-render",
+    "jobId": "d5944c6c-763f-4036-9fcc-36e36867bdaa",
+    "remoteJobId": "858008e2-bbd8-44bf-a72c-7ec91575ff19",
+    "costUsd": 0
+   },
+   "covers": [
+    {
+     "url": "/generated/1437a228-2040-4d9c-bf22-1af6f7350a3d.jpg",
+     "kind": "auto",
+     "at": 33,
+     "assetId": "261bb46a-1d2c-41d4-868d-1cb05b834030",
+     "checksumSha256": "47589efdf2887d4f81267d4e149eb01e3259e8b37dfcf91d52156ca1d406d9b0"
+    },
+    {
+     "url": "/generated/335d9c93-1517-442a-8d7a-a4aa54a43364.jpg",
+     "kind": "auto",
+     "at": 38,
+     "assetId": "59312362-d350-4080-9534-e98760385020",
+     "checksumSha256": "ca49ccb05c87c746b0fecb6dc55428a0fc24809bebd986b65c177ffe42ca7b82"
+    },
+    {
+     "url": "/generated/89b565f0-19b6-4d7f-9cdf-a61bb135ae1d.jpg",
+     "kind": "auto",
+     "at": 35,
+     "assetId": "cd54cdbd-b118-447f-b922-f472801ab96e",
+     "checksumSha256": "862b871cf9be9a94e5ee3c89c31e774f8bf0dee4fdaa61af55c6717c840ad6f2"
+    }
+   ],
+   "assetId": "451d59ca-9dee-41ff-8f80-57ac98326fcd",
+   "checksumSha256": "30fe21e8ac5cafdca4788251ab4b72e3fa6153d61b3b90d6ba6a476334f014a6"
+  }
+ }
+}

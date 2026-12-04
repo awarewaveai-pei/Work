@@ -138,3 +138,26 @@ describe("one plan, one allowance: pictures and text share the Codex block", () 
     await expect(runSubJob(text({ tool: "claude" }), signal())).resolves.toMatchObject({ ok: false, error: "sub_quota_exhausted" });
   });
 });
+
+describe("an owner job runs on her laptop when it is on, else on the host (operator 2026-11-30: 按鍵就做，不用開筆電)", () => {
+  it("laptop off, host on: the owner's picture and text go to the host; laptop on: they stay on the laptop", async () => {
+    await claimed(HOST_SECRET, ["codex"]); // only the host worker is polling
+    const pic = runOnLaptop({ prompt: "p", aspect: "16:9", refs: [] } as never, signal());
+    const txt = runSubJob(text({ lane: "owner" }), signal());
+    const a = await claimed(HOST_SECRET, ["codex"]), b = await claimed(HOST_SECRET, ["codex"]);
+    expect([a?.kind, b?.kind].sort()).toEqual(["image", "text"]);
+    expect((await post(complete, HOST_SECRET, { id: (a!.kind === "text" ? a : b)!.id, text: "host answer" })).status).toBe(200);
+    await expect(txt).resolves.toMatchObject({ ok: true, text: "host answer" });
+    void pic;
+
+    resetCodexBridgeForTests();
+    await claimed(OWNER_SECRET, ["codex"]);
+    await claimed(HOST_SECRET, ["codex"]);
+    void runSubJob(text({ lane: "owner" }), signal());
+    expect(await claimed(HOST_SECRET, ["codex"])).toBeNull();
+    expect(await claimed(OWNER_SECRET, ["codex"])).toMatchObject({ kind: "text" });
+  });
+  it("neither on: the laptop's own reason, nothing queued", async () => {
+    await expect(runSubJob(text({ lane: "owner" }), signal())).resolves.toMatchObject({ ok: false, error: "sub_worker_offline" });
+  });
+});

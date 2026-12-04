@@ -6,7 +6,8 @@ import { featureUnitCostUsd, usdToNtd } from "@/lib/ai/cost-calculator";
 import { DEFAULT_IMAGE_MODEL, IMAGE_RATES, TEXT_FEATURES } from "@/lib/ai/cost-model";
 import { ACTUAL_FIRST_DAY, medianOf, recentTopicActual } from "../actual-cost";
 import { TOPIC_BUDGET_EPOCH } from "../budget";
-import { ACTUAL_MIN_TOPICS, TOPIC_ARTICLE_IMAGES, TOPIC_COVER_IMAGES, costBasisNote, topicCostUsd, topicShownTwd } from "../cost";
+import { ACTUAL_MIN_TOPICS, TOPIC_ARTICLE_IMAGES, TOPIC_COVER_IMAGES, chargedCredits, costBasisNote, topicCostTwd, topicCostUsd, topicShownTwd } from "../cost";
+import { creditsForCost } from "@/lib/entitlements/credit-price";
 import { TOPIC_ARTICLE_IMAGES as MAKE_IMAGES } from "../make";
 
 type Row = Record<string, unknown>;
@@ -54,6 +55,29 @@ describe("topic price counts the article's images", () => {
   });
 });
 
+describe("a customer's topic price = the credits its calls are charged, call by call", () => {
+  it("the charges add up to the price, and their credits are never fewer than the credits of the total", () => {
+    for (const formats of [["article"], ["article", "social"], ["article", "social", "video"], ["social"]]) {
+      const { usual, max, charges } = topicCostUsd(formats);
+      expect(Math.ceil(charges.usual.reduce((a, b) => a + b, 0) * 100) / 100).toBeCloseTo(usual, 2);
+      expect(Math.ceil(charges.max.reduce((a, b) => a + b, 0) * 100) / 100).toBeCloseTo(max, 2);
+      expect(chargedCredits(charges.usual)).toBeGreaterThanOrEqual(creditsForCost(usual));
+      const twd = topicCostTwd(formats);
+      expect(twd.usualCredits).toBe(chargedCredits(charges.usual));
+      expect(twd.maxCredits).toBe(chargedCredits(charges.max));
+    }
+    // the article's pictures are charged one by one: their credits are each picture's, not the sum's
+    const article = topicCostUsd(["article"]).charges.usual;
+    expect(article).toHaveLength(1 + TOPIC_ARTICLE_IMAGES + TOPIC_COVER_IMAGES);
+    expect(chargedCredits([0.001, 0.001, 0.001])).toBe(3);   // creditsForCost(0.003) is 1
+  });
+  it("a subscription-first road leaves the article text out of the usual charges, not the max", () => {
+    const road = { textChain: "claude+api" };
+    const { charges } = topicCostUsd(["article"], road);
+    expect(charges.max.length - charges.usual.length).toBe(1);
+  });
+});
+
 describe("shown price: 30-day median once 5 finished topics have a spend, else the price list", () => {
   it("5 finished topics after the switch-over -> the median, in NT$, named as real spend", async () => {
     const sb = fakeSb({
@@ -61,11 +85,13 @@ describe("shown price: 30-day median once 5 finished topics have a spend, else t
       ai_call_logs: logs([0.2, 0.3, 0.32, 0.4, 0.9], AFTER),   // median 0.32 USD
     });
     const actual = await recentTopicActual(sb, "org", NOW);
-    expect(actual).toEqual({ "article+social": { twd: usdToNtd(0.32), n: 5 } });
+    expect(actual).toEqual({ "article+social": { twd: usdToNtd(0.32), credits: creditsForCost(0.32), n: 5 } });
     const shown = topicShownTwd(["social", "article"], actual);
     expect(shown).toMatchObject({ basis: "actual", n: 5 });
     expect(shown.usual).toBe(Math.ceil(usdToNtd(0.32) * 10) / 10);
     expect(shown.max).toBeGreaterThanOrEqual(shown.usual);
+    expect(shown.usualCredits).toBe(creditsForCost(0.32));
+    expect(shown.maxCredits).toBeGreaterThanOrEqual(shown.usualCredits);
     expect(costBasisNote(shown.basis, shown.n)).toBe("近 30 天 5 題實際花費的中位數");
   });
 

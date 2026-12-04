@@ -2,7 +2,7 @@
 // (lib/auth/sources/awarewave-wp.ts) and of the portal workbench, so both draw the same badge. No I/O.
 import type { BillingAccount } from "./tables";
 import { isLiveRow, rowSource, type EntitlementRecord } from "./can";
-import { rightLabel, type RightInput } from "./right-label";
+import { productRightLabel, rightLabel, type RightInput } from "./right-label";
 import type { NextAdminProduct } from "@/lib/portal/doors";
 
 export type RightKind = "contract" | "comp" | "credits" | "trial" | "none";
@@ -63,5 +63,5 @@ export function heldRightInput(p: NextAdminProduct, account: BillingAccount, rec
 export function heldProductRight(p: NextAdminProduct, account: BillingAccount, records: readonly EntitlementRecord[],
   at: { organizationId: string; now: number }): { kind: RightKind; label: string | null; until?: string; counts: RightCounts } {
   const { input, kind, until, counts } = heldRightInput(p, account, records, at);
-  return { kind, label: rightLabel({ ...input, viewer: "manager" }).label, ...(until ? { until } : {}), counts };
+  return { kind, label: productRightLabel(rightLabel({ ...input, viewer: "manager" }), counts).label, ...(until ? { until } : {}), counts };
 }

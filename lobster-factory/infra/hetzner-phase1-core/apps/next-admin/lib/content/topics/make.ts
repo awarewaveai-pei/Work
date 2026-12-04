@@ -9,6 +9,7 @@
 // scheduled a moment ahead as an editor would -- a brand that requires social review gets it submitted instead. Only
 // staff set a site to auto publish (sites/[id] route), so acting as editor here is that staff decision, not the
 // starting person's role. YouTube's privacy is the site's youtubePrivacy, carried on the YouTube target's format.
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { grantFor, runForOrg } from "@/lib/entitlements/grant";
 import { EntitlementRequired, type Grant } from "@/lib/entitlements/can";
@@ -25,10 +26,10 @@ import { updateWpPost } from "@/lib/content/publish/wp-post-core";
 import { runContentPipeline, type PipelineFailure } from "@/lib/content/pipeline";
 import { extractH1, parseArticleMeta } from "@/lib/content/article/meta";
 import { makeContentImage } from "@/lib/content/image/make-image";
-import { storeCoverOn } from "@/lib/content/cover/store";
+import { MAX_COVER_IMAGE_BYTES, storeCoverOn } from "@/lib/content/cover/store";
 import { SITE_COVER_SIZE, baseRatioFor, coverSizeFor, coverSizesFor, draftCoverSize, extraBaseRatios, isSiteSize, sizeKey, type CoverSize } from "@/lib/content/cover/sizes";
 import type { AspectRatio, TarotModel } from "@/lib/tarot/image-gen";
-import { isR2Configured } from "@/lib/storage/r2";
+import { buildDesignKey, getDesignObjectByUrl, isMintedDesignUrl, isR2Configured, putDesignObject } from "@/lib/storage/r2";
 import { accountPlatforms, addImage, addVideo, getPost, listAccounts, savePost, type MediaInput } from "@/lib/social/store";
 import { applyAction } from "@/lib/social/actions";
 import { requiresReview } from "@/lib/social/review";
@@ -48,9 +49,10 @@ import { TOPIC_ARTICLE_IMAGES, TOPIC_COVER_IMAGES } from "./cost";
 import { ARTICLE_IMAGE_RATIO, articleImagesOff, articleStylePrompt, scheduleImageModel, imagePlaceholders, placeholderScene } from "@/lib/content/image/article-image";
 import { DEFAULT_TOPIC_CAP_TWD, reserveStep, settleStep, spentSince, stepUpperTwd, topicBudget, type TopicBudget } from "./budget";
 import { usdToNtd } from "@/lib/ai/cost-calculator";
-import { MakeError, NOW_FORMATS, brandDay, personAsked, waitsForVideo, type Made, type Published, type PublishRun, type TickDeps, type VideoArtifact, type VideoPoll } from "./tick";
+import { ARTICLE_ROUTE, SUB_VENDOR } from "@/lib/ai/codex-usage";
+import { MakeError, NOW_FORMATS, brandDay, isExternal, personAsked, waitsForVideo, type Made, type Published, type PublishRun, type TickDeps, type VideoArtifact, type VideoPoll } from "./tick";
 import { publishSteps, type LinkInCommentPost, type PublishLog, type YoutubeLook } from "./publish-steps";
-import { youtubeDraftMissing } from "./lanes";
+import { topicTargets, youtubeDraftMissing } from "./lanes";
 import { linkInCommentChannel, linkInCommentTexts, withLinkInComment, type LinkInCommentChannel } from "@/lib/social/link-in-comment";
 import { commentsOverLimit, hashtagsOverLimit, overLimit, youtubeParts } from "@/lib/social/limits";
 
@@ -112,11 +114,11 @@ export { TOPIC_ARTICLE_IMAGES };   // defined in cost.ts (the price counts the s
  *  from the placeholder's scene (K10), else its alt text (a draft before K10, a model that wrote none); the image keeps
  *  only the alt text. At most `max` are made (the count the topic's cap reserved, N2): placeholders past it are removed,
  *  never paid for. */
-export async function fillArticleImages(markdown: string, make: (scene: string) => Promise<string | null>, max = TOPIC_ARTICLE_IMAGES): Promise<{ markdown: string; images: string[] }> {
+export async function fillArticleImages(markdown: string, make: (scene: string, index: number) => Promise<string | null>, max = TOPIC_ARTICLE_IMAGES): Promise<{ markdown: string; images: string[] }> {
   const urls: Array<string | null> = [];
   for (const m of markdown.matchAll(imagePlaceholders())) {
     // one at a time: Replicate's low-balance burst limit is 1
-    urls.push(urls.length < max ? await make(placeholderScene(m) || m[1].trim()).catch(() => null) : null);
+    urls.push(urls.length < max ? await make(placeholderScene(m) || m[1].trim(), urls.length).catch(() => null) : null);
   }
   const images: string[] = [];
   let i = 0;
@@ -204,34 +206,17 @@ async function siteFor(sb: SupabaseClient, t: Topic): Promise<SiteBrand | string
  *  owner herself (anyone else gets the API alone). */
 export type TopicMaker = "schedule" | "person";
 
-async function makeArticle(t: Topic, site: SiteBrand, guard: Guard, maker: TopicMaker, deadline?: number): Promise<NonNullable<TopicArtifacts["article"]>> {
-  // no R2 = nowhere to keep an image WordPress can fetch, so none is paid for
-  // a site whose schedule images are "None（不生成）" gets none either (K10); K26: the schedule's own source first
-  const imageModel = scheduleImageModel(site.defaults);
-  const imageGrant = isR2Configured() && !articleImagesOff(imageModel) ? await optionalImageGrant() : null;
-  const imageCount = imageGrant ? TOPIC_ARTICLE_IMAGES : 0;
-  // The subscriptions run only for the operator's own organization (I1: never for a customer's site, whoever made the
-  // road), and only with time left for the API after them (I5); otherwise the site's road is read as API only.
-  const budgetMs = subBudgetMs(deadline, Date.now());
-  const subs = siteTextChain(site.defaults) !== "api" && budgetMs > 0 && await subscriptionOrgAllowed(t.organization_id);
-  const defaults: SiteContentDefaults = subs ? site.defaults : { ...site.defaults, textChain: undefined, textClaudeModel: undefined, textCodexModel: undefined };
-  // _jobId: the article call's ai_call_logs row carries the topic id (generate-core prepareArticleGeneration)
-  const caller: ArticleCaller = { ...(maker === "schedule" ? { lane: "schedule" as const } : {}), subBudgetMs: budgetMs };
-  const input = { ...articleInput(t, defaults, imageCount), _jobId: t.id, ...(subs ? { [ARTICLE_CALLER]: caller } : {}) };
-  // K10: the images on the site's model and style, body + cover reserved together
-  const coverCount = imageGrant ? TOPIC_COVER_IMAGES : 0;
-  // K29: the sizes its social drafts take the cover in; a base picture more only for a picture area the website's lacks
-  const socialSizes = coverCount ? await socialCoverSizes(t) : [];
-  const road = { textChain: defaults.textChain, textApiModel: defaults.textApiModel, imageModel };
-  const upper = stepUpperTwd.article(imageCount + coverCount + extraBaseRatios(socialSizes).length, road);
-  await guard(upper, "文章");
-  const a = await runContentPipeline(input, { stages: ["article"] });
-  if (!a.ok) throw new Error(`文章生成失敗：${(a as PipelineFailure).error}`);   // strict:false: !ok does not narrow
-  // the cost lines are cut off here: every step after this one gets the article text alone
-  const { markdown: article, billedTwd } = splitArticleCost(a.markdown ?? "");
-  // a road with subscriptions: the article call's own cost replaces its reservation (a subscription answer = 0, the API
-  // fallback = what it was billed); the images part stays until they are made. An API-only site keeps the estimate, as before.
-  if (subs && billedTwd !== null) guard.exact(upper, billedTwd + (upper - stepUpperTwd.article(0, road)));
+/** G1: where a finished article's pictures come from. The schedule draws them (paid: drawnImages); an article handed in
+ *  from outside brings its own. null = none (a body placeholder is removed; no cover base = the first body image). */
+export interface ImageSource {
+  /** the body image for placeholder `index` (0-based, in order), drawn from its scene */
+  body(index: number, scene: string): Promise<string | null>;
+  /** the cover's base picture at this ratio (the website size's picture area, or a social size's: layChannelCovers) */
+  coverBase(ratio: AspectRatio, scene: string): Promise<string | null>;
+}
+
+/** G1: the paid ImageSource, makeContentImage on the site's schedule model and style, billed to the topic. No grant = none. */
+function drawnImages(t: Topic, site: SiteBrand, imageModel: string, imageGrant: Grant | null): ImageSource {
   const imageStyle = articleStylePrompt(site.defaults.imageStyle);
   const draw = async (scene: string, aspectRatio: AspectRatio = ARTICLE_IMAGE_RATIO) => {
     if (!imageGrant) return null;
@@ -241,16 +226,65 @@ async function makeArticle(t: Topic, site: SiteBrand, guard: Guard, maker: Topic
     // WordPress takes only http(s) images: an unstored (data URL) image would vanish at publish
     return img.ok && (img as { stored: boolean }).stored ? (img as { imageUrl: string }).imageUrl : null;
   };
-  const { markdown, images } = await fillArticleImages(article, (scene) => draw(scene), imageCount);
+  return { body: (_index, scene) => draw(scene), coverBase: (ratio, scene) => draw(scene, ratio) };
+}
+
+/** G1: the paid half -- the article model's text, its cost lines cut off. images.count = placeholders to ask for;
+ *  images.reserve = every image the topic's cap reserves with it (body + cover + extra social bases). */
+async function writeArticle(t: Topic, site: SiteBrand, guard: Guard, maker: TopicMaker, imageModel: string,
+  images: { count: number; reserve: number }, deadline?: number): Promise<{ markdown: string; billedTwd: number | null }> {
+  // The subscriptions run only for the operator's own organization (I1: never for a customer's site, whoever made the
+  // road), and only with time left for the API after them (I5); otherwise the site's road is read as API only.
+  const budgetMs = subBudgetMs(deadline, Date.now());
+  const subs = siteTextChain(site.defaults) !== "api" && budgetMs > 0 && await subscriptionOrgAllowed(t.organization_id);
+  const defaults: SiteContentDefaults = subs ? site.defaults : { ...site.defaults, textChain: undefined, textClaudeModel: undefined, textCodexModel: undefined };
+  // _jobId: the article call's ai_call_logs row carries the topic id (generate-core prepareArticleGeneration)
+  const caller: ArticleCaller = { ...(maker === "schedule" ? { lane: "schedule" as const } : {}), subBudgetMs: budgetMs };
+  const input = { ...articleInput(t, defaults, images.count), _jobId: t.id, ...(subs ? { [ARTICLE_CALLER]: caller } : {}) };
+  const road = { textChain: defaults.textChain, textApiModel: defaults.textApiModel, imageModel };
+  const upper = stepUpperTwd.article(images.reserve, road);
+  await guard(upper, "文章");
+  const a = await runContentPipeline(input, { stages: ["article"] });
+  if (!a.ok) throw new Error(`文章生成失敗：${(a as PipelineFailure).error}`);   // strict:false: !ok does not narrow
+  // the cost lines are cut off here: every step after this one gets the article text alone
+  const { markdown, billedTwd } = splitArticleCost(a.markdown ?? "");
+  // a road with subscriptions: the article call's own cost replaces its reservation (a subscription answer = 0, the API
+  // fallback = what it was billed); the images part stays until they are made. An API-only site keeps the estimate, as before.
+  if (subs && billedTwd !== null) guard.exact(upper, billedTwd + (upper - stepUpperTwd.article(0, road)));
+  return { markdown, billedTwd };
+}
+
+async function makeArticle(t: Topic, site: SiteBrand, guard: Guard, maker: TopicMaker, deadline?: number): Promise<NonNullable<TopicArtifacts["article"]>> {
+  // no R2 = nowhere to keep an image WordPress can fetch, so none is paid for
+  // a site whose schedule images are "None（不生成）" gets none either (K10); K26: the schedule's own source first
+  const imageModel = scheduleImageModel(site.defaults);
+  const imageGrant = isR2Configured() && !articleImagesOff(imageModel) ? await optionalImageGrant() : null;
+  const imageCount = imageGrant ? TOPIC_ARTICLE_IMAGES : 0;
+  // K10: the images on the site's model and style, body + cover reserved together
+  const coverCount = imageGrant ? TOPIC_COVER_IMAGES : 0;
+  // K29: the sizes its social drafts take the cover in; a base picture more only for a picture area the website's lacks
+  const socialSizes = coverCount ? await socialCoverSizes(t) : [];
+  const { markdown } = await writeArticle(t, site, guard, maker, imageModel,
+    { count: imageCount, reserve: imageCount + coverCount + extraBaseRatios(socialSizes).length }, deadline);
+  return finishArticle(t, site, markdown, drawnImages(t, site, imageModel, imageGrant), { bodyMax: imageCount, cover: coverCount > 0, socialSizes });
+}
+
+/** G1: the unpaid half -- an article's markdown (cost lines already cut) to a WordPress draft: body images and cover
+ *  base from `images`, the cover layout, SEO/quality, the draft, the article checks. No AI model is called here; only
+ *  what `images` itself pays for is paid. bodyMax = body images at most; cover = make a cover at all; socialSizes = the
+ *  social drafts' cover sizes (makeArticle: socialCoverSizes). */
+export async function finishArticle(t: Topic, site: SiteBrand, article: string, images: ImageSource,
+  opts: { bodyMax: number; cover: boolean; socialSizes: readonly CoverSize[] }): Promise<NonNullable<TopicArtifacts["article"]>> {
+  const { markdown, images: bodyUrls } = await fillArticleImages(article, (scene, index) => images.body(index, scene), opts.bodyMax);
   const meta = parseArticleMeta(markdown);
   // the cover: its own picture from its own scene, at the website size's picture area = 16:9 (before K10 the first body
   // image stood in for it)
   const cover = meta?.cover;
   const scene = cover?.scene || meta?.seoTitle || t.title, coverTitle = cover?.title || meta?.seoTitle || t.title;
-  const baseUrl = coverCount ? await draw(scene, baseRatioFor(SITE_COVER_SIZE)).catch(() => null) : null;
-  const laid = coverCount ? await layCover(baseUrl, images[0] ?? null, coverTitle, cover?.subtitle, siteCover(site.defaults)) : null;
-  const channel = laid?.base && socialSizes.length
-    ? await layChannelCovers(socialSizes.filter((x) => !isSiteSize(x)), laid.base, (ratio) => draw(scene, ratio), coverTitle, cover?.subtitle, siteCover(site.defaults))
+  const baseUrl = opts.cover ? await images.coverBase(baseRatioFor(SITE_COVER_SIZE), scene).catch(() => null) : null;
+  const laid = opts.cover ? await layCover(baseUrl, bodyUrls[0] ?? null, coverTitle, cover?.subtitle, siteCover(site.defaults)) : null;
+  const channel = laid?.base && opts.socialSizes.length
+    ? await layChannelCovers(opts.socialSizes.filter((x) => !isSiteSize(x)), laid.base, (ratio) => images.coverBase(ratio, scene), coverTitle, cover?.subtitle, siteCover(site.defaults))
     : null;
   const p = await runContentPipeline({
     markdown, focusKeyword: meta?.focusKeyword || t.keyword, seoTitle: meta?.seoTitle, metaDescription: meta?.metaDesc,
@@ -269,6 +303,125 @@ async function makeArticle(t: Topic, site: SiteBrand, guard: Guard, maker: Topic
     required: requiredBlocks(site.defaults),
     ...(laid ? { cover: { ...cover, image_url: laid.url, base_url: laid.base, ...(channel ? { sizes: channel.sizes } : {}) } } : {}),
   };
+}
+
+/** G2: what an article handed in from outside carries, on its topic's source_ref beside via = "external" (source stays
+ *  'manual': no migration, the column's check allows it). body_images = the placeholders' pictures in order (3:2);
+ *  cover_base = the website cover's picture (16:9, no text: the layout adds COVER_TITLE / COVER_SUBTITLE), required;
+ *  square_base = the 1:1 social covers' picture, optional (absent = cut from cover_base); social = writer key -> text. */
+export interface ExternalSubmission {
+  request_id: string; markdown: string; body_images: string[]; cover_base: string; square_base?: string | null;
+  social: Record<string, string>;
+}
+
+/** The external topic's submission, or why it cannot be made. Every picture must be one of our bucket's minted keys
+ *  (isMintedDesignUrl): anything else is refused here, never fetched. */
+export function externalSubmission(t: Pick<Topic, "source_ref">): ExternalSubmission | string {
+  const r = (t.source_ref ?? {}) as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  if (!str(r.request_id)) return "外部交稿沒有 request_id";
+  if (!str(r.markdown).trim()) return "外部交稿沒有正文";
+  if (!str(r.cover_base)) return "外部交稿沒有封面底圖（16:9）";
+  if (r.body_images !== undefined && !Array.isArray(r.body_images)) return "外部交稿的內文圖不是清單";
+  const body = (r.body_images ?? []) as unknown[];
+  const square = r.square_base ?? null;
+  const bad = [...body, r.cover_base, ...(square === null ? [] : [square])].filter((u) => !isMintedDesignUrl(u));
+  if (bad.length) return `外部交稿的圖片不是自家 R2 存的圖（只收 designs/ 或 web/ 底下的 年-月/UUID.png|jpg|jpeg|webp），沒有製作：${bad.map(String).join("、")}`;
+  const social = r.social && typeof r.social === "object" && !Array.isArray(r.social) ? r.social as Record<string, unknown> : {};
+  return {
+    request_id: str(r.request_id), markdown: str(r.markdown), body_images: body as string[], cover_base: str(r.cover_base),
+    ...(square === null ? {} : { square_base: square as string }),
+    social: Object.fromEntries(Object.entries(social).filter((e): e is [string, string] => typeof e[1] === "string")),
+  };
+}
+
+/** Off by at most 3% counts as the ratio (1344x768 is 16:9); anything further is cut to it. */
+const RATIO_SLACK = 0.03;
+const ratioValue = (r: AspectRatio) => { const [w, h] = r.split(":").map(Number); return w / h; };
+
+/** The picture at `url` (our bucket: it passed isMintedDesignUrl) in `ratio`: itself when already in it, else centre-cut
+ *  to it and stored as a new designs object (as the image probe does: "比例不同會置中裁切"). Throws when it cannot be
+ *  read or stored. */
+async function inRatio(url: string, ratio: AspectRatio): Promise<{ url: string; cut?: string }> {
+  const got = await getDesignObjectByUrl(url, MAX_COVER_IMAGE_BYTES);
+  if (!got.ok) throw new Error((got as { error: string }).error);
+  const { default: sharp } = await import("sharp");
+  const body = (got as { body: Buffer }).body;
+  const { width, height } = await sharp(body).metadata();
+  if (!width || !height) throw new Error("no_size");
+  const want = ratioValue(ratio);
+  if (Math.abs(Math.log(width / height / want)) <= RATIO_SLACK) return { url };
+  const w = width / height > want ? Math.round(height * want) : width;
+  const h = width / height > want ? height : Math.round(width / want);
+  const out = await sharp(body).extract({ left: Math.floor((width - w) / 2), top: Math.floor((height - h) / 2), width: w, height: h })
+    .webp({ quality: 88 }).toBuffer();
+  const key = buildDesignKey("image/webp");
+  if (!key) throw new Error("key_failed");
+  const put = await putDesignObject(key, out, "image/webp");
+  if (!put.ok) throw new Error((put as { error: string }).error);
+  return { url: put.publicUrl, cut: `${width}×${height}` };
+}
+
+/** G2: the handed-in pictures as an ImageSource -- nothing drawn, nothing paid. A picture off its ratio (body 3:2, cover
+ *  16:9, the social one 1:1) is centre-cut to it and used. Only a picture missing or unreadable is null, so finishArticle's
+ *  own fallback applies (placeholder removed; cover on the first body image; a social cover cut from the website's
+ *  picture); `notes` (a passing check each) says what was cut or left out. */
+export function submittedImages(s: ExternalSubmission, notes: ReviewCheck[]): ImageSource {
+  const note = (detail: string) => { notes.push({ name: "image", pass: true, detail }); };
+  const usable = async (url: string, ratio: AspectRatio, what: string) => {
+    try {
+      const r = await inRatio(url, ratio);
+      if (r.cut) note(`${what}是 ${r.cut}，已置中裁成 ${ratio}`);
+      return r.url;
+    } catch (e) {
+      note(`${what}讀不到或存不了（${e instanceof Error ? e.message : String(e)}），沒有用`);
+      return null;
+    }
+  };
+  return {
+    body: async (index) => {
+      const url = s.body_images[index];
+      if (!url) { note(`第 ${index + 1} 張內文圖沒有交，那一段沒有圖`); return null; }
+      return usable(url, ARTICLE_IMAGE_RATIO, `第 ${index + 1} 張內文圖`);
+    },
+    coverBase: async (ratio) => {
+      if (ratio === baseRatioFor(SITE_COVER_SIZE)) return usable(s.cover_base, ratio, "封面底圖");
+      // not handed in (or a ratio no submission carries): layChannelCovers cuts it from the website's picture and says so
+      return ratio === "1:1" && s.square_base ? usable(s.square_base, ratio, "1:1 社群底圖") : null;
+    },
+  };
+}
+
+/** G2: an external topic's article: finishArticle on the handed-in markdown and pictures; no model, no reservation. */
+async function finishSubmitted(t: Topic, site: SiteBrand, s: ExternalSubmission): Promise<NonNullable<TopicArtifacts["article"]>> {
+  const notes: ReviewCheck[] = [];
+  const a = await finishArticle(t, site, s.markdown, submittedImages(s, notes),
+    { bodyMax: Number.MAX_SAFE_INTEGER, cover: true, socialSizes: await socialCoverSizes(t) });
+  return { ...a, checks: [...a.checks, ...notes] };
+}
+
+/** G5: the ledger row of an article handed in from outside -- written by a subscription outside AW, so 訂閱, NT$0, on the
+ *  article route with the topic id as job_id (the per-site 訂閱/API table and the topic's spend read it there). One row per
+ *  topic: its id is derived from the topic id and an existing row wins, so a retry writes nothing. Never throws (a ledger
+ *  failure must not fail the article); the next attempt of the topic writes it again. */
+export const EXTERNAL_ARTICLE_MODEL = "chatgpt-subscription";
+export const externalLedgerId = (topicId: string): string => {
+  const h = createHash("sha256").update(`external-article:${topicId}`).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-8${h.slice(13, 16)}-${((parseInt(h[16], 16) & 3) | 8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+};
+export async function logExternalArticle(sb: SupabaseClient, t: Pick<Topic, "id" | "organization_id" | "source_ref">, s: Pick<ExternalSubmission, "request_id">): Promise<void> {
+  try {
+    const via = (t.source_ref as Record<string, unknown> | null)?.submitted_via;
+    const { error } = await sb.from("ai_call_logs").upsert({
+      id: externalLedgerId(t.id), organization_id: t.organization_id, route: ARTICLE_ROUTE, model: EXTERNAL_ARTICLE_MODEL, vendor: SUB_VENDOR,
+      input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, cost_usd: 0, actor_role: null,
+      job_id: t.id, tool: "content", kind: "text",
+      metadata: { external: true, submitted_via: via === "mcp" || via === "web" ? via : "unknown", request_id: s.request_id },
+    }, { onConflict: "id", ignoreDuplicates: true });
+    if (error) console.warn(`[ai-cost] external article ${t.id} not recorded: ${error.message}`);
+  } catch (e) {
+    console.warn(`[ai-cost] external article ${t.id} not recorded: ${String(e).slice(0, 200)}`);
+  }
 }
 
 /** K25: the article's featured image = the one cover layout (lib/content/cover) on the cover picture, or on the first
@@ -327,9 +480,8 @@ export async function layChannelCovers(sizes: readonly CoverSize[], siteBase: st
   return { sizes: out, notes };
 }
 
-/** YouTube channels for every topic with a video (K30: they need its video); the other channels only for social. */
-export const topicTargets = (formats: readonly string[], platform: string) =>
-  platform === "youtube" ? formats.includes("video") : formats.includes("social");
+// topicTargets lives in lanes.ts (a page-safe module: the topics GET route reads it without this file's paid seams)
+export { topicTargets };
 
 /** K30: a video goes out only on YouTube (the article carries YouTube's player, never the file): a brand with no YouTube
  *  channel connected stops the topic (failed, the schedule's stop notice), nothing made or sent; 重試 goes on from here. */
@@ -373,7 +525,10 @@ async function missingFeature(organizationId: string, actor: string, formats: re
 export const socialBody = (summary: string | undefined, title: string, language: string) =>
   summary && inLanguage(summary, language) ? summary : title;
 
-async function makeSocial(t: Topic, site: SiteBrand, article: TopicArtifacts["article"], actor: string, guard: Guard): Promise<NonNullable<TopicArtifacts["social"]>> {
+/** submitted (G2) = an external topic's handed-in texts (writer key -> text): they are the writer's answer, so no model is
+ *  called and the same length, language and hashtag checks run on them. */
+async function makeSocial(t: Topic, site: SiteBrand, article: TopicArtifacts["article"], actor: string, guard: Guard,
+  submitted?: Record<string, string>): Promise<NonNullable<TopicArtifacts["social"]>> {
   const accounts = (await listAccounts(t.organization_id, { hydrateProfile: false }))
     .filter((a) => a.status === "connected" && topicTargets(t.formats, a.platform));
   const keys = writerKeysFor(accounts.map((a) => a.platform));
@@ -381,16 +536,7 @@ async function makeSocial(t: Topic, site: SiteBrand, article: TopicArtifacts["ar
   if (!keys.length) {
     return { post_id: null, checks: socialChecks({ texts: [], channels: accounts.length, problems: accounts.length ? ["已連接的頻道都不支援自動撰寫"] : [] }, forbidden) };
   }
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) throw new Error("ANTHROPIC_API_KEY not configured");
-  const writer = await claudeWriter(await grantFor("content.syndicate"), apiKey, "lib/content/topics/make", null, t.id);
-  const ask = async (prompt: string) => {
-    const upper = stepUpperTwd.socialCall(prompt), before = writer.spent.usd;
-    await guard(upper, "社群文案");
-    const answer = await writer.ask(prompt).catch((e) => { guard.exact(upper, 0); throw e; });   // a failed call gives it back
-    guard.exact(upper, usdToNtd(writer.spent.usd - before));
-    return answer;
-  };
+  const ask = submitted ? async () => JSON.stringify(submitted) : await paidAsk(t, guard);
   const source = article?.source || [t.title, t.angle ?? ""].filter(Boolean).join("\n\n");
   // No link yet: the article is still a draft. The post gets its link when the article is published.
   // a topic with a video gets posts written for one (the video is attached to this draft once it is rendered)
@@ -429,7 +575,7 @@ async function makeSocial(t: Topic, site: SiteBrand, article: TopicArtifacts["ar
     throw e;
   }
   const texts = Object.values(custom);
-  const problems = [...w.tooLong.map((x) => `${x.key} 太長（${x.length}/${x.limit}）`), ...w.missing.map((k) => `${k} 沒有寫出來`),
+  const problems = [...w.tooLong.map((x) => `${x.key} 太長（${x.length}/${x.limit}）`), ...w.missing.map((k) => (submitted ? `${k} 沒有交文字` : `${k} 沒有寫出來`)),
     ...w.wrongLanguage.map((k) => `${k} 不是${w.language}，沒有採用`)];
   if (!problems.length && texts.length < accounts.length) problems.push(`${accounts.length - texts.length} 個頻道沒有專屬貼文`);
   return { post_id: postId, ...(youtubePostId ? { youtube_post_id: youtubePostId } : {}), ...(linkInComment.length ? { link_in_comment: linkInComment } : {}),
@@ -471,6 +617,20 @@ export async function ensureYoutubeDraft(t: Topic, site: SiteBrand, artifacts: T
   return true;
 }
 
+/** The social writer's one paid call per prompt, each checked against and settled on the topic's cap. */
+async function paidAsk(t: Topic, guard: Guard): Promise<(prompt: string) => Promise<string>> {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) throw new Error("ANTHROPIC_API_KEY not configured");
+  const writer = await claudeWriter(await grantFor("content.syndicate"), apiKey, "lib/content/topics/make", null, t.id);
+  return async (prompt: string) => {
+    const upper = stepUpperTwd.socialCall(prompt), before = writer.spent.usd;
+    await guard(upper, "社群文案");
+    const answer = await writer.ask(prompt).catch((e) => { guard.exact(upper, 0); throw e; });   // a failed call gives it back
+    guard.exact(upper, usdToNtd(writer.spent.usd - before));
+    return answer;
+  };
+}
+
 /** Which draft each channel goes in (makeSocial): YouTube its own; Facebook and Instagram their own only when the topic
  *  has an article (its link is what goes in their comment), otherwise with the rest. */
 export function draftGroups<A extends { platform: string }>(accounts: A[], withArticle: boolean): Record<"other" | "youtube" | LinkInCommentChannel, A[]> {
@@ -500,9 +660,16 @@ async function makeDrafts(sb: SupabaseClient, t: Topic, actor: string, capTwd: n
   const guard = capGuard(t, artifacts, capTwd, (startedAt) => spentSince(sb, t.id, startedAt));
   const spentAtStart = artifacts.budget!.spentTwd;
   try {
+    // G2: an article handed in from outside: its own text and pictures, nothing paid; refused whole when unusable
+    const ext = isExternal(t) ? externalSubmission(t) : null;
+    if (typeof ext === "string") throw new Error(ext);
+    if (ext && waitsForVideo(t)) throw new Error("外部交稿只做文章和社群，不做影片（題目格式請拿掉影片）");
     if (waitsForVideo(t)) await youtubeChannels(t.organization_id);   // K30: before anything is paid for
-    if (t.formats.includes("article") && !artifacts.article) artifacts.article = await makeArticle(t, site, guard, maker, deadline);
-    if ((t.formats.includes("social") || t.formats.includes("video")) && !artifacts.social) artifacts.social = await makeSocial(t, site, artifacts.article, actor, guard);
+    if (t.formats.includes("article") && !artifacts.article) {
+      artifacts.article = ext ? await finishSubmitted(t, site, ext) : await makeArticle(t, site, guard, maker, deadline);
+    }
+    if (ext && artifacts.article) await logExternalArticle(sb, t, ext);   // G5: also on a retry, in case the first write failed
+    if ((t.formats.includes("social") || t.formats.includes("video")) && !artifacts.social) artifacts.social = await makeSocial(t, site, artifacts.article, actor, guard, ext?.social);
     // a topic made before K30, or a retry after its YouTube channel was connected: the draft its first making left out
     await ensureYoutubeDraft(t, site, artifacts, actor, async () => {});
     // K27: the cover is laid in makeArticle, the social drafts made after it; here both exist (also on a retry, and for a
@@ -574,6 +741,8 @@ async function publishDrafts(sb: SupabaseClient, t: Topic, actor: string, save: 
   // gate in tick.ts read the setting a moment ago; read again at every step's run, so a switch back to human review wins
   // over auto publish (never over a person's press).
   if (!autoPublishes(site.defaults) && !personAsked(t.artifacts)) throw new MakeError("網站是人工審核，沒有人按「發布」，沒有往下發布（還沒發的都還是草稿）", t.artifacts);
+  // G2: an external topic, only by a person's press whatever the site's mode (tick.ts publishReviewed holds it too)
+  if (isExternal(t) && !personAsked(t.artifacts)) throw new MakeError("外部交稿要有人按「發布」才發布，沒有往下發布（還沒發的都還是草稿）", t.artifacts);
   // N1b: paragraphs the site asks for now but this article was never checked for (added after it was made) stop it here,
   // before any step -- YouTube included -- goes out
   const a = (t.artifacts as TopicArtifacts).article;

@@ -324,13 +324,14 @@ export async function recordVideoAsset(params: {
   return { id: mainId, checksumSha256: rows[0].checksumSha256, rows };
 }
 
-/** 刪除本輪上傳的 Flux 暫存物件（render 消費完後清，防 R2 累積）。永不拋。 */
+/** 刪除本輪上傳的 Flux 暫存物件（render 消費完後清，防 R2 累積）。永不拋；刪不掉的 key 寫進 log（可能是公開的角色參考圖，要能查到）。 */
 export async function cleanupVideoInputKeys(keys: string[]): Promise<void> {
   for (const key of keys) {
     try {
-      await deleteDesignObject(key);
-    } catch {
-      /* ignore */
+      const r = await deleteDesignObject(key);
+      if ("error" in r) console.warn(`[video-pipeline] R2 temp object not deleted: ${key} (${r.error})`);
+    } catch (e) {
+      console.warn(`[video-pipeline] R2 temp object not deleted: ${key} (${e instanceof Error ? e.message : String(e)})`);
     }
   }
 }
@@ -397,6 +398,9 @@ export async function buildSceneAsset(
      * opts.imageModel/fluxModel 的一般選型，換取跨場景角色一致性。
      */
     referenceImageUrl?: string;
+    /** Card G4: the shot's reference pictures (https, our own R2) for the CHOSEN model -- unlike referenceImageUrl the
+     *  model is kept; the caller sends only as many as image-models.js sceneRefLimit allows for it. */
+    referenceImages?: readonly string[];
     /** 重新生成時要避開的 Pexels 素材 URL（只影響 Pexels 路徑；AI 生圖同 prompt 本來就會出新圖）。 */
     excludeAssets?: readonly string[];
   },
@@ -409,7 +413,7 @@ export async function buildSceneAsset(
   // An explicit Pexels mode never becomes a paid AI picture -- also without the key (same rule as a failed search below).
   if ((forcePexels || forcePexelsVideo) && !pexelsKey) return { ok: false, status: 503, error: "PEXELS_API_KEY 未設定，無法搜尋圖庫" };
 
-  // pexels-video 模式：抓 Pexels 影片片段（MP4 URL → EU stream_loop）
+  // pexels-video 模式：抓 Pexels 影片片段（MP4 URL → video-service 放一次，短於旁白則放慢或停最後一格）
   if (forcePexelsVideo && pexelsKey) {
     const keyword = scene.broll_keyword || scene.image_prompt.split(" ").slice(0, 3).join(" ");
     const videoUrl = await fetchBrollVideoUrl(keyword, pexelsKey, undefined, orientation, opts.excludeAssets);
@@ -440,11 +444,14 @@ export async function buildSceneAsset(
   // 沒有就照原本選型（使用者選的模型或預設 flux-schnell）。
   const referenceImageUrl = opts.referenceImageUrl?.trim() || undefined;
   const safeModel = referenceImageUrl ? "flux-kontext-dev" : (isTarotModel(fluxModel) ? fluxModel : "flux-schnell");
+  const shotRefs = !referenceImageUrl && opts.referenceImages?.length ? [...opts.referenceImages] : undefined;
   const img = await generateTarotImage({
     model: safeModel,
     prompt: styledPrompt,
     aspectRatio,
-    referenceImages: referenceImageUrl ? [referenceImageUrl] : undefined,
+    referenceImages: referenceImageUrl ? [referenceImageUrl] : shotRefs,
+    // Codex words its references by role: these are what the new picture shows, not a picture to edit.
+    ...(shotRefs && safeModel === "codex-image" ? { refRole: "subject" as const } : {}),
     costLog: { route: "video/scene-image", tool: "video" },
   }, await grantFor("video.image"));
   if (img.ok === false) return { ok: false, status: 502, error: `場景 ${scene.id} 圖片生成失敗：${img.error}` };
@@ -477,9 +484,11 @@ export async function applyVideoMotionToPrimaryFormat(
   motionModel: string,
 ): Promise<{ motionAppliedCount: number; r2Keys: string[] }> {
   if (primaryAspectRatio !== "16:9" && primaryAspectRatio !== "9:16") {
-    console.warn(`[video-pipeline] motion requested but primary format ${primaryFormat} is 4:5 (unsupported by all 3 vendors) — all scenes stay static`);
+    console.warn(`[video-pipeline] motion requested but primary format ${primaryFormat} is 4:5 (unsupported by every motion model) — all scenes stay static`);
     return { motionAppliedCount: 0, r2Keys: [] };
   }
+  // An id no longer in MOTION_MODELS (Runway / Veo / Luma, removed 2026-11-30; an old topic's setting) = no motion, not
+  // another model: the scenes stay static and nothing is charged (video-cost.ts estimates the same $0).
   if (!isVideoMotionModel(motionModel)) return { motionAppliedCount: 0, r2Keys: [] };
   const assets = formatAssets[primaryFormat];
   if (!assets) return { motionAppliedCount: 0, r2Keys: [] };
@@ -579,7 +588,7 @@ export async function prepareScenes(
     visualStyle?: string;
     /**
      * 生圖來源 / 模型。
-     * "pexels-video" → 全部場景用 Pexels 真實影片片段（$0，不需 R2，EU stream_loop）。
+     * "pexels-video" → 全部場景用 Pexels 真實影片片段（$0，不需 R2；video-service 放一次，短於旁白則放慢或停最後一格）。
      * "pexels-all"   → 全部場景用 Pexels 免費照片（$0，不需 R2）。
      * 其他字串       → 傳給 Flux 作為 model ID（如 "flux-schnell"、"flux-dev"）。
      * 省略           → 依 scene.visual 決定（broll=Pexels 照片，custom=flux-schnell）。

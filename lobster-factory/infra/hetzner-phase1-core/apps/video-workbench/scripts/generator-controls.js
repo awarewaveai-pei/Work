@@ -96,13 +96,16 @@ function generatorNormalizeSettings() {
   state.ratios = generatorRatios().filter((ratio) => allowed.includes(ratio));
   if (!state.ratios.length) state.ratios = [allowed[0] || "16:9"];
   state.ratio = state.ratios[0];
-  if (typeof vm.audio === "boolean") state.audio = vm.audio ? "有聲" : "靜音"; // the 聲音 chip always says what the model makes
+  // The 聲音 chip always says what the model will make: no sound track = 靜音; one it cannot switch off = 有聲.
+  if (vm.audio === false) state.audio = "靜音";
+  else if (vm.audio === true && !vm.canMute) state.audio = "有聲";
 }
-// 聲音 chip -> the first model that can run here and makes (有聲) or does not make (靜音) sound; null = none can.
+// 聲音 chip -> the current model when it can make that (靜音 = no sound track or canMute), else the first model that can
+// run here and can; null = none can.
 function generatorModelForAudio(audio) {
-  const want = audio === "有聲", vm = generatorVideoModel();
-  if (vm.audio === want && vm.available !== false) return vm;
-  return VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities).find((m) => m.audio === want && m.available !== false && !m.requiresImage) || null;
+  const fits = (m) => VideoWorkbenchVideoModels.runnable(m) && (audio === "有聲" ? m.audio !== false : m.audio === false || !!m.canMute), vm = generatorVideoModel();
+  if (fits(vm)) return vm;
+  return VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities).find((m) => fits(m) && !m.requiresImage) || null;
 }
 // How many pictures one run of this model takes (the server's per-model maxImages; an older server = the top-level number).
 function generatorMaxImages(vm) {
@@ -198,7 +201,7 @@ function generatorApplyPreset(preset) {
   if (!Object.hasOwn(preset.settings, "subtitleOptions")) state.subtitleOptions = generatorSubtitleDefaults();
   for (const key of generatorSettingKeys) if (Object.hasOwn(preset.settings, key)) state[key] = structuredClone(preset.settings[key]);
   const kind = state.mode === "image" ? "image" : state.mode === "spoken" ? "audio" : "video";
-  if (preset.model) state.model[state.mode] = kind === "video" ? VideoWorkbenchVideoModels.get(VideoWorkbench.capabilities, preset.model).id : VideoWorkbench.capabilities?.models?.[kind] || preset.model;
+  if (preset.model) state.model[state.mode] = kind === "video" ? VideoWorkbenchVideoModels.pick(VideoWorkbench.capabilities, preset.model, preset.settings).id : VideoWorkbench.capabilities?.models?.[kind] || preset.model;
   generatorNormalizeSettings();
   if (state.mode === "director") state.directorLength = state.duration;
   if (state.mode === "product") state.productDuration = state.duration;
@@ -233,7 +236,7 @@ function generatorSyncPrompt() {
     status.textContent = !c[serviceKind] ? "此生成服務尚未設定；草稿、素材與設定可正常保存。" : state.mode === "spoken"
       ? "目前輸出配音音檔。人物對嘴與聲音複製尚未接入；送出依服務用量計費。"
       : ["reference", "cartoon", "director", "product"].includes(state.mode)
-        ? (() => { const vm = generatorVideoModel(); return generatorVideoBlock() || `目前影片模型 ${vm.label}：${generatorImageLimitText(vm)}、${vm.ratios.join("／")}、720p、${vm.durations.join("／")} 秒；影片、音訊及尾幀控制尚未接入。可先保存完整草稿。`; })()
+        ? (() => { const vm = generatorVideoModel(); return generatorVideoBlock() || `目前影片模型 ${vm.label}：${generatorImageLimitText(vm)}、${vm.ratios.join("／")}、720p、${vm.durations.join("／")} 秒；${vm.lastFrame ? "可放尾幀；影片、音訊參考尚未接入" : "影片、音訊及尾幀控制尚未接入"}。${VideoWorkbenchVideoModels.asleep(vm) ? vm.wake.offline + "：送出後先排隊，筆電開著才會開始。" : "可先保存完整草稿。"}`; })()
         : "送出依服務實際用量計費；可從歷史紀錄查看任務與成果。";
   }
 }
@@ -245,17 +248,26 @@ function generatorValidation(input) {
   const settings = input.settings || {};
   if (type === "video" && caps) {
     const vm = VideoWorkbenchVideoModels.get(caps, settings.model);
-    if (vm.available === false && vm.provider !== "OpenAI") throw Error(vm.label + " 尚未設定服務金鑰" + (vm.keyName ? "（" + vm.keyName + "）" : "") + "；可以先儲存草稿。");
+    if (!VideoWorkbenchVideoModels.runnable(vm) && vm.provider !== "OpenAI") throw Error(vm.label + " 尚未設定服務金鑰" + (vm.keyName ? "（" + vm.keyName + "）" : "") + "；可以先儲存草稿。");
     if (!vm.durations.includes(Number(settings.duration))) throw Error(vm.label + " 不支援這個時長（可選 " + vm.durations.join("、") + " 秒）");
     if (!vm.ratios.includes(settings.ratio)) throw Error("目前影片服務不支援 " + settings.ratio + "，請調整比例。");
     if (caps.videoQualities && !caps.videoQualities.includes(settings.quality)) throw Error("目前影片服務不支援此畫質");
     if (input.referenceMode === "motion" && !caps.motionReference) throw Error("動作參考服務尚未接入；素材與設定可保存為草稿。");
     if (input.referenceMode === "first" && !input.references?.firstFrame?.length) throw Error("首尾幀參考必須先選擇首幀。");
-    if (input.references?.lastFrame?.length && !caps.lastFrameReference) throw Error("目前影片服務尚未支援尾幀控制。");
+    // 尾幀 = the model's own lastFrame (capabilities videoModels; the server's validate is the same rule).
+    if (vm.lastFrame && !input.references?.lastFrame?.length) throw Error(vm.label + " 要有尾幀：請在「首尾幀」放一張尾幀，或改用只要首幀的模型。");
+    if (input.references?.lastFrame?.length && !vm.lastFrame) {
+      const can = VideoWorkbenchVideoModels.list(caps).filter((m) => m.lastFrame && VideoWorkbenchVideoModels.runnable(m)).map((m) => m.label);
+      throw Error(vm.label + " 不收尾幀；" + (can.length ? "要用尾幀，請把模型換成 " + can.join("、") + "。" : "請移除尾幀。"));
+    }
     if (settings.subtitle === "開" && !caps.subtitles) throw Error("字幕燒錄尚未接入，請先關閉自動字幕。");
-    if (settings.audio === "靜音" && vm.audio) throw Error(vm.label + " 一定有聲音；要無聲影片，請把模型換成沒有聲音的（例如 Veo 3.1 Fast）。");
+    if (settings.audio === "靜音" && vm.audio && !vm.canMute) {
+      const can = VideoWorkbenchVideoModels.list(caps).filter((m) => m.canMute && m.available !== false).map((m) => m.label);
+      throw Error(vm.label + " 一定有聲音（關不掉）；要無聲影片，請" + (can.length ? "把模型換成 " + can.join("、") + "（可以關掉聲音）" : "把聲音改成「有聲」") + "。");
+    }
     if (settings.watermark !== "不套用" && !caps.generationWatermark) throw Error("請使用應用工具中的影片浮水印，生成服務尚未支援此選項。");
-    const refs = Object.values(input.references || {}).flat();
+    // The last frame of a model that takes one is sent apart, never counted as a picture (generation-policy sentReferences).
+    const refs = Array.isArray(input.references) ? input.references : Object.entries(input.references || {}).flatMap(([bucket, rows]) => (vm.lastFrame && bucket === "lastFrame" ? [] : rows));
     if (!caps.multiModalReferences && refs.some((r) => /^(video|audio)\//.test(r.type || "") || ["video", "audio"].includes(r.kind))) throw Error("目前影片服務只接受圖片參考；影片及音訊參考需要其他服務。");
     const maxImages = generatorMaxImages(vm);
     if (refs.length > maxImages) throw Error(maxImages === 1 ? vm.label + " 只能放 1 張參考圖；請移除其他圖片，或換成能放多張的模型。" : vm.label + " 最多放 " + maxImages + " 張參考圖；請移除多餘圖片。");

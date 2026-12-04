@@ -18,6 +18,12 @@
 export const TWD_RATE = 32;
 /** Price in NT$, two decimals — one decimal rounded the cheapest row (US$0.001 = NT$0.03) down to NT$0.0 on the buttons. */
 export const nt = (usd) => Math.round(usd * TWD_RATE * 100) / 100;
+/** What a customer is charged (ADR 017 4b-11): 1 credit = NT$1; a delivered vendor call takes its cost x CREDIT_MARKUP,
+ *  rounded up, at least 1. The only copy: the ledger (lib/entitlements/credit-price.ts), the tool screens, these editor
+ *  blocks and the video workbench all read it here. toFixed first: 0.25 * 32 * 3 is 24.000000000000004 in floating point. */
+export const CREDIT_MARKUP = 3;
+export const creditsForTwd = (twd) => (twd > 0 ? Math.max(1, Math.ceil(Number((twd * CREDIT_MARKUP).toFixed(6)))) : 0);
+export const creditsForUsd = (usd) => (usd > 0 ? Math.max(1, Math.ceil(Number((usd * TWD_RATE * CREDIT_MARKUP).toFixed(6)))) : 0);
 
 /** The ratios EVERY model takes (and the only candidates of nearestAspectRatio). A row with `ratios` takes more. */
 export const ASPECT_RATIOS = Object.freeze(["2:3", "3:2", "4:5", "1:1", "9:16", "4:3", "3:4", "16:9"]);
@@ -63,8 +69,22 @@ export const IMAGE_MODELS = Object.freeze([
   // The operator's laptop draws it with Codex on her ChatGPT plan (lib/tarot/codex-bridge.ts): no per-image bill, so usd 0.
   // Operator only (the server refuses anyone else); needs scripts/codex-image-worker.mjs running. 1024x1536 for 2:3
   // (measured 2026-11-14/15, 47-115 s per picture). No mask, so no fill / remove / outpaint.
-  { value: "codex-image", label: "Codex 免費生圖", group: "OpenAI", vendor: "Codex（訂閱）", usd: 0, maxRefs: 4, note: "優：免費；缺：限擁有者、要開筆電", uses: ["generate", "edit"], operatorOnly: true },
+  // layoutGuide = how a product picture takes the banner's layout guide (the product at its exact size / place on grey,
+  // app/(shell)/tools/banner/scene-flow.ts): "reference" = a second picture beside the product photo (GPT draws a new
+  // scene around it); "base" = THE picture to edit, alone (the laptop edit models repaint the grey and keep the product;
+  // any second picture moved it -- measured in app/(shell)/tools/banner/banner-design.ts guideBasePrompt).
+  { value: "codex-image", label: "Codex 免費生圖", group: "OpenAI", vendor: "Codex（訂閱）", usd: 0, maxRefs: 4, note: "優：免費；缺：限擁有者、要開筆電", uses: ["generate", "edit"], operatorOnly: true, layoutGuide: "reference" },
   { value: "openai-26-edit", label: "GPT-Image-2.6 修圖", group: "OpenAI", vendor: "OpenAI", usd: 0.06, maxRefs: 5, note: "優：條件多、描述長最準；缺：最貴之一", uses: ["generate", "edit", "fill", "outpaint"], zh: "ok", blank: "ok" },
+  // The operator's laptop GPU (WSL ComfyUI), queued on the Codex bridge as tool "comfy" (lib/tarot/codex-bridge.ts): free,
+  // operator only, worker scripts/codex-image-worker.mjs with the local engine. Traits = operator's ranking of 27 measured
+  // pictures, 2026-12-03 (content/model-bakeoff/local-image), corrected by the supervisor's banner run 2026-12-04 (16:9,
+  // 1344x768, lavender product): zimage 35 s painted words though told no text; klein 36 s changed the product's label;
+  // qwen-edit 114 s kept the product and its 「LAVENDER」 label. maxRefs / minRefs = the engine's own limits, the only copy
+  // (lib/tarot/image-gen.ts generateLaptop refuses other counts: laptop_bad_refs); Qwen needs one, so it is no button where
+  // no reference is sent.
+  { value: "laptop-zimage", label: "Z-Image Turbo（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 0, note: "寫實場景最好；只吃文字；圖上可能有字", uses: ["generate"], operatorOnly: true },
+  { value: "laptop-klein", label: "FLUX.2 Klein 4B（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 2, note: "場景快；放商品會跑位、字變樣", uses: ["generate"], operatorOnly: true, layoutGuide: "base" },
+  { value: "laptop-qwen-edit", label: "Qwen-Image-Edit（筆電）", group: "筆電（免費）", vendor: "筆電本機（ComfyUI）", usd: 0, maxRefs: 2, minRefs: 1, note: "位置照規範；標籤小字糊；約2分鐘", uses: ["generate"], operatorOnly: true, layoutGuide: "base" },
 ]);
 
 /** The models a video scene / shot picture can be drawn with, by vendor group (the old 快速影片 picker's two levels; the
@@ -74,8 +94,26 @@ export const VIDEO_SCENE_MODELS = Object.freeze({
   FLUX: Object.freeze(["flux-schnell", "flux-dev", "flux-kontext-dev", "flux-kontext-pro", "flux-2-max"]),
   Ideogram: Object.freeze(["ideogram-v2a-turbo", "ideogram-v3-balanced", "ideogram-v4-turbo", "ideogram-v4-quality", "ideogram-character"]),
   Google: Object.freeze(["nano-banana-2", "nano-banana-pro"]),
-  OpenAI: Object.freeze(["openai-low", "openai-medium", "openai-high"]),
+  OpenAI: Object.freeze(["openai-low", "openai-medium", "openai-high", "codex-image"]),
+  // Text only: the scene route sends no reference picture, so laptop-qwen-edit (needs one) is not offered here.
+  "筆電（免費）": Object.freeze(["laptop-zimage", "laptop-klein"]),
 });
+
+/** Card G4: how many of a shot's reference pictures (its cast, then its scene; at most 4) a scene model is sent, by how
+ *  lib/tarot/image-gen.ts feeds that model: kontext input_image / nano-banana image_input / Gemini input / OpenAI
+ *  /images/edits / Codex (refRole subject) draw a NEW picture with the references in it. Not listed = 0 = text only:
+ *  schnell, flux-2-max, Ideogram v2a-v4 take no image; flux-dev's image is the img2img start (prompt_strength 0.82), which
+ *  would redraw the portrait itself, so it is not sent one. "cast" = takes exactly one, and it must be a person
+ *  (ideogram-character's character_reference_image is required): a shot without a cast picture cannot use it. */
+export const VIDEO_SCENE_REFS = Object.freeze({
+  "flux-kontext-dev": 1, "flux-kontext-pro": 1, "ideogram-character": "cast",
+  "nano-banana-2": 4, "nano-banana-pro": 4, "openai-low": 4, "openai-medium": 4, "openai-high": 4, "codex-image": 4,
+});
+/** The most reference pictures scene model `id` is sent (0 = none). */
+export function sceneRefLimit(id) {
+  const v = VIDEO_SCENE_REFS[id];
+  return v === "cast" ? 1 : v || 0;
+}
 
 /** `zh` = does a 繁中 instruction work on this button, measured 2026-11-09 on one card with one sentence:
  *  Ideogram 4.5 Edit low and FLUX 2 Klein 4B removed the object, FLUX Kontext Fast left it in place twice and

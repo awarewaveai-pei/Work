@@ -16,6 +16,7 @@ import { CustomerServiceTab } from "./CustomerServiceTab";
 import { OutreachTab } from "./OutreachTab";
 import { BillingTab, type BillingTabData } from "./BillingTab";
 import { OperationsCard } from "./OperationsCard";
+import { BuyoutsCard } from "./BuyoutsCard";
 import { ScheduleTable } from "@/app/(shell)/ops/schedules/ScheduleTable";
 import { CollectionSourcesPanel } from "@/app/(shell)/ops/collect/CollectionSourcesPanel";
 import { KnowledgeDetailModal } from "./KnowledgeDetailModal";
@@ -2563,7 +2564,8 @@ export function ClientHubTabs(props: ClientHubTabsProps) {
         {activeTab === "社群頻道" && <SocialChannelsTab org={org} />}
         {activeTab === "帳號" && <AccountsCard slug={org.slug} />}
         {activeTab === "帳務" && <BillingTab data={props.billing} slug={org.slug}
-          operationsCard={props.billing.operations ? <OperationsCard slug={org.slug} data={props.billing.operations} /> : null} />}
+          operationsCard={props.billing.operations ? <OperationsCard slug={org.slug} data={props.billing.operations} /> : null}
+          buyoutsCard={props.billing.buyouts ? <BuyoutsCard slug={org.slug} initial={props.billing.buyouts.rows} readError={props.billing.buyouts.error} canEdit={props.billing.buyouts.canEdit} products={props.billing.buyouts.products} /> : null} />}
         {activeTab === "憑證庫" && <CredentialsTab org={org} />}
         {activeTab === "冷開發" && <OutreachTab org={org} />}
       </div>

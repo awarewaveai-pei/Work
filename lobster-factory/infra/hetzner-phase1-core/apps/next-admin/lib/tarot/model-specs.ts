@@ -38,6 +38,7 @@ export interface ModelSpec {
   sources: string[];
 }
 
+const LOCAL_BAKEOFF = "content/model-bakeoff/local-image/runs.json"; // operator ranking 2026-12-03, drawn on /tools/ai-models?tab=measured&test=local-image
 const BFL_T5 = "https://raw.githubusercontent.com/black-forest-labs/flux/main/src/flux/cli.py";
 const BFL_NEG = "https://docs.bfl.ai/guides/prompting_guide_t2i_negative";
 const IDEO_PROMPT = "https://docs.ideogram.ai/using-ideogram/getting-started/prompting-guide/3-prompt-structure";
@@ -216,5 +217,30 @@ export const MODEL_SPECS: Record<TarotModel, ModelSpec> = {
     vendorOrder: "what to draw or change, what stays identical, constraints",
     notes: "Codex's built-in image tool on the operator's laptop (lib/tarot/codex-bridge.ts); 1024x1536 for 2:3, measured 2026-11-14",
     sources: [OPENAI_GUIDE],
+  },
+  // The laptop's local ComfyUI models (codex-bridge.ts tool "comfy"); facts from the 2026-12-03 bake-off, 27 pictures.
+  "laptop-zimage": {
+    label: "Z-Image Turbo（筆電）", vendor: "筆電本機（ComfyUI）",
+    promptLimit: "the workflow's text encoder (no stated limit)", promptOrder: "content-first", referenceRole: "none", usesDeckPreview: false,
+    rewrite: "none", seed: false, negativePrompt: "no field",
+    vendorOrder: "subject, scene, light, style",
+    notes: "Z-Image Turbo in WSL ComfyUI on the operator's RTX 5060 (scripts/local-image-engine/); text only; best photo realism in the bake-off",
+    sources: [LOCAL_BAKEOFF],
+  },
+  "laptop-klein": {
+    label: "FLUX.2 Klein 4B（筆電）", vendor: "筆電本機（ComfyUI）",
+    promptLimit: "the workflow's text encoder (no stated limit)", promptOrder: "content-first", referenceRole: "multimodal", usesDeckPreview: false,
+    rewrite: "none", seed: false, negativePrompt: "no field",
+    vendorOrder: "subject, scene, light, style",
+    notes: "FLUX.2 klein 4B in WSL ComfyUI on the operator's laptop; up to 2 references; closest reference colours in the bake-off (9-15 s at 1344x768)",
+    sources: [LOCAL_BAKEOFF],
+  },
+  "laptop-qwen-edit": {
+    label: "Qwen-Image-Edit（筆電）", vendor: "筆電本機（ComfyUI）",
+    promptLimit: "the workflow's text encoder (no stated limit)", promptOrder: "style-second", referenceRole: "edit", usesDeckPreview: false,
+    rewrite: "none", seed: false, negativePrompt: "no field",
+    vendorOrder: "what to change, what stays identical, constraints",
+    notes: "Qwen-Image-Edit in WSL ComfyUI on the operator's laptop; needs 1-2 references; keeps a person best in the bake-off (75-141 s)",
+    sources: [LOCAL_BAKEOFF],
   },
 };

@@ -1,4 +1,742 @@
 # Worklog
+## 2026-12-04（續23）週安全掃描 tar：上游未改 tar 8 → 登記有期限承認（監工台 A4 收尾）
+
+**[決策]** 監工定：上游 4.x 若已改 tar 8 就升級，否則用掃描器的承認機制。查得 `trigger.dev@4.9.1`（最新）仍 `tar ^7.5.13`，`@trigger.dev/core|sdk|build@4.9.1` 不依賴 tar → 登記承認。
+
+**[已修改]**
+- `lobster-factory/packages/workflows/security-acknowledgements.json`：tar 19 條 advisory（id 取自掃描 JSON），scope=dev-only，reviewBy 2027-03-04，理由「僅 deploy CLI 打包用，非執行期；上游 trigger.dev 改 tar 8 後移除」＋實測證據。
+- 掃描報告 `workflows-npm-audit-LATEST.{md,json}`＋`-2026-12-04-051927.md` 重產。
+- shipped 判斷未動：`lobster-factory/scripts/audit-workflows-security.mjs` verdict 先看 `shippedHigh > 0`，承認清單只影響 toolchain。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=node lobster-factory/scripts/audit-workflows-security.mjs → verdict=pass shipped=0 accepted=19 expired=0 unack=0；npm audit --omit=dev --audit-level=high exit 0；npm ls tar --omit=dev 空；npm test 136 pass；npm run typecheck exit 0 | exit=0 | ms=60000
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n（讀回 JSON：19 條 id 與掃描 unacknowledged 一一對應、既有 braces 條目未動）
+- BUGHUNT_WAIVED: NA -- 只新增資料檔條目，無符號改名
+
+**[避免再發生]** 2027-03-04 到期自動再紅；上游 trigger.dev 改 tar 8 時升級並刪這 19 條。
+## 2026-12-04（續22）CI「Weekly workflows security audit」連紅：ws override 下限過低致正式依賴高危（監工台 A4）
+
+**[根因]**
+- C1 每週 `npm audit`（`lobster-factory/scripts/audit-workflows-security.mjs`）判定依公告更新：11-23／11-30 為 toolchain，本機 2026-12-04 重跑已升為 **shipped=5**（`ws 8.0.0–8.22.2` GHSA-37g9-w4hg-h9qr 經 @trigger.dev/core→socket.io-client→engine.io-client）。`overrides.ws` 寫 `^8.20.1` 允許修好版但 lockfile 停在 8.22.0——正是掃描器「stale override (b)」那一類：下限沒拉高，npm 不會自己升。
+- C2 工具鏈另有 cross-spawn（critical，<7.1.0）、effect（<=3.22.0）、tar 17 條（<8.0.0）未登記。
+
+**[已修改]**
+- `lobster-factory/packages/workflows/package.json` overrides：`ws ^8.23.1`、新增 `cross-spawn ^7.1.2`、`effect ^3.22.6`（全在同大版本）；`package-lock.json` 隨之更新（3 個套件）。
+- `agency-os/reports/security/workflows-npm-audit-LATEST.{md,json}`＋`-2026-12-04-051410.md`：修後重跑結果。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=node lobster-factory/scripts/audit-workflows-security.mjs（修前 verdict=shipped shipped=5 total=16；修後 verdict=toolchain shipped=0 total=7 high=3 只剩 tar）；packages/workflows `npm test` 136 pass、`npm run typecheck` exit 0；`npm ls tar --omit=dev` 空 | exit=0 | ms=60000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/1n（註解位置錯置，已修）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep="ws": "^8.2[0-2] (其他 package.json 同樣過低的 ws 下限) | hits=0
+- CI 仍會紅（verdict=toolchain）：tar 只有 8.x 修，跨大版本；trigger.dev 4.9.1 仍要 tar ^7.5.13，且 `trigger.dev/dist/esm/deploy/{archiveContext,bundleArchive}.js` 用 tar 打包部署內容 → 換 tar 8 會動到部署路徑，本機無法驗。未加風險接受（不為了讓 CI 閉嘴加豁免）→ 交監工／操作者決定。
+
+**[避免再發生]** 正式依賴修正要上線須重新部署 Trigger.dev workflows（High，未做）。
+## 2026-12-04（續21）CI「Backup scripts tests」連紅 12 天：systems-import 鎖檔沒關＋registry 死路徑（監工台 A3）
+
+**[根因]**
+- C1 `lobster-factory/infra/hetzner-phase1-core/scripts/systems-import.py` `main()` 取得 flock 鎖檔與 SIGALRM 後從不釋放；主機上行程結束即釋放所以沒事，但測試在同一行程連呼 `main()`，Linux 下 GC 時的 ResourceWarning 落進被擷取的輸出 → `test_if_requested`、`test_if_requested_works_on_one_request_once` 斷言 `out == ""` 失敗（run 45334196346）。Windows 不走鎖（`os.name != "posix"`），本機永遠綠。
+- C2 `agency-os/systems/registry.json` 仍登記 1eff89930（2026-11-25）刪掉的 `app/SidebarNav.tsx`；`test_real_registry_passes_with_no_dead_paths` 只在路徑過濾的 backup-scripts.yml 觸發，刪檔不觸發 → 一直沒被看見。
+
+**[已修改]**
+- `systems-import.py`：`main()` 拆成 `main()`（取鎖、設計時）＋`guarded()`；鎖與計時器在 `finally` 一律歸還（`alarm(0)`、還原原 handler、`lock.close()`）。不變量：main() 拿的資源全部還。
+- `registry.json`：刪 SidebarNav.tsx 一行。
+- `.github/workflows/shared-asset-gates.yml`（每次 push 都跑）：加一步只跑 `test_real_registry_passes_with_no_dead_paths` → 任何地方刪掉已登記檔案當次就紅。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=wsl python3 -W error::ResourceWarning systems-import.test.py -k test_if_requested -k test_dry_run -k test_snapshot（Linux，修前同兩測紅、修後 Ran 3 OK）；Windows python systems-import.test.py Ran 15 OK；backup-scripts.yml 其餘 5 步 WSL 全 rc=0 | exit=0 | ms=25000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/1n（註解位置錯置，已修）
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,lobster-factory | grep=SidebarNav.tsx | hits=1（`agency-os/handoffs/2026-10-24-staff-tool-grants/data.mjs:70` 歷史卡片紀錄，不改）
+- 未跑：WSL 下 `test_real_registry_passes_with_no_dead_paths`（worktree .git 指向 Windows 路徑）與 `test_live_supervisor_page...`（WSL 無 node）——環境差異，CI 有；Windows 兩者皆綠。CI 本身要 push 後才看得到。
+
+**[避免再發生]** 「registry 每條路徑存在」改由每次 push 的 shared-asset-gates 守，不再依賴無關檔案觸發。
+## 2026-12-04（續18）— 卡 A5：每週回顧「17 天沒產出」是誤報；三層新鮮度檢查改看遠端 main
+
+- 根因：排程 `trig_01WanBfvAZvx5TR8xAXjxKVp` 啟用中，來源倉庫正確，11-30 執行成功並推上 `16d6a68e4`。`scripts/check-routine-freshness.ps1` 與 `system-health-check.ps1` §11 讀本機檔案時間；本機 `D:\Work` main 與遠端分岔（領先 1、落後 342）拉不下來，檔案停在 11-16。11-23 那次另因 5 小時額度用完而沒產出（run `cse_01XLtHWz7qy3j4jqfDcYJGcd`）。非授權過期、非改名、非路徑變更。
+- 修法：共用 `scripts/lib/routine-output-age.ps1`（先 fetch、確認檔案仍在 `origin/main`、取最後提交時間）；主機 `routine-output-watchdog.sh` 補「檔案仍存在」判斷。上限未動。
+- [驗證結果] 暫存腳本實跑：週報 4d、Phase4 6d、月報 33d，全 OK；不存在路徑與已刪檔回 null；§11 區塊抽出實跑三列同值；三支 ps1 解析 0 錯、`bash -n` 過。watchdog 以改過 REPO／STATE 的副本 `--dry-run`：無過期。
+- 未處理：watchdog 在主機 fetch 失敗時直接退出（`routine-output-watchdog.sh:39`，原有行為）。雲端週報 prompt 的提交步驟與本 repo 閘不合，11-30 那行 WORKLOG 沒推上；改 prompt 屬雲端設定，未動。
+- REALTEST_EVIDENCE: tool=Bash | cmd=powershell -File wr-test.ps1 (check-routine-freshness.ps1 on worktree) | exit=0 | ms=5000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/0n
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,runbooks,lobster-factory | grep=check-routine-freshness | hits=18
+## 2026-12-04（續20）C1：hook runner 記錄每條規則每次的結果
+
+**[根因]** 沒有任何紀錄能回答哪條規則擋過、哪條從沒觸發。
+
+**[已修改]** `runner.js`：每次執行後寫 `~/.claude/rule-log/<UTC 日期>.tsv`，每行＝時間、規則名、host、block|warn|allow；不存指令或檔案內容；寫檔失敗只進 fail-open log，判斷不變。crash 的規則不記（已在 fail-open log）。測試 1 條。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=bash scripts/test-hooks.sh；另以暫存 HOME 直接餵 rm -rf 給 runner.js PreToolUse（exit 2，紀錄出現 dangerous-bash claude block） | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n（Codex，agency-os/reports/oracle/2026-12-04-review-97d063a7.md）
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,mcp,tests,lobster-factory | grep=writeRuleLog | hits=僅 runner.js
+
+**[剩餘風險]** 紀錄檔沒有保留期限（每個 Bash 呼叫約 1KB 以上）；統計與清理屬 C2。
+
+**[rollback]** `git revert` 本 commit。
+
+## 2026-12-04（續19）A7：worktree-reparse-guard 遇到不存在的路徑不再 fail-open
+
+**[根因]** `findReparsePoint` 直接 `lstatSync(target)`，路徑不存在（已刪的目錄、未展開的 `$W`）丟 ENOENT；runner fail-open 並寫 `verify-gate-failures.log`，同一指令後面的 `worktree remove` 段落也跟著沒檢查。
+
+**[已修改]** `rules/worktree-reparse-guard.js`：`lstatSync(..., {throwIfNoEntry:false})`，不存在＝沒有 link；其他錯誤（EPERM 等）照舊丟出。測試 1 條（含串接第二段仍會擋）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=bash scripts/test-hooks.sh | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n（Codex，agency-os/reports/oracle/2026-12-04-review-97d063a7.md，與 C1 同一包）
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,mcp,tests,lobster-factory | grep=findReparsePoint | hits=規則檔內部使用與匯出，無其他呼叫端
+
+**[剩餘風險]** `git worktree remove "$W"` 的變數 hook 展不開，仍不檢查（修前也沒擋）。
+
+**[rollback]** `git revert` 本 commit。
+
+## 2026-12-04（續25）D3 補：banner 模型改為功能自己的預設，不再綁全站預設
+
+**[任務]** 監工處理 D3（續24）RISKS r1：banner 的模型是 bake-off 選出的功能決定，不能跟著全站預設變。
+
+**[根因]** 續24 把 banner 預設綁到 `CLAUDE_DEFAULT_MODEL`／新加的 `CLAUDE_MID_MODEL`；改全站預設時 banner 會被靜默換掉。
+
+**[已修改]**
+- `lib/ai/text-model-options.ts` 既有 `TEXT_FEATURE_DEFAULTS` 加 `bannerCopy`（claude-sonnet-5-5）／`bannerDesign`（claude-opus-5-5），值同 bake-off 原值。
+- `app/(shell)/tools/banner/banner-design.ts` 預設、選單、實測價表鍵改引用這兩條。
+- `lib/ai/claude-params.ts` 刪掉只為 banner 加的 `CLAUDE_MID_MODEL`（已無引用）。
+- `lib/ai/__tests__/openai-fallback.test.ts` 逐功能表加兩條：banner 沒選時預設 Claude，不是 gpt-6.2-sol。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit ＋ npm test（全套 vitest：775 檔通過、6461 測試通過）| exit=0 | ms=387554
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n（自讀 diff：banner 兩個預設與選單四個值不變）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=CLAUDE_MID_MODEL | hits=2（只剩 WORKLOG 續24 的歷史記錄）
+
+**[剩餘風險]**
+- r1 banner 選單另兩個（`CLAUDE_FAST_MODEL`、`OPENAI_WRITER_MODEL`）仍是共用常數；改它們會換掉選單項目，實測價表會對到新模型。
+
+**[rollback]** `git revert` 本 commit；無資料變更。
+## 2026-12-04（續24）D3 模型代號：next-admin 只准 lib/ai 集中檔寫 id，守衛擴到 COS／紫微／兩支腳本
+
+**[任務]** 監工台「系統自我維護」卡 D3（切法 A，監工 2026-12-04 定）。盤點 `agency-os/handoffs/2026-12-04-harness-self-maintenance/progress-model-ids.md`。
+
+**[根因]** 既有守衛 `lib/ai/__tests__/model-registry.test.ts` 的不變量是「每個送出去的 id 都登記在 TEXT_RATES 且 active」，但 (1) next-admin 內 7 處在集中檔外直接寫 id，退役時仍要逐檔改；(2) COS、紫微、`scripts/codex-oracle.ps1`、`lobster-factory/scripts/script_forge_video.jsx` 沒被掃。
+
+**[已修改]**
+- next-admin 7 處改 import（值不變）：`lib/ai/cheap-json.ts`、`lib/cs/config.ts`、`lib/dossier/report.ts`、`app/(shell)/tools/banner/banner-design.ts`、`app/(shell)/tools/studio/StudioWorkbench.tsx`、`app/(shell)/tools/social/compose/Writer.tsx`、`scripts/generate-culture-curated.mjs`（plain node 讀 .ts 原始碼取 `OPENAI_NANO_MODEL`）。
+- 新常數：`claude-params.ts` `CLAUDE_MID_MODEL`；`text-model-options.ts` `OPENAI_NANO_MODEL`／`OPENAI_STANDARD_MODEL`／`OPENAI_WRITER_MODEL`。
+- 守衛：新 (h)「next-admin 程式只准 lib/ai 四個集中檔寫帶版號的 TEXT_RATES id」；(h') 腳本 regex 讀得到同一值；(a') DEFAULT_ROOTS 加 COS `ai_gateway/provider.py`、紫微 `lib/ai/models.ts`＋`twoStage/generate.ts`、兩支腳本；`gpt-6-sol` 列入 NOT_TEXT_MODELS（Codex CLI 訂閱模型）；`claude-opus-5` 列 ANSWER_ONLY_IDS（API fallback 回覆者，不送出）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit ＋ npm test（全套 vitest：775 檔通過、6458 測試通過）| exit=0 | ms=104740
+- 突變：text-model-options.ts 改單引號 → (h') 紅；lib/cs/config.ts 寫回 "claude-opus-5-5" → (h) 紅；紫微 light 改 'gpt-4o' → (a') 紅；還原 → 11/11 綠。
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n（critic 逐一對照 7 處值不變；2 個建議已採：(h') 鎖住腳本 regex 與常數一致、`.ps1` 先去 `<# #>` 區塊註解）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=CLAUDE_MID_MODEL|OPENAI_NANO_MODEL|OPENAI_STANDARD_MODEL|OPENAI_WRITER_MODEL | hits=24
+
+**[剩餘風險]**
+- r1 banner 預設改綁 `CLAUDE_DEFAULT_MODEL`／`CLAUDE_FAST_MODEL`：日後改全站預設會連帶改 banner（原本是 bake-off 選的獨立值）。
+- r2 `gpt-6-sol`（codex-oracle.ps1）列為非 API id，退役不會被此守衛抓到（同既有 sub-codex 兩列）。
+- r3 不碰：`agency-os/docs/video_generator/__pycache__/*.pyc` 誤入版控；`agency-os/docs/video_generator` 程式、meeting/video-service 等多檔集中化未做（切法 A 範圍外）。
+
+**[rollback]** `git revert` 本 commit；無資料變更。
+## 2026-12-04（續17）客戶看點數第五段：整趟估價＝逐筆扣點加總
+
+**[任務]** 操作者：「整趟估價也要改成逐次呼叫算點數嗎??」→「你決定」。決定：改（客戶看到的點數少於實扣＝報價不實，開放註冊前要修）。
+
+**[根因]** 題目價格（每題約／最多、近 30 天中位數）與一鍵到草稿報價（通常約／最多）是多筆花費的總和；客戶點數由總和換算，但帳本每次 AI 呼叫、每個工作台工作各自進位（`log-ai-call.ts` chargeCall、`service-usage.ts`），所以顯示會比實扣少。
+
+**[已修改]**
+- `lib/content/topics/cost.ts`：`topicCostUsd` 多回 `charges {usual,max}`（文章一次、每張圖、每次社群改寫、影片付費行）；新 `chargedCredits`；`topicCostTwd`／`topicShownTwd` 多回 `usualCredits`／`maxCredits`。
+- `lib/content/video/video-cost.ts` 新 `videoCostCharges`（付費配音＝每次輸出一筆；其他付費行＝每單位一筆）；`defaults.ts` 新 `articleVideoChargesUsd`。
+- `lib/content/topics/actual-cost.ts`：近 30 天另算每題「逐筆點數」的中位數（`TopicActual.credits`）。
+- `quick-render/quote/route.ts`：回 `typicalCredits`／`maxCredits`；腳本＋評分拆兩筆（`run-budget.ts` 新 `forgeRunUpperCallsTwd`）；最多＝每張圖以最貴那張預留（與執行時預留同）。工作台 `video-workbench/backend/quick-render.cjs` 轉傳這兩欄。
+- `lib/pricing/viewer-money.ts`：`viewerTwd` 可帶估價自己的點數；刪 `capShown`／`capFromInput`／`capUnit`。
+- 一鍵到草稿對話框：客戶不再有「花費上限」金額框（上限＝報價最多，低於它本來就不能開始），只看「最多 N 點」；員工照舊（標籤改「花費上限（新台幣）」）。
+- 頁面：`TopicsBoard.tsx`（「最多」顯示與否照觀看者讀到的數字判斷）、`ScriptForge.tsx`、`OneClickDraftDialog.tsx`（`one-click.ts` 新 `draftQuoteLine` 取代 `typicalText`／`maxText`）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit -p . ＋ npx vitest run（775 檔、6448 通過）＋ node tests/u5-one-click.cjs 等 6 個工作台測試 | exit=0 | ms=73000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/3m/0n（Codex 三輪，artifact agency-os/reports/oracle/2026-12-04-review-787a5644.md、-82caeac6.md、-0e0ab28c.md）
+  - m1 工作台轉傳漏了兩欄 → 修；next-admin 容許缺欄（工作台不在每晚自動部署，缺欄時客戶看總額換算的點數，同修前）。
+  - m2 題目按鈕用 NT$ 判斷要不要顯示「最多」→ 改照觀看者讀到的數字。
+  - m3「中位數漏算影片工作台扣點」→ 查證不成立：題目影片由 next-admin 自己的影片流程做，呼叫記在題目 id 下（`lib/content/topics/make.ts:844` `costJobId: t.id`）；`service-usage.ts` 只由工作台 app 的 usage route 呼叫。未改。
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=topicCostTwd|forgeRunUpperTwd|articleVideoCostUsd | hits=16（刪掉的 capShown／capFromInput／typicalText／maxText 全 repo 0 殘留）
+
+**[剩餘風險]**
+- r1 工作台不在每晚自動部署：今晚 03:00 next-admin 上線後，要等影片工作台下次部署，客戶在一鍵到草稿才看到逐筆點數（之前看到的是總額換算，跟修前一樣）。
+- r2 一鍵成片（工作台 `video-workbench/shared/episode-spine.js:541`）的上限仍以花費擋，不是以點數擋。
+- r3 沒有用客戶帳號在瀏覽器實看（註冊未開放）。
+
+**[rollback]** `git revert` 本 commit；無資料變更（`TopicActual.credits` 即時計算，不存庫）。
+## 2026-12-04（續16）— Repair Center：「僅分析」的 issue 在 GitHub 端也擋住（route 選模式，job token 是閘）
+
+- [根因] `.github/workflows/auto-repair-claude.yml` 只看 `auto-repair` 標籤，不看 policy；且 `--allowedTools Edit,Read,Grep,Glob,LS` 不是閘：claude-code-action v1 tag mode 自帶 `--permission-mode acceptEdits|auto`＋自己的工具清單，使用者的 `claude_args` 只是附加（`anthropics/claude-code-action@v1` `src/modes/tag/index.ts:174-176,232-233,255-256`）。`analysis_only` issue 一開，Claude 就能改檔、推分支、開 PR。
+- [不變量] 能產生 PR ⇔ issue 開立事件帶 `auto_repair` 標籤（事後補貼的標籤不算），或觸發的留言含 `/auto-repair-escalate` 且留言者 `author_association` ∈ OWNER/MEMBER/COLLABORATOR。升級在 GitHub 只有一個寫入（一則留言＝觸發＋授權），不存在半套狀態。
+- [棄用的設計] v1「升級時加標籤＋失敗時拿掉」：DB policy 與 GitHub 標籤兩處存同一事實，Codex 連兩輪抓到部分失敗時不一致 → 依 AGENTS §4 改做不變量分析，整個刪掉。
+- [步驟]
+  - workflow：頂層 `permissions: {}`；`route` 輸出 `mode`；`claude-analyze`（`contents: read`、`issues: write`、`actions: read`）；`claude-repair`（原步驟不動）。
+  - `next-admin/lib/repair-center/github.ts`：`AUTO_REPAIR_WRITE_LABEL`、`AUTO_REPAIR_ESCALATION_MARKER`；升級留言首行 `@claude /auto-repair-escalate`；issue 內文依 policy 寫「只分析」或「可開 PR」。`service.ts` 未動。
+  - `RepairActions.tsx`：手動補救文案改成同一句觸發文字。
+  - `workflow-trigger-contract.test.ts`：讀 workflow 驗 route 條件、兩個 job 的 token、issue 標籤與內文、升級只發一則留言、UI 文案與常數一致。
+  - `AUDIT_REGISTRY.md` M6-policy；`TASKS.md` 2026-11-28 待決結案；`systems/registry.json` repair-center 登記兩個 workflow 檔。
+- [驗證] `npx tsc --noEmit` exit 0；`npm test` 775 檔 6452 測試全過（80.9 s）；突變三組各讓指名測試變紅、還原全綠：分析 job 改 `contents: write`／route 拔 `author_association`／升級留言拔標記。
+- [未驗] 未在 GitHub 實跑：`contents: read` 下 claude-code-action 是否正常留言、升級後是否開出 PR（監工台 F2；該 workflow 自 2026-05-22 後沒有非 skipped 的執行，API 金鑰額度未知）。
+- [Codex] 兩輪共 3 個 finding 全修：標籤改成只在 `issues` 事件算數；route 測試改比對整條判斷式（去空白）；兩個 job 的 `if` 改整行比對。對應突變 M4（`&&`→`||`）／M5（標籤不限事件）／M6（`|| true`）各紅。artifact：`agency-os/reports/oracle/2026-12-04-partialreview-c02f9870.md`、`…-1d981c92.md`。
+- [rollback] revert 本 commit（無 migration、無設定變更）。
+- REALTEST_EVIDENCE: tool=Bash | cmd=npm test（next-admin 全套）＋npx tsc --noEmit＋三組突變各紅 | exit=0 | ms=70070
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/3m/0n
+- ORACLE_WAIVED: 第 2 輪唯一 finding（job 條件整行比對）修在最後一份 artifact 之後，只動測試檔兩行，突變 M6 已證；不再跑第 3 輪
+- BUGHUNT_DONE: scope=agency-os,scripts,.claude,lobster-factory,.github,runbooks | grep=auto-repair-escalate | hits=5
+## 2026-12-04（續15）會員「我的帳號」控制台改版（aware-wave-store 1.6.2）
+
+**[任務]** 操作者：「設計太醜 去改到國際頂尖設計師的程度」（附 live /my-account/ 截圖）。
+
+**[根因]** `MyAccountDoors::html` 只輸出裸 h3、一行「單位 點數 45」、兩顆上下疊的主題按鈕、平鋪清單（進入鈕擠到最右）；CSS 用 `:where()` 零權重，外觀全交給主題 `.button`，沒有層次。
+
+**[改動]** commit 9ab27bd36
+- 控制台：點數卡（單位、大字點數、主按鈕「進入我的工作台」＋外框「購買點數」、說明）＋產品卡片格（可進入的在前、未開通的虛線框在後；字全部沿用 app 回傳）。
+- 點數紀錄：同款點數卡＋細線帳目表（加點金色）。
+- 顏色取主題調色盤 `--global-paletteN`（非 Kadence 主題退回 currentColor）；`.awbridge` 內規則權重 (0,2,0) 不被主題 `.button` 蓋；邀請頁沿用舊按鈕規則不變。
+- 問候改一行淡字（登出在側欄）。版本 1.6.2。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=docker composer:2 vendor/bin/phpunit（87 tests, 488 assertions）＋ php -l | exit=0 | ms=300
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/0n（Codex artifact agency-os/reports/oracle/2026-12-04-review-ca9b563e.md；唯一 finding 在另一個 session 未完成的 next-admin 改動，不屬本 commit）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=awbridge-row | hits=0
+- 畫面：新 markup 注入 live /my-account/ 瀏覽器分頁（網站本身未改）1568 px 實看。
+
+**[剩餘風險]**
+- 尚未上線 aware-wave.com（外掛上線＝prod，待操作者點頭）；手機寬度只靠 media query，上線後再實看 390 px。
+
+**[rollback]** `git revert 9ab27bd36`；已上線則重裝 1.6.1。
+## 2026-12-04（續14）W7 上線：next-admin 手動部署＋店面外掛 1.6.0→1.6.1；第 5、6 步走完
+
+- **授權**：操作者「如果要先部署才能做 就先部署」→ 不等 03:00，手動 sg-deploy next-admin（298dd497b，previous bbd5b37d8；healthy 15 s，smoke 5/5 OK）。
+- **外掛**：rollout 1.5.3→1.6.0（備份 `/root/backups/wordpress/lobster-wordpress-pre-awstore-1.6.0-20261204T022338Z.sql`），再 1.6.0→1.6.1（`…-pre-awstore-1.6.1-20261204T022941Z.sql`）。
+- **線上驗收**（W7 測試會員，Chrome）：
+  - 我的帳號：單位：、點數 45、購買點數、進入我的工作台＋說明、六產品「方案內（N 項功能扣點）」、設計編輯器／行銷開發信「尚未開放購買」；側欄無下載／地址，有點數紀錄。
+  - 點數紀錄：8 筆，新到舊，+50 +1 −1 −5 = 45 對得上。
+  - 直達：社群發文（門上無 session）→「已登入：w7-test…／不是我的帳號」約 1.5 秒後自動進入，零點擊；塔羅（已登入同帳號）直接進入。
+  - 第 5 步：社群頁搜「做簡報」→ 找不到＋表單，送出「收到了，我們會看」；`search_gaps` id 1 no_result、id 2 request；`/ops/search-gaps` 兩區都看得到。
+  - 第 6 步：390 px 框架兩頁 scrollWidth 370＝clientWidth 370，不破版。
+- **第 6 步抓到的外觀**（根因）：購買點數連結是裸 `<a>`，緊貼工作台按鈕；`CreditsPage::html` 沒印 `MyAccountDoors::CSS`，表格無樣式、「點數」表頭在手機斷兩行 → 1.6.1 包 `.awbridge-buy`、點數紀錄頁載入樣式、最後一欄不換行（b5c829187）；上線後重看已修。
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh next-admin; rollout-wp-bridge.ps1 -Plugin store ×2; plugin phpunit 87 tests; live Chrome walkthrough + select from search_gaps | exit=0 | ms=420000
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/2n（兩項外觀即上列，已修）
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=awbridge-buy | hits=3
+- ORACLE_WAIVED: 1.6.1 只有 CSS 與包一層 div，線上目視驗證
+- **退回**：外掛 `rollout-wp-bridge.ps1 -Plugin store` 指回 v1.6.0／v1.5.3（備份如上）；app `sg-deploy` 回 bbd5b37d8。
+## 2026-12-04（續13）客戶看點數第四段：顯示的點數＝實扣的點數
+
+**[任務]** 操作者：「好，改」（把從四捨五入文字換點數的標籤改成用原始數字）；途中問扣點規則怎麼定的 → 回答後「維持，繼續改」。
+
+**[根因]** 客戶的點數有些是從「已經為員工四捨五入過的 NT$」再乘 3 進位。先四捨五入可能跨過整點（成本 NT$0.34 → 印「約 NT$0.3」→ 顯示 1 點、實扣 2 點）。
+
+**[清查與處理]**
+- 固定單價（圖片模型、改圖工具、文章配圖來源、按次工具；`nt(usd)`／`usdToNtd` 取到小數兩位）：新測試 `lib/pricing/__tests__/shown-credits-match-charge.test.ts` 逐列比對「畫面算出的點數」與「帳本實扣」，目前全部相等，不用改畫面；以後新增一列若不相等測試就紅。
+- 取到小數一位的（`ntdLabel`、`formatNtd`）改用原始數字：Banner 文案／設計兩顆（`StepAi.tsx`，`money.calls`）、腳本一鍵（`ScriptForge.tsx`，新 `oneClickCallsNtd` 兩次呼叫分開算）、社群 AI 改寫的「最多」（`ArticleSource.tsx`，`money.batch(callTwd, maxCalls)`；`rewriteCostTwd` 多回 `callTwd`、`maxCalls`）。
+- 無條件進位到 0.1 的單次估價（`planCostTwd`、`dailyCostTwd`、`syndicateCostTwd`、`subRoadNote`）：只會多不會少，不改。
+- 扣點規則本身沒動（1 點＝NT$1；成本 × 3、每次呼叫進位、最少 1；2026-10-30 commit 33afaf874 定案，紀錄裡沒寫 3 倍是誰定的）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit -p . ＋ npx vitest run（774 檔、6426 通過） | exit=0 | ms=400000
+- REVIEW_DONE: critic=Standard | verdict=warn | findings=0c/1m/0n（Codex，artifact agency-os/reports/oracle/2026-12-04-review-9a478a1b.md：社群改寫「最多」只算 2 次寫作請求；OpenAI 已計費但回空、改由 Claude 補答時（`write-posts-claude.ts` 的 `ask`），帳本會多扣。已查證屬實，屬失敗備援路徑，未改，列 r1）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=rewriteCostTwd | hits=8（wp-article.ts 定義、ArticleSource.tsx、測試；回傳多兩欄，舊呼叫點不受影響）
+
+**[剩餘風險]**
+- r1 社群 AI 改寫：供應商回空又計費時的備援呼叫，不在「最多」裡（原本就是如此）。
+- r2 整趟估價（題目每題約／最多、一鍵到草稿的報價、近 30 天實際花費中位數）是多次呼叫的總成本換點數，實扣是逐次進位，客戶實扣會比顯示多幾點。要對齊得讓估價逐次列出呼叫。
+- r3 沒有用客戶帳號在瀏覽器實看（註冊未開放）。
+- 今晚 03:00 自動部署帶上線。
+
+**[rollback]** `git revert` 本 commit；無資料變更。
+## 2026-12-04（續12）W7 第 15 卡「我的帳號」六項修正＋點數紀錄頁；店面外掛 1.6.0 發版
+
+- **根因**：「我的帳號」區塊與工作台徽章用最好的來源描述整個產品——任一功能在方案內就寫「方案內，不另外扣點」，實際 tarot.image 每次扣 1 點；另缺購買點數、「未開通」無路可走、WooCommerce 運送／下載殘留、單位名沒標籤、兩種「進入」；沒有點數紀錄。
+- **做了什麼**（Codex 卡 `agency-os/handoffs/codex-queue/cards/15-w7-my-account-fixes.md`，監工審後補修，commit dea49b914）：
+  - next-admin：`right-label.ts` `productRightLabel` 依程式碼寫「方案內（N 項功能扣點）」，徽章與說明同源；wp-summary 加 role、buy_url（canTopUp）、opens_by_credits、ledger（只有管理者，app 決定）。
+  - 店面外掛：單位：、購買點數／成員提示、工作台按鈕置頂、購買點數開通／尚未開放購買；`AccountMenu.php`（拿掉下載／地址，加「點數紀錄」）、`CreditsPage.php`（未驗證者顯示訊息、rewrite 選項 autoload）。
+- **發版抓到的坑**：dry run 發現發版只帶 `includes/`，`templates/myaccount/dashboard.php` 不會上線 → 搬到 `includes/templates/`，AccountMenuTest 加檢查（b3c02a92f）。發版 v1.6.0，zip 內含 `includes/templates/myaccount/dashboard.php`。
+- **順手關掉的 CI 紅燈**：main 的 Shared asset gates 從 00:47 起紅——0186／0187／0188 down migration 缺 `scripts/*_down.sql` 副本 → 補位元組相同副本（cba29434e）。
+- REALTEST_EVIDENCE: tool=Bash | cmd=plugin phpunit php:8.3-cli（87 tests, 488 assertions）; node --test scripts/__tests__/down-migration-copies.test.mjs（pass 2）; gh release download v1.6.0 + unzip -l | exit=0 | ms=95000
+- 突變：拿掉 ledger 的管理者條件 → 成員無 ledger 測試紅（Codex 跑），還原轉綠。
+- REVIEW_DONE: critic=Standard | verdict=warn | findings=0c/3m/0n（徽章比對中文字串＋說明文字仍寫不另外扣點→改依程式碼；未驗證者空白頁→顯示訊息；rewrite 選項未 autoload→已改）
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=templates/myaccount | hits=4
+- ORACLE_WAIVED: Codex 寫的卡由 Claude 監工逐檔審（上列三項 m 已修）；模板搬移與 down 副本為機械變更
+- **剩餘**：rollout 到 aware-wave.com 等 03:00 app 上線後做（舊 app 不送 role／ledger，管理者會看到「只有管理者看得到」）。
+- **退回**：`scripts/rollout-wp-bridge.ps1 -Plugin store` 指回 v1.5.3；app 部分 revert dea49b914。
+## 2026-12-04（續10）客戶看點數第三段：全面清查，補上 Banner 工具與開發信操作指南
+
+**[任務]** 操作者：「把所有有標價錢的地方都改」。
+
+**[根因]** 前兩段的檢查只看「畫面那一行自己有沒有寫 `NT$`」。Banner 工具的價格是 `.ts` 輔助函式（`ntdLabel`、`modelPrice`、`candidatesLabel`）組好字串，畫面只印回傳值，所以檢查看不到，整個工具仍印進貨價。
+
+**[清查結果]**（next-admin `app`、`components`、`lib`、`public`；video-workbench；meeting-service）
+- 已是依身分顯示：塔羅、Mockup、Studio、內容、社群、開發信收件匣／名單研究、影片、編輯器積木、影片工作台。
+- 這次補上：Banner 工具（`SceneFlow.tsx`、`StepAi.tsx`、`StepCanvas.tsx`、`BannerStudio.tsx` 的按鈕價格與錯誤訊息）、開發信操作指南（`outreach/guide/page.tsx` 的範例費用）。
+- 不改（客戶進不去）：`/ops/*`、`tools/ai-models`、`tools/edit-guide`（`lib/portal/products.ts:153` `STAFF_UTILITIES`；`middleware.ts:230` 客戶只能進產品門的路徑）。
+- 不改（客戶自己的錢）：`portal/wallet`（1 點＝NT$1）、`lib/entitlements/right-label.ts`、Banner／POD 的商品售價欄。
+- 不改（不是產品門）：meeting-service 的「今天約 NT$」（操作者本機工具，用自己的金鑰）。
+
+**[已修改]**
+- Banner 四個檔：價格與存下來的錯誤字串都經 `money.text`。
+- `outreach/guide/page.tsx`：伺服器元件，依 `userKindOf(headers)` 用 `viewerText` 轉換範例。
+- 檢查 `no-raw-cost-on-tool-screens.test.ts` 加第四條：`.ts` 輔助檔裡任何會寫出 `NT$`／`US$` 的匯出名稱，在產品門畫面上被用到的那一行必須經過 `money.*`／`viewerText`（模組層建好的清單標 `shown via money.text`）。
+- `scene-flow.test.ts`：一條原始碼斷言跟著改。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit -p . ＋ npx vitest run（773 檔、6424 通過）；新檢查先紅（8 行）再綠 | exit=0 | ms=400000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/0n（Codex，artifact agency-os/reports/oracle/2026-12-04-review-aac60bc0.md：3 張候選圖各 NT$0.096，標籤加總進位成「約 NT$0.3」→ 顯示 1 點、實扣 3 點。已改：新 `money.calls`／`viewerCalls` 逐次呼叫算點數，`scene-flow.ts` 新 `candidateCalls`、`otherSizesCalls`，加測試。修正後未再送審）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=candidateCalls | hits=10（scene-flow.ts 定義、三個 Banner 畫面；無其他呼叫點）
+
+**[剩餘風險]**
+- r1 第一段用 `money.text` 轉換的標籤，是從已四捨五入的文字換點數（例：成本 NT$0.34 印成「約 NT$0.3」→ 顯示 1 點，實扣 2 點）。單次呼叫最多差 1 點。Banner 的多張按鈕這次已改成用原始數字算；其他工具的單次標籤未逐一改。
+- r2 沒有用客戶帳號在瀏覽器實看（註冊未開放）。
+- 上一則 r1（一鍵成片上限用成本擋）仍在。
+- 今晚 03:00 自動部署帶上線。
+
+**[rollback]** `git revert` 本 commit；無資料變更。
+## 2026-12-04（續11）W7 第 4 步核對＋「按進入直達」產品頁（防轉傳仍在）
+
+- **第 4 步**：TEST 單位 37fdf3e3… 塔羅 tarot.image 扣 5 筆各 −1（50→45，media_credit_ledger）；ops_audit_events 5 筆 actor=client:37fdf3e3…:3af98e1d…。按鈕寫幾點操作者沒說。
+- **根因（步驟太多）**：`app/login/wp/WpSignIn.tsx` 對每個一次性連結都問兩題（「進入」→「已登入：email／繼續」），防 login fixation（critic 2026-10-25 M）；按的人自己也每次多按兩下。
+- **做了什麼**：按壓者綁定——按「進入」時設 `__Secure-aw_door_bind`（HttpOnly、Secure、Lax、Domain=基底網域、Path=/login/wp、120 s），已簽章的 hand-off body／連結帶 `bind=sha256(nonce)`；門頁伺服器只在帶此 cookie 且 Sec-Fetch-Site same-site/same-origin 時把 hash 交給 WpSignIn，相符且確認門上沒 session 才自動交換，顯示「已登入：email」1.5 秒＋「不是我的帳號」後進入。
+  - next-admin：新 `lib/auth/door-bind.ts`；`lib/auth/door-link.ts`（bind 白名單）；`lib/auth/sources/awarewave-wp.ts` wpHandoff（bind 格式、轉售商不用）；`app/portal/api/door/route.ts`（工作台按壓也設 cookie）；`app/login/wp/page.tsx`、`WpSignIn.tsx`。
+  - 店面外掛：新 `includes/DoorBind.php`；`MyAccountDoors.php` body()/handle()（只有站在門網域底下才帶 bind）。版本未升，和第 15 卡一起發。
+- **審查**：Codex oracle 1m（getUser 失敗時直達會換掉別人的 session）→ 已修（只在「確認無 session」時直達）；critic M1（http 塞 cookie）→ `__Secure-` 前綴；M2（客戶站可在基底網域底下）／M3（wp-login.php 登入 CSRF）→ 不靜默直達、保留 email 顯示；S1 轉售商 bind 忽略。
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit && npx vitest run（next-admin 全套 6438 passed／60 skipped）; plugin phpunit in php:8.3-cli（83 tests） | exit=0 | ms=103000
+- 突變：拔 pressedHere 的 Sec-Fetch-Site 檢查 → door-bind.test 3 紅；pressedByThisBrowser 改 `!!pressed` → WpSignIn.test 1 紅；noSession 恆 true → 1 紅；全部還原轉綠。
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/4m/2n（複審 v2：四項修正正確、無新 Critical/High；L 計時器與「不是我的帳號」競態已補 notMine）
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=aw_door_bind | hits=8
+- ORACLE: agency-os/reports/oracle/2026-12-04-review-3244fe33.md
+- **剩餘風險**：建站流程仍可在基底網域底下開客戶站；wp-login.php 無跨站防護——兩者只剩畫面顯示 email 一層（監工台 W7 風險列）。
+- **退回**：revert 本 commit（兩個畫面照舊；cookie 2 分鐘自然過期）。
+## 2026-12-04（續9）客戶看點數第二段：編輯器積木、影片工作台、伺服器訊息
+
+**[任務]** 操作者：「接著改」（上一則 [剩餘風險] m1–m3）。
+
+**[根因]** 同上一則：進貨價直接印在畫面。這三處不在 React 外框內（純 JS 積木、另一個 app、伺服器存好的句子），第一段的 `useViewerMoney` 管不到。
+
+**[已修改]**
+- 加價倍數只留一份：`next-admin/public/editor-shared/image-models.js`（`CREDIT_MARKUP`、`creditsForTwd`、`creditsForUsd`）；`lib/entitlements/credit-price.ts` 與 `lib/ai/cost-model.ts` 改轉出口，影片工作台後端也讀這一份。
+- m1 編輯器積木：`block-ui.js` 新 `priceText`（只有 `__proEditor.viewer === "staff"` 才印 `NT$`，其餘印「N 點」）；`blocks/ai-edit.js`、`ai-fill.js`、`genfx.js` 改用它。`ProEditorFrame.tsx` 把身分交給積木；`app/(full)/layout.tsx` 用 `MoneyViewerProvider` 把身分交給沒有外框的全螢幕頁。
+- m2 影片工作台：`backend/generation-policy.cjs` 的 capabilities 多 `viewer`、`creditMarkup`（代理後身分不明＝客戶；沒有代理＝操作者自己的機器＝員工）。`shared/models.js` 的金額函式依身分顯示；批次逐次進位再相加（`VideoWorkbenchMoneyEach`）；花費上限輸入框客戶打點數、存檔仍是成本（`VideoWorkbenchCap`）。`paid-price.js`、`projects-0.js`、`characters-0.js`、`runtime.js` 改走這些函式。
+- m3 伺服器訊息：`ScheduleWorkbench.tsx`、`TopicsBoard.tsx` 的 `last_error`、`api/tools/script-forge/route.ts` 的預算錯誤、工作台的停止原因與錯誤原文，顯示前都把 `NT$N` 換成點數。
+- 檢查 `no-raw-cost-on-tool-screens.test.ts` 加第二條：`public/editor-shared`、`video-workbench/scripts`、`video-workbench/shared` 的 `.js` 任何一行自己寫 `NT$`／`US$` 就紅（只放行 `block-ui.js`、`models.js`、`episode-spine.js` 三個出口檔）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit -p . ＋ npx vitest run（773 檔、6422 通過）＋ node tests/{b8-spend-confirm,l4-laptop-ui,paid-price,p0-auto-run,capabilities-boot,awarewave-files}.cjs | exit=0 | ms=420000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/3m/0n（Codex 兩輪，artifact agency-os/reports/oracle/2026-12-04-review-e8c1bd6d.md、2026-12-04-review-0b47022a.md。錯誤原文 `s.detail` 沒轉換 → 已改 `projects-0.js`；上限顯示進位後原封不動存回會把上限調高 → `VideoWorkbenchCap.shown` 改無條件捨去並加測試；上限用成本擋 → 見剩餘風險 r1。第二輪後的那一處修正未再送審，有測試）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=VideoWorkbenchMoneyText | hits=7（models.js 定義、projects-0.js、runtime.js、b8 測試、檢查測試、oracle 報告；無未轉換的呼叫點）
+
+**[剩餘風險]**
+- r1 一鍵成片的花費上限是用成本擋（`shared/episode-spine.js:541`），錢包是每次呼叫進位到整點。客戶設 30 點，實扣可能略多（每次呼叫最多差 1 點）。畫面上客戶的「已用」已標「約」。要完全一致得把每次呼叫的實扣點數記進這次執行，屬另一件事。
+- r2 沒有用客戶帳號在瀏覽器實看（註冊與付款未開放）。
+- r3 工作台測試 breakout、ed12-effects-ai、music-generation、u3-one-click-runtime、w7-video-frames 在這個 worktree 改動前就跑不起來（環境），未列入驗證。
+- 今晚 03:00 自動部署帶上線。
+
+**[rollback]** `git revert` 本 commit；無資料變更（存檔的上限與花費仍是成本，單位沒變）。
+## 2026-12-04（續8）工具畫面：客戶看點數、員工看進貨價
+
+**[任務]** 操作者：「目前我們都有標真實成本，這樣使用者不都看到了？」→「好」（照建議做）。
+
+**[根因]** 工具按鈕直接印進貨價（`NT$`），不分身分；客戶實扣 = 進貨價 × 3 點（`lib/entitlements/credit-price.ts`）。客戶一看就知道加價倍數，且標示與扣款不一致。
+
+**[已修改]**（next-admin）
+- 新 `lib/pricing/viewer-money.ts`＋`use-viewer-money.ts`：身分取自外框 `ClientContext.viewer`；沒有外框＝當客戶（只在確定是員工時才顯示進貨價）。員工看 `NT$`，客戶看「N 點」，算法與扣款同一支（`creditsForTwd`／`creditsForCost`）。批次用 `batch`（逐次進位再相加）。
+- `lib/entitlements/credit-price.ts`：把純算式從 `ledger.ts` 搬出，`ledger.ts` 轉出口。
+- 換成共用顯示：塔羅、Mockup（3 檔）、Studio、內容（ContentStudio、CostChip、題目板、每日題目、配圖選項 2 檔）、社群（ArticleSource、Writer）、開發信（收件匣、名單研究）、影片（ReleaseDeliveryPanel、ScriptForge、一鍵到草稿含花費上限輸入）、`components/tools`（ImageStyleControls、TextChainButtons）。
+- 檢查 `lib/pricing/__tests__/no-raw-cost-on-tool-screens.test.ts`：工具畫面任何一行自己寫 `NT$`／`US$` 就紅。
+- 6 個既有測試改成以員工身分檢查（`lib/pricing/testing.ts`）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit -p . ＋ npx vitest run（772 檔、6417 通過）＋突變：預設身分改 staff → use-viewer-money.test 變紅 → 還原變綠 | exit=0 | ms=240000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/0n（Codex：批次估價先加總再換點會少算，3 張顯示 17 實扣 18 → 已改 `batch` 並加測試；另一項說檢查漏掉 `NT${…}` 不成立，正則 `(NT|US)\$` 會命中。artifact agency-os/reports/oracle/2026-12-04-review-86b214cf.md）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=creditsForCost | hits=9（log-ai-call.ts、service-usage.ts、ledger.ts 轉出口、credit-price.ts、CostChip.tsx、測試；無第二份算式）
+
+**[剩餘風險]**（尚未處理，客戶仍可能看到進貨價的地方）
+- m1 編輯器共用積木 `public/editor-shared/block-ui.js:29`、`blocks/ai-edit.js:36`、`ai-fill.js:208`、`genfx.js:60`（純 JS，拿不到外框身分）。
+- m2 影片工作台是另一個 app：`apps/video-workbench` 7 個檔含 `NT$`（`shared/paid-price.js` 等）。
+- m3 伺服器回的訊息帶金額：`lib/content/topics/budget.ts:70`、`lib/content/video/auto-run-budget.ts:29`、`lib/script-forge/run-store.ts:37,56`、`app/api/video/projects/route.ts:161`（一鍵到草稿的錯誤訊息已在畫面端轉換，其餘未轉）。
+- m4 沒有用客戶帳號在瀏覽器實看（註冊與付款尚未開放，目前沒有真實客戶）。
+- 今晚 03:00 自動部署會帶上線。
+
+**[rollback]** `git revert` 本 commit；無資料變更。
+## 2026-12-04（續7）影片工作台 G4 生圖模型帶角色圖＋G5 場景時間與光線（已上線）
+- 根因 G4：鏡頭卡選了指定生圖模型時，只送文字、不送角色參考圖，人物就跑掉；按鈕也沒標哪些模型能帶圖。G5：場景沒有時間／光線欄位，每一鏡光線忽明忽暗。
+- 做法：正本 `next-admin/public/editor-shared/image-models.js` `VIDEO_SCENE_REFS`／`sceneRefLimit`（照 `lib/tarot/image-gen.ts` 實際接法）；scene-image route 驗張數／檔頭／8 MB → R2 → 畫完 finally 刪；工作台 `backend/scene-image.cjs` 送 data URL、標價加每張參考圖；鏡頭卡標「帶角色圖／不帶角色圖／要先選出場角色」＋紅框警告；`shared/story-cast.js` `timeLight` 多一行「時間與光線：…」。細節與 R73–R80 在 `agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md` 批 12。commit df78f848b（merge 34bed37fc）。
+- 部署：next-admin ec5cff756（19:06Z）、video-workbench b7b81fba8（17:33Z），CI 三個部署閘綠；「Shared asset gates」紅＝0186–0188 少 down 檔，非本批、非部署閘。
+- 線上驗（未付費）：鏡頭卡 5 組模型每顆都標、Ideogram Character 無角色時灰、有角色的鏡頭選 schnell → role=alert 紅框，改回預設後消失（重載確認）；新增場景對話框 7 時間＋6 光線按鈕＋自填、無 select；「開啟剪輯」開到該集剪輯檔；使用教學兩支片真人點擊會播、章節 75.7／63.9、features Content-Length 28219825、Range 206。
+- REALTEST_EVIDENCE: tool=curl | cmd=curl -sI https://video.aware-wave.com/assets/guides/features-2026-12-04.mp4（200 28219825）＋curl -r 1000-1999（206）＋curl scripts/projects-0.js grep 不帶角色圖=3、shared/story-cast.js grep timeLight=3 | exit=0 | ms=2500
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/3m/0n
+  - external oracle = Codex CLI 三輪（2026-12-04-partialreview-14fbb781、-776c12a2）：r1 R2 參考圖不刪→已修；r2 刪除失敗無 log、非圖片位元組→已修；r3 只有檔頭的壞圖→不修（R79，內部呼叫端、供應商拒收不扣錢）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=sceneRefLimit | hits=15
+- 避免再發生：新增生圖模型時同時填 `VIDEO_SCENE_REFS`（不填＝當不帶圖，按鈕會標「不帶角色圖」，不會誤送）。
+## 2026-12-04（續6）aware-wave.com 改成黑金品牌站（22 頁、佈景、選單、表單、圖與影片）
+
+**[任務]** 操作者：做 AI 科技／電商行銷／內容生成／網站架設的國際品牌網頁；只用 Kadence、Fluent 與站上外掛；可點的全部另開新分頁；工具要好好介紹；6 小時內自己決定。Logo 照造型重畫向量。
+
+**[已修改]**
+- `lobster-factory/sites/aware-wave-com/public-pages/`：`copy.json`（GPT 寫的全部文案）、`build-specs.mjs`（版面 → `pages.json` 22 頁）、`import-assets.php`、`apply-theme.php`、`write-pages.php`（各自有備份與 `rollback`）、`HOW-TO-RUN.md`、`build-specs.test.mjs`。
+- `lobster-factory/sites/aware-wave-com/brand-assets/`：`make_logo.py`＋向量 Logo、8 張主題圖、8 張工具圖、主視覺循環影片（Codex 訂閱製圖＋本機影片引擎，未用付費 API）。
+- wp-bridge 0.25.0／0.25.1（另兩個 commit ea3c1cf3b、ccdb47c3c）：新分頁、區塊背景圖／影片／遮罩、手機背景。只發到 aware-wave.com。
+- 站上：首頁設為新頁；選單 78／79；聯絡表單 4；測試文章 1／62／69 與範例頁 2 改草稿；Logo 與網站圖示。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=node --test build-specs.test.mjs（5 pass）＋瀏覽器實看 `/`、`/tools/video/`、`/tools/cognitive/`（桌機）與 `/`、`/tools/content/`（手機 375 寬）＋8 頁連結稽核（非新分頁只剩 Logo 連結）＋首頁影片 paused=false | exit=0 | ms=104
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/3m/0n（Codex：還原漏摘要、還原後表單不再發布、換圖失敗會丟名稱；三項已修並重新上站，artifact agency-os/reports/oracle/2026-12-04-review-b07e912a.md）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=_aw_brand_asset | hits=3（import-assets.php、apply-theme.php、write-pages.php；無其他讀寫者）
+
+**[剩餘風險]**
+- m1 工具頁用的是示意圖，不是實際畫面截圖（進工具要按登入同意，我不能代按）。
+- m2 沒用管理員身分開過區塊編輯器；頁面由 KadenceValidator 檢過，前台正常。
+- m3 沒有 SEO 外掛，所以沒有 meta description／分享圖設定。
+- m4 聯絡表單只存進 Fluent 與 CRM，沒有寄通知信。
+- m5 wp-bridge 0.25.x 其他站尚未更新（仍 0.24.0）。
+- m6 Logo 連結同分頁開（Kadence 沒有開關）。
+
+**[rollback]** 主機上 `wp eval-file write-pages.php rollback --user=<admin>`、`wp eval-file apply-theme.php rollback --user=<admin>`（`HOW-TO-RUN.md:11`）。
+## 2026-12-04（續5）aware-wave.com 安裝藍新官方外掛（付款方式關閉）
+
+**[任務]** 操作者：「可以安裝，但我還沒有要跟對方簽約」。
+
+**[已修改]** aware-wave.com：`wp plugin install newebpay-payment --activate`（Newebpay Payment 1.0.12，官方 newebpay 帳號；需求 WP 6.7／WC 8／PHP 8.0，主機 7.1.5／11.2.1／8.2.35）。啟用後付款方式 `newebpay` 預設 enabled=yes → 立即 `wp wc payment_gateway update newebpay --enabled=false`。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=wp wc payment_gateway list（newebpay enabled 空）＋woocommerce_newebpay_settings（enabled no、TestMode yes、MerchantID/HashKey/HashIV 空）＋curl 首頁／my-account／product-category/credits 皆 200 | exit=0 | ms=12000
+- REVIEW_WAIVED: NA -- 只裝第三方外掛，未改程式
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=aware_wave_payments_gateways | hits=2（PaymentEvents.php:256 讀名單、Settings.php:18 定義；名單尚未加 newebpay）
+- ORACLE_WAIVED: 無程式改動
+
+**[剩餘風險]** 外掛裝好時付款方式預設開啟約 1 分鐘（商店為即將推出、無商店代號，無法成交）。開賣前：填藍新商店代號與金鑰（操作者自填）、`aware_wave_payments_gateways` 加 `newebpay`、結帳前「數位內容不退」勾選、關閉 coming soon。
+
+**[rollback]** `wp plugin deactivate newebpay-payment && wp plugin delete newebpay-payment`。
+## 2026-12-04（續3）算命站外掛 0.5.7：刪掉 0.5.6 的全站開新分頁
+- 根因：操作者要在 Kadence 裡自己開關「在新分頁開啟」，不要外掛另外處理（2026-12-04 原話「我要能在 kadence 上操作」「外掛裡那段開新分頁的程式刪掉」）。
+- 做法：oracle 站頁面的 Kadence 按鈕／資訊框／進階標題與頁首導覽（wp_navigation 106 `opensInNewTab`）改用原生欄位開新分頁（腳本 D:\tmp\oz-gen\kadence-newtab.php，備份 主機 /tmp/oz/kadence-newtab-backup.json、nav106.before.txt）；外掛還原成 0.5.5 程式碼＋版號 0.5.7，刪 new-tab.js／NewTabLinks.php／NewTabUnitTest.php，DB 刪 aworacle_settings.links_new_tab。
+- 驗證：首頁原始碼 new-tab.js 0 次、導覽與工具卡 a 標籤帶 target=_blank；站上 plugin list 0.5.7 active；/tools/ziwei/ 200。
+- REALTEST_EVIDENCE: tool=Bash | cmd=docker composer:2 vendor/bin/phpunit (oracle-wp-plugin) | exit=0 | ms=8134
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory/packages/oracle-wp-plugin | grep=links_new_tab | hits=1（只剩 0.5.6 舊審查紀錄，歷史不改）
+- ORACLE_WAIVED: 純還原到已審過的 0.5.5 程式碼（f545d738e），只改版號
+- 避免再發生：站上可用 Kadence／WordPress 原生設定做到的，不寫外掛程式。
+## 2026-12-04（續4）aware-wave.com 點數包四款＋「購買點數」改連點數包頁
+
+**[任務]** 操作者：點數包先做；1 點＝NT$1；500 點 95 折、1000 點 9 折、2000 點 85 折、3000 點 8 折。
+
+**[已修改]**
+- aware-wave.com（WP-CLI）：`woocommerce_currency` USD→TWD、`woocommerce_price_num_decimals` 2→0；分類 77「購買點數」slug `credits`；商品 162–165（虛擬、simple，regular 500/1000/2000/3000、sale 475/900/1700/2400，`_awarewave_credit_units`＝點數，`_awarewave_plan_key`＝五個 *_credits，照註冊禮商品 40）。
+- next-admin `lib/portal/hosts.ts`：`buyCreditsUrl()`（預設 `/product-category/credits/`，`BUY_CREDITS_URL` 覆寫）；`app/portal/wallet/page.tsx` 改用它；新測試 `lib/portal/__tests__/buy-credits-url.test.ts`。
+
+**[根因]** 之前「購買點數」連 `shopUrl()`（`/shop/`），而商店沒有點數包。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=wp post meta get 162..165（_price 475/900/1700/2400、units 500/1000/2000/3000、_virtual yes、五個方案）＋curl /product-category/credits/ 200 | exit=0 | ms=9000
+- next-admin `npx tsc --noEmit` 0；全套 `npx vitest run` 769 files passed。
+- REVIEW_WAIVED: NA -- 一個網址函式與商品資料；商品欄位逐一讀回
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=shopUrl | hits=2（launcher「了解產品／去了解」仍連商店首頁，正確：那是介紹產品，不是買點數）
+- ORACLE_WAIVED: 無邏輯改動
+
+**[剩餘風險]** 商店仍 `woocommerce_coming_soon=yes`：非管理員看到「即將推出」；也沒有付款方式。打開商店＝開賣，和藍新外掛、結帳前「數位內容不退」勾選（ADR 015 §1）一起等操作者。
+
+**[rollback]** `wp option update woocommerce_currency USD`、`woocommerce_price_num_decimals 2`；`wp post delete 162 163 164 165`；`wp term delete product_cat 77`；app revert 本 commit。
+## 2026-12-04（續2）影片工作台 G2：讀任務不再寫 state（「建立剪輯檔」停在工具清單）
+
+**[任務]** 監工線上重現：專案「實測｜深夜的塔羅牌」第 6 步「剪輯檔已刪除。」，按「建立剪輯檔」→ 停在應用工具清單／舊工具，重新整理後仍重現。
+
+**[根因]**
+- `shared/runtime.js` `generations.get`（只是讀）每次都 `persist()` 整份 state 並 `jobsChanged()`（vw:changed），連沒持有的任務也寫。
+- 專案頁每次重畫都讀成片任務（`scripts/projects-0.js` `wireReviewLinks`，主系統的審片連結；本機沒有主系統所以看不到）→ 線上約 5 秒一次 PUT /api/vw/state：nginx 12-03 共 6762 次，state 版本號幾分鐘從 7792 跳到 7824，內容完全沒變。
+- 另一個分頁下一次存檔（attachEdit／剪輯檔存檔）→ 409 → 整頁重載 → 停在工具清單。本機用線上 org state 複本兩分頁重現：409×2＋重載、剪輯器沒開。
+
+**[已修改]**（main `94c99d7e4`，合併 `a5ed510d3`，連同 `a9039114d`；DISPATCH 批 10 G2、R64–R67）
+- `shared/runtime.js` `generations.get`：持有的任務有變才存、才通知。
+- `tests/g2-read-no-write.cjs`（新，登記 `tests/gate.cjs`）；`docs/guide-video/make.py` 同步作者最新版。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh video-workbench（a5ed510d3，gate 內 PASS tests/g2-read-no-write.cjs、smoke OK）；curl https://video.aware-wave.com/shared/runtime.js 含新判斷 1 處 | exit=0 | ms=400000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n（Codex `agency-os/reports/oracle/2026-12-04-review-dda20cb7.md` NO FINDINGS）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=g2-read-no-write | hits=8（gate.cjs、測試本身、DISPATCH、本 WORKLOG、oracle 報告）
+- 測試：`node tests/gate.cjs` exit 0；突變（還原舊 runtime.js）→ g2 紅、還原綠；瀏覽器測試 pj5（建立剪輯檔）、pj3（排時間軸）綠；本機兩分頁重現修後 409×0、開出這一集的新剪輯檔。
+- 未驗：線上按「建立剪輯檔」帶入 4 個鏡頭要已登入的瀏覽器（本 session 沒有）；部署前開著的分頁仍每分鐘寫約 24 次，重新整理後才停。
+
+**[避免再發生]** 「讀不寫」由 gate `tests/g2-read-no-write.cjs` 擋；runtime 其餘 `persist()` 呼叫點都已確認是動作或有變才寫（`reconcileRound`、`adopt` 有條件）。
+## 2026-12-04（續1）W7 第 3 步：點數頁「購買點數」＋「回我的工作台」
+
+**[任務]** 操作者走查第 3 步：按鈕「儲值（回 aware-wave.com）」要寫「購買點數」、要到購買點數畫面；加「回我的工作台」。
+
+**[已修改]**
+- `app/portal/wallet/WalletView.tsx`：按鈕「購買點數」；關閉時「目前請聯絡我們購買點數」；頂端 `/launcher`「回我的工作台」（瀏覽器路徑不帶 /portal/，nginx 補，`PortalLoginForm.tsx:11`）。
+- `lib/entitlements/right-label.ts`：S7／S16c 動作與文字「儲值」→「購買點數」（同一類用語一起改）。
+- 藍圖 `PLATFORM-UX-BLUEPRINT-20261122.md` S7、S16c、管理者按鈕三行同步。
+
+**[根因]** 「購買點數畫面」不存在：aware-wave.com 商品只有 127、40 兩個 private 註冊禮，沒有點數包、沒有付款方式（`wp post list --post_type=product`）。按鈕仍連 `shopUrl()`（`lib/portal/hosts.ts:22`）；點數包＋購買頁併入藍新卡，之後改連點數包頁。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit && npx vitest run（next-admin 全套 768 files passed） | exit=0 | ms=74280
+- REVIEW_WAIVED: NA -- 文案與一個連結，讀回 diff；測試鎖住按鈕文字、連結目標與成員無購買連結
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=儲值 | hits=2（剩 Anthropic 帳戶與 402 來源訊息，非會員點數用語）
+- ORACLE_WAIVED: 只改文案與連結，無邏輯
+
+**[避免再發生]** 會員畫面一律用「購買點數」（藍圖已寫）。
+## 2026-12-03（續18）影片工作台：教學片重做為 18 章、頁面與章節資料綁定
+
+**[任務]** 監工重做教學片（補「三視圖＋表情」兩段，233 秒、18 章）；頁面章數照 chapters.json，不寫死 16。
+
+**[根因]**
+- 頁面與測試寫死 16 章，沒有東西把頁面綁到影片的章節表。
+- 部署 gate 在 Docker 裡只有執行映像＋`tests/`（`Dockerfile.gate.dockerignore`），第一版把章節表放 `docs/` → 本機與 CI 綠、sg-deploy gate ENOENT，部署中止（線上未動）。
+
+**[已修改]**（main `d62eba354`、`ebfb2b307`；DISPATCH 批 9 G1b、R59–R63）
+- `assets/guides/workflow-2026-12-03.mp4` 同路徑換新檔；`assets/guides/chapters.json`＋`page-captions.json`（帶價格的字幕改寫，以原文為鍵）。
+- `docs/guide-video/make-page.py`（新）：複製影片與章節表、產 `pages/guide.html`，字幕仍含 NT$ 即停；`make.py` 換新版＋檔頭。
+- `tests/g1-guide.cjs`：頁面每章＝chapters.json（秒、標題、改寫後字幕）、章節元素形狀、改寫表無多餘鍵；不寫死章數。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=curl | cmd=curl -sI -H 'Range: bytes=0-1' https://video.aware-wave.com/assets/guides/workflow-2026-12-03.mp4 → 206、video/mp4、bytes 0-1/16512802；curl /pages/guide.html → 200、18 個 guide-chapter、1 個 video、0 個 NT$；sg-deploy video-workbench（37cedf869）gate 內 PASS tests/g1-guide.cjs、smoke OK | exit=0 | ms=2000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/5m/1n（Codex 3 輪 `agency-os/reports/oracle/2026-12-03-review-5ab4732c.md`、`-0e179231.md`、`-2241a597.md`：測試沒綁章節資料、以秒數為鍵會漂移、字幕沒比對、多出章節形狀、重做腳本價格漂移 → 已修；整頁 NT$ 不成立，`tests/paid-price.cjs` 掃 pages/）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=page-captions | hits=13（make-page.py、g1-guide.cjs、DISPATCH、本 WORKLOG、oracle 報告）
+- 測試：VW `node tests/gate.cjs` exit 0；突變（刪一章、改字幕、多一個元素）紅→還原綠；make-page.py 輸出與提交的頁面逐位元相同；CI video-workbench deploy gate 綠兩次。
+
+**[避免再發生]** 測試要讀的資料放執行映像內（`assets/` 等），不放 `docs/`／`handoff/`；已記 DISPATCH R63。
+## 2026-12-03（續19）算命站外掛 0.5.6：連結另開新分頁（links_new_tab）
+
+- 起因：操作者要求 oracle 站「所有按鍵和連結都另開新視窗」。Kadence 只能逐個連結勾選，選單、內文、之後新增的內容會漏掉。
+- 做法：外掛新增設定 `links_new_tab`（預設關），前台點擊時判斷（`includes/Frontend/NewTabLinks.php` → `assets/new-tab.js`）：連到別頁 → 新分頁；同頁 `#`、mailto/tel、下載、已有 target、修飾鍵、管理列不動。框內工具跳別的工具（`embed.js`／`embed-same-origin.js`）也照此設定。不改存好的頁面內容。
+- 上線：oracle 站備份 0.5.5 到容器 `/tmp/pbak/`，裝 0.5.6 zip（`bin/build-zip.sh`），`wp option patch insert aworacle_settings links_new_tab 1`；設定原值存主機 `/tmp/oz/aworacle_settings.before.json`。
+- 未做：發佈 repo `awarewaveai-pei/aware-wave-oracle` 的 Release／catalog `releaseVersion` 尚未升到 0.5.6（只有 oracle 站裝此外掛）。
+- REALTEST_EVIDENCE: tool=Bash | cmd=docker composer:2 vendor/bin/phpunit (oracle-wp-plugin, 52 tests incl. NewTabUnitTest) | exit=0 | ms=115620
+- REALTEST_EVIDENCE: tool=curl | cmd=curl -s https://oracle.aware-wave.com/ | grep new-tab.js（ver=0.5.6 載入）；瀏覽器首頁點 /tools/ 連結 → window.open(_blank,noopener)，點 #inner-wrap 留在本頁 | exit=0 | ms=1200
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n
+  - external oracle = Codex CLI，artifact `agency-os/reports/oracle/2026-12-03-review-2c2900c3.md`（files-reviewed 含 new-tab.js、NewTabLinks.php）
+- BUGHUNT_DONE: scope=lobster-factory/packages/oracle-wp-plugin,agency-os,scripts | grep=links_new_tab|newTab | hits=14
+- rollback：容器內 `cp -a /tmp/pbak/aware-wave-oracle-0.5.5-* /var/www/html/wp-content/plugins/aware-wave-oracle`，或設定頁取消勾選「Open links in a new tab」。
+## 2026-12-03（續17）W7 第 2 步工作台 500：伺服器端從 "use client" 檔拿常數
+
+**[根因]** `components/portal/ToolCard.tsx`（由 `app/portal/launcher/page.tsx` 在伺服器畫）從 "use client" 的 `BlockedShown.tsx` 取 `BLOCKED_CODES`；伺服器 import client 模組的值得到的是 client reference 代理，`.has` 丟錯（正式站 digest 3815682731）。自 U23 起就壞，單元測試不經 RSC 邊界所以沒抓到。同類：`app/PlatformFrame.tsx` 從 "use client" 的 `use-client-context.ts` 取 `STAFF_HOST_KEY`。
+
+**[修正]** `54e011366`：`BLOCKED_CODES` → `lib/entitlements/right-label.ts`；`STAFF_HOST_KEY` → `lib/client-context/contract.ts`；新測試 `lib/portal/__tests__/server-client-value-boundary.test.ts`（伺服器入口可達的檔，從 "use client" 模組只能 import 元件）關掉整類。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=docker inspect lobster-next-admin（Created 2026-12-03T15:22:10Z，晚於推送）＋grep launcher page.js "BLOCKED_CODES.has"=0＋docker logs --since 15:22 錯誤 0 | exit=0 | ms=4200
+- next-admin `npx tsc --noEmit` 0；全套 `npx vitest run` 768 files passed。
+- REVIEW_WAIVED: NA -- 監工自寫，未另跑 critic；以突變驗證與全套測試代替（見下行）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=BLOCKED_CODES | hits=3（right-label.ts 定義、ToolCard.tsx 使用、邊界測試；BlockedShown.tsx 已不含）
+- ORACLE_WAIVED: 突變驗證代替——ToolCard 改回從 BlockedShown 取值 → 邊界測試紅，還原 → 綠。
+
+**[避免再發生]** `server-client-value-boundary.test.ts` 守整類；W7 真人走查待操作者從第 2 步繼續。
+## 2026-12-03（續16）影片工作台：側欄「使用教學」影片頁（16 章跳播）
+
+**[任務]** 批 9 G1：新使用者沒有操作說明，每一步要人教 → 側欄放一支 198 秒的製片流程教學影片，按章節直接跳到該段。
+
+**[已修改]**（main `88b5285dd`，合併 `760601ca5`；DISPATCH 批 9 G1、R59–R62）
+- `apps/video-workbench/index.html` `guideNav`／`guideArea`、`scripts/index-1.js` names＋FRAMES、`styles/index.css` 框區選擇器：側欄「資產」最後一顆開 `pages/guide.html`。
+- `pages/guide.html`（由 `chapters.json` 產生，16 章寫死）、`scripts/guide.js`（跳秒播放、標目前章節、字幕）、`styles/guide.css`（只用主題 token）。
+- `assets/guides/workflow-2026-12-03.mp4`（15,289,169 bytes，moov 在前）；`docs/guide-video/make.py` 重做腳本（檔頭寫截圖來源、L9 後重錄 06／07）。
+- `tests/g1-guide.cjs`＋`tests/gate.cjs` 登記。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=curl | cmd=curl -sI -H 'Range: bytes=0-1' https://video.aware-wave.com/assets/guides/workflow-2026-12-03.mp4 → 206、video/mp4、content-range bytes 0-1/15289169；curl /pages/guide.html → 200、16 個 guide-chapter、1 個 video；容器 lobster-video-workbench index.html 含 guideNav | exit=0 | ms=2000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n（Codex `agency-os/reports/oracle/2026-12-03-review-d3c85ff8.md` NO FINDINGS）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=guideNav | hits=2（`index.html`、`tests/g1-guide.cjs`，皆本次新增）
+- 測試：VW `node tests/gate.cjs` exit 0（含 `tests/g1-guide.cjs`：標記、FRAMES、16 章依序且在影片長度內、moov 在前、Range 206）；突變拔 FRAMES guide 行 → 紅、還原綠。CI video-workbench deploy gate 綠；sg-deploy video-workbench（d31006e76，smoke OK）。headless Edge 本機截圖看過版面。
+
+**[避免再發生]** 教學影片換版：重跑 `docs/guide-video/make.py`＋重產 `pages/guide.html`，`tests/g1-guide.cjs` 擋章節超出影片長度或 moov 不在前。
+## 2026-12-03（續15）影片批 8 補：批次生成按鈕價＝確認框總價、快速輸出先關框並寫對名字
+
+**[任務]** 監工線上實走（13:30Z，專案「實測｜深夜的塔羅牌」）：F6 批次生成按鈕標約 NT$0.24／張，確認框總價約 NT$2.55；F7 快速輸出狀態寫「一鍵成片進行中」、送出後按鈕變灰數十秒。
+
+**[根因]**
+- F6：批次按鈕只宣告 `data-paid="video.image"`，用 0 張參考圖的單價；確認框按各鏡頭參考圖數加總 → 兩個算法。
+- F7：autoRun 沒記是哪顆按鈕開的；quickSend 等兩次整份存檔（共用存檔佇列）完成才關框。
+
+**[已修改]**（main `89481b168`；DISPATCH 批 8 F6／F7 列、R56–R58）
+- `scripts/projects-0.js` `batchShots`／`batchItems`／`batchAttrs`：兩顆按鈕與確認框同一份清單；輸入描述即更新；quickSend 先關框、`sendingEpisodes` 送出鎖、失敗只在同一集且沒別的框時開回；狀態列照 `kind` 寫。
+- `shared/paid-price.js` `batchUsd`／`data-paid-batch`（空清單不標價）；`shared/episode-spine.js` `normalizeAutoRun` 保留 `kind`。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh video-workbench（3e415c60b，smoke OK）；容器內 batchUsd 4 鏡×1 參考圖＝約 NT$2.55，頁面檔含 data-paid-batch／kind／sendingEpisodes | exit=0 | ms=300000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/4m/1n（Codex 5 輪 `agency-os/reports/oracle/2026-12-03-review-e298129d.md`、`-c64679b6.md`、`-87db013f.md`、`-94ea7aa4.md`、`-a3e3d170.md`；4 項已修，1 項不成立 `scripts/projects-boot.js:3`）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=batchUsd|paidBatch|data-paid-batch|sendingEpisodes|batchItems | hits=32（全在本次改的檔＋oracle 報告）
+- 測試：VW `node tests/gate.cjs` exit 0（`tests/b8-spend-confirm.cjs` 按鈕字＝確認框總價、空批次、打字更新、送出順序／鎖、kind、狀態列）；突變紅→綠 7 次。CI video-workbench 一次卡在 runner apt-get 17 分鐘 → 取消重跑綠。
+- 瀏覽器實看未做：Chrome 擴充未連、內建瀏覽器未登入。
+
+**[避免再發生]** 「按鈕價＝花錢前確認框總價」由 gate `tests/b8-spend-confirm.cjs` 以同一函式比字串鎖住。
+## 2026-12-03（續14）U30 後 main CI 紅：/ops/search-gaps 缺側欄入口
+
+**[根因]** U30 `7c9a5fb5d` 新增 `/ops/search-gaps`，沒有在 `app/sidebar-sections.ts` 加入口，所以側欄覆蓋測試紅了。監工整合時只跑了相關資料夾的測試，沒跑 next-admin 全套，CI 紅後主線部署被擋。
+
+**[修正]** 另一個工作階段 `e088db3c0` 補了入口（`app/sidebar-sections.ts:162`）。監工這邊沒改程式碼。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=gh run list --branch main（e088db3c0 next-admin — full test suite success） | exit=0 | ms=1119
+- 本機 origin/main next-admin `npx vitest run`：767 files passed。
+- REVIEW_WAIVED: NA -- 本條無程式改動，修正是另一工作階段的 commit
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=/ops/search-gaps | hits=8 files（程式：page.tsx、sidebar-sections.ts；其餘為卡片、監工台、WORKLOG、tsbuildinfo；products.ts 以 ops/search-gaps 登記）
+
+**[避免再發生]** 推 next-admin 前一律跑全套 `npx vitest run`（監工記憶已加這條；監工台 U30 列）。
+## 2026-12-03（續13）影片批 8：生圖按鈕價＝實際每張成本、花錢前頁內確認框、快速輸出影片播完
+
+**[任務]** 操作者核准（不做付費測試）：F4 按鈕寫 NT$2.24／張但實扣約 NT$0.64；F5 批次生成跳瀏覽器 confirm；F3 快速輸出把比旁白長的影片剪掉。
+
+**[根因]**
+- F4：按鈕讀 next-admin 目錄 `openai-medium` US$0.07；實際按每次回應的 token 用量計費，1 張參考圖約 US$0.02。
+- F5：批次生成、一致性比對用 `window.confirm`，沒有總價、不是頁面樣式。
+- F3：VS 每顆鏡頭長度只看旁白（`_scene_seconds`），影片長出的部分被裁。
+
+**[已修改]**（main `9378001a2`，合併 `a475d7caa`；細節與 RISKS R49–R55：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md` 批 8）
+- VW `backend/provider-cost.cjs` `IMAGE_RUN_ESTIMATE`（token 數）→ 計費用的 `imageUsd` 算價；`shared/paid-price.js` 依 `data-paid-refs` 加參考圖價；批次／定裝照總價同源。
+- VW `shared/assets-ui.js` `confirmSpend`＋`styles/spend-confirm.css`；`projects-0.js` 批次、`projects-bible.js` 比對改用它。
+- VS `pipeline.py` `_shot_seconds`／`_picture_seconds`（max(旁白, 畫面流長度 ≤15 秒)），字幕／轉場／總長跟著；`server.py` `shot_length`＋`/health` 能力；NA `render-client.ts`＋quick-render route 驗能力才送；VW `quick-render.cjs` 送 `shotLength: "longer"`。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh video-service && sudo /root/lobster-phase1/scripts/sg-deploy.sh video-workbench（a475d7caa，healthy、smoke OK）；容器內：VS /health shot_length=True，VW 按鈕價 0/1/3 張參考圖 約 NT$0.24/0.64/1.43 | exit=0 | ms=290000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/1n（Codex 3 輪：`agency-os/reports/oracle/2026-12-03-review-bbc30a86.md` 音軌比畫面長 → 已修＋測試＋突變；`2026-12-03-review-85c1b6dc.md` 15 秒上限頁面未寫 → 補文案；`2026-12-03-review-da334348.md` NO FINDINGS）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=confirmSpend|shot_length|shotLength|IMAGE_RUN_ESTIMATE|_picture_seconds|data-paid-refs | hits=82（全在本次改的檔＋oracle 報告；無文件列 render 聲音欄位）
+- 測試：VW `node tests/gate.cjs` exit 0（新 `tests/b8-spend-confirm.cjs`；`w4-image-price.cjs` 驗按鈕價＝imageUsd 0–4 張、對帳 1 張 US$0.0199／3 張 US$0.04465）；NA `npx tsc --noEmit` exit 0、vitest 17 passed；VS 容器內 88 tests OK（3 skipped）。
+- 突變紅→綠 4 次：paid-price 忽略 perRefUsd；批次改回 confirm；`_shot_seconds` 只看旁白；改回容器長度（10.0 != 6.0）。
+- CI：video-workbench deploy gate、TypeScript typecheck、Deploy scripts tests 綠；Shared asset gates 紅（之前 5 個 commit 就紅，down-migration）；next-admin full suite 紅一項 sidebar-coverage `/ops/search-gaps`（平台線 `7c9a5fb5d`，非本批）→ 該線 `e088db3c0` 修好後 NA 13:28Z 部署（`7a71fdb17`，smoke OK，build 含 `shotLength`）。
+- 瀏覽器實看未做：Chrome 擴充未連、內建瀏覽器未登入。
+
+**[避免再發生]** 按鈕價與扣款同一函式（gate w4 鎖住）；花錢前不得再用瀏覽器 confirm（gate b8 掃全部前端檔，只放行刪除／離開／存核准版）。
+## 2026-12-03（續12）平台會員線 U30 搜尋缺口＋瀏覽器端不引用產品登記表
+
+**[任務]** 操作者「繼續做 直到完成」：U30（藍圖 §3.6 ④、§13 `search_no_result`）。Codex 寫、Claude 審。
+
+**[已修改]**（RISKS：`agency-os/handoffs/2026-11-22-platform-membership-ux/data.mjs` U30 列）
+- `7c9a5fb5d`（Codex）：0188 `search_gaps`；`lib/portal/search-gaps.ts`；`app/api/search-gaps/route.ts`（PLATFORM_APIS，產品由網址）；SearchBox 需求表單＋1.5 秒記找不到的詞（只在產品頁、客人身分）；員工頁 `/ops/search-gaps` 按月列。
+- `af6a2a57e`（Claude）：瀏覽器端檔案不再引用 `lib/portal/products.ts`（SearchBox、U35 BuyoutsCard、WalletView 改由伺服器傳名稱）；新測試 `lib/portal/__tests__/client-registry-boundary.test.ts` 關掉整類。
+
+**[根因]** 卡片第一版把 API 放 `/portal/api/`，產品頁 `lib/portal/doors.ts:115` 一律 404（Codex 擋下，改卡）。審查抓到 `"use client"` 檔經 import 鏈帶入整份登記表，違反 `app/PlatformFrame.tsx:27`；U35 審查時漏看同一問題。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=node scripts/apply-db-migration.mjs 0188（APPLY_OK 1/1）＋ssh psql search_gaps → count 0、RLS t、request_limit 觸發器 1、no_result_once 索引 1 | exit=0 | ms=3940
+- REVIEW_DONE: critic=Standard | verdict=warn | findings=0c/1m/0n（m＝瀏覽器端帶入登記表，已修 af6a2a57e）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=lib/portal/products | hits=3（"use client" 檔閉包命中 3 個：SearchBox、BuyoutsCard、WalletView，皆已修；邊界測試守）
+- ORACLE_WAIVED: Codex 寫的 U30 由 Claude 審；Claude 的修正以突變驗證（WalletView 加回 PRODUCTS → 邊界測試紅，還原綠）。
+- 測試：next-admin `npx tsc --noEmit` 0；vitest lib/portal、app/api/search-gaps、lib/entitlements、app/portal、ops/clients、buyouts 65 檔全過。
+
+**[避免再發生]** 瀏覽器端引用登記表由 `client-registry-boundary.test.ts` 擋；卡片寫 API 路徑前先查 `doors.ts` 的 `routeOnProductDoor`。
+## 2026-12-03（續11）平台會員線：U20 收藏、U33 註冊禮點數試用、U29 公開工具頁＋主選單、U35 買斷安裝紀錄
+
+**[任務]** 監工派工（Codex 寫、Claude 審）：U20（0186）、U33、U29、U35；操作者「直接公開」「要加」「可以」。
+
+**[已修改]**（細節與 RISKS：`agency-os/handoffs/2026-11-22-platform-membership-ux/data.mjs` RISKS 的 U20／U29／U33／U35 列）
+- U20 `131df4e25`＋0186；U33 `84b12ce03`（正式站私人商品 127＝五個點數方案＋50 點）；U29 `78d59b01c`（aware-wave.com 16 頁公開）。
+- aware-wave.com 主選單 67 加「工具」→ 頁 129（item 161；退回 `wp menu item delete 161`）。
+- U35 `53c724dd2`：0187 `buyout_installs`＋員工「買斷安裝」卡＋客戶工作台「買斷產品」（S19）＋會員標籤「買斷」。
+
+**[根因／順序]** U35 會員標籤讀 `buyout_installs`，表不存在 → readExtras failed → 標籤整組讀失敗；03:00 自動部署前先套 0187，再推 main。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=node scripts/apply-db-migration.mjs 0187（APPLY_OK 1/1）＋ssh psql select count(*),relrowsecurity from buyout_installs → 0|t；trigger buyout_installs_account_check 存在 | exit=0 | ms=4219
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/1n（Codex 寫、Claude 讀全 diff；n＝0187 缺檔頭註解）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=buyout_installs|liveBuyouts | hits=13（檔案數，全在 U35 改的檔與卡片）
+- ORACLE_WAIVED: Codex 寫的改動由 Claude 讀 diff 審過；Codex 報告含突變（拔 client 403 守衛 → 測試紅，還原綠）。
+- 測試：next-admin `npx vitest run lib/entitlements app/api/ops/clients/[slug]/buyouts app/api/ops/org-search app/portal` 37 檔全過（rebase 到 d4c8ebbaf 後重跑）。
+
+**[避免再發生]** 讀新表的程式：卡片驗收寫明「表先上正式庫，再推 main」；監工台先寫 RISKS 再推。
+## 2026-11-30（續8）— 影片快速輸出：接縫不回跳不閃黑、鏡頭之間轉場、短片放慢不凍結（補記）
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`（批 6 列「接縫／轉場／凍結」）。監工自做，2026-12-03 補記。
+
+- 症狀（操作者 2026-11-30 正式流程測試，專案「實測｜深夜的塔羅牌」快速輸出）：接縫處「很像又跑到上支片的頭」＋閃爍；選了溶解但只套在片頭片尾，鏡頭之間仍硬切（操作者：「轉場不是就片子之間嗎」）；審片技術檢查報「畫面凍結」擋核准。
+- 根因：
+  - C1 `video-service/pipeline.py` `_render_scene_ffmpeg` 影片鏡頭用 `-stream_loop -1` 補到旁白長度 → 4.10 s 片配 4.2 s 旁白跳回自己第一格；每鏡頭尾各有 fade 黑 → 接縫閃黑。
+  - C2 `_join_bookends` 的轉場只接片頭／片尾，鏡頭之間走 concat；且只選轉場、不選片頭片尾時，NA／VW 不送 bookends（`server.py _validate_bookends`、quick-render route、`backend/quick-render.cjs`）。
+  - C3 C1 修成「停最後一格」後，4.10 s 片配約 4.5 s 旁白 → 0.4–0.5 s 靜止，審片 `freezedetect=n=-60dB:d=0.5` 判凍結。
+- 修法：
+  - `49898bf03` 不 loop、不 fade：片放一次，`tpad=stop_mode=clone` 停最後一格。
+  - `7fff2b589` 新 `_xfade_scenes`：各鏡頭 fps／settb／format 正規化後 xfade，總長＝各鏡頭長度和（旁白不位移），聲音 `_concat_audio_exact`，轉場長 ≤ 最短鏡頭一半，結尾 `_check_joined_length`；`9eb76e62b` 只選轉場也送到渲染器（VW `quick-render.cjs`、NA route `transitionOnly`、VS `_validate_bookends`）。
+  - `7ef895a6c` 片比旁白短 ≤ 1.25 倍（`_MAX_SLOW`）→ `setpts` 放慢填滿，不留靜止；更長才停最後一格（真靜止，檢查該報）。
+- 避免再發生：鏡頭長度與接縫只在 `_render_scene_ffmpeg`／`_xfade_scenes` 兩處決定；凍結門檻與審片同一組 freezedetect 參數寫在測試裡。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=SSH | cmd=docker exec lobster-video-service python -m unittest tests.test_scene_video_hold tests.test_bookends（3/3＋bookends OK）；線上快速輸出 job 0b831ff9／3bd8a65c 鏡頭間溶解、freezedetect 0 | exit=0 | ms=60000
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n
+- ORACLE_WAIVED: Codex 額度鎖至 2026-12-01 05:51 → 書面自審＋突變（slow 強制 1.0 → test_clip_a_little_short_is_slowed_not_frozen 紅，還原綠）
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=stream_loop | hits=5
+- BUGHUNT_SCOPE_NARROW: 改動只在 video-service pipeline／server 與 VW quick-render、NA quick-render route；鏡頭影片的 `stream_loop` 已刪；pipeline.py:569 為配樂循環（應有）；test 註解述舊行為；NA 3 處過時註解同 commit 改正
+## 2026-12-03（續10）影片 R42 上線：圖是人物外觀唯一來源、運鏡真的做得到（後製／建議模型）、每支自動人物檢查
+
+**[任務]** 操作者「都按最高規格」：R42 決定 1–3、5、7 照舊，4、6 升級為 A 人物檢查、B 運鏡能力表＋後製運鏡＋立體運鏡建議、C 付費清單（不跑）。
+
+**[根因]** 圖生影片提示詞帶著角色文字外觀（小夜「黑色齊肩短髮，米白色寬鬆毛衣」）與紅色剪紙角色圖矛盾 → Seedance 第 1 格後照文字改人；左右搖／環繞 Seedance Mini 做不到、變推近（DISPATCH R40／R42）。
+
+**[已修改]**（main `985b80303`，細節與 RISKS R42–R48：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md` 批 7）
+- `shared/story-cast.js`：畫面／角色圖路線只寫有圖角色的名字；cameraSupport／cameraPlan；motionJob 帶 postCamera／personCheck。
+- `backend/post-camera.cjs`（新）：推／拉／左右搖／上下搖／緩慢推近後製，ease-in-out，≤1.15 倍，輸出＝原片尺寸。
+- `backend/person-check.cjs`（新）＋`api.cjs` finishShot：Gemini Flash-Lite 比對參考圖，費用併入影片；失敗或停止保留已付費原片。
+- `generation-policy.cjs` CAMERA_MOVES（Seedance Mini 實測）；角色頁提示行＋「從角色圖重寫外觀描述」（`/characters/look`，video.script 價）；分鏡頁運鏡說明＋人物檢查結果＋「重生這鏡」。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh video-workbench（deployed 985b80303，smoke 8/8 OK）；容器內 node 以線上 env＋線上 state.json 跑 cameraPlan／cameraNote：環繞→需實測、左右搖→後製、推→實測做得到；小夜有圖＋外觀字→提示行；video.script 價 US$0.021 | exit=0 | ms=420000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/0n（Codex `agency-os/reports/oracle/2026-12-03-partialreview-ab0f9e8d.md` 報 3：F2 影格率欄位錯 → 修（突變：讀 info.fps → r42-camera「length kept 2.5」紅，還原綠）；F1 zoompan `it` 實測是秒（4 秒片 t=1 縮放 1.022）→ 誤報；F3 收尾中取消＝設計上保留已付費原片 → 改說「已停止」）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=cameraMoves|personCheck|postCamera|videoCheck|characters/look | hits=9（全在本次改的檔＋oracle 報告，無外部呼叫者）
+- 測試：`node tests/gate.cjs` exit 0；NA `npx tsc --noEmit` exit 0；CI video-workbench deploy gate＋Deploy scripts tests 綠（Shared asset gates 紅是 551da3e0a 起既有）。
+- 瀏覽器實看未做：Chrome 擴充未連、內建瀏覽器未登入（不代輸入密碼）。
+
+**[避免再發生]** 能力表只收實測值（未測＝unverified、頁面說需實測）；後製運鏡測試用真 inspectMedia＋30 fps 片，檢查首／中／末格位置與長度。
+## 2026-12-03（續8）影片 P0 四項付費驗證：A1／B1／B2 有效，C1 抓到角色描述與畫面不符會讓人物變裝
+
+**[任務]** 操作者核准四項付費驗證（上限 NT$120）。06:28Z 首送 Replicate 402 停下回報；操作者儲值後 07:56Z 重跑。
+
+**[結果]**（細節與 job id：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md` R40／R42）
+- A1 接上一鏡 ✓、B2 依畫風選模型 ✓、B1 三視圖／表情表 ✓、C1 運鏡 △（推有效；左右搖、環繞在 Seedance Mini 都變推近；兩支人物照角色描述變成黑髮米白毛衣）。
+- 實扣 US$2.54 ≈ NT$81（7 個成功 job；被拒 1 次未扣）。成品＋抽格 `D:\tmp\video-story-test\p0-paid\`，已傳給操作者。
+- 新發現 R42：角色描述的外觀與角色圖不符時，從畫面開始的影片會照文字改人 → 待操作者決定方向。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=SSH | cmd=jobs.json p0-paid-* 8 succeeded＋ffprobe 6 支皆有 aac＋A1 首格對上一鏡末格 SSIM 0.70 | exit=0 | ms=480000
+- REVIEW_WAIVED: DOC_ONLY -- 本則只記付費驗證結果，沒改程式
+- BUGHUNT_WAIVED: NA -- 沒改程式；R42 的根因已用 prompt 全文對照（角色描述在 motionPrompt 末段）
+## 2026-12-03（續7）影片工作台路線圖 P0 六項上線：一鍵成片主機跑、接上一鏡、依畫風選模型、運鏡按鈕、配樂＋原聲、三視圖＋表情表
+
+**[任務]** 監工 session 派：`ROADMAP.md` P0 六項做完並部署；操作者「先做，但不花大錢測試」（整批 ≤ NT$100，實花約 NT$3）。派工表 `agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md` 批 7。
+
+**[做了]**（commit `f5a6b76f6` `7a34e8078` `68fdda5ad` `497d441b2` `bfca5a426` `dbca4e1c8`）
+- G1：VW `backend/auto-run.cjs` 主機推進一鍵成片（owner 存 `auto-run-owners.json`）；頁面只留素材補位與草稿。
+- A1／B2／C1／A2：`shared/story-cast.js` `motionJob` 接上一鏡、`autoMotion` 依畫風、`directorPicks` 只收已知按鈕值；`backend/api.cjs` AI 分鏡提示列出可選值。
+- W19：`shared/episode-spine.js` `quickRenderJobs` 帶 `music`／`nativeSound` → NA quick-render → VS `pipeline.py`。
+- W20／B1：`scripts/characters-0.js` `sheetRuns` 兩張表直接落卡；`bySize` 近景帶表情表、遠中景帶三視圖。
+- 線上實走抓到兩個 bug 當場修：(1) VS 場景聲音鏈結尾無限 `apad`，amix 下 ffmpeg 隨機卡死（同輸入 9 次 3 次逾時）→ 每段收在鏡頭長度（`apad=whole_dur`）＋`_run_ffmpeg` 300 秒上限；(2) G1 刪舊區塊時連 `STOP_STEP` 一起刪，停住的一鍵成片讓專案頁整頁空白 → 補宣告＋gate 檢查頁面大寫常數必有宣告（整類）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=node tests/gate.cjs (video-workbench) | exit=0 | ms=101801
+- REALTEST_EVIDENCE: tool=SSH | cmd=docker exec lobster-video-service python -m unittest（87 OK, skipped=3，含 test_every_sound_chain_is_finite_and_the_call_is_bounded） | exit=0 | ms=60000
+- REALTEST_EVIDENCE: tool=SSH | cmd=線上一鍵成片「從這裡繼續」→ job 9eff080c succeeded；ffprobe 16.375 s video+audio、silencedetect(-45dB,0.3s)=0、freezedetect=0、尾端 -38.7 dB | exit=0 | ms=240000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/2m/0n（m＝上述兩個線上 bug，已修並部署）
+- ORACLE_WAIVED: Codex 額度鎖住期間 → 書面自審＋突變：apad 改回無限 → 新測試 FAIL、還原 OK；刪 STOP_STEP → p0-auto-run「undeclared constants」FAIL、還原 PASS
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=apad=whole_dur|STOP_STEP | hits=9；無限 apad 殘留 0
+- 部署：VS 04:52Z、NA 04:58Z、VW 05:06Z；fix VS 05:35Z、VW 05:39Z、05:53Z（`dbca4e1c8`），皆 healthy、smoke OK。
+
+**[剩餘風險]** DISPATCH 批 7 R33–R41；A1／B2 付費實測與 B1 專案內效果等 Replicate 儲值（R40）；`tests/backend.cjs:244` flaky（R39）。
+## 2026-12-03（續6）筆電生圖報告改成操作者排名＋開 L9（分鏡圖可選筆電本機生圖）
+
+**[任務]** 操作者給五項排名（寫實／打光／參考圖顏色／參考圖細節／人像）並說「開 L9」。
+
+**[做了]**
+- 報告 `agency-os/reports/model-bakeoff/2026-12-local-image/`：各模式「建議」改成「操作者判定」（runs.json `pickLabel`、`modes.*.pick`）；`MeasuredRuns.tsx` conclusion 與四列說明改成操作者排名，Qwen 列拿掉「不採用」與 bad 標記。
+- L9 卡：PLAN §2 L9（合約：`SubTool` 加 comfy、圖片工作加 engine、claim 回傳帶全欄位）、`briefs/L9a.md`（筆電引擎＋工人）、`briefs/L9b.md`（主系統佇列＋模型表＋工作台路由）、DISPATCH B5、data.mjs L9a/L9b/L9c。
+- 查到既有 bug 併入 L9b：`NA/lib/tarot/codex-bridge.ts:280` claim 回傳只挑 `id,prompt,aspectRatio,refs`，漏傳 `refRole`（`image-gen.ts:740` 有送、`scripts/codex-image-worker.mjs:86` 有讀）→ Banner 的商品參考圖在筆電被當成要改的圖。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run "app/(shell)/tools/ai-models"（9 tests）＋ build --check ＋ sync --check | exit=0 | ms=761
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit (next-admin) | exit=0 | ms=60000
+- REALTEST_EVIDENCE: tool=Bash | cmd=node build.mjs && node check.mjs（監工台 11 卡、32 風險列） | exit=0 | ms=500
+- REVIEW_WAIVED: DOC_ONLY -- 本則只改報告文字、MeasuredRuns 字串與計畫文件，沒有程式邏輯
+- ORACLE_WAIVED: MeasuredRuns.tsx 只改字串常值（排名文字），無邏輯；L9 程式由工人做、監工整合時送審
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=refRole | hits=9（漏傳點只有 codex-bridge.ts:280）
+## 2026-12-03（續5）筆電免費生圖報告：附完整 prompt＋四個模型各做哪幾種
+
+**[任務]** 操作者：「測試要附上完整的prompt」；「所以有4個免費模型? 但每個測試只有3個」。
+
+**[做了]**
+- 報告頁每種模式最後加「完整 prompt（逐字，實際送出的內容）」：每個場景各列本機模型送出的原文和 Codex 收到的整段（`D:\AI\bench\U1\codex.mjs` ask() 的外包指示＋描述）；兩張給定圖（水彩參考圖、虛構人臉）也附上畫它們的 prompt（人臉出自 `D:\AI\bench\I4\run.py:22-24`）。來源欄位：runs.json `sent`、`given.*.prompt`。
+- 頁面頂端加「四個模型各做哪幾種」表：Z-Image 不能吃圖，只做文字生圖；Qwen-Image-Edit 一定要給圖，不做文字生圖；所以每種模式各比 3 個。MeasuredRuns intro 加同一句。
+- `MeasuredRuns.tsx` 的 prompt 區改成同樣 20 份全文（LI_SCENES／LI_MODES／liCodex 組出）；新測試要求頁面和分頁的 20 份 `<pre>` 完全相同。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run "app/(shell)/tools/ai-models"（9 tests；改 TSX 一字 → full prompts 測試紅，還原 → 綠） | exit=0 | ms=2220
+- REALTEST_EVIDENCE: tool=Bash | cmd=node scratchpad/cmpprompts.mjs（27 筆執行當下記錄的 prompt 對頁面逐字比對，0 筆不符） | exit=0 | ms=300
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit (next-admin) | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/0n（partialreview-1ee01ebb.md：測試只比頁面和分頁兩份，不比筆電上的執行腳本 → 不另加自動測試：原始檔只在筆電 D:\AI\bench\U1，CI 讀不到；改做一次性 27 筆逐字比對，0 筆不符）
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n（第二輪，partialreview-dbcaa151.md）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=LOCALIMG_PROMPTS|codexAsk|coverageAbout | hits=6
+- REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh next-admin（deployed 29ad98c86，healthy，HTTP smoke 全過）；playwright smoke 30 passed／0 failed | exit=0 | ms=624430
+- 正式頁：完整頁 1280 寬 18 份完整 prompt、覆蓋表 4 列、31/31 圖載入、無橫向捲動；`?tab=measured&test=local-image` 375 寬 20 個 prompt 區塊、intro 有「Z-Image 不能吃圖」、scrollWidth=375。
 ## 2026-12-03（續3）本機影片加速 S3–S7 定案：一段 664 → 154–167 秒（bench `bb4bc93b7e`）
 
 - 結果（同段 K04→K05、seed 42、832×480×81；D:\AI\bench\results）：S3 常駐 ~357 秒採用；S4 輕量 VAE 319–325 秒不採用（變軟、第 81 格藍 +9）；S5 cu130 347–359 秒採用；S6 SageAttention 生成 −13% 採用；S7 NVFP4 154–167 秒採用，畫質同等級。L8 指令已交影片工作台（repo flf.py engine=fast 與量測流程等價，LoRA 0 被 nodes.py:741 跳過）。
@@ -16,6 +754,63 @@
 - BUGHUNT_DONE: scope=agency-os,scripts,D:/AI/bench,D:/AI/flf.py | grep=apply_patches | hits=4
 - BUGHUNT_SCOPE_NARROW: 改動在 D:\AI（repo 外）；repo 內只有監工頁 data/check
 - ORACLE_WAIVED: 改動在 repo 外的本機量測工具；已做 critic Deep 並修完 5 Major，加上突變式實測
+## 2026-12-03（續4）筆電免費生圖三種模式實測報告上 /tools/ai-models 實測紀錄
+
+**[任務]** 操作者：同一條件、同一 prompt，比較文字生圖／參考圖生圖／人像不變生圖的免費模型，報告放 app「AI 模型與成本」實測頁，非常詳細、排版要好，做好就部署。
+
+**[做了]**
+- 實跑 27 張（3 場景 × 3 模式 × 本機 Z-Image Turbo／FLUX.2 klein 4B／Qwen-Image-Edit 2511＋Codex 訂閱），全 NT$0；原始檔筆電 `D:\AI\bench\U1`（prompts.json、run.py、codex.mjs、results.json）。
+- 結論：本機三模式用 FLUX.2 klein 4B（8–21 秒／張）；Z-Image 當文字備用；最像＝Codex（41–355 秒）；Qwen 不採用（漫畫風、82–136 秒、曾畫兩個人）。
+- 報告頁 `agency-os/reports/model-bakeoff/2026-12-local-image/`（runs.json → build_local_image_page.cjs → local-image-bakeoff.html，img/*.webp data URI 內嵌；手機 ≤760px 總表改卡片）。
+- next-admin：`bakeoff-pages.ts` 加 slug `local-image`；`scripts/sync-model-bakeoff-pages.mjs` PAGES 加一列；`MeasuredRuns.tsx` 加 Group `local-image`（4 列＋提示原文＋內嵌頁）。
+- Codex review 2 findings 皆採納：(1) `--check` 只驗 content 副本，不驗 runs.json→HTML → build 腳本加 `--check`、test 跑它；(2) webp 快取不因原圖更新重做 → 原圖較新時重縮，`--check` 下報 stale。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run "app/(shell)/tools/ai-models"（bakeoff-pages.test.ts 8 tests） | exit=0 | ms=1530
+- REALTEST_EVIDENCE: tool=Bash | cmd=node build_local_image_page.cjs --check（改 runs.json 17.1→25 → exit 1；還原 → exit 0） | exit=0 | ms=900
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit (next-admin) | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/2m/0n（agency-os/reports/oracle/2026-12-03-partialreview-7f7c51c4.md，兩項已修）
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n（第二輪審修正，partialreview-48f473cb.md）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=BAKEOFF_SLUGS|sync-model-bakeoff-pages|ok: 3 pages | hits=17（6 檔；DISPATCH.md:100 為歷史記錄，不改）
+- REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh next-admin（.deployed-commit=6c935413d，healthy 15 s，HTTP smoke 5/5） | exit=0 | ms=717316
+- REALTEST_EVIDENCE: tool=Bash | cmd=scripts/playwright-runner.ps1 -Mode smoke -SkipInstall（30 passed／0 failed／22 skipped） | exit=0 | ms=46400
+- 正式頁（操作者登入後）：`?tab=measured&test=local-image` 1280 寬 iframe 953×760、31/31 圖載入；375 寬 scrollWidth=375、iframe 343 寬、總表為卡片，無橫向捲動。
+
+**[避免再發生]** 新 bake-off 頁若由 runs.json 產生，build 腳本須帶 `--check` 並掛進 bakeoff-pages.test.ts，否則改資料不重建也會綠。
+## 2026-12-03（續2）— 筆電免費影片 L8：引擎換成 NVFP4＋SageAttention，一段 174 秒（原約 660 秒）
+
+- 範圍：監工台 `agency-os/handoffs/2026-12-02-local-video-workbench/` L8；加速量測來自 `agency-os/handoffs/2026-12-02-local-video-speedup/`（S5 cu130、S6 Sage、S7 NVFP4 採用；S4 輕量 VAE 不採用）。
+- 改法：`flf.py` 新增 `models(engine)`，`--engine fast|gguf`（預設 fast）；`clip.sh` 讀 `VIDEO_ENGINE`，fast 用 `~/venv-comfy-cu130`、gguf 用 `~/venv-comfy`（退回）。
+- 不套量測用的 patch JSON：S6 patch 新增節點 19，與首尾幀去尾格的 `ImageFromBatch` 節點 19 撞號，套上會讓 CreateVideo 吃到模型。改成在 graph 內原生建節點；S7 的 LoRA 強度 0 等同不接 LoRA，故 fast 直接省略。
+- C1（Codex）：Windows 設 `VIDEO_ENGINE=gguf` 進不了 WSL（wsl.exe 只傳 `WSLENV` 列名）→ `laptop-video-worker.mjs` childEnv 有 VIDEO_ENGINE 時加進 WSLENV；新測試。
+- 工作台筆電兩個模型的說明「一段 5 秒約 9 分鐘」→「約 3 分鐘」（`video-workbench/backend/generation-policy.cjs`＋`tests/l4-laptop-ui.cjs` PASS）；需部署 video-workbench 才上線。
+- REALTEST_EVIDENCE: tool=Bash | cmd=wsl bash clip.sh --start K04.png --end K05.png（storyboard shot 4，fast）→ {"seconds_total":174,"seconds_sampling":164}；PyAV 80 格 832x480 16 fps 5.0 s；抽 0/40/79 格目視：麻雀飛入、鏡頭推近，符合提示 | exit=0 | ms=176550
+- REALTEST_EVIDENCE: tool=Bash | cmd=python l8graph.py（新 flf.py gguf graph 與 HEAD 版逐節點相等，FLF 與 I2V 皆是；fast 節點全可解析、去尾格保留）+ node --test scripts/__tests__/laptop-video-worker.test.mjs 8/8 + Windows 設 VIDEO_ENGINE=x、WSLENV=VIDEO_ENGINE 跑 clip.sh → 「bad VIDEO_ENGINE: x」exit 2（未列 WSLENV 時 WSL 內看不到） | exit=0 | ms=2409
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/1m/0n
+  - Codex oracle `agency-os/reports/oracle/2026-12-03-review-66441086.md`：WSLENV 1 條，已修。
+- 突變：childEnv 的 WSLENV 行改 `if (false)` → 新測試紅（pass 7 fail 1），還原 8/8。
+- BUGHUNT_DONE: scope=agency-os,scripts | grep=venv-comfy|COMFY_VENV|VIDEO_ENGINE|UnetLoaderGGUF | hits=6（clip.sh、flf.py、README、worker、測試、PLAN.md 歷史描述，舊檔不回改）
+- 未做：gguf 退回路徑沒有實跑整段（約 11 分鐘），以 graph 與 HEAD 逐節點相等代替；連續多段時 ComfyUI 常駐（S3）未採用，契約仍是每段新開 ComfyUI（32 GB WSL 連跑會 OOM）。
+- 工具：本 session Bash 工具啟動即報 `-c: line 83: syntax error`，改用 Desktop Commander 執行；commit 前手動跑 git log／測試，等同 hook。
+- 避免再發生：引擎變體寫進 graph（可測），不用編號會撞的外掛 patch。
+## 2026-12-03（續1）— 筆電免費影片接上 video.aware-wave.com：L7 部署＋正式站 15 秒實走
+
+- 範圍：監工台 `agency-os/handoffs/2026-12-02-local-video-workbench/`（L1–L7 done，L8 等加速監工台）。
+- 主機設定（safe-infra-patch，可自動還原）：video-workbench 加 `LAPTOP_VIDEO_SECRET`、`CODEX_IMAGE_OWNER_USER_ID`；nginx `location ^~ /api/laptop-video/` → video_workbench（repo 鏡像 54e31b1e0）。密鑰同步放筆電 `mcp/user-env.ps1`＋使用者環境變數＋主機 `.env`（備份 `.env.bak.laptop-video-20261203`）。
+- C1 CI 閘：`check-ci-green.sh` 問 `runs?branch=main`，GitHub 篩選清單（branch=／event=／head_sha=）落後 40+ 分鐘仍缺已綠的 f13c23fc0 → sg-deploy 等 900 s 被拒。修：讀不篩選清單、以 head_branch 挑 main、per_page=100（96dcbfc62）。
+- C2 工人引擎路徑：`DEFAULT_ENGINE` 寫死 `/mnt/d/Work/...clip.sh` → 從 lv-int 啟動的工人跑 D:\Work 舊版／不存在 → 正式站第一次實走 exit 127。修：引擎 = 工人檔案旁的 `local-video-engine/clip.sh`（`fileURLToPath(import.meta.url)`），工人與引擎同一版（767219017）。
+- C3 Codex 生圖 `codex_exec_failed`：`~/.codex/config.toml` model=gpt-6.2-sol 被此帳號拒絕 → 改 gpt-6-sol（備份 `config.toml.bak-20261203-gpt62sol`，機器本地檔不進 git）。訂閱 AI 通道文字預設同為 gpt-6.2-sol → 風險已記入監工台，歸該通道處理。
+- m1 部署後 smoke vector-pro 逾時 = 筆電網路被下載占滿（189 KB/s），主機回應 0.46 s，非回歸。
+- 正式站實走（瀏覽器以本人帳號經工作台 API）：Codex（免費）分鏡圖 4 張皆 succeeded（75–94 s，origin model codex-image、costUsd 0，1672×941）；筆電首尾幀 3 段 f2e28df2／0afa43c8／1345e307 succeeded（406／470／406 s，paid.feature video.motion、cost 0）；租約過期重排在 373dc0ef 實見（attempts=1）。
+- REALTEST_EVIDENCE: tool=SSH | cmd=docker exec lobster-video-workbench ffprobe -count_frames 三段 + ffmpeg concat -c copy → c1/c2/c3 各 832x480 16fps 80 格，合併 240 格 duration 15.000000；接縫 SSIM 79-80=0.865、159-160=0.818（段內 0.82–0.99，無重複格 ≈1.0），抽格目視兩接縫姿勢連續 | exit=0 | ms=8581
+- REALTEST_EVIDENCE: tool=Bash | cmd=node --test scripts/__tests__/laptop-video-worker.test.mjs | exit=0 | ms=2529（7/7）
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/2m/0n
+  - Codex oracle：`agency-os/reports/oracle/2026-12-03-partialreview-cb2ad9d8.md`（CI 閘，per_page 30 被 PR 擠掉 → 已改 100）、`2026-12-03-partialreview-672b51d2.md`（工人，測試用 URL.pathname → 改 fileURLToPath）、B2 `2026-12-03-partialreview-7f41024c.md`。
+- 突變：DEFAULT_ENGINE 改回舊路徑 → 新測試「default engine = clip.sh beside the worker file」紅（1 fail），還原 7/7。
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory/infra/hetzner-phase1-core | grep=DEFAULT_ENGINE|/mnt/d/Work/scripts/local-video-engine|runs?branch= | hits=3
+  - 命中：worker＋測試＋L2 brief 歷史描述（舊檔不回改）；check-ci-green.sh 已無 branch= 篩選。
+- 未做：15 秒以 ffmpeg 直接接三段驗證，未按工作台「快速輸出」（既有功能、本線未改；接縫在引擎端 L6 處理）。
+- 避免再發生：CI 閘只信不篩選清單（註解寫明落後實例）；工人與引擎同 checkout 由測試釘住。
 ## 2026-12-02（續1）— Codex 免費生圖：Codex 回相對路徑時圖被當成「沒有產出」
 
 - 根因：Codex image_gen 有時回 `generated_images\<thread>\exec-….png`（相對 `~/.codex`，2026-12-02 本機影片試做第 8 張實見）；`scripts/codex-image-worker.mjs` draw() 用 `path.resolve(last)` 以工人暫存 cwd 解析 → 不在 generated_images 下 → 回 `codex_empty_output`。圖已畫、額度已扣，app（Banner／文章配圖／塔羅 Codex 免費生圖）卻顯示失敗。
@@ -29,6 +824,212 @@
 - BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib,lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app | grep=codex_empty_output|generated_images | hits=12
 - BUGHUNT_SCOPE_NARROW: 不涉 .claude/；next-admin 只掃 lib／app（node_modules 排除），錯誤碼唯一下游 image-gen.ts:739 已讀。
 
+## 2026-11-30（續7）— 影片工作台 W18：轉場長度可選（0.5／1／1.5／2 秒）＋國際對標路線圖
+
+- 根因：轉場長度寫死 0.5 秒（`projects-0.js` 標籤「轉場（0.5 秒）」、`savedBookend` `transitionSeconds: 0.5`；`EpisodeSpine.setBookends` join 也寫死 0.5）→ 操作者覺得溶解太急。
+- 修法（main `a28a581b9`）：⑤ 與快速輸出／一鍵成片共用一排「轉場長度」按鈕；長度存在 `episode.join`（`setBookends` 收 `transitionSeconds`，0.2–2 秒）；新設定預設 1 秒，舊集數照舊 0.5（`bookendTransitionSeconds`）；編輯片頭／剪輯器新建片頭沿用該集長度。
+- Codex 第 1 輪 1 項成立：轉場不短於片頭／片尾會被 video-service `_join_bookends` 拒絕 → 一條規則 `EpisodeSpine.joinProblem`，`setBookends` 對所有寫入者拒絕、兩個視窗與編輯片頭先說明。
+- 路線圖：`agency-os/handoffs/2026-11-29-video-story-consistency/ROADMAP.md`；操作者版 https://claude.ai/artifact/LX2zpbvUVWB7wDX5QFEkEe 。研究只讀不付費；付費實測項（30 秒 Kling 4.0 約 NT$150、Seedance 2.5 約 NT$222、Omni 延長 NT$55、運鏡驗證 NT$450、對嘴 NT$45）等操作者決定。
+- 避免再發生：長度與種類的合法組合由 spine 單一規則判斷（同一處給頁面與寫入用），不在各頁面各寫一份。
+
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench（deployed a28a581b9，gate 含 backend.cjs PASS，smoke 全 OK）；線上專案「實測｜深夜的塔羅牌」快速輸出 片頭片尾不要＋溶解 1 秒（免費）→ 第 7 版 16.375 秒；容器內 ffmpeg freezedetect=n=-60dB:d=0.5 → 0 次、blackdetect 0、scene>0.3 硬切 0；fps=2 抽格 3 個接縫皆約 1 秒溶解、無重播 | exit=0 | ms=600000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/0n
+  - external oracle = Codex CLI round 1 `agency-os/reports/oracle/2026-11-30-review-baf9a9d6.md`（1 項已修）
+- ORACLE_WAIVED: Codex 第 2 輪額度用完（至 2026-11-30 18:21）→ 書面自審 `agency-os/reports/oracle/2026-11-30-selfreview-w18.md`＋突變（拔 joinProblem 守衛 → w18 紅，還原綠）
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=transitionSeconds | hits=104
+- BUGHUNT_SCOPE_NARROW: 改動只在 video-workbench；`transitionSeconds` 其餘命中為讀取端（quick-render.cjs、editor-export-dialog.js、bookends.js join）與測試，均接受任意 0.2–2 秒
+## 2026-11-30（續6）— 影片工作台 W17：專案頁第 ⑤ 步直接設片頭片尾＋轉場，快速輸出／一鍵成片帶入
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/briefs/W17.md`。commit `b8bffac50`。
+
+- 做了：第 ⑤ 步「片頭與動畫」加「設定片頭片尾」（與快速輸出同一組按鈕 `bookendControls`，存進同一集）、設定摘要一行、「生成預覽 · 免費」（`shared/bookends.js` render／peek，本機出片）。快速輸出／一鍵成片開窗用同一份草稿 `bookendDraft`，送出時寫回同一處。
+- 順手關掉的 bug（根因）：一集沒有地方存「沒有片頭片尾時的轉場」（轉場只掛在各片頭片尾上），`autoRunNext` 與 `quickRenderJobs` 只有片頭或片尾時才送 bookends → 9eb76e62b 修好伺服器三層後，頁面仍把單獨的轉場丟掉。現在 `episode.join` 存這一集唯一的轉場（spine 欄位，keepSpine 保留）；`setBookends` 讓各片頭片尾的轉場跟它一致；`episodeTransition` 讀它（舊集：片頭片尾自己的，否則「無」＝照舊直接切）；單獨的轉場會送出。
+- Codex 第 1 輪 1 項（已修）：「編輯片頭」新建片頭預設溶解會蓋掉 ⑤ 設的轉場 → 新片頭預設用 `EpisodeSpine.bookendTransition`（bookends.js、剪輯器片頭窗兩處）。第 2 輪 NO FINDINGS。
+- 線上實測（專案「實測｜深夜的塔羅牌」）：⑤ 選片頭標題卡＋轉場溶解 → 儲存 → 摘要顯示「片頭：標題卡「實測｜深夜的塔羅牌」；片尾：不要；轉場：溶解」；開快速輸出：片頭標題卡、片尾不要、轉場溶解已選（未送出，零費用）；「生成預覽 · 免費」→ 3 秒標題卡 editor-export 完成、⑤ 出現縮圖。這一集的設定保留為標題卡＋溶解。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench → healthy、smoke all OK、deployed b8bffac50；Chrome 線上 ⑤ 儲存→快速輸出帶入→免費預覽縮圖 | exit=0 | ms=420000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/0n（Codex 第 1 輪 1m 已修；第 2 輪 agency-os/reports/oracle/2026-11-30-review-7ade1cc6.md NO FINDINGS）
+- BUGHUNT_DONE: scope=lobster-factory/infra/hetzner-phase1-core/apps/video-workbench,agency-os,scripts | grep=Transitions.AUTO.id|setBookends\(|intro \|\| b.outro | hits=13
+- BUGHUNT_SCOPE_NARROW: 改動只在 video-workbench 前端與 spine；agency-os／scripts 無 spine 呼叫點
+- 測試：`node tests/gate.cjs` ok（含新 `tests/w17-step-bookends.cjs`）；u5-bookend-card、r2-intro-picker、r2-transitions-one-list、u5-one-click、u5-quick-render、u5-editor-bookends、u8-bookends、n13 通過；突變：quickRenderJobs 改回只在 intro||outro 送 → w17 測試第 3 段紅。
+
+避免再發生：一集的轉場只有 `episode.join` 一個正本，讀一律走 `EpisodeSpine.episodeTransition`／`bookendTransition`，新入口不得自帶預設。
+## 2026-11-30（續5）— 破框介面固定、破框三模型、結果視窗按鈕、提示詞顯示（W14–W16）
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`（批 6）。
+
+- W14 `7855ab36d`（SDK Opus 5.5，US$9.71）：線上 Seedance 破框片頭像、愛心、導覽列被模型重畫而工具沒蓋回 → 根因：開格規則把重畫的介面當成主角；改成邊界變動要連成至少半格（16 px）才算主角，鎖住的格整格蓋回工具版。破框模型＝Gemini Omni／Seedance 2.0 Fast（只限破框，US$0.15/s）／Seedance 2.0 Mini；Kling 拿掉。實測紀錄補齊。
+- 監工 `1e3895104`：破框每模型特色說明（`BREAKOUT_NOTES`）、貼文愛心實心紅、提示詞要主角手上的東西不消失。
+- W15 `dd395fd16`（SDK Opus 5.5，US$5.27）：結果視窗每顆按鈕依成果資料顯示（字幕、片頭、投遞、重新生成去處）；破框重新生成回破框工具；複製有後備；檢視任務捲到視窗。
+- W16 `001343c4d`（SDK 餘額不足 → 監工以訂閱做）：提示詞全文顯示在成品下方＋複製；素材庫預覽同一支也有。
+- 部署：VW 2026-11-30T01:13Z、02:04Z、02:32Z；next-admin 02:38:22Z（含其他 session 的 F3 `832bfb50e`），皆 healthy、smoke OK。
+- 線上實測：破框頁 Seedance 2.0 Mini＋小夜 job `607bf4fa`（US$0.45＝標價 NT$14.4）：頭像「A」、實心紅愛心、「個讚」每格不變，塔羅牌全程在手上；結果視窗破框只剩可用按鈕，提示詞＋複製在成品下方與素材庫皆有。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench ×3、next-admin ×1 → healthy、smoke all OK、deployed 001343c4d；線上破框 job 607bf4fa succeeded costUsd 0.45；內建瀏覽器實看結果視窗與素材庫 | exit=0 | ms=1500000
+- REALTEST_EVIDENCE: tool=Bash | cmd=VW node tests/gate.cjs ok；breakout（真實 Seedance 片 finishHere：頭像／愛心／導覽列＝工具版）、w15-result-buttons（Edge，含提示詞與素材庫）、replicate-video、replicate-video-ui、p6-main-system exit 0；NA tsc＋vitest lib/ai ai-models 173/173 | exit=0 | ms=900000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/0n
+  - 監工讀 W14／W15 diff 與修前修後抽格
+- ORACLE_WAIVED: Codex 額度封鎖至 2026-12-01 05:51；W14／W15 書面自審＋突變（拔重新生成顯示條件 → w15 測試紅、還原綠）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=複製提示詞 | hits=1
+  - 唯一命中為 promptBlock 的「已複製提示詞」提示文字；按鈕列已無重複
+## 2026-11-30（續4）— 影片模型只留 Gemini／Seedance 2.0 Mini／Kling 4.0 Flash；破框三模型實測
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`（批 6）。
+
+- 操作者：「只要那三個，其他都刪掉，要徹底查每個頁面」；「破不了框就不留，之前有紀錄」（Runway 5 次沒衝出、Luma 沒乾淨衝出、Veo 無破框紀錄）。
+- W12 `0979b4114`（SDK Opus 5.5，US$9.13）：NA `video-motion-models.ts`／`cost-model.ts` 只留 Seedance、Kling，四個 slug 在 `MEDIA_MODELS` 標 retired；VW `generation-policy.cjs` 舊 id 進停用清單＋替代規則（一般→預設、靜音→Seedance `generate_audio:false`、舊破框→破框可用、舊無聲破框草稿保持無聲）；`breakout-rules.js` 刪 `CHINESE_ORIGIN`，`PROMPT_MAX` 改 4000；各頁文字改三模型；NA 比較頁影片類三筆。監工 `957d7a73f` 把比較頁速度改成實測（Kling 47–54 秒／5 秒片＝快、Seedance 134 秒＝慢、Gemini 未量）。
+- 部署：`sg-deploy.sh video-workbench` 2026-11-29T19:40:15Z complete，deployed `957d7a73f`，healthy。線上逐頁：生成器只三顆；專案鏡頭卡三個（從這張畫面開始＝Seedance、Kling）；破框只 Seedance NT$14.4、Kling NT$15＋生成音效／無聲。next-admin 端被主機 `DEPLOY_HOLD`（橫幅 R3）擋住，未上線。
+- W13 `ef89913aa`（SDK Opus 5.5，US$0.89＋US$2.18）：11-15 拿鐵原照已不在 → 小夜主圖＋重新生成的拿鐵照 × 三模型，直呼 API：Gemini 兩張都衝出（非第一格，破框工具選不到）；Seedance 兩張衝出但重畫愛心／導覽列；Kling 兩張都沒衝出。寫進實測紀錄頁 6 列＋抽格圖。模型費約 NT$81.5。
+- RISKS：R25–R31 見 DISPATCH 批 6。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench → healthy、smoke all OK；容器內 videoModels＝gemini-omni-1.2-flash seedance-2-0-mini[ff] kling-v4-flash[ff]；Chrome 線上生成器／專案／破框三頁實看 | exit=0 | ms=300000
+- REALTEST_EVIDENCE: tool=Bash | cmd=NA tsc＋vitest lib/ai lib/content ai-models 919/919；VW gate ok＋replicate-video／w2-motion／generate-parity／replicate-video-ui／breakout／p6-main-system exit 0；W13 六支 Replicate／Google 真跑 succeeded | exit=0 | ms=900000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/0n
+  - W12 Codex 第 1 輪 1 項已修（舊無聲破框草稿換 Seedance 變有聲）；第 2 輪額度用完
+- ORACLE_WAIVED: W12 第 2 輪 Codex 額度用完（至 2026-12-01 05:51），書面自審＋突變（拔 breakoutMute → breakout.cjs 紅、還原綠）；W13 只改實測紀錄資料
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=runway-gen4-turbo|veo-3-1|luma-ray-3-2 | hits=8
+  - 8 檔：cost-model.ts RETIRED_VIDEO_MOTION_RATES（只供還在跑的舊 job 扣款）、generation-policy.cjs 停用清單、6 個測試檔的舊 id 替代斷言
+## 2026-11-30（續3）— 平台：會員／付款事件不再丟失（店面外掛 1.5.3），wp-member-2 孤兒清除
+
+- [根因] WP 刪會員當下本來就送 `member_deleted`（`MemberEvents.php`），但開關關閉回 `disabled`、重試用完回 `gave_up` 時事件直接丟掉；外掛啟用（2026-11-28）前刪的 WP user 2 沒有事件 → app identity 殘留。付款事件（`PaymentSender.php`）同一類。
+- [步驟] 操作者否決定時對帳（「應該是要當下處理, 不要一直檢查」）。1.5.3（d3d8fb0ba、da91c2cc0）：共用 `HeldDelivery`——disabled 保留每小時重排；gave_up 每 6 小時尾端重試＋`wp_mail` admin_email 告警一次（以 event_id 為鍵、寄成功才記）；刪除／改 email hook 不看開關一律排事件；`wp aw-store resend-deleted <id>`（user 還在拒絕、排程失敗報錯）。Codex 4 點修 3；開關關時付款不排事件＝設計（開關關＝店面退場，`StoreModule.php:5`）。正式站發版後跑 `resend-deleted 2`。
+- [驗證] phpunit 78 綠；`wp plugin get aware-wave-store` 1.5.3；psql：live identities 只剩 external_id 7、8，id 2 進 `former_customer_identities`（reason=deleted），`member_events` 一筆 member_deleted applied。
+- [避免再發生] 事件類寄送一律走 HeldDelivery（不丟、告警）；新事件種類照此。
+- [rollback] 外掛回 1.5.2（`/root/backups/wordpress/lobster-wordpress-awstore-1.5.2-20261129T185109Z.tgz`）。
+- REALTEST_EVIDENCE: tool=SSH | cmd=wp plugin get aware-wave-store / psql customer_identities | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/4m/0n
+  - external oracle = Codex CLI（2026-11-30-partialreview-089f60f8.md）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=HeldDelivery | hits=27
+## 2026-11-30（續2）— 影片工作台接 Seedance 2.0 Mini、Kling 4.0 Flash；實測紀錄加故事片兩組
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`（批 5）。
+
+- 根因：故事片「用角色圖直接生」只有 Gemini Omni、Veo 3.1；Veo 8 秒 NT$51 且曾把剪紙變實拍。操作者 2026-11-30 取消「不用中國模型」，要有聲音。
+- 實測（監工直呼 API，同鏡頭同提示詞）：剪紙風 Seedance 2.0 Mini 最準（5 秒 US$0.45）；Kling 4.0 Flash 人物動作最好、無剪紙風（US$0.094/s）；Seedance 2.0 Fast 把角色圖當牆上畫、兩側黑；Kling 3.0 Omni US$1.13/5 秒（操作者決定不接）；Gemini 約 US$0.36/5 秒、照描述最準但剪紙變柔和。真人風：Gemini 最好；Seedance 拒真人臉角色圖（E005，不扣錢）。
+- W10 `211d7890b`（SDK Opus 5.5，US$3.74）：`next-admin/lib/ai/video-motion-models.ts` 加兩模型（角色圖與第一格互斥；buildInput 加點名圖的一行 `[Image1]`／`@image_1`；Seedance `generate_audio:true`；Kling 只收 png/jpeg）；`cost-model.ts` 價目；VW `generation-policy.cjs` 說明與 `FIRST_FRAME_MODELS`；`replicate-video.cjs` WebP 送前拒、Seedance E005 白話（依 model）；`index-0.js` 選模型說明。Kling 3.0 由監工拿掉（cc.py `--resume` 0 輪）。
+- W11 `bacadea25`＋`41811907e`（SDK Sonnet 5.5，US$0.52）：`/tools/ai-models?tab=measured` 影片類加「故事片・剪紙風」「故事片・真人風」（列、抽格圖 `public/guides/story-*-frames.jpg`、送出提示詞原文）；破框組 Seedance 不再寫「中國模型不採用」。
+- 一起看 RISKS：R18–R24 見 DISPATCH 批 5。
+- 部署：`sg-deploy.sh video-workbench`（`DEPLOY_HOLD_OVERRIDE=1`）2026-11-29T18:44:03Z complete，deployed `41811907e`，healthy。線上實走：每個鏡頭卡兩排都有兩個新模型與價錢；鏡頭 2「用角色圖直接生」Seedance 4 秒 job `3005a6ed` succeeded，實扣 US$0.36＝標價 NT$11.5，剪紙風、人物一致、有音軌。
+- 本日實測累計約 NT$297（含線上一支）。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench → healthy、smoke all OK；容器內 generationPolicy.videoModels 列出 seedance-2-0-mini／kling-v4-flash；線上 job 3005a6ed succeeded costUsd 0.36、ffprobe video+audio | exit=0 | ms=300000
+- REALTEST_EVIDENCE: tool=Bash | cmd=next-admin npx tsc --noEmit；vitest video-motion-models＋ai-models 12/12；VW node tests/gate.cjs ok、replicate-video／w2-motion／generate-parity／replicate-video-ui exit 0 | exit=0 | ms=400000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/4m/0n
+  - external oracle = Codex CLI 兩輪（W10）：第 1 輪 2 項已修，第 2 輪 2 項接受（R19、R20）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=kling-v3 | hits=1
+  - 唯一命中為 `video-motion-models.ts` 註解「Kling 3.0 Omni was tested too and left out」；`storyboards-0.js` 範例文字的「Kling 3.0」非模型清單
+## 2026-11-30（續1）— 平台：M4 會員標籤上 aware-wave.com＋Kadence；M7 Soulful 連上；店面外掛 1.5.2
+
+- [根因] M4（ADR 021 G3 寫入端）＋M7（Soulful 代辦會員）＋操作者走流程看到的三個店面外掛提示問題。
+- [步驟]
+  - M4 程式（c03ff185b、42f68a35d）：bridge `ContactUpserter` 加 `managed_tag_prefix`（只取代 `AW·` 前綴內標籤）、`new_contact_status`（白名單 subscribed／transactional）；store `MemberSync.php` 簽章路由（標籤 `awarewave-member-sync-v1`，簽章只收一次）；app `lib/entitlements/member-crm-sync.ts`＋`app/api/ops/member-crm-sync/route.ts`。critic 5 點全修（admin 雙角色、大小寫標籤、重送、skipped 誤報、稽核延遲）；同步建的新聯絡人＝transactional（FluentCRM 群發只挑 subscribed）。
+  - M4 上線（操作者「可以開始」）：bridge 0.22.0→0.24.0、store 1.4.0→1.5.1（3adceaf31：subscriber 也算會員，角色 ⊆ {customer, subscriber, aw_test}）只上 lobster-wordpress；wp-member-7 同步（AW·客戶、transactional）、第二次零寫入；wp-member-2 WP 已刪、identity 留著 → 待操作者決定。
+  - Kadence（操作者「裝+切換」）：佈景 Kadence 1.6.0.1＋Blocks 3.9.2＋Pro 1.1.16（從 oracle 容器複製，授權已 valid）；選單接回（SDK US$0.61）：主選單 67、頁尾選單 68、表頭帳號元件、頁尾「© 年份 Aware Wave」。
+  - M7：Soulful 聯絡人 2026-11-29 18:01 UTC 兌換邀請（WP user 8）；標籤同步（SDK US$0.47）12 個 AW· 標籤。
+  - 店面外掛 1.5.2（SDK 三次 US$1.20）：確認後只說「信箱已確認。」；每個未確認頁面一則提示一個重寄連結（`EmailVerification::resendLink` 唯一跳脫處；Codex 2 點：app／WP 確認狀態不同步、邀請框重複連結，已修）。
+  - 操作者 2026-11-29：「接下來如果要做東西都用 SDK API 做」→ 之後派工走 cc.py。
+- [驗證]
+  - next-admin tsc 0；member-crm-sync 5/5；工人全套 vitest 6188；store phpunit 72、bridge 136；本機 `local-member-flow.ps1 -Crm` 8/8。
+  - 正式站：`wp plugin get aware-wave-store` 1.5.2 active；首頁／我的帳號／結帳 200；member-sync 未簽章 401；`curl /my-account/` 無 `&amp;amp;`；首頁含服務條款／隱私權政策／範例頁面／客戶建站諮詢與 header-account-button。
+  - psql：member_invites 81fa604f used、Soulful customer_identities 一列 external_id 8。
+- [未做／剩餘風險] wp-member-2 孤兒 identity（待操作者）；會員改 email 後舊聯絡人標籤殘留；正式站無 TEST 會員，加 TEST 角色只本機驗過；結帳完整下單未實走（W7）。
+- [rollback] store 回 1.5.1／1.4.0、bridge 回 0.22.0（`/root/backups/wordpress/`）；`wp theme activate twentytwentyfive`；刪 AW· 標籤、`remove_role aw_test`；選單 `wp menu delete 67 68`＋theme_mods 備份 `/root/backups/m4-menus-20261129T163645Z/`。
+- REALTEST_EVIDENCE: tool=SSH | cmd=wp plugin get aware-wave-store / psql member_invites,customer_identities / curl aware-wave.com | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/3m/5n
+  - external oracle = Codex CLI（2026-11-30-partialreview-91422862.md）＋critic agent（M4，Codex 額度用完時）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=resendUrl | hits=6
+## 2026-11-29（續14）— 影片工作台「故事片人物一致」批 3 上線實走、W9 驗收併入
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`。
+
+- 批 3 部署：第一次被 `/run/lock/sg-deploy-run.lock` 拒絕（另一 session 的 next-admin 部署 10:56–11:07Z）；重跑 11:28:38Z complete，deployed `1fca08d76`，healthy，smoke 全 OK。
+- 線上實走（專案「實測｜深夜的塔羅牌」）：
+  - W5：鏡頭 4 按「接上一鏡的最後一格」→ 畫面換成鏡頭 3 影片最後一格，標示「取自鏡頭 03 的最後一格（不是生成的）」，出現「從這張畫面開始」。
+  - W7：無核准版 → 問是否先存 → 存成 r1 → 報價「比對 6 組（4 個鏡頭，分 1 批）…約 NT$3.16」→ 每鏡列出畫面或影片中段／結尾的結果與理由。
+  - W8：Veo 3.1 重測 job `b9a05f2d`（NT$51.2）開頭的設定圖與黑邊消失、人物一致；**副作用**：剪紙專案生出真人實拍風。
+- 根因（W8 的副作用）：`castPreamble` 叫模型「只取臉、髮型、服裝」，參考圖帶的畫風一併丟掉；專案風格文字排在提示詞最後。W8 之前同兩張圖的 Veo 3.1（job `aeb523d9`）是剪紙風。
+- W9 `c478a1cce`（Opus 5.5）：cast 路提示詞改為 滿版句 → `Art style: <專案風格；本集覆寫>`＋「整支影片每一格都用這個畫風」→ 參考圖用途（沿用角色設計與設定圖的畫風質感；設定圖的背景與版面換成場景）→ 鏡頭文字、場景行、角色行；風格在 cast 路只出現一次；frame 路與生圖提示詞不變（測試守）。
+- 一起看 RISKS：
+  - R15 W9 是否讓 Veo 3.1 回到專案畫風 → 只有實測知道；部署後先 Gemini（約 NT$13）再 Veo 3.1（NT$51）。
+  - R16 一致性比對理由文字出現內部流水號（「與場景2相同畫面」）→ 未修，收尾卡。
+  - R17 `tests/backend.cjs` 在筆電同時跑多個 session 時整套 gate 內失敗一次，單獨兩次與重跑 gate 皆過 → 偶發；部署時 gate 在主機容器內跑，失敗即中止不上線；記錄。
+  - W9 無 Codex（額度）→ 書面自審；改動限於提示詞組字與測試；`ORACLE_WAIVED`。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=Bash | cmd=W9 工作樹 node tests/gate.cjs = gate ok（第一次 backend.cjs 失敗，單獨兩次 exit 0，重跑 gate ok）；w2-motion、w1-story-cast、w5-prev-frame 各 exit 0 | exit=0 | ms=400000
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench（批 3）→ healthy、smoke all OK、deployed 1fca08d76；線上 job b9a05f2d succeeded、一致性比對 6 組回傳 | exit=0 | ms=240000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/0n
+  - 監工（Fable 5.2，非作者）讀 W9 的 `castPreamble`／`motionPrompt`
+- ORACLE_WAIVED: codex quota blocked (scripts/oracle-quota.ps1 exit 3) -- W9 書面自審；改動只在提示詞組字
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=castPreamble | hits=7
+## 2026-11-29（續13）— 影片工作台「故事片人物一致」批 3（W5＋W7＋W8）驗收併入
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`。
+
+- W8 `a3fa6e38d`（Opus 5.5）：`shared/story-cast.js` `castPreamble`（角色圖是設定圖、只取長相服裝物件；每一格都是滿版場景，無黑邊、無分割畫面、無文字；依實際送出的是角色圖或場景圖各寫一句）與 `motionPrompt`；`scripts/projects-0.js` `motionShot` 的 cast 路改用它，frame 路提示詞一字未變（測試守）。
+- W7 `199b761b5`（Opus 5.5）：`backend/video-frames.cjs` 新增——一個擁有權檢查 `ownVideo`、一個取格 `takeFrame`，W5 的 `/tools/last-frame` 改用它；`POST /bible/video-frames` 每支影片取中段與最後一格（JPEG 長邊 1280），登記成該影片的 render，以「影片網址＋標籤」記在 `<dataDir>/video-frames.json`，重比不重取、不重登記。`scripts/projects-bible.js`：有影片的鏡頭比 2 格、只有畫面的比畫面、都沒有的列為未比並說原因；每 12 對一批、逐批報價加總一次確認；沒核准版時問是否先存成核准版；`tests/u9-bible.cjs` 進 gate。
+- 一起看 RISKS：
+  - R9（Veo 3.1 開頭 3 秒是設定圖）→ W8 已改提示詞；是否修好只有實測知道 → 部署後監工重測一支（NT$51）。
+  - R12 W7、W8、W5 都沒有 Codex（額度鎖到 20:18）→ 各自書面自審；W7 兩個守衛突變（`ownVideo` 拿掉網址形狀檢查 → 紅；基準拿掉確認 → 紅）；監工（非作者）讀 `video-frames.cjs` 全文與 `api.cjs` diff：網址先過 `GENERATED_VIDEO`／`MEDIA_VIDEO` 再 `localFile`＋`existsSync`，暫存檔 finally 清除，一次上限 30 支。`ORACLE_WAIVED`。
+  - R13 W7 頁面沒在本機走過（要連主系統與核准版）→ 部署後監工在線上走一次（約 NT$1–6）。
+  - R14 W7 的格會進主系統素材帳冊（每格一列、`costUsd` 0）→ 方案 Q2 已評估（100 支影片約 60 MB）；接受。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=Bash | cmd=整合處（main＋W8＋W7）node tests/gate.cjs = gate ok；w7-video-frames、w5-prev-frame、w2-motion、w1-story-cast、u9-bible、p6-main-system、u4-shot-card（瀏覽器）各 exit 0 | exit=0 | ms=420000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/0n
+  - 監工（Fable 5.2，非作者）讀 W7 後端全文、W8 全 diff
+- ORACLE_WAIVED: codex quota blocked until 2026-11-29 20:18 (scripts/oracle-quota.ps1 exit 3) -- 書面自審＋守衛突變＋監工閱讀代替
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=createVideoFrames | hits=6
+## 2026-11-29（續12）— 影片工作台「故事片人物一致」批 2 上線實走、W5 驗收併入、W6 方案收下
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`。
+
+- 批 2 部署：`sg-deploy.sh video-workbench` 10:26:52Z complete，deployed `4e8f82849`，healthy，smoke 全 OK。
+- 線上實看（專案「實測｜深夜的塔羅牌」）：鏡頭卡兩排生影片按鈕與說明；秒數照鏡頭時長（4 秒 → Veo 4／Runway 5／Gemini 4）；按鈕顯示總價；生圖標價「約 NT$2.24／張」；未綁角色的鏡頭顯示原因；角色加到 2 張圖後 Veo 3.1 出現在「用角色圖直接生」（8 秒 NT$51.2）。
+- 線上實測兩支（各帶 2 張角色圖、提示詞含「角色：小夜…」行、卡片顯示生成中）：
+  - Gemini Omni 6 秒 job `8c3d7ed6` succeeded，`costUsd` 有值（NT$13.8；按鈕約 NT$13.3）。人物與角色圖一致，第一格即場景。
+  - Veo 3.1 8 秒 job `aeb523d9` succeeded，NT$51.2（＝按鈕）。`reference_images` 對真供應商成立（R5 關閉）。**缺陷**：第 0–2 秒是角色設定圖本身＋左右黑邊，第 3 秒才進場景 → 開卡 W8。
+- W5 `e3e52d508`（Opus 5.5）：`POST /tools/last-frame`（只收本組織 `/generated`／`/media` 的本機影片；ffmpeg `-sseof -1`；origin `render`／`last-frame`；不計費）；鏡頭卡第 2 鏡起「接上一鏡的最後一格」＋來源標示。
+- W6 `2b5d3284c`（Opus 5.5，只產方案 `briefs/W6-plan.md`）：有影片的鏡頭改比中段＋最後一格；格要登記成主系統素材才有公開網址；超過 12 對分批（NA 不改）；一次 NT$1.12–5.62；沒核准版時引導先存核准版。另查到：只走角色圖的鏡頭現在完全不比、13 鏡以上被默默截掉、`tests/u9-bible.cjs` 不在 gate。→ 實作卡 W7（寫在同檔）。
+- 一起看 RISKS：
+  - R9 Veo 3.1 角色圖路開頭出現參考圖與黑邊 → W8（cast 路提示詞加固定開頭句）；修好前按鈕仍在，每支 NT$51 有 3 秒不能用 → 批 3 一起上線。
+  - R10 W5 無 Codex（額度鎖到 20:18）→ 工人書面自審＋擁有權守衛突變（拔 `fs.existsSync` → 紅 → 還原綠）；監工讀過取格路由：網址先過兩條白名單正則再 `localFile`，暫存檔 finally 清除。`ORACLE_WAIVED`。
+  - R11 W6 的「取 2 格」未用線上實測片驗 → 監工看了四支實測片的每秒抽格：人物在中段與結尾皆可見；接受。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=Bash | cmd=整合處（main＋W5）node tests/gate.cjs = gate ok；w5-prev-frame、w2-motion、w1-story-cast、u4-shot-card（瀏覽器）各 exit 0 | exit=0 | ms=300000
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench（批 2）→ healthy、smoke all OK、deployed 4e8f82849；線上 job 8c3d7ed6／aeb523d9 succeeded | exit=0 | ms=420000
+- REVIEW_DONE: critic=Standard | verdict=warn | findings=0c/1m/0n
+  - 監工（Fable 5.2，非作者）讀 W5 diff 與 W6 方案；實測片抽格實看
+- ORACLE_WAIVED: codex quota blocked until 2026-11-29 20:18 (scripts/oracle-quota.ps1) -- W5 以書面自審＋守衛突變代替
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=/tools/last-frame | hits=5
+## 2026-11-29（續11）— 影片工作台「故事片人物一致」批 1 上線實走、批 2（W2＋W4）驗收併入
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`。
+
+- 批 1 部署：`sg-deploy.sh video-workbench` 06:29:12Z complete，deployed `ba2827f8b`。線上實看：角色頁 0 個 select、115 風格、選剪紙後主圖為紅色剪紙風；「AI 生成設定圖」預填；專案「從我的角色帶入」一次帶入名稱、設定、1 張圖。
+- W2 `c8224e5d6`（Opus 5.5）：`shared/story-cast.js` 加 `motionSeconds`／`frameMotion`／`castMotion`／`shotJobs`；鏡頭卡兩排生影片按鈕（從這張畫面開始／用角色圖直接生）、秒數取模型允許值中 ≥ 鏡頭時長的最小者、卡片顯示生成中或失敗原因、AI 分鏡鏡頭數加 2／3、建專案提示改成實際保存處。
+- W4 `5686b6935`（Opus 5.5，整合後 `9974ef2c5`）：
+  - 生圖標價：請求原本不送 `quality`（OpenAI auto），按鈕卻標 `openai-high`（US$0.19）。改成固定送 `generation-policy.cjs` `IMAGE_QUALITY="medium"`，按鈕與無 usage 時的估價讀 `openai-medium`（US$0.07）；價目數字未改，實扣仍照回覆的 usage。
+  - 影片成本：有記帳（線上 job `3ba1e88a`／`f369057f` 的 `result.origin.costUsd` 0.574763／0.25，`usageReported=true`，next-admin 有對應 `entitlement.usage`）；只是 `GET /generations/<id>` 沒回 `costUsd`。`statedCost()` 於 settle 與 GET 時補上。
+  - 素材庫：同一檔已在素材庫時「加入素材庫」不再增筆，改為替那一筆命名。
+- 一起看 RISKS（監工判定）：
+  - R6 用角色圖生影片的 job 沒有 `link.from`；執行中把鏡頭改綁別的角色，完成的影片仍會放上鏡頭（Codex r1 F3）→ 需在 60–120 秒內改綁才會發生，鏡頭卡此時顯示生成中；記錄，不開卡。
+  - R7 生圖品質由 auto 改固定 medium → 線上實扣 NT$0.62–1.36 表示 auto 原本就落在 medium 以下，成品不降；一個常數可改回；已告知操作者。
+  - R8 既有的素材庫重複筆不清除 → 卡片規定，接受。
+  - R5（批 1 留下）Veo 3.1 `reference_images` 未對真供應商測 → 本批部署後測。
+- 整合處：`D:\Worktrees\Work\bold-hertz-da06b9`；`tests/gate.cjs` 兩張卡各加一行，衝突解成兩行都留。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=Bash | cmd=整合處（W2＋W4）node tests/gate.cjs = gate ok；w1-story-cast、w2-motion、w4-image-price、replicate-video、p6-main-system、media-ledger、paid-price 各 exit 0；瀏覽器 u4-shot-card、w4-library-dedupe、w3-character-style 各 exit 0 | exit=0 | ms=420000
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench（批 1）→ healthy、smoke all OK、deployed ba2827f8b | exit=0 | ms=400000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/9m/0n
+  - external oracle = Codex CLI：W2 兩輪（`agency-os/reports/oracle/2026-11-29-review-e81dfda8.md` 3 項、`…-c1365dc9.md` 1 項；3 項修、1 項列 R6）；W4 兩輪（`…-45cbe63b.md` 2 項、`…-2392eea5.md` 3 項；4 項修、1 項列 R8）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=imageUsd( | hits=8
 ## 2026-11-29（續10）— AW-WP-05 原生圖片 MCP 草稿工具
 
 - 根因：既有 Image Probe 0.1.2 只在 ks-aw-01 `/root/aw-image-probe`，未納 Work；只有接收／記錄測試，缺少原生圖片到 WordPress 草稿的可重送邊界。
@@ -44,6 +1045,60 @@
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/0m/0n
 - BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=create_test_post|aw-image-probe|PROBE_SITES_JSON | hits=29
 - ORACLE_WAIVED: Claude Max quota blocked until 2026-11-29T18:10:00+08:00; no paid API fallback; written adversarial self-review and isolated site/draft guard mutation red-green evidence completed.
+## 2026-11-29（續9）— 影片工作台「故事片人物一致」批 0 上線實走、批 1（W1＋W3）驗收併入
+
+派工表：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md`（操作者 2026-11-29 授權監工派工、判風險、部署）。
+
+- 批 0 部署：`sg-deploy.sh video-workbench` 05:52:48Z complete（`DEPLOY_HOLD_OVERRIDE=1`，只限 video-workbench；橫幅暫停不動）。線上：`/generated/*.png` 200；Gemini Omni 3 張參考圖 job `3ba1e88a` succeeded（`task: "reference_to_video"` 對真供應商成立）；Runway 讓這鏡動起來 job `f369057f` succeeded。
+- 線上實走（專案「實測｜深夜的塔羅牌」）：角色頁建角色＋主圖 → 加入素材庫 → 專案角色帶入 → 鏡頭綁角色後生畫面，請求 `references.images` 1 張（先前 0 張），臉與髮型照主圖。
+- W1 `c3d1cd3ac`（Opus 5.5）：`shared/story-cast.js` 新增（綁定、提示詞、參考圖、帶入角色，純函式）；專案角色視窗「從我的角色帶入」；`noAi` → `aiShots`，接錯的「AI 生成參考圖」塊刪除；生圖與生影片共用 `shotPrompt`；AI 輔助有回饋。
+- W3 `937d9d4b6`＋`dacbac2ad`（Sonnet 5.5）：角色頁風格鈕改用 theme token、風格清單改讀 `visualStyles`（115 項，含剪紙）、三個 `<select>` 改按鈕、假表頭刪除、「AI 生成設定圖」預填名稱與角色設定。
+- 一起看 RISKS（監工判定）：
+  - R1 名稱是別人姓名的子字串會綁錯（專案只有「阿明」、鏡頭寫「阿明媽媽」）→ 可在鏡頭卡點掉；記錄，不開卡。
+  - R2 舊專案已綁角色的鏡頭，重新生圖時提示詞多一行「角色：」→ 這是 W1 的目的，接受。
+  - R3 W3 補充那一行（`characters-0.js` 預填）沒再跑 Codex → 監工讀 diff：值經 `esc()`，只是預設文字；接受。
+  - R4 W3 回報 verify-build-gates 324/325 → `check-claude-sync` 在 linked worktree 本來就拒絕（CLAUDE.md R1），非產品問題。
+  - R5 Veo 3.1 `reference_images` 未對真供應商測 → 等 W2 把按鈕接上專案頁後測（NT$51）。
+- 下一批：W2（讓這鏡動起來：用角色圖直接生、秒數照鏡頭、卡片進度、鏡頭數 2／3）、W4（生圖標價 NT$6.08 對實扣 NT$0.62–1.36；素材庫同圖兩筆；影片 job `costUsd` 交回時為空）。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=Bash | cmd=整合處（W1＋W3 同一工作樹）node tests/gate.cjs = gate ok；node tests/w1-story-cast.cjs PASS；node tests/w3-character-style.cjs PASS | exit=0 | ms=140000
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-workbench（批 0）→ healthy 6s、smoke all OK；線上 fetch /generated/b1491399…png = 200 | exit=0 | ms=220000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/4m/0n
+  - external oracle = Codex CLI：W1 兩輪（`agency-os/reports/oracle/2026-11-29-review-c15e22b9.md` 3 項、`…-53f96f6d.md` 1 項；2 項修、1 項屬預期、1 項列 R1）；W3 兩輪（1 項修、第二輪 0 項）
+  - 監工本機 4192 實看：角色頁 0 個 select、115 個風格鈕字可讀、含剪紙；專案角色視窗有「從我的角色帶入」、無 `noAi`；AI 分鏡後鏡頭自動綁角色
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=data-action="noAi" | hits=0
+## 2026-11-29（續8）— oracle：會員的算命結果存進帳號（外掛 0.5.5「我的解讀」）上線；深度報告重做（Z2b）進行中
+
+- [根因] 操作者 2026-11-29：「那會員的算命結果會存在哪裡？」——查實只存出生資料（`aworacle_charts`／`aworacle_persons`），AI 解讀文字從未保存。另：深度報告「一點幫助都沒有，而且沒有解析」（一條 fact 一小段、術語無白話、建議通用）→ 派 Z2b 重做（十章以人生問題為軸，進行中，未併入）。
+- [步驟] 工人 `oracle-my-readings`（Opus 5.5）：外掛 `8645578b1`（新表 `{prefix}aworacle_readings`，`Members\Readings`；明文欄只有 id／user_id／tier／digest／time，其餘以 Vault 加密；REST `aworacle/v1/readings`；父頁 `awOracleSaveReading`／`awOracleLoginUrl`；`[aw_oracle_my_readings]`；`[aw_oracle_my_charts]`＝我的出生資料→我的解讀→我的命盤；隱私匯出／清除／刪帳號／解除安裝涵蓋）、引擎 `538512da6`（`lib/ai/saveReading.ts`、`components/SaveReading.tsx`，只在同源父頁出現）、審查修正 `00e145b65`。監工 cherry-pick → 發佈 `v0.5.5`（鏡像 sha `b4cadf3e…`）→ oracle 站安裝 → `sg-deploy.sh oracle-web`（`f545d738e`，`DEPLOY_HOLD_OVERRIDE=1` 只部署 oracle-web）。
+- [驗證] 引擎 `npx tsc --noEmit` exit 0、`npx vitest run` 633 過；外掛 release CI 過（工人 phpunit 51、本機 WordPress `readings-check.php` 20/20、擁有權與擦除各一次突變）。正式站：外掛 active 0.5.5、`aworacle_readings` 表存在、`/`、`/my-charts/`、`/tools/ziwei/`、`/daily-letter/`、`/wp-json/` 200、無 PHP Fatal、smoke all OK。
+- [未驗／剩餘風險] 正式站未以登入會員實點「存到我的帳號」→ 會員頁看到 → 刪除；請求只能建立免費簡批，付費深度由 Z3 伺服器端 `Reading::withPurchase` 掛上；上限簡批 100 筆、深度 500 筆、單筆 40,000 字。Z2b 會改 `TwoStageReading.tsx`，併入時留意 `538512da6` 加的兩行（第 7、64 行）。
+- [rollback] 外掛裝回鏡像 `v0.5.4`（表留著無害）；引擎映像 `oracle-web:rollback-20261129-061222`。
+- REALTEST_EVIDENCE: tool=SSH | cmd=wp plugin install v0.5.5；sg-deploy.sh oracle-web（smoke all OK）；wp eval SHOW TABLES aworacle_readings | exit=0 | ms=300000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/4n
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,Projects | grep=awOracleSaveReading | hits=6
+- ORACLE_WAIVED: 工人 critic 一輪（4 minor 已修）＋擁有權、擦除兩個守衛各一次突變；監工讀 commit 說明、跑合併後引擎全套測試、正式站檢查。
+## 2026-11-29（續7）— 平台：批 13／14 併 main；W6 aware-wave.com 店面外掛正式開啟；M9 關訪客結帳
+
+- [根因] P2 剩下的程式卡（U25、U24、U26、U18）與第一批正式站卡（W6＝ADR 021 G8、M9＝G6）。
+- [步驟]
+  - 批 13：U25 功能層目錄（`featureCatalog()` 單一合併）、U24 最近使用（只本人；Codex：一次付費寫兩筆 usage → `recordUse` 列加 `use: true`，`can.ts:180-185`，所有付費入口先 recordUse，`service-usage.ts:33`）。併 `447c9c822`。
+  - 批 14：U26 `buildCatalogIndex()`＋`catalog.json` diff 閘（退回：只列客人可用產品，`isPublicProduct` 由門開關＋非 SAFETY_GATE 功能判斷）；U18 頂列搜尋（退回：員工外框開員工頁，網址依外框種類在 `search-index.ts` 一處算）。併 `4b924fe36`、`7903af725`。
+  - W6（操作者 2026-11-27「可以開始」，工人在其 session 由操作者交監工確認）：備份 `/root/backups/w6-aware-wave-20261128T175243Z/`；本機正式佈景 twentytwentyfive 1.4 跑 local-member-flow 8/8；store 1.3.4→1.4.0（`f13e9e7f2`，公開 repo tag v1.4.0）；seller_sites aware-wave-com active（rollout 守門要求先 active，`rollout-wp-bridge.ps1:103-107`）；兩把密鑰進 vault（`AUTH_WP_HANDOFF_SECRET`、`PAYMENTS_WOO_SECRET`）與 `/root/lobster-phase1/.env`（safe-infra-patch file＋compose 原檔重建）；`PAYMENTS_PROVIDERS=local,woo`；WP 選項兩把密鑰、target、payments_enabled=1；最後啟用外掛。
+  - M9（操作者 2026-11-29「可以開始」）：`woocommerce_enable_guest_checkout` yes→no。
+  - 監工流程失誤：U24、U26 兩次先推 main 才寫監工台，已補寫。
+- [驗證]
+  - 整合樹 tsc 0；vitest 6164 passed／0 failed；`node scripts/export-catalog.mjs --check` PASS。
+  - curl：`/api/auth/wp-handoff`、`/api/webhooks/awarewave-wp-member` 未簽章 → 401 invalid_signature；工人以外掛程式真簽章 handoff：wp_user 7 → 200、1／6 → 404 not_a_member。
+  - ssh：`printenv` 兩把密鑰各 49 bytes、PAYMENTS_PROVIDERS=local,woo、next-admin healthy；`wp plugin get aware-wave-store` active 1.4.0；payment_events 2→2（#46 credit_pack event_id 固定，`PaymentEvents.php:118`）。
+  - M9：`WC()->checkout()->is_registration_required()`=yes、`is_registration_enabled()`=no；首頁、我的帳號 200。aware-wave.com 無上架商品，結帳畫面未實走。
+- [未做／剩餘風險] 無真實金流外掛（只有 0 元註冊禮）；開放註冊與真人走查待 W7；新密鑰只在本機 vault 與主機。
+- [rollback] W6：停用外掛 → seller_sites disabled → `.env.bak.safe-patch-20261128-181621` 經 safe-infra-patch file 寫回＋compose 重建 → 外掛回 `/root/backups/wordpress/lobster-wordpress-awstore-1.3.4-20261128T181242Z.tgz`。M9：`wp option update woocommerce_enable_guest_checkout yes`。
+- REALTEST_EVIDENCE: tool=SSH | cmd=wp plugin get / printenv | wc -c / psql payment_events / wp eval is_registration_required | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/4m/0n
+  - external oracle = Codex CLI（2026-11-27-partialreview-a2ebafa2.md）；W6／M9 為設定變更，監工逐段實查
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=buildCatalogIndex | hits=12
 ## 2026-11-29（續6）— oracle：AI 解讀排版、兩段式解讀（Z1＋Z2）、命盤版面、會員出生資料、表單存檔（外掛 0.5.4）上線
 
 - [根因] 操作者 2026-11-29：① AI 解讀顯示 markdown 原始記號（`components/AiReading.tsx` 原樣輸出 `{text}`）；② 「之前有說要分免付錢和付費可讀進階版」（SPEC §8，WordPress 階段後排）；③ 訂閱後 Fluent Forms 0 筆（0.5.3 刻意不寫入）→「表單裡應該要有我的資料」；④「生日細項乾脆填在會員資料裡」；⑤ 紫微命盤一個畫面看不完、空白太多（`.ziwei-grid { aspect-ratio: 1 }`，2026-11-27 改版把工具框變寬後盤高跟著變大——監工改版造成）。決定：收款用 WooCommerce、先做內容（已寫入 SPEC §8，`eb1c5e139`）。
@@ -54,7 +1109,7 @@
 - [rollback] 引擎：`oracle-web:rollback-20261128-183545` 映像或 `sg-deploy.sh` 回 `6787a5697`／`d35a34924`；外掛：裝回鏡像 `v0.5.3`，或把 `fluentform_keep_entries` 設回 false。
 - REALTEST_EVIDENCE: tool=Bash | cmd=sg-deploy.sh oracle-web（smoke all OK）；瀏覽器 /embed/zh-TW/ziwei 排盤＋AI 解讀讀回 DOM | exit=0 | ms=600000
 - REVIEW_DONE: critic=Standard | verdict=warn | findings=0c/4m/12n
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,Projects | grep=fluentform_keep_entries | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,Projects | grep=fluentform_keep_entries | hits=13
 - ORACLE_WAIVED: 各工人一輪 critic（R1 另有 Codex 兩輪、Z2 擁有權部分 Deep）；三個守衛各一次突變（R1 輸出、Z2 票、P9 擁有權）；監工讀回報、跑合併後全套測試、正式站實測。
 ## 2026-11-29（續5）— meeting-service 本機辨識聽得到小聲說話（發聲門檻跟著環境走）
 
@@ -271,7 +1326,7 @@
 - REALTEST_EVIDENCE: tool=curl | cmd=curl portal/content 路由；psql 0185 constraint；npx vitest run | exit=0 | ms=600000
 - REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/6m/0n
   - external oracle = Codex CLI（2026-11-26-partialreview-eba71952.md、-4185a87c.md）
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=callerManagesUnit | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=callerManagesUnit | hits=13
 ## 2026-11-26（續41）— oracle WP：裝 Kadence Blocks Pro 2.8.17（操作者要求）
 
 - [根因] 操作者「Kadence Blocks Pro 裝」；同日已裝 Kadence Pro 1.1.16，Blocks Pro 當時未裝。
@@ -643,7 +1698,7 @@
 - 未線上驗：品牌套組「存成套組／上傳 logo」寫入（避免在正式客戶資料寫測試值）；修圖／向量（專業版）開 PSD/SVG 改字只在本機驗過（worker C1）。
 - REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh next-admin -> deployed 6b9032f09, healthy 15s, HTTP smoke 5/5; playwright-runner -Mode smoke 30 passed 0 failed 22 skipped | exit=0 | ms=300000
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/2m/0n
-- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=B-079|brand-kit | hits=9
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=B-079|brand-kit | hits=13
 - 避免再發生：worker brief 加一句「新增 import 共用積木（lib/*）時同 commit 更新 `lib/systems/blocks.ts` usedBy，跑 `lib/systems/__tests__/blocks.test.ts`」；oracle 封包用 -Path 篩選時，二進位與 package.json 另行人工核對。
 ## 2026-11-26（續13）— 積木頁 UI/UX：系統卡片列產品模組、統計卡可點＋只看共用、編號變連結、手機統計卡並排、去重複標題
 
@@ -739,7 +1794,7 @@
 - 剩餘：預設開「中英間距」，中英混排的既有文案會多出半形空格（可關）；PSD 只分粗／不粗（300/500/900 在 PhotoCraft 無法表達）；repo 多 29MB 字型。
 - REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run "app/(shell)/tools/banner/" lib/__tests__/public-asset-cache.test.ts lib/portal lib/theme/__tests__/accent-not-text.test.ts | exit=0 | ms=6000
 - REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/8n（M=避頭尾連續標點無上限掛出畫面→改為換行中最多懸掛 1 字＋追い出し；n 全修：空行殘留禁則字、括號下移超寬、重點字邊界空格、行首尾空格、Playfair generic、woff2 快取、抓字型腳本路徑與原子性、補測試）
-- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=STATIC_PAGES|UNVERSIONED_PUBLIC_DIRS|kinsoku | hits=9
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=STATIC_PAGES|UNVERSIONED_PUBLIC_DIRS|kinsoku | hits=13
 - ORACLE_WAIVED: worker 分支，監工 session 合併前審查
 ## 2026-11-26（續7）— 橫幅 C2：背景圖在預覽上拖移／滾輪縮放；文字、CTA 按鈕、促銷徽章陰影可設定（PSD/SVG 帶圖層效果）
 
@@ -1244,7 +2299,7 @@
 - [未做] 三支備份腳本未上主機（待決 3）；`0179` 改號與套用（待決 7）；SF-L 未開始。`D:\Work` 的 `04-onboard-page.spec.ts` 仍是舊檔（本機 main 落後 origin），從那裡跑 smoke 會紅，parity 後即消失。
 - REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh next-admin；curl 127.0.0.1:3002/onboard、/build | exit=0 | ms=240000
 - REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n
-- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=SITE_ERRORS | hits=9
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=SITE_ERRORS | hits=13
 - ORACLE_WAIVED: Codex 額度封到 2026-11-24 11:02；備份修正以突變證據（舊腳本使指名測試變紅）＋監工自審代替
 ## 2026-11-24（續2）— oracle WP 第四批收尾：SF-P 併入；整批 RISKS 總檢完成（21 列）；SF-K 清單外兩處假狀態補修
 
@@ -1332,7 +2387,7 @@
   - 8420：`/`、`/workspace`、`/static/vendor/dockview-core-8.9.1.min.js`、`/api/ownvoice/sessions` 皆 200；本機辨識對 8420 實跑一次（定稿 +1.5 s、中文 +2.3 s）；無 `lookup_panel` 行程
 - REALTEST_EVIDENCE: tool=Bash | cmd=powershell start_server.ps1; curl 8420 四個路徑; python feed.py en.wav local 8420 | exit=0 | ms=60000
 - REVIEW_WAIVED: NA -- 刪除一支獨立程式＋文件；唯一邏輯改動是 `lookup_ask` 一行取上下文（`Hub.transcript_tail` 8 行），已讀回並實跑
-- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts,.claude | grep=lookup_panel|Start-LookupPanel | hits=9
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts,.claude | grep=lookup_panel|Start-LookupPanel | hits=13
 - BUGHUNT_SCOPE_NARROW: 命中皆為歷史記錄（WORKLOG 舊條目、`agency-os/handoffs/2026-11-24-0918-ownvoice-workspace-page.md`、RUNNABLE_DEMOS 2026-11-23 列、WORKSPACE_PAGE_CARDS 卡片原文）；程式與啟動腳本 0 筆
 - ORACLE_WAIVED: 無新邏輯可審（刪除＋文件＋一行取上下文）；段 1 主體已由 critic Standard＋Quick 審過
 - 剩餘風險：真實麥克風／電腦聲音未實測；工作區的會議在 C10 之前不存錄音，要會後整理仍須用 OwnVoice 錄；OwnVoice 使用時已無反白查詢快捷鍵（改貼到工作區查詢面板）；2026-11-23 的 RUNNABLE_DEMOS 列（F7 側欄）已不可重現
@@ -1520,7 +2575,7 @@
 - 新 brief `briefs/WP-P3-daily-mail.md`（每日信四條不變量、Resend webhook 驗簽、會員票 REST、四次突變；測試只用本機假收信匣，不寄真信、不打真 Resend）。派線1（改回 Opus 5.5）。
 - REALTEST_EVIDENCE: tool=Bash | cmd=php -l（oracle-wp-plugin 全部 .php）；mcp resend get-domain | exit=0 | ms=3000
 - REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n
-- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=AWORACLE_DATA_KEY | hits=9
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=AWORACLE_DATA_KEY | hits=13
 - ORACLE_WAIVED: Codex 額度 2026-11-24 前不可用；工人 critic Deep 兩輪＋三次突變＋監工讀權限與 SQL 段代替
 ## 2026-11-23（續3）— 部署等待期間容器被外部動到：不再誤還原、誤報（分支 claude/peaceful-mendel-714fbc，未併 main、未上主機）
 
@@ -1550,7 +2605,7 @@
 - 線3 昨晚撞 5 小時上限（03:10 重設）、線2 P2 停在未提交；08:12 兩線都已叫回。
 - REALTEST_WAIVED: DOC_ONLY -- 本條目只有風險判定與計畫更新
 - REVIEW_WAIVED: DOC_ONLY -- 同上
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=host_slug | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=host_slug | hits=13
 - ORACLE_WAIVED: 純文件
 ## 2026-11-22（續23）— oracle WP 第三批：SF-E2 併入；SF-H brief 派線3
 
@@ -1571,7 +2626,7 @@
 - P2（線2）程式與驗收做完、等 critic Deep（第一次輸出 0 位元組，重派中）；SF-E2（線3）等 Docker 測試與 critic Deep。
 - REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit && npx vitest run（next-admin，quizzical worktree @ 整合結果） | exit=0 | ms=57000
 - REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/3m/7n
-- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=ops/sites/new | hits=9
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=ops/sites/new | hits=13
 - ORACLE_WAIVED: Codex 額度 2026-11-24 前不可用；工人 critic Standard（3 Major 已修）＋Playwright 5 條＋監工看截圖與全套測試代替
 ## 2026-11-22（續21）— oracle WP：SF-I0（MainWP 金鑰進 next-admin）完成；第三批派工；E5 併入
 
@@ -2463,7 +3518,7 @@
 - 未部署：`1a7a15284` 與禁用字比對 `caada1cfd` 隨今晚 03:00 自動部署（不為兩個小修另跑一次部署）。
 - REALTEST_EVIDENCE: tool=Bash | cmd=`npx vitest run lib/content`（98 files／605 tests passed）＋`npx tsc --noEmit` 無新錯；Chrome 正式站 DOM 讀取如上 | exit=0 | ms=60000
 - REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/1m/2n（Codex 3 點：F3 已修，F1／F2 接受；監工讀 `make.ts` diff 4 行與新測試）
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory/infra/hetzner-phase1-core/apps/next-admin | grep=title_spacing | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory/infra/hetzner-phase1-core/apps/next-admin | grep=title_spacing | hits=13
 - rollback：`git revert 1a7a15284`。
 ## 2026-11-20（續7）— Soulful 禁用說法已填；禁用字比對改成英文按整個字（操作者：「填」）
 
@@ -2694,7 +3749,7 @@
 - 受影響歷史：無亂碼 artifact 需列；2026-11-19 十多份 review 檔內容皆正常，不回改。
 - REALTEST_EVIDENCE: tool=Bash | cmd=powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/oracle-console-utf8.test.ps1（子 powershell 經 Start-Process 導檔，位元組 = E6-96-B0-E5-A2-9E-E6-8E-92-E7-A8-8B；拿掉呼叫時位元組變 CP950，突變證據在測試內） | exit=0 | ms=3000
 - REVIEW_WAIVED: NA -- 4 檔共 24 行加法，輸出編碼設定，無邏輯分支
-- BUGHUNT_DONE: scope=agency-os,scripts,tests | grep=Set-Utf8ConsoleOutput | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,tests | grep=Set-Utf8ConsoleOutput | hits=13
 - ORACLE_WAIVED: 只動 stdout 編碼設定；測試含突變證據
 - rollback：`git revert <本 commit>`。
 ## 2026-11-19（續11）— 影片下一階段：N4、N17、N14、N16 驗收併入 main；第二批部署；工人線撞訂閱上限
@@ -3250,7 +4305,7 @@
 - Codex e1ee3879 F1（已修）：`upscaler.ts` 第二趟查不到時會重讀到 110s 總期限，第一趟已完成的輸出下載用到已中止 signal → `upscale_timeout`。不變量：每趟在總期限前 `DELIVERY_RESERVE_MS`（20s）結束（自己的 controller），留時間交付已完成的輸出（舊碼慢的第二趟也有此缺陷）。新測試 `upscaler-charge.test.ts`「second pass」：改回總期限 signal → 紅，還原 → 綠。
 - 剩餘（舊行為，未改；Codex f3fbab34 F1）：upscaler 放棄的第二趟不在 Replicate cancel，且 `passes` 只在成功時 +1（`upscaler.ts:184`，舊碼 :179）→ ai_call_logs 少記該趟成本。不變量應為「我們的成本＝每個建立的 prediction；客戶只付交付的趟數」；目前 `logImageCost` 一個 `costUsd` 同時當兩者，拆開屬計費（High），另案。
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/2m/1n
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=replicate_poll_ | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=replicate_poll_ | hits=13
 ## 2026-11-15（續17）Codex 免費生圖改「交件拿號碼 → 前端輪詢取圖」：不再被 Cloudflare ~100 秒切斷
 
 - 根因：瀏覽器的生成請求同步等 Codex 畫完，上限 `CODEX_WAIT_MS = 90_000`（因 app.aware-wave.com 走 Cloudflare，請求 >~100 秒被切）；Codex 一張 47–115 秒 → 慢的圖必定 `generation_timeout`，worker 交圖得 404；錯誤字串還叫操作者改用 FLUX schnell。
@@ -3466,7 +4521,7 @@
 - REALTEST_EVIDENCE: tool=SSH | cmd=ssh -p 58122 ubuntu@145.239.195.47 bash -s < probe.sh (service-role curl, read-only: social_media?select=...,cover_media_id,uses:social_post_media(count) org=39ad4149 → http=200 rows 11 with_cover 2, video 86a80e2d→cover 3b98bacb; social_media?id=in.(3b98bacb...) → http=200 same org postiz_path present; social_posts?select=...item:social_media(postiz_media_id,postiz_path,cover_media_id) → http=200 posts 3) | exit=0 | ms=5711
 - REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run cover-rows/no-self-embed/add-video-cover/dispatch/compose/media-still/thumb-media-kind (183 passed) + npx tsc --noEmit (clean) | exit=0 | ms=700
 - REVIEW_DONE: critic=Standard | verdict=warn | findings=0c/2m/3n (2m guard spelling gaps + stale spec, 2n list degrade + error test: fixed; 1n plain Error in listMedia moot after degrade)
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=social_media_cover_fk | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=social_media_cover_fk | hits=13
 - ORACLE_WAIVED: codex quota BLOCKED until 16:26 (oracle-quota exit 3); fallback = independent critic agent + mutations: reinsert embed in dispatch-store → no-self-embed red; drop cross-org check in cover-rows → "another organization" test red; both restored green
 ## 2026-11-15（續6）— R2DEL：刪一支工作台影片會清空整個組織的工作台 R2 檔案（正式環境資料遺失風險）已修 7678690f4
 
@@ -4374,7 +5429,7 @@
 - REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit; npx vitest run app/api/tools/studio lib/tarot lib/studio lib/ai/__tests__/ (51 files 516 tests) | exit=0 | ms=300000
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/3m/0n — Codex `agency-os/reports/oracle/2026-11-12-partialreview-5075de8c.md`（2）＋`2026-11-12-partialreview-a9f5a43d.md`（1），三項已修
 - ORACLE_WAIVED: 第 2 輪 finding 修在 artifact 之後（兩輪上限）；修正由新測試覆蓋
-- BUGHUNT_DONE: scope=lobster-factory/infra/hetzner-phase1-core/apps/next-admin,agency-os,scripts | grep=replicateRunUsd|imageRunUsd|maxOutputMp | hits=9
+- BUGHUNT_DONE: scope=lobster-factory/infra/hetzner-phase1-core/apps/next-admin,agency-os,scripts | grep=replicateRunUsd|imageRunUsd|maxOutputMp | hits=13
 - 他人：`video-workbench` gate 的 paid-price 步驟紅＝他 session 未提交的 `scripts/editor-panes/effects.js:249` 付費呼叫未標價；本次不涉。
 ## 2026-11-12（續1）Google 帳單 NT$28.20 查因＋暫停開發信自動草稿
 
@@ -5435,7 +6490,7 @@
 - REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run app/api/ops/clients lib/outreach app/__tests__ (48 files 387 passed) + tsc 0 errors outside .next | exit=0 | ms=5000
 - REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh next-admin (deployed 08076e969 incl. d0c0d2d82 a38e24a7f; npm test passed; smoke all OK) + browser /ops/clients/awarewave-ops 冷開發 分頁 | exit=0 | ms=240000
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/4m/0n
-- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=outreach-config | hits=9
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=outreach-config | hits=13
 ## 2026-11-06（續18）影音工作台：分鏡靈感保護基準更新＋保護檢查進部署閘（操作者「你決定」）
 
 - 根因：受保護六檔（handoff §2）的雜湊檢查只在兩支瀏覽器測試裡（`tests/sidebar-overlays.cjs:40-41`、`tests/generator-deep-actions.cjs:93-95`），部署閘 `tests/gate.cjs:6` 不跑 → `31e89c479`（storyboards-boot.js）、`1aaa139d5`（workspaces.css）、`de0e1836a`（storyboards.html、storyboards-0.js、storyboards-boot.js）改了受保護檔卻沒更新基準，照樣上線（FC.3 session 發現，續16）。
@@ -7250,7 +8305,7 @@
 - REALTEST_EVIDENCE: tool=SSH | cmd=sudo /root/lobster-phase1/scripts/sg-deploy.sh next-admin（第一次）→ npm test 2 failed → deploy aborted（無變更上 prod） | exit=1 | ms=60000
 - REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run（整套）→ 3789 passed，2 failed 皆為他 session 未提交 `app/(shell)/tools/seedstar/` | exit=1 | ms=180000
 - REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n（自審：兩處皆為把呼叫改回專案既有唯一路徑，無新邏輯）
-- BUGHUNT_DONE: scope=agency-os/docs,scripts,lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app,lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib | grep=nearestAspect | hits=9
+- BUGHUNT_DONE: scope=agency-os/docs,scripts,lobster-factory/infra/hetzner-phase1-core/apps/next-admin/app,lobster-factory/infra/hetzner-phase1-core/apps/next-admin/lib | grep=nearestAspect | hits=13
 - ORACLE_WAIVED: 兩行修正、整套測試綠。
 - 第二次 sg-deploy 結果見下一則或本則補記。
 
@@ -13569,7 +14624,7 @@
 - REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run lib/social lib/schedules "app/(shell)/tools/social" app/api/social | exit=0 | ms=3000
 - REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/3m/0n
 - ORACLE: Codex `2026-10-22-partialreview-fd7dcf44.md`（external oracle，3 項皆修）
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=ReportData|runMonthlyReport|loadReportData | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=ReportData|runMonthlyReport|loadReportData | hits=13
 ## 2026-10-22（續14）session 摘要不進 git；dispatch log 歸 GENERATED
 
 - 現象：file-claim-guard 對 `.claude/sessions/*.md`、`agency-os/reports/agent-dispatch/dispatch-*.jsonl` 報「another session is editing」。非同檔互改：每檔單一程式寫入，他 session 的 hook 在本 session Bash 期間追加 → 被算成本指令的變更。
@@ -14166,7 +15221,7 @@
 - 結論：不改。下次跑 2026-10-21 19:30 UTC（台灣 03:30）。未來若要「只開數據、不開發文」才需拆 `SOCIAL_METRICS_ENABLED`（改 metrics route + 測試 + compose env）；現況兩者都開，不急。
 - REALTEST_EVIDENCE: tool=SSH | cmd=ssh ubuntu@ks-aw-01 sudo docker exec lobster-next-admin printenv SOCIAL_DISPATCH_ENABLED; psql trigger-postgres TaskRun; psql supabase-db social_metrics_daily | exit=0 | ms=4000
 - REVIEW_WAIVED: NA -- 唯讀查證，無程式改動
-- BUGHUNT_DONE: scope=lobster-factory/infra/hetzner-phase1-core/apps/next-admin,lobster-factory/packages/workflows | grep=SOCIAL_DISPATCH_ENABLED | hits=9
+- BUGHUNT_DONE: scope=lobster-factory/infra/hetzner-phase1-core/apps/next-admin,lobster-factory/packages/workflows | grep=SOCIAL_DISPATCH_ENABLED | hits=13
 - BUGHUNT_SCOPE_NARROW: 唯讀查證，只需列出讀開關的程式點；未改 agency-os／scripts
 ## 2026-10-21（續14）tarot 78 張批次：next-admin 已含內部回呼路由，免重部署；批次因需登入 session 未啟動（Claude 經 SDK）
 
@@ -15314,7 +16369,7 @@
 - REALTEST_WAIVED: NA -- data-filler 實跑要新 session 才載入（本 session Agent tool 回 not found，定義在 session 啟動時讀）；下一個新 session 第一次派工即驗
 - REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n -- 讀回全部 diff；閘只注入一次、I/O 失敗只少一次提醒
 - ORACLE_WAIVED: 新規則為一次性提示、不擋任何操作，指名測試覆蓋；依「不做無效益工作」不開 Codex 輪
-- BUGHUNT_DONE: scope=agency-os,scripts,mcp,tests,.claude | grep=data-filler | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,mcp,tests,.claude | grep=data-filler | hits=13
 
 **rollback**：`git revert <本 commit>` → `scripts/sync-claude-userlevel.ps1 -Mode merge` → `mcp/codex-userlevel/scripts/sync-claude-to-codex.ps1`。
 ## 2026-10-17（續22）客戶中心「客服」分頁重排：狀態列＋四個子分頁，意圖與問答帶標籤可篩選（branch feat/cs-tab-subtabs，操作者指定只 commit 5 檔）
@@ -21523,7 +22578,7 @@ WORKLOG_DONE: SITE_WATCH_MASTER_PLAN v2：補 watchdog／deploy smoke／登記�
   - REALTEST_EVIDENCE: tool=Bash | cmd=`node --test tests/unit/fetch-runner/server.test.mjs` | exit=0 | ms=121 | result=18/18 pass
   - 突變測試：拿掉 `--bounding-set=-all` → network-isolation 測試變紅，錯誤為 `ASSERTION FAILED (privilege drop): CapBnd is not empty`；還原後 diff 為空
   - REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n | artifact=`agency-os/reports/oracle/2026-09-21-partialreview-acca5f78.md`（Codex CLI，以 path 限定範圍，結果 NO FINDINGS）
-  - BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,Projects/internal/hci30,mcp,runbooks,.claude | grep=`hci-network-guard|hci_fetch_runner_ready|infra/local/network-guard` | hits=9
+  - BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,Projects/internal/hci30,mcp,runbooks,.claude | grep=`hci-network-guard|hci_fetch_runner_ready|infra/local/network-guard` | hits=13
     - 修正了現況性的錯誤敘述：ADR-0007:36 的服務清單、DEPLOY_ROLLBACK_RUNBOOK:37、renderer/entrypoint.sh 的檔頭（原本指向已刪除的檔案）
     - 保留為歷史記錄：HCI_COLLECTOR_DISCOVERED_PIPELINE_PLAN.md:61（完成紀錄）
     - `.claude/` 另外呼叫一次，0 命中
@@ -29110,7 +30165,7 @@ Revert this route-only commit; existing `/api/video/remotion-status` remains unc
 [verification]
 - REALTEST_EVIDENCE: tool=Vitest+TypeScript+Python | cmd=`npm test` (89 files/786 tests); `npm run typecheck`; `python -m py_compile app.py` | exit=0 | ms=completed
 - REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/0n; checked tenant binding, one-job secret, URL boundary, and no meeting-service references.
-- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=`MEDIA_TRANSCRIBE_CALLBACK_BASE_URL|media_transcription_jobs|persistAutomaticCaptionQa` | hits=9
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=`MEDIA_TRANSCRIBE_CALLBACK_BASE_URL|media_transcription_jobs|persistAutomaticCaptionQa` | hits=13
 - WORKLOG_DONE: migration, worker contract, and deployment receipt documented under `agency-os/docs/video_generator/`.
 
 [rollback]

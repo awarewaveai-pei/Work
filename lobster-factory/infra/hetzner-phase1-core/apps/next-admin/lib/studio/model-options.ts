@@ -25,7 +25,10 @@ export type StudioModel =
   | "nano-banana-2"
   | "nano-banana-pro"
   | "flux-2-max"
-  | "codex-image";
+  | "codex-image"
+  | "laptop-zimage"
+  | "laptop-klein"
+  | "laptop-qwen-edit";
 
 /** Mask / canvas tools of the genfill and inpaint routes (image-models.js EDIT_TOOLS). */
 export type EditTool = "flux-fill-pro" | "ideogram-4-5-edit" | "ideogram-4-5-edit-low" | "bria-eraser" | "bria-expand";
@@ -75,6 +78,12 @@ export interface ImageModelRow<V extends string = StudioModel | EditTool> {
 export interface StudioModelOption extends ImageModelRow<StudioModel> {
   group: string;
   maxRefs: number;
+  /** References the model needs at least (image-models.js `minRefs`; absent = 0). */
+  minRefs?: number;
+  /** Owner only, drawn through lib/tarot/codex-bridge.ts (image-models.js `operatorOnly`). */
+  operatorOnly?: boolean;
+  /** How a product picture takes the banner's layout guide (image-models.js `layoutGuide`); absent = not sent one. */
+  layoutGuide?: "reference" | "base";
   /** NT$ per image, shown on every model button (nt(usd)). */
   costNt: number;
 }

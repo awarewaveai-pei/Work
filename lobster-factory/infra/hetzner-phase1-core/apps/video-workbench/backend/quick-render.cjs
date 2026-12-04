@@ -3,9 +3,11 @@
 // a vendor like remotion.cjs. Vendor = next-admin /api/internal/video/workbench/quick-render: submit, poll, then the
 // finished mp4 is downloaded into the media store. The main system registered that video itself, so the local file is
 // mapped to its row (main.adopt) and settle() finds it registered: one video, one main-system row.
-// What the engine does with a shot (video-service pipeline.py): its length = the narration's voice (a shot needs words;
-// the shot's seconds are not used); the picture is scaled and cropped to fill the ratio (no letterbox); a video clip is
-// looped silent under the voice. At most 30 shots (RENDER_MAX_SCENES).
+// What the engine does with a shot (video-service pipeline.py): its length = the longer of its narration's voice and its
+// video clip (shotLength "longer", operator 2026-12-03: a 6 s clip under 3 s of voice was cut to 3 s; a still = the voice;
+// the shot's seconds field is not used); the picture is scaled and cropped to fill the ratio (no letterbox); a video clip plays
+// under the voice, its own sound kept ~18 dB under it when settings.nativeSound = "keep" (card W19; missing = off = the
+// voice only). settings.music = a built-in library track laid under the shots. At most 30 shots (RENDER_MAX_SCENES).
 const crypto = require("node:crypto");
 const { fail, refusal, tryCall, poll, download } = require("./main-route-vendor.cjs");
 
@@ -23,6 +25,9 @@ const VOICE = /^[A-Za-z0-9:._-]{0,64}$/, REF = /^[A-Za-z0-9._:-]{1,200}$/, UUID 
 // full_auto (outward publishing) is the topic queue's alone, so no setting here can reach it (§13 C3).
 const AUTONOMY = Object.freeze({ video: "guided", drafts: "auto_after_render" });
 const { bookendTransition } = require("./transitions.cjs");
+// Card W19: the music bed is a track of the built-in library only (free, CC0; never an arbitrary url).
+const LIBRARY = require("../assets/audio-library.json");
+const NATIVE_SOUND = ["keep", "off"];
 
 // What keeps an episode's shots from rendering, one line each ([] = it can be sent): the dialog lists them before
 // sending (quote) and request() refuses the job on the first. scenes = [{ narration, url }]; sizeOf(url) = bytes | null.
@@ -36,14 +41,15 @@ function problems(scenes, main, sizeOf, toBeMade = false) {
     if (!url) { if (!toBeMade) out.push(n + "沒有畫面"); }
     else if (!main.assetOf(url)) out.push(n + "的畫面還沒登記到主系統，請稍後再試");
     else if (sizeOf(url) > MAX_ASSET_BYTES) out.push(n + "的素材超過 200 MB");
-    if (!narration) out.push(n + "沒有旁白（快速輸出的鏡頭長度跟著旁白配音）");
+    if (!narration) out.push(n + "沒有旁白（快速輸出的鏡頭至少要跟旁白一樣長）");
     else if (narration.length > 2000) out.push(n + "的旁白超過 2000 字");
   });
   return out;
 }
 
 // settings { ratio, title, scenes: [{ narration, url }], tts?: { provider, voice }, bookends?: { intro?, outro?,
-// transition, transitionSeconds }, until?: "video" | "drafts", embedSiteId? } (EpisodeSpine.quickRenderJobs) + input.link
+// transition, transitionSeconds }, until?: "video" | "drafts", embedSiteId?, music?: null | { libraryId },
+// nativeSound?: "keep" | "off" } (EpisodeSpine.quickRenderJobs) + input.link
 // (the episode it belongs to) -> the route's body. A shot's url and a template bookend's url must be files this workbench
 // registered (main.assetOf): the route takes asset ids only. Checked before the job is accepted; main = null refuses.
 function bookendPart(v, main, name) {
@@ -56,6 +62,27 @@ function bookendPart(v, main, name) {
   const title = String(v.title ?? "").trim(), seconds = Number(v.seconds);
   if (v.kind !== "title" || !title || title.length > 80 || !(seconds > 0 && seconds <= 15)) throw fail(name + "標題卡要有 1 到 80 字、0 到 15 秒", 400);
   return { kind: "title", title, seconds };
+}
+// Card W19: { libraryId } -> { libraryUrl: "/library/<file>" } of a music track of assets/audio-library.json whose file
+// is on this host (sizeOf); run() swaps it for the main-system asset id the route takes (musicAsset).
+function musicPart(v, sizeOf) {
+  if (v == null) return undefined;
+  const item = LIBRARY.items.find((x) => x.id === String(v?.libraryId ?? "") && x.usage === "music");
+  if (!item) throw fail("配樂只能選內建音樂庫的曲目", 400);
+  const libraryUrl = "/library/" + item.file;
+  if (sizeOf(libraryUrl) == null) throw fail("這首配樂還沒放進伺服器的音樂庫", 400);
+  return { libraryUrl };
+}
+// The library file registered for this org once (url -> asset id in main's index, like a shot), then reused. Rights:
+// the library is CC0 (audio-library.json license), recorded as a confirmed upload.
+async function musicAsset(libraryUrl, main, fileOf) {
+  const known = main.assetOf(libraryUrl);
+  if (known) return known;
+  const file = fileOf(libraryUrl);
+  if (!file) throw fail("這首配樂還沒放進伺服器的音樂庫", 400);
+  const r = await main.ingest({ url: libraryUrl, file, origin: { kind: "upload", rightsConfirmed: true } });
+  if (!r?.assetId) throw fail("配樂登記到主系統失敗", 502);
+  return r.assetId;
 }
 function request(input, main, sizeOf) {
   if (!main) throw fail("快速輸出需要連上主系統", 503);
@@ -79,12 +106,16 @@ function request(input, main, sizeOf) {
     const b = s.bookends, transition = bookendTransition(b.transition), transitionSeconds = b.transitionSeconds === undefined ? 0.5 : Number(b.transitionSeconds);
     if (transition !== "none" && !(transitionSeconds >= 0.2 && transitionSeconds <= 2)) throw fail("轉場設定無效", 400);
     const intro = bookendPart(b.intro, main, "片頭"), outro = bookendPart(b.outro, main, "片尾");
-    if (intro || outro) ends = { ...(intro ? { intro } : {}), ...(outro ? { outro } : {}), transition, transitionSeconds };
+    // The transition joins the shots too, so it is sent with or without 片頭／片尾 (operator 2026-11-30).
+    if (intro || outro || transition !== "none") ends = { ...(intro ? { intro } : {}), ...(outro ? { outro } : {}), transition, transitionSeconds };
   }
   if (s.embedSiteId != null && (until !== "drafts" || !UUID.test(String(s.embedSiteId)))) throw fail("網站草稿文章只在「做到草稿」時能選", 400);
+  const music = musicPart(s.music, sizeOf), nativeSound = s.nativeSound ?? "off";
+  if (!NATIVE_SOUND.includes(nativeSound)) throw fail("鏡頭原生音只能保留或關閉", 400);
   const autoBudget = s.autoBudget;
   if (until === "drafts" && (!autoBudget || typeof autoBudget.runId !== "string" || !Number.isFinite(autoBudget.budgetTwd) || !Number.isFinite(autoBudget.spentTwd))) throw fail("一鍵到草稿缺少執行預算", 400);
-  return { sourceRef, title, ratio, scenes, tts, ...ends, autonomy: AUTONOMY[until], ...(autoBudget ? { autoBudget } : {}), ...(s.embedSiteId != null ? { embedSiteId: String(s.embedSiteId) } : {}) };
+  return { sourceRef, title, ratio, scenes, tts, ...ends, autonomy: AUTONOMY[until], ...(autoBudget ? { autoBudget } : {}), ...(s.embedSiteId != null ? { embedSiteId: String(s.embedSiteId) } : {}),
+    ...(music ? { music } : {}), ...(s.nativeSound !== undefined ? { nativeSound } : {}), shotLength: "longer" };
 }
 
 // The dialog's numbers: { problems, voices, lines, perRatioUsd, perRatioTwd, fill, totalUsd, totalTwd, sites }, priced by
@@ -109,18 +140,20 @@ async function quote(settings, main, sizeOf, imageModel) {
     },
   });
   if (!r.ok || r.value.ok !== true) throw refusal("主系統無法估價", r);
-  const { voices, lines, perRatioUsd, perRatioTwd, fill, draftsUsd, scriptUpperTwd, typicalTwd, maxTwd, runQuote, totalUsd, totalTwd, sites } = r.value;
-  // 一鍵到草稿 (scriptPlan): typicalTwd / maxTwd are the only numbers shown; runQuote = the main system's signed maxTwd,
-  // which its script route checks the cap against before the run starts (passed through untouched).
-  return { problems: problems(scenes, main, sizeOf, !!s.fill), voices, lines, perRatioUsd, perRatioTwd, fill, draftsUsd, ...(scriptUpperTwd !== undefined ? { scriptUpperTwd, typicalTwd, maxTwd, runQuote } : {}), totalUsd, totalTwd, sites: sites || [] };
+  const { voices, lines, perRatioUsd, perRatioTwd, fill, draftsUsd, scriptUpperTwd, typicalTwd, maxTwd, typicalCredits, maxCredits, runQuote, totalUsd, totalTwd, sites } = r.value;
+  // 一鍵到草稿 (scriptPlan): typicalTwd / maxTwd are the only numbers shown (a customer reads typicalCredits / maxCredits,
+  // each charge rounded up on its own); runQuote = the main system's signed maxTwd, which its script route checks the cap
+  // against before the run starts (passed through untouched).
+  return { problems: problems(scenes, main, sizeOf, !!s.fill), voices, lines, perRatioUsd, perRatioTwd, fill, draftsUsd, ...(scriptUpperTwd !== undefined ? { scriptUpperTwd, typicalTwd, maxTwd, typicalCredits, maxCredits, runQuote } : {}), totalUsd, totalTwd, sites: sites || [] };
 }
 
 // Submits, polls until the main system recorded the video, downloads it into the media store. Answers the job result.
-async function run(job, { main, fetchImpl, mediaStore, signal, sizeOf, onRemoteJob = () => {}, onRemoteReady = () => {} }) {
+async function run(job, { main, fetchImpl, mediaStore, signal, sizeOf, fileOf, onRemoteJob = () => {}, onRemoteReady = () => {} }) {
   const organizationId = main.organizationId();
   const body = { organizationId, ...request(job.input, main, sizeOf), ...(job.createdBy ? { userId: job.createdBy } : {}) };
   let done = job.quickRenderDone, remoteJobId = done?.jobId;
   if (!done) {
+  if (body.music) body.music = { assetId: await musicAsset(body.music.libraryUrl, main, fileOf) };
   const submitted = await main.call(ROUTE, { method: "POST", body, signal, timeoutMs: 60000 });
   if (!submitted.ok || submitted.value.ok !== true || typeof submitted.value.jobId !== "string") throw refusal("主系統拒絕快速輸出", submitted);
   remoteJobId = submitted.value.jobId;

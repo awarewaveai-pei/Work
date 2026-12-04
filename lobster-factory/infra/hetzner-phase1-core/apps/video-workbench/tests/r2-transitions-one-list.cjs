@@ -67,6 +67,11 @@ const body = (transition) => quick.request({ link: { projectId: "p1" }, settings
 assert.equal(body("crossfade").transition, "fade", "an old saved name still renders");
 assert.equal(body("黑場").transition, "fadeblack");
 assert.equal(body("圓形展開").transition, "circleopen");
+// operator 2026-11-30 (轉場就是片子之間): with no 片頭／片尾 the transition is still sent (it joins the shots); 無 sends none
+const bare = (transition) => quick.request({ link: { projectId: "p1" }, settings: { ratio: "16:9", title: "t", scenes: [{ narration: "a", url: "/generated/a.png" }],
+  bookends: { intro: null, outro: null, transition, transitionSeconds: 0.5 } } }, main, () => 1);
+assert.deepEqual([bare("溶解").transition, bare("溶解").transitionSeconds, bare("溶解").intro, bare("溶解").outro], ["fade", 0.5, undefined, undefined]);
+assert.equal(bare("無").transition, undefined, "no transition and no 片頭／片尾: nothing sent");
 // (5) an outro with 無 does not need the main track to end flush (critic M1: "無" was compared to "none")
 global.EditorModel = require("../shared/editor-model.js");
 global.Timebase = require("../shared/timebase.js");

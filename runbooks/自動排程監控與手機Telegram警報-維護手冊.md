@@ -39,6 +39,8 @@
 | **② 收工健檢 §11** | AO-CLOSE health gate | 本機 | `scripts/system-health-check.ps1` §11 |
 | **③ Telegram／Slack（always-on）** | 每天 07:17 UTC，狀態變化時推播 | **ks-aw-01（永遠在線）** | `scripts/routine-output-watchdog.sh` + 主機 cron |
 
+三層量的是同一件事：報告在 `origin/main` 的最後提交時間（①② 共用 `scripts/lib/routine-output-age.ps1`）。不看本機檔案時間：本機 main 拉不下來時舊檔會讓正常排程看似停擺。
+
 ### Layer ③ 細節（ks-aw-01 always-on）
 - **Host**: `ks-aw-01`（SSH `ubuntu@145.239.195.47 -p 58122`）；透過 `/root/lobster-phase1/scripts/notify.sh` 讀主機設定並通知 Telegram／Slack。
 - **腳本**: `/root/Work/scripts/routine-output-watchdog.sh`（在 repo，git pull 自動部署）。

@@ -683,21 +683,34 @@ def main(argv=None):
         if not quiet:
             print("[systems-import] SYSTEMS_IMPORT_ENABLED is not true -- nothing done")
         return 0
-    if not a.dry_run and os.name == "posix":  # the host; tests also run on the Windows laptop, which has none of these
-        lock = take_lock(a.lock, 0 if a.if_requested else wait_lock)
-        if lock is None:
-            if wait_lock > 0 and not a.if_requested:
-                files.error(f"[systems-import] ERROR: lock still held after {wait_lock} s -- nothing done")
-                return 1
-            if not quiet:
-                print("[systems-import] another run holds the lock -- skipped")
-            return 0
+    if a.dry_run or os.name != "posix":  # the host; tests also run on the Windows laptop, which has none of these
+        return guarded(a, files, quiet)
+    lock = take_lock(a.lock, 0 if a.if_requested else wait_lock)
+    if lock is None:
+        if wait_lock > 0 and not a.if_requested:
+            files.error(f"[systems-import] ERROR: lock still held after {wait_lock} s -- nothing done")
+            return 1
+        if not quiet:
+            print("[systems-import] another run holds the lock -- skipped")
+        return 0
 
-        def on_alarm(signum, frame):
-            raise Timeout(f"time limit {a.max_seconds} s reached")
-        signal.signal(signal.SIGALRM, on_alarm)  # raised into the run; state is only written at the very end
-        signal.alarm(a.max_seconds)
-        os.nice(19)
+    def on_alarm(signum, frame):
+        raise Timeout(f"time limit {a.max_seconds} s reached")
+    old_handler = signal.signal(signal.SIGALRM, on_alarm)  # raised into the run; state is only written at the very end
+    signal.alarm(a.max_seconds)
+    os.nice(19)
+    # Whatever main() takes it gives back: an in-process caller (the tests) must not inherit a held lock or an armed
+    # alarm. CI failed on exactly this: the unclosed lock file's ResourceWarning landed in the captured output.
+    try:
+        return guarded(a, files, quiet)
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old_handler)
+        lock.close()
+
+
+def guarded(a, files, quiet):
+    """main() once the lock and the time limit are held."""
     token = setting("SYSTEMS_INGEST_TOKEN")
     url = setting("SYSTEMS_INGEST_URL", "http://127.0.0.1:3002/api/internal/systems/ingest")
     requested_at = None

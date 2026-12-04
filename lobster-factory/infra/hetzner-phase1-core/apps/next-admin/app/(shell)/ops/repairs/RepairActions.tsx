@@ -193,7 +193,7 @@ export function RepairActions({ canAct, mode, incidentId, runId, runState, canEs
   // Errors from escalateAnalysisOnlyRun the operator can act on; others show the raw code.
   const ESCALATE_ERROR_TEXT: Record<string, string> = {
     escalation_comment_failed: "GitHub 留言沒送出，已退回「僅分析」。可再按一次升級。",
-    escalation_comment_failed_revert_failed: "GitHub 留言沒送出，且退回「僅分析」失敗；此筆不會自動修復，請到該 Issue 留言「@claude」手動觸發。",
+    escalation_comment_failed_revert_failed: "GitHub 留言沒送出，且退回「僅分析」失敗；此筆不會自動修復，請到該 Issue 留言「@claude /auto-repair-escalate」手動觸發。",
     no_github_issue: "這筆還沒有 GitHub Issue，請先重新核准修復建立 Issue 再升級。",
   };
 

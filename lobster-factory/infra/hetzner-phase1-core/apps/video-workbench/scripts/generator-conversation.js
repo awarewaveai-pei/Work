@@ -68,7 +68,7 @@ document.addEventListener("click", async (event) => {
     if (action === "send") await directorSendMessage(state.directorChatInput);
     if (action === "script") await directorSendMessage("請依照已確認的內容產生完整分鏡腳本。", "script");
     if (action === "edit") { state.directorChatInput = "我想修改腳本："; render(); $("directorChatInput")?.focus(); }
-    if (button.dataset.directorCopy !== undefined) { await navigator.clipboard.writeText(state.directorMessages[Number(button.dataset.directorCopy)].text); VideoWorkbench.notify("已複製回覆"); }
+    if (button.dataset.directorCopy !== undefined) await VideoWorkbench.copyText(state.directorMessages[Number(button.dataset.directorCopy)].text, "已複製回覆");
     if (button.dataset.directorReference !== undefined) {
       const message = state.directorMessages[Number(button.dataset.directorReference)].text;
       const images = structuredClone(state.refs.director.images);

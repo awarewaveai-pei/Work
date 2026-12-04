@@ -6,18 +6,22 @@ on:
   issue_comment:
     types: [created]
 
-permissions:
-  actions: read
-  contents: write
-  issues: write
-  pull-requests: write
+# Two modes; `route` decides once, and each mode's job token is the gate:
+#   analyze -> contents: read  -> Claude cannot push a branch, so no PR can exist
+#   repair  -> contents: write -> branch + PR
+# repair = the issue is being opened with the 'auto_repair' policy label, OR this comment is next-admin's escalation
+# (one comment carries both the trigger and the marker, so an escalation cannot be half-applied).
+# A label added later grants nothing: every later comment needs the marker from a repo writer.
+# claude_args --allowedTools is NOT a gate: claude-code-action's tag mode allows edits through its permission mode.
+# Pinned by next-admin lib/repair-center/__tests__/workflow-trigger-contract.test.ts.
+permissions: {}
 
 concurrency:
   group: auto-repair-${{ github.event.issue.number || github.run_id }}
   cancel-in-progress: false
 
 jobs:
-  claude-repair:
+  route:
     if: >
       github.event.issue.pull_request == null &&
       contains(github.event.issue.labels.*.name, 'auto-repair') &&
@@ -26,6 +30,72 @@ jobs:
         contains(github.event.comment.body, '@claude')
       )
     runs-on: ubuntu-latest
+    outputs:
+      mode: >-
+        ${{
+          (
+            (
+              github.event_name == 'issues' &&
+              contains(github.event.issue.labels.*.name, 'auto_repair')
+            ) ||
+            (
+              github.event_name == 'issue_comment' &&
+              contains(github.event.comment.body, '/auto-repair-escalate') &&
+              contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+            )
+          ) && 'repair' || 'analyze'
+        }}
+    steps:
+      - run: echo "routed"
+
+  claude-analyze:
+    needs: route
+    if: needs.route.outputs.mode == 'analyze'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Claude analysis
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          github_token: ${{ github.token }}
+          claude_args: "--model claude-haiku-5-5 --max-turns 10"
+
+      - name: Notify Slack
+        if: always()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          if [ -z "$SLACK_WEBHOOK_URL" ]; then
+            echo "SLACK_WEBHOOK_URL not configured; skipping Slack notification"
+            exit 0
+          fi
+          if [ "$JOB_STATUS" = "success" ]; then
+            MSG="Claude auto-repair: analysis only (no code changes produced)"
+          else
+            MSG="Claude auto-repair analysis failed; manual review required"
+          fi
+          curl -fsS -X POST "$SLACK_WEBHOOK_URL" \
+            -H 'Content-Type: application/json' \
+            -d "{\"text\":\"${MSG}: ${ISSUE_TITLE} ${ISSUE_URL}\"}"
+
+  claude-repair:
+    needs: route
+    if: needs.route.outputs.mode == 'repair'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v5
 

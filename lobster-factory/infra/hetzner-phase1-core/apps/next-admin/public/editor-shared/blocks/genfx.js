@@ -5,8 +5,8 @@
 // 擴圖 result is larger than the source by design, so it goes in with placeImage (a new layer at its own pixel size, the source stays
 // under it): ctx.replaceImage keeps the old size (ctx-contract.md) and would squash the new area back into the old box.
 import { OUTPAINT_PRESETS, OUTPAINT_LABELS, outpaintFrame } from "/editor-shared/outpaint-presets.js";
-import { modelsFor, nt } from "/editor-shared/image-models.js";
-import { modelButton } from "/editor-shared/block-ui.js";
+import { modelsFor } from "/editor-shared/image-models.js";
+import { modelButton, priceText } from "/editor-shared/block-ui.js";
 import { posterizeDataUrl } from "/editor-shared/posterize.js";
 import { choiceGroup } from "/editor-shared/block-ui.js";
 import { GENFILL_URL, blobToDataUrl, dataUrlToBlob, postStudio, uploadableImage } from "./ai-fill.js";
@@ -57,7 +57,7 @@ export async function alignOutpaint(srcBlob, resultUrl, preset) {
   return { blob: dataUrlToBlob(c.toDataURL("image/png")), x, y, width: W, height: H };
 }
 
-const price = (m) => "NT$" + nt(m.usd);
+const price = (m) => priceText(m.usd);
 
 export default {
   id: "genfx",
@@ -83,7 +83,7 @@ export default {
     const say = (msg, b) => { const el = $("gfMsg"); el.textContent = msg; el.classList.toggle("busy", !!b); };
     const setBusy = (v) => { busy = v; $("gfFields").disabled = v; if (typeof ctx.busy === "function") ctx.busy(v); };
     for (const m of OUTPAINT_MODELS) {
-      const b = modelButton(m, nt, () => outpaint(m));
+      const b = modelButton(m, () => outpaint(m));
       b.dataset.gfModel = m.value;
       $("gfModels").appendChild(b);
     }

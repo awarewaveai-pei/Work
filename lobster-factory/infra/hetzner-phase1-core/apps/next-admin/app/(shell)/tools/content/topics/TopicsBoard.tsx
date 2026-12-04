@@ -19,7 +19,9 @@ import type { OverviewData } from "@/lib/content/topics/overview-load";
 import { LANE_LABEL, LANE_ORDER, approvedStartText, draftUrl, inLane, laneCounts, nextStep, pendingYoutubePostId, publishConfirm, publishNote, publishTargets,
   socialDraftsUrl, topicLane, youtubePrivacyMismatch, type DraftPrivacy, type LaneFilter, type PublishConfirm } from "@/lib/content/topics/lanes";
 import { FlowCells } from "./AutoContentOverview";
+import { ExternalSubmitForm } from "./ExternalSubmitForm";
 import { useClientContext } from "@/lib/client-context/use-client-context";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 const T = {
   noSites: "還沒有可用的客戶網站，先到「客戶網站」加一個。",
@@ -40,7 +42,7 @@ const T = {
   fromDay: "從幾號開始",
   tooMany: `一次最多 ${MAX_BULK_TOPICS} 題，請刪掉幾行。`,
   addMany: (n: number) => `加 ${n} 題`,
-  manyCost: (twd: number, basis: string) => `加題目免費；排程做的時候每題約 NT$${twd}（${basis}）`,
+  manyCost: (cost: string, basis: string) => `加題目免費；排程做的時候每題約 ${cost}（${basis}）`,
   manyDone: (n: number, skipped: string[]) => `加了 ${n} 題${skipped.length ? `；已排過略過：${skipped.join("、")}` : ""}。`,
   addBtn: "加入",
   title: "標題",
@@ -153,6 +155,7 @@ export const PICK_SITE_FIRST = "在客戶欄選客戶和網站，這裡就會顯
 export function TopicsBoard({ overview, scheduleFor, view = "topics" }: {
   overview: OverviewData; scheduleFor?: (orgSlug: string) => ReactNode; view?: TopicsView;
 }) {
+  const money = useViewerMoney();
   const ctx = useClientContext("site");
   const siteId = ctx.status === "ok" ? ctx.site ?? "" : "";
   /** A site saved in step ③/⑤ replaces the rail's copy of it until the page reloads. */
@@ -402,10 +405,10 @@ export function TopicsBoard({ overview, scheduleFor, view = "topics" }: {
   // N3: the median of this brand's recent finished topics once there are enough, else the price list; the page names which
   const priceOf = (f?: readonly string[]) => topicShownTwd(f, siteRow ? overview.actual?.[siteRow.organizationId] : null, site?.contentDefaults);
   // K7: a site whose article starts on a subscription says what that costs and what the API fallback can cost
-  const subNote = (f: readonly string[]) => (f.includes("article") ? subRoadNote(site?.contentDefaults) : null);
+  const subNote = (f: readonly string[]) => (f.includes("article") ? money.text(subRoadNote(site?.contentDefaults) ?? "") || null : null);
   const planButton = (
     <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void plan()} style={{ whiteSpace: "normal" }}>
-      {busy ? T.planning : `${T.plan}（約 NT$${planCostTwd()}）`}
+      {busy ? T.planning : `${T.plan}（約 ${money.twd(planCostTwd())}）`}
     </button>
   );
 
@@ -494,7 +497,7 @@ export function TopicsBoard({ overview, scheduleFor, view = "topics" }: {
                   <button type="button" className="btn btn-secondary" disabled={busy || !keywords.length || keywords.length > MAX_BULK_TOPICS} onClick={() => void addMany()}>{T.addMany(keywords.length)}</button>
                 </div>
                 {keywords.length > MAX_BULK_TOPICS && <p style={{ margin: 0, color: "var(--yellow)", fontSize: "var(--font-size-sm)" }}>{T.tooMany}</p>}
-                <p style={{ margin: 0, fontSize: "var(--font-size-xs)", color: "var(--text-muted)" }}>{T.manyCost(priceOf(add.formats).usual, costBasisNote(priceOf(add.formats).basis, priceOf(add.formats).n))}{subNote(add.formats) && `。${subNote(add.formats)}`}</p>
+                <p style={{ margin: 0, fontSize: "var(--font-size-xs)", color: "var(--text-muted)" }}>{T.manyCost(money.twd(priceOf(add.formats).usual, priceOf(add.formats).usualCredits), costBasisNote(priceOf(add.formats).basis, priceOf(add.formats).n))}{subNote(add.formats) && `。${subNote(add.formats)}`}</p>
               </>
             )}
             {!many && <>
@@ -521,6 +524,13 @@ export function TopicsBoard({ overview, scheduleFor, view = "topics" }: {
             )}
             </>}
           </div>
+
+          <ExternalSubmitForm siteId={siteId} month={month} statusText={(s) => STATUS[s][0]} onDone={(id) => {
+            // the topic is made in this (Taipei) month: open it there
+            wantTopic.current = id;
+            const current = taipeiParts(new Date().toISOString()).month;
+            if (current !== month) setMonth(current); else void load();
+          }} />
         </div>
 
         <aside style={{ ...card, flex: "1 1 320px", minWidth: 0, display: "grid", gap: 10 }}>
@@ -557,7 +567,7 @@ export function TopicsBoard({ overview, scheduleFor, view = "topics" }: {
                   <FormatButtons value={formats} disabled={!editable || busy} onToggle={(f) => void saveFormat(f)} />
                 </div>
               </div>
-              {sel.last_error && <p style={{ margin: 0, fontSize: "var(--font-size-sm)", color: "var(--red)" }}>{T.error}：{sel.last_error}</p>}
+              {sel.last_error && <p style={{ margin: 0, fontSize: "var(--font-size-sm)", color: "var(--red)" }}>{T.error}：{money.text(sel.last_error)}</p>}
               <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: "var(--font-size-sm)" }}>
                 {draftUrl(sel) && <a href={draftUrl(sel)!} target="_blank" rel="noreferrer">{T.wpDraft}</a>}
                 {((sel.artifacts as TopicArtifacts).social?.post_id || (sel.artifacts as TopicArtifacts).social?.youtube_post_id || (sel.artifacts as TopicArtifacts).social?.link_in_comment?.length) &&
@@ -603,7 +613,7 @@ export function TopicsBoard({ overview, scheduleFor, view = "topics" }: {
               {["proposed", "approved"].includes(sel.status) && makesNow(sel) && (
                 <div style={{ display: "grid", gap: 4 }}>
                   <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void start()} style={{ whiteSpace: "normal" }}>
-                    {T.start}（約 NT${priceOf(sel.formats).usual}{priceOf(sel.formats).max > priceOf(sel.formats).usual ? `，最多 NT$${priceOf(sel.formats).max}` : ""}）
+                    {T.start}（約 {money.twd(priceOf(sel.formats).usual, priceOf(sel.formats).usualCredits)}{(money.viewer === "staff" ? priceOf(sel.formats).max > priceOf(sel.formats).usual : priceOf(sel.formats).maxCredits > priceOf(sel.formats).usualCredits) ? `，最多 ${money.twd(priceOf(sel.formats).max, priceOf(sel.formats).maxCredits)}` : ""}）
                   </button>
                   <span style={{ fontSize: "var(--font-size-xs)", color: "var(--text-muted)" }}>價格：{costBasisNote(priceOf(sel.formats).basis, priceOf(sel.formats).n)}。{subNote(sel.formats) && `${subNote(sel.formats)}。`}{T.startHint(sel.formats, autoPublishes(site?.contentDefaults), dailyCap)}</span>
                 </div>

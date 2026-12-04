@@ -20,7 +20,6 @@
     ],
     "B-002": [
       "app-platform",
-      "commerce",
       "content",
       "ops-console",
       "outbound-os",
@@ -317,7 +316,9 @@
       "ai-subscription-channel",
       "app-platform",
       "content",
+      "design",
       "ops-console",
+      "schedules",
       "studio",
       "tarot",
       "video"
@@ -490,6 +491,46 @@
     }
   ],
   "pending": [
+    {
+      "kind": "shared",
+      "path": "lib/ai/codex-usage.ts",
+      "systems": [
+        "content",
+        "ops-console"
+      ]
+    },
+    {
+      "kind": "shared",
+      "path": "lib/org-list.ts",
+      "systems": [
+        "collect",
+        "ops-console",
+        "outbound-os",
+        "provisioning",
+        "video"
+      ]
+    },
+    {
+      "kind": "shared",
+      "path": "lib/pricing/use-viewer-money.ts",
+      "systems": [
+        "content",
+        "design",
+        "outbound-os",
+        "social",
+        "studio",
+        "tarot",
+        "video"
+      ]
+    },
+    {
+      "kind": "shared",
+      "path": "lib/pricing/viewer-money.ts",
+      "systems": [
+        "outbound-os",
+        "video"
+      ]
+    },
     {
       "kind": "shared",
       "path": "lib/script-forge/modules.ts",

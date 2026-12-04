@@ -71,6 +71,16 @@ function limitPhrase(p: WriterPlatform): string {
   return (p.perLine ? ` Hard limit: ${n} characters per post.` : ` Hard limit: ${n} characters including hashtags and links.`) + tags;
 }
 
+/** A writer key's hard limit as data, the same numbers limitPhrase states (S2: the brief to an outside writer); null = none.
+ *  unit utf8_bytes = Threads and YouTube count UTF-8 bytes (about a third as many Chinese characters). */
+export function writerLimit(key: WriterKey): { max: number; unit: "characters" | "utf8_bytes"; per_line?: true; title_max?: number; max_hashtags?: number } | null {
+  const p: WriterPlatform = PLATFORMS[key];
+  if (!p.limit) return null;
+  const tags = HASHTAG_LIMITS[p.limit];
+  return { max: BODY_LIMITS[p.limit], unit: p.limit === "threads" || p.titleLine ? "utf8_bytes" : "characters",
+    ...(p.perLine ? { per_line: true as const } : {}), ...(p.titleLine ? { title_max: p.titleLine } : {}), ...(tags ? { max_hashtags: tags } : {}) };
+}
+
 /** Measured length of a post against its platform's hard limit (per line for a thread); null = within limit or no limit. */
 export function overLength(key: WriterKey, text: string): { length: number; limit: number } | null {
   const p: WriterPlatform = PLATFORMS[key];

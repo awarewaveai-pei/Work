@@ -23,7 +23,7 @@
 // tell those apart is exactly the failure the provenance vocabulary exists to prevent.
 
 import { generateCheapJsonText } from "@/lib/ai/cheap-json";
-import { DEFAULT_AI_TEXT_MODEL, type AiTextModel } from "@/lib/ai/text-model-options";
+import { DEFAULT_AI_TEXT_MODEL, OPENAI_STANDARD_MODEL, type AiTextModel } from "@/lib/ai/text-model-options";
 
 /** One collected document, as the report generator needs it. */
 export interface DossierSource {
@@ -162,7 +162,7 @@ export function extractJsonObject(raw: string): string | null {
  */
 export function defaultDossierModel(env: Record<string, string | undefined> = process.env): AiTextModel {
   if (env.ANTHROPIC_API_KEY) return DEFAULT_AI_TEXT_MODEL;
-  if (env.OPENAI_API_KEY) return "gpt-5.4";
+  if (env.OPENAI_API_KEY) return OPENAI_STANDARD_MODEL;
   return DEFAULT_AI_TEXT_MODEL;
 }
 

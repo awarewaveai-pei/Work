@@ -18,6 +18,8 @@
 //     one broken rule cannot take down the others.
 //   - ONE SID, ONE FLAG SCHEME, ONE LOG: rules consume ctx.sid / ctx.flags /
 //     ctx.shared; they never derive their own.
+//   - RULE LOG: ~/.claude/rule-log/<UTC date>.tsv, one `time rule host block|warn|allow` line per rule run;
+//     never command or file content (secrets). A write failure never changes a verdict.
 //   - BLOCK AGGREGATION: every matching rule runs; all block messages are
 //     printed together, then exit 2 (Claude Code treats exit 2 as BLOCK and
 //     forwards stderr; any other exit is non-blocking).
@@ -37,6 +39,7 @@
 // directory containing rules.manifest.json + rules/ (used by tests/hooks/).
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const HOME_DIR = process.env.CLAUDE_HOOKS_RUNNER_HOME || __dirname;
@@ -57,6 +60,19 @@ function failOpenLog(name, err) {
   } catch (_) { /* fall through */ }
   // Degraded mode: shared lib itself unavailable — stderr is all we have.
   process.stderr.write(`[Hook][fail-open] ${name}: ${(err && err.message) || err}\n`);
+}
+
+function writeRuleLog(host, verdicts) {
+  if (!verdicts.length) return;
+  try {
+    const now = new Date().toISOString();
+    const dir = path.join(os.homedir(), '.claude', 'rule-log');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, `${now.slice(0, 10)}.tsv`),
+      verdicts.map(([rule, result]) => `${now}\t${rule}\t${host}\t${result}\n`).join(''), 'utf8');
+  } catch (e) {
+    failOpenLog('runner rule-log', e);
+  }
 }
 
 // Unwrap `bash -c "…"` / `sh -lc '…'` payload strings (depth-limited) so
@@ -154,6 +170,7 @@ function main() {
   process.stdin.on('end', () => {
     let blocks = [];
     const contexts = [];
+    const verdicts = []; // [rule, 'block'|'warn'|'allow']; crashed rules are in the fail-open log instead
     let isCodexPayload = false;
     // These events add stdout to model/developer context. Rules return
     // { context: [lines] }; raw stdin must never be echoed or it would inject
@@ -267,6 +284,8 @@ function main() {
           }
           try {
             const res = mod.check(ctx);
+            const has = (k) => !!(res && Array.isArray(res[k]) && res[k].length);
+            verdicts.push([ruleName, has('block') ? 'block' : has('warn') ? 'warn' : 'allow']);
             if (res && Array.isArray(res.warn)) {
               for (const ln of res.warn) process.stderr.write(ln + '\n');
             }
@@ -286,6 +305,8 @@ function main() {
       failOpenLog('runner', e);
       blocks = []; // runner-level failure NEVER blocks
     }
+
+    writeRuleLog(isCodexPayload ? 'codex' : 'claude', verdicts);
 
     if (blocks.length) {
       for (const ln of blocks) process.stderr.write(ln + '\n');

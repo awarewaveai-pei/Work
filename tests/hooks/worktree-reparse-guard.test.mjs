@@ -55,3 +55,21 @@ test('worktree-reparse-guard allows a worktree with no reparse point', () => {
     assert.doesNotMatch(result.stderr, /worktree remove target contains/);
   });
 });
+
+test('worktree-reparse-guard does not throw on a missing path and still checks the next segment', () => {
+  withTempTree((root) => {
+    const worktree = path.join(root, 'throwaway');
+    const realDir = path.join(root, 'real');
+    fs.mkdirSync(worktree);
+    fs.mkdirSync(realDir);
+    fs.symlinkSync(realDir, path.join(worktree, 'linked'), process.platform === 'win32' ? 'junction' : 'dir');
+
+    const missing = path.join(root, 'gone');
+    const alone = run(`git worktree remove "${missing}"`, root);
+    assert.equal(alone.status, 0, alone.stderr);
+    assert.doesNotMatch(alone.stderr, /fail-open/);
+
+    const chained = run(`git worktree remove "${missing}" && git worktree remove "${worktree}"`, root);
+    assert.equal(chained.status, 2, chained.stderr);
+  });
+});

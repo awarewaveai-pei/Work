@@ -159,6 +159,7 @@ export const DEFAULT_SECTIONS: NavSection[] = [
     items: [
       { type: 'link', href: '/ops/systems',  icon: '▦', label: '系統總控', title: '每個系統的用途、進度與下一步（擁有者／管理員）' },
       { type: 'link', href: '/ops/products', icon: '▤', label: '產品',     title: '產品登記表：門、販售狀態、收費功能' },
+      { type: 'link', href: '/ops/search-gaps', icon: '⌕', label: '搜尋缺口', title: '產品門搜尋找不到的字與會員許願，按月看' },
       { type: 'link', href: '/ops/staff',    icon: '👤', label: '員工權限', title: '員工權限：每位員工的角色與可用工具（只有擁有者能改）' },
       { type: 'link', href: '/ops-console',  icon: '▣', label: '營運主控台',  title: '架構邊界 · Tenant 設定 · M3 · AI Job' },
       { type: 'link', href: '/tools/theme',  icon: '🎨', label: '主題編輯器', title: '主題色票 + CSS token 即時編輯器' },

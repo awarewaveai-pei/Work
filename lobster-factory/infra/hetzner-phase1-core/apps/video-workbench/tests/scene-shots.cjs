@@ -75,7 +75,7 @@ const SIZES = ["遠景", "中景", "近景"], PHRASES = ["遠景（wide shot）"
       assert.deepEqual(urls, i === 0 ? [scene1, scene2, castRef] : [scene1, scene2], "鏡頭 " + (i + 1) + " 帶了未選的素材");
       assert.equal(body.sceneId, "scene-1");
       assert.equal(body.shotSize, SIZES[i]);
-      assert(body.prompt.includes("場景：豆花店，木桌與蒸氣，時間 黃昏"), body.prompt);
+      assert(body.prompt.includes("場景：豆花店，木桌與蒸氣\n時間與光線：黃昏"), body.prompt);
       assert(body.prompt.includes(PHRASES[i]), "鏡頭 " + (i + 1) + " 缺少自己的景別描述");
       PHRASES.filter((_, j) => j !== i).forEach((other) => assert(!body.prompt.includes(other), "鏡頭 " + (i + 1) + " 混入其他景別"));
       assert.equal(body.shotId, "shot-" + (i + 1));

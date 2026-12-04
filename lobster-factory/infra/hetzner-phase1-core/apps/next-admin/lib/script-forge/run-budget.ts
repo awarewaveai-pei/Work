@@ -12,9 +12,14 @@ export function forgeCallUpperTwd(model: string, system: string, prompt: string)
   // Cache writes, if a gateway makes one, cost more than plain input; reserve both to stay conservative.
   return Math.ceil(textCallCostUsd({ model: selected, inputTokens, cacheWriteTokens: inputTokens, outputTokens }) * TWD_RATE * 100) / 100;
 }
-export function forgeRunUpperTwd(plan: { model?: string; fields?: Record<string, unknown> }, ctx: ForgeCtx): number {
+/** The run's two calls (script, score), each at its upper bound in NT$: each is charged on its own. */
+export function forgeRunUpperCallsTwd(plan: { model?: string; fields?: Record<string, unknown> }, ctx: ForgeCtx): [number, number] {
   const model = normalizeAiTextModel(plan.model), script = forgePrompt("manual", "script", plan.fields || {}, ctx)!;
   // The score consumes the generated hook/CTA, whose combined size cannot exceed the script response cap.
   const score = forgePrompt("result", "score", { hook: "文".repeat(FORGE_MAX_PROMPT_CHARS), scenes: ctx.sceneCount, cta: "" }, ctx)!;
-  return Math.round((forgeCallUpperTwd(model, script.system, script.prompt) + forgeCallUpperTwd(model, score.system, score.prompt)) * 100) / 100;
+  return [forgeCallUpperTwd(model, script.system, script.prompt), forgeCallUpperTwd(model, score.system, score.prompt)];
+}
+export function forgeRunUpperTwd(plan: { model?: string; fields?: Record<string, unknown> }, ctx: ForgeCtx): number {
+  const [script, score] = forgeRunUpperCallsTwd(plan, ctx);
+  return Math.round((script + score) * 100) / 100;
 }

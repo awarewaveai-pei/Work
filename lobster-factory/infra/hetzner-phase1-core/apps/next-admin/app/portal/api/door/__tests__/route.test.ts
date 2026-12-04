@@ -13,6 +13,7 @@ vi.mock("@/lib/auth/door-link", () => ({ mintDoorLink: mint }));
 vi.mock("@/lib/supabase-server", () => ({ getSupabaseWriteClient: () => state.db }));
 
 import { POST } from "../route";
+import { bindHash } from "@/lib/auth/door-bind";
 
 const CLIENT = { "x-ops-user-kind": "client", "x-ops-org-id": "org-1", "x-ops-user-id": "user-1" };
 const post = (fields: Record<string, string>, headers: Record<string, string> = CLIENT) =>
@@ -32,8 +33,20 @@ describe("POST /portal/api/door (launcher 開啟 / 我的作品 -> one-time sign
     expect(res.status).toBe(303);
     expect(location(res)).toContain("https://tarot.aware-wave.com/login/wp#");
     expect(location(res)).toContain("&next=%2Fworks");
-    expect(mint).toHaveBeenCalledWith(state.db, { userId: "user-1", organizationId: "org-1" }, "tarot.aware-wave.com", "/works");
+    expect(mint).toHaveBeenCalledWith(state.db, { userId: "user-1", organizationId: "org-1" }, "tarot.aware-wave.com", "/works", expect.stringMatching(/^[0-9a-f]{64}$/));
     expect(holds).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "org-1", productKey: "tarot" }));
+  });
+
+  it("the pressing browser gets the press cookie whose sha256 is the link's bind (direct entry, lib/auth/door-bind.ts)", async () => {
+    const res = await post({ product_key: "tarot" });
+    const cookie = res.headers.get("set-cookie") ?? "";
+    expect(cookie).toMatch(/^__Secure-aw_door_bind=[A-Za-z0-9_-]{43}; Domain=aware-wave\.com; Path=\/login\/wp; Max-Age=120; Secure; HttpOnly; SameSite=Lax$/);
+    expect(bindHash(cookie.split(";")[0].split("=")[1])).toBe(mint.mock.calls[0][4]);
+  });
+
+  it("a refused press sets no press cookie", async () => {
+    state.held = false;
+    expect((await post({ product_key: "tarot" })).headers.get("set-cookie")).toBeNull();
   });
 
   it.each(["https://evil", "//evil.com", "/works/../x", "/not-in-the-menu", ""])("next=%j is not on the door's menu: minted with /", async (next) => {

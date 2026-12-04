@@ -8,7 +8,9 @@ const fs = require("node:fs"),
 // The one owner of that number: the request below slices by it, /capabilities publishes it, the character page and
 // the pose export (shared/rig.js poseReferences) place and label references by it.
 const MAX_SENT_REFERENCES = 4;
-function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgId }) {
+// laptopDir = the 筆電（免費）queue (backend/laptop-video.cjs), one per server: server.cjs passes its root folder so every
+// org's api shares it; unset = <dataDir>/laptop-video (local mode, where dataDir is the root).
+function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgId, laptopDir }) {
   const mediaTools = require("./media.cjs");
   const remotion = require("./remotion.cjs");
   appDir ||= require("./appearance.cjs").resolveSource(path.join(__dirname, ".."), env);
@@ -17,6 +19,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   const videoEnhance = require("./video-enhance.cjs");
   const replicateRun = require("./replicate-run.cjs");
   const breakout = require("./breakout.cjs");
+  const postCamera = require("./post-camera.cjs"), personCheck = require("./person-check.cjs");
   const costs = require("./provider-cost.cjs");
   const transcribe = require("./transcribe.cjs"), TranscriptWords = require("../shared/transcript-words.js");
   // Speech and speech-to-text: one list each (backend/speech.cjs, transcribe.cjs); every job names its own row (the
@@ -34,6 +37,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   const spend = (usd) => { const m = meters.getStore(); if (m) m.costUsd += usd; };
   // P6 L3: null in local mode (VW_INTERNAL_BASE / VW_INTERNAL_TOKEN unset); then nothing below changes behaviour.
   const mainSystemTools = require("./main-system.cjs");
+  const StoryCast = require("../shared/story-cast.js"); // card P0-A2: the chips AI 分鏡 may fill
   const { jobRatio } = require("../shared/jobs-view.js"); // the page's 送審與投遞 reads the same
   const main = mainSystemTools.createMainSystem({ env, fetchImpl, appDir, dataDir, orgId });
   // Plan U7: work that sends a client's sound out asks the client's setting first (backend/audio-policy.cjs).
@@ -45,6 +49,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   const storyBible = require("./story-bible.cjs").createStoryBible({ main, appDir, urlImport: require("./url-import.cjs"),
     store: (bytes, ext) => output(bytes, ext), exists: (url) => { const f = localFile(url); return !!f && fs.existsSync(f); } });
   fs.mkdirSync(dataDir, { recursive: true });
+  require("./laptop-video.cjs").configure(laptopDir || path.join(dataDir, "laptop-video"));
   const outputs = path.join(dataDir, "generated");
   fs.mkdirSync(outputs, { recursive: true });
   const mediaStore = require("./media-store.cjs").createMediaStore({ dataDir });
@@ -136,6 +141,9 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     const r = await main.ingest({ url, file, origin, sources, costUsd, jobId, ratio, coverOf, coverKind });
     return r.skipped ? { ledger: r.skipped } : { assetId: r.assetId, checksumSha256: r.checksumSha256 };
   }
+  // Cards W5 / W7: frames of this org's own videos -- one ownership check, one frame cutter (backend/video-frames.cjs).
+  const videoFrames = require("./video-frames.cjs").createVideoFrames({ dataDir, outputs, localFile, generatedVideo: GENERATED_VIDEO, run: mediaTools.run,
+    inspect: require("./media-inspect.cjs").inspectMedia, register: main ? register : null, registered: (u) => !!main?.entryOf(u)?.assetId, publicError: (m) => publicError(m) });
   // Upload-style responses: registered before the answer; a failed registration fails the request.
   const registered = async (asset) => (main ? { ...asset, ...(await register(asset.url, asset.origin)) } : asset);
   // Every uploadable type. Images are kept as /generated files (bytes); the rest go to the media store, so only those can
@@ -173,7 +181,16 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     settling.set(job.id, run);
     return run;
   }
+  // job.costUsd is the one cost field GET /generations/<id> answers. Image / speech / edit runs set it; video, music,
+  // enhance and the other runs price only result.origin.costUsd (what the usage report sends): copied so every succeeded
+  // job states the cost it was charged -- at settle, and on GET for a job settled before this existed.
+  function statedCost(job) {
+    if (job.status !== "succeeded" || job.costUsd !== undefined || !Number.isFinite(job.result?.origin?.costUsd)) return;
+    job.costUsd = job.result.origin.costUsd;
+    persist();
+  }
   async function settleOnce(job) {
+    statedCost(job);
     if (unsettled(job) && (!main || !job.result.url)) {
       job.result.ledger = main ? "no_file" : "local_mode";
       persist();
@@ -331,7 +348,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       );
     return env.OPENAI_API_KEY;
   };
-  const secrets = [env.OPENAI_API_KEY, env.GEMINI_API_KEY, vwEnv(env, "TRANSCRIBE_WORKER_TOKEN"), vwEnv(env, "TTS_SERVICE_TOKEN"), env.REPLICATE_API_TOKEN, env.ELEVENLABS_API_KEY, env.MEDIA_RENDER_AUTH_TOKEN, env.REMOTION_AUTH_TOKEN].filter((v) => typeof v === "string" && v.trim());
+  const secrets = [env.OPENAI_API_KEY, env.GEMINI_API_KEY, vwEnv(env, "TRANSCRIBE_WORKER_TOKEN"), vwEnv(env, "TTS_SERVICE_TOKEN"), env.REPLICATE_API_TOKEN, env.ELEVENLABS_API_KEY, env.MEDIA_RENDER_AUTH_TOKEN, env.REMOTION_AUTH_TOKEN, env.LAPTOP_VIDEO_SECRET].filter((v) => typeof v === "string" && v.trim());
   const publicError = (message) =>
     secrets.reduce((text, secret) => text.replaceAll(secret.trim(), "[redacted]"), String(message)).slice(0, 800);
   // Card ED.13 剪輯 Agent: one text() call per message (the one text model, priced and charged like every PAID_ROUTES route).
@@ -360,7 +377,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         settle(job).catch((e) => console.error("[vw] settle of a completed vendor run after restart:", job.id, e.message));
     for (const job of jobs)
       if (job.status === "running" && job.stage === "finishing") {
-        if (job.finishing?.url && fs.existsSync(path.join(dataDir, job.finishing.url.slice(1)))) finishBreakout(job);
+        if (job.finishing?.url && fs.existsSync(path.join(dataDir, job.finishing.url.slice(1)))) (job.input?.operation === "breakout" ? finishBreakout : finishShot)(job);
         else {
           // job.finishing stays: it records the vendor run that completed and was paid, so settle charges it once.
           delete job.stage;
@@ -484,7 +501,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     "breakout", // 破框貼文動畫: a video job whose first frame is the rendered post (backend/breakout.cjs)
     ...mediaTools.supported,
   ];
-  function jobInput(input) {
+  function jobInput(input, who) {
     const operation = input.operation || "",
       type =
         input.type === "spoken"
@@ -521,7 +538,10 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       const settings = input.settings || {};
       if (settings.voiceSpeed !== undefined && (!Number.isFinite(Number(settings.voiceSpeed)) || Number(settings.voiceSpeed) < .25 || Number(settings.voiceSpeed) > 4) || settings.voicePitch !== undefined && (!Number.isFinite(Number(settings.voicePitch)) || Math.abs(Number(settings.voicePitch)) > 12) || settings.voiceGain !== undefined && (!Number.isFinite(Number(settings.voiceGain)) || Number(settings.voiceGain) < -30 || Number(settings.voiceGain) > 12)) throw Error("語音參數超出範圍");
     }
-    generationPolicy.validate(input, type, env);
+    generationPolicy.validate(input, type, env, who);
+    // R42 (story-cast.js motionJob): a video's post camera move is one post-camera.cjs makes; personCheck is a flag.
+    if (input.postCamera !== undefined && (type !== "video" || !Object.hasOwn(postCamera.MOVES, String(input.postCamera)))) throw Object.assign(Error("不認得的後製運鏡"), { status: 400 });
+    if (input.personCheck !== undefined && (type !== "video" || typeof input.personCheck !== "boolean")) throw Object.assign(Error("人物檢查設定無效"), { status: 400 });
     if (operation === "breakout") prompt = breakout.prepare(input, env);
     if (input.cartoonStyle) prompt += "\n風格：" + String(input.cartoonStyle);
     return { type, prompt };
@@ -547,7 +567,8 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     if (seconds > videoEnhance.MAX_SOURCE_SECONDS) throw bad("AI 畫質增強一次最長 5 分鐘");
     return { file, seconds };
   }
-  async function finish(job, signal) {
+  // who = the identity that sent the job (req.vwIdentity): picks the video model it may run (owner-only rows).
+  async function finish(job, signal, who) {
     try {
       if (blender3d().operations.includes(job.input.operation)) {
         job.status = "running";
@@ -674,7 +695,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (sceneImage.modelOf(job.input)) {
         job.status = "running";
         persist();
-        const result = await sceneImage.run(job, { main, fetchImpl, mediaStore, signal, onPaid: (paid) => ((job.finishing = paid), persist()) });
+        const result = await sceneImage.run(job, { main, fetchImpl, mediaStore, signal, reference: imageReference, onPaid: (paid) => ((job.finishing = paid), persist()) });
         if (signal.aborted) return;
         job.result = result; // settle() registers it with the origin next-admin answered (billed there, not here)
         job.progress = 100;
@@ -686,7 +707,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         job.status = "running";
         persist();
         const result = await quickRender.run(job, {
-          main, fetchImpl, mediaStore, signal, sizeOf: localSize,
+          main, fetchImpl, mediaStore, signal, sizeOf: localSize, fileOf: localFile,
           onRemoteJob: (id) => {
             job.quickRenderJobId = id; // shown in the job record
             persist();
@@ -866,7 +887,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         return;
       }
       const input = job.input,
-        { type, prompt } = jobInput(input);
+        { type, prompt } = jobInput(input, who);
       job.type = type;
       job.status = "running";
       persist();
@@ -950,6 +971,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
               : ["9:16", "4:5"].includes(ratio)
                 ? "1024x1536"
                 : "1024x1024",
+          quality: generationPolicy.IMAGE_QUALITY,
           n: 1,
         };
         let result;
@@ -977,7 +999,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           result = await r.json();
         } else result = await provider("/images/generations", body, signal);
         if (!result.data?.[0]?.b64_json) throw Error("圖片服務沒有回傳圖片");
-        job.costUsd = costs.imageUsd(providerModels.image, result.usage);
+        job.costUsd = costs.imageUsd(providerModels.image, result.usage, body.quality);
         job.result = {
           url: output(Buffer.from(result.data[0].b64_json, "base64"), "png"),
         };
@@ -989,7 +1011,9 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           job.result = { url: "/generated/" + filename, sourceUrl, width, height, layout: input.settings.imageLayout };
         }
       } else {
-        const refs = flatten(input);
+        const vm = generationPolicy.videoModelOf(input, env, who),
+          refs = generationPolicy.sentReferences(input, vm),
+          last = vm.lastFrame ? input.references?.lastFrame?.[0] : null;
         if (
           refs.some(
             (r) => r.type?.startsWith("video/") || r.type?.startsWith("audio/"),
@@ -1001,15 +1025,18 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         const ratio = input.settings?.ratio || input.ratio || "16:9";
         if (!["16:9", "9:16"].includes(ratio))
           throw Error("目前影片服務支援 16:9 或 9:16");
-        const vm = generationPolicy.videoModelOf(input, env),
-          seconds = Number(input.duration || input.settings?.duration || 8);
+        const seconds = Number(input.duration || input.settings?.duration || 8);
         generationPolicy.checkVideoImages(vm, refs.length, seconds, input.referenceMode);
         // Recorded before the call: refresh prices, labels and polls by what was sent, not by later settings.
         job.video = { id: vm.id, provider: vm.provider, model: vm.model, seconds };
         job.providerId = await generationPolicy.videoVendor(vm.provider).create({
           model: vm.id, prompt, ratio, seconds, env, fetchImpl, signal,
+          // 靜音 reaches the vendor only on a model that can switch sound off (validate refuses it on the others).
+          audio: input.settings?.audio !== "靜音",
           // One picture = imageUrl (the first frame where the model has one); more = subject references, all of them.
           ...(refs.length > 1 ? { referenceImageUrls: refs.map((r) => imageReference(r.url)) } : refs.length ? { imageUrl: imageReference(refs[0].url) } : {}),
+          // The last frame, only to a model that takes one (generation-policy validate refuses it elsewhere).
+          ...(last?.url ? { endImageUrl: imageReference(last.url) } : {}),
         });
         job.status = "queued";
         job.progress = 0;
@@ -1107,15 +1134,68 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       })
       .catch((e) => console.error("[vw] breakout finishing:", job.id, e.message));
   }
+  // R42: a shot clip's finishing (story-cast.js motionJob): the camera move made in post (post-camera.cjs) and the person
+  // check (person-check.cjs, its cost added to the clip's). Neither ever loses the paid clip: a step that fails leaves the
+  // clip as the model made it and says so in result.note / personCheck.error.
+  function finishShot(job) {
+    if (controls.has(job.id)) return;
+    const controller = new AbortController(), made = job.finishing, signal = controller.signal,
+      tmps = [], tmp = (ext) => (tmps.push(path.join(os.tmpdir(), "vw-shot-" + crypto.randomUUID() + "." + ext)), tmps.at(-1));
+    controls.set(job.id, controller);
+    job.deadlineAt = new Date(Math.max(Date.parse(job.deadlineAt) || 0, Date.now() + 600000)).toISOString();
+    persist();
+    const result = { url: made.url, origin: { ...made.origin } }, notes = [];
+    (async () => {
+      if (job.input.postCamera) {
+        const name = crypto.randomUUID() + ".mp4";
+        try {
+          result.postCamera = await postCamera.apply({ src: path.join(dataDir, made.url.slice(1)), dst: path.join(outputs, name), move: job.input.postCamera, run: mediaTools.run, probe: (f, s) => require("./media-inspect.cjs").inspectMedia(f, s), signal });
+          result.url = "/generated/" + name;
+        } catch (e) {
+          fs.rm(path.join(outputs, name), { force: true }, () => {});
+          notes.push((signal.aborted ? "已停止後製運鏡" : "後製運鏡沒有做成（" + publicError(e.message) + "）") + "；這是模型原本的影片（已計費）。");
+        }
+      }
+      if (job.input.personCheck && String(env.GEMINI_API_KEY || "").trim()) {
+        const references = (job.input.references?.images || []).map((r) => localFile(r?.url, { assets: true })).filter((f) => f && fs.existsSync(f));
+        try {
+          const r = await personCheck.check({ file: path.join(dataDir, result.url.slice(1)), seconds: job.video?.seconds || 5, references, env, fetchImpl, signal, run: mediaTools.run, tmp });
+          result.personCheck = { same: r.same, changes: r.changes };
+          result.origin.costUsd = Math.round(((Number(result.origin.costUsd) || 0) + r.usd) * 1e6) / 1e6;
+        } catch (e) {
+          result.personCheck = { error: signal.aborted ? "已停止" : publicError(e.message) };
+        }
+      }
+    })()
+      .catch((e) => notes.push("收尾失敗（" + publicError(e.message) + "）；這是模型原本的影片。"))
+      .finally(() => {
+        for (const f of tmps) fs.rm(f, { force: true }, () => {});
+        controls.delete(job.id);
+        job.result = { ...result, ...(notes.length ? { note: notes.join(" ") } : {}) };
+        delete job.stage;
+        delete job.finishing;
+        job.progress = 100;
+        job.status = "succeeded";
+        persist();
+        return settle(job);
+      })
+      .catch((e) => console.error("[vw] shot finishing:", job.id, e.message));
+  }
   async function refreshOnce(job) {
     const before = job.status;
     const vendor = generationPolicy.videoVendor(job.video?.provider);
     // A finishing job's vendor run is done (finishBreakout owns it now): nothing to ask the vendor.
     if (job.providerId && vendor && job.stage !== "finishing" && ["queued", "running"].includes(job.status)) {
-      const result = await vendor.status({ id: job.providerId, env, fetchImpl });
+      const result = await vendor.status({ id: job.providerId, model: job.video?.id, env, fetchImpl });
       if (job.status === "cancelled") return job; // cancelled while this poll was in flight: the cancel wins
       job.status = result.status === "succeeded" ? "running" : result.status;
       if (result.error) job.error = publicError(result.error);
+      // A vendor whose clip lives by a lease, not a total time (筆電: laptop-video.cjs status) says how far to keep watching,
+      // its progress and its queue place; the others return none of these, so nothing changes for them.
+      if (result.watchUntil) job.deadlineAt = new Date(Math.max(Date.parse(job.deadlineAt) || 0, result.watchUntil)).toISOString();
+      if (Number.isFinite(result.progress)) job.progress = result.progress;
+      if (result.detail) job.vendorDetail = result.detail;
+      else delete job.vendorDetail;
       if (result.status === "succeeded") {
         const { video, usage } = await vendor.download({ output: result.output, fetchImpl });
         if (job.status === "cancelled") return job;
@@ -1129,12 +1209,22 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           finishBreakout(job);
           return job;
         }
+        // R42: a shot clip's post camera move and person check run after this answer too (finishShot).
+        if (job.input?.postCamera || job.input?.personCheck) {
+          job.stage = "finishing";
+          job.finishing = made;
+          job.progress = 95;
+          persist();
+          finishShot(job);
+          return job;
+        }
         job.result = made;
         job.progress = 100;
         job.status = "succeeded";
       }
       persist();
     }
+    statedCost(job);
     if (job.status !== before || unsettled(job) || (main && job.status === "succeeded" && (job.ledgerError || job.releaseTextError || job.coverRegisterError))) {
       let timer;
       const waited = new Promise((r) => (timer = setTimeout(r, settleWaitMs, false)));
@@ -1215,6 +1305,9 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     finally { if (key) { submissionLocks.delete(key); unlock(); } }
   }
   async function startUnique(input, res, extra, req) {
+    // A retired video model (an old job retried, an old saved setting) runs its replacement; the job says so (notice).
+    const retired = generationPolicy.replaceRetired(input, env);
+    if (retired) input = retired.input;
     // VD.4: refused before any outside call (permit, account refresh, vendor) unless it names a finished export of this
     // workbench with its covers (Codex ccdf770d F3).
     if (input?.operation === "cover-ai") require("./cover-ai.cjs").exportFor(jobs, input.settings?.forJob);
@@ -1253,12 +1346,12 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
                 ? (quickRender.request(input, main, localSize), { type: "video" })
                 : isScene
                   ? (sceneImage.request(input, main), { type: "image" })
-                  : jobInput(input);
+                  : jobInput(input, req?.vwIdentity);
     if (videoEnhance.isAi(input)) {
       await aiEnhanceSource(input);
       videoEnhance.token(env);
     }
-    const videoModel = !isMedia && !isRemotion && !isReburn && !isQuick && !isBlender && !isImageTo3d && !isTranscribe && parsed.type === "video" ? generationPolicy.videoModelOf(input, env) : null;
+    const videoModel = !isMedia && !isRemotion && !isReburn && !isQuick && !isBlender && !isImageTo3d && !isTranscribe && parsed.type === "video" ? generationPolicy.videoModelOf(input, env, req?.vwIdentity) : null;
     if (videoModel) generationPolicy.videoVendor(videoModel.provider).token(env);
     else if (isMusic) music.key(music.pick(input.musicModel, env), env);
     else if (parsed.type === "audio" && !isMedia) speech.key(speech.pick(input.speechModel, env), env);
@@ -1290,6 +1383,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         ...(main && req?.vwIdentity?.userId ? { createdBy: req.vwIdentity.userId } : {}),
         ...(paid ? { paid } : {}),
         ...(paidFeature ? { paidFeature } : {}),
+        ...(retired ? { notice: retired.notice } : {}),
         ...(keptScene ? { finishing: keptScene } : {}),
         ...(keptQuick ? { quickRenderDone: keptQuick } : {}),
       };
@@ -1312,7 +1406,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       throw error;
     }
     setImmediate(() =>
-      finish(job, controller.signal).finally(() => {
+      finish(job, controller.signal, req?.vwIdentity).finally(() => {
         clearTimeout(timeout);
         release?.();
         return settle(job);
@@ -1485,6 +1579,64 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   }
   // Card P6.20: /uploads/sessions/<id>[/complete | /chunks/<n>].
   const SESSION_ROUTE = /^\/uploads\/sessions\/([0-9a-f-]{36})(?:\/(complete|chunks\/(\d{1,6})))?$/;
+  // Card W5 接上一鏡 (route /tools/last-frame) and the 一鍵成片 runner (P0-A1): a video of this org -> its last frame, a
+  // registered PNG asset (local ffmpeg, no vendor, no charge).
+  async function lastFrameAsset(url, parentAssetId) {
+    const video = videoFrames.ownVideo(url);
+    if (!video) throw Object.assign(Error("找不到這支影片（只能取本組織自己的影片）"), { status: 400 });
+    const tmp = path.join(outputs, crypto.randomUUID() + ".tmp.png");
+    try {
+      await videoFrames.takeFrame(video.file, { at: "last", out: tmp });
+      const buffer = fs.readFileSync(tmp);
+      if (buffer.length < 33 || buffer.readUInt32BE(0) !== 0x89504e47) throw Error("取不到最後一格");
+      const asset = {
+        id: crypto.randomUUID(), kind: "image", type: "image/png", url: output(buffer, "png"), size: buffer.length, name: "影片最後一格",
+        origin: { kind: "render", engine: "last-frame", sourceUrl: url, ...(typeof parentAssetId === "string" && parentAssetId ? { parentAssetId: parentAssetId.slice(0, 100) } : {}), costUsd: 0 },
+      };
+      return main ? { ...asset, ...(await register(asset.url, asset.origin, { sources: [url] })) } : asset;
+    } catch (e) {
+      throw Object.assign(Error("取最後一格失敗：" + publicError(e.message)), { status: e.status || 500 });
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+  }
+  // Card P0-G1: 一鍵成片 moved by the server (backend/auto-run.cjs). commit = the one way it changes state.json: fn edits the
+  // newest state in place (true = changed), then the state is saved with the next revision (a page holding an older one
+  // gets 409 and reloads, never overwrites the run).
+  const styleCatalog = require("./visual-styles.cjs").catalog;
+  const styleRowOf = (p) => styleCatalog.find((s) => (typeof (p.styleId ?? p.style) === "number" ? s.legacyIndex === (p.styleId ?? p.style) : s.id === (p.styleId ?? p.style))) || null;
+  const autoRun = require("./auto-run.cjs").createAutoRun({
+    dataDir,
+    getState: () => state,
+    commit(fn) {
+      if (!state || !fn(state)) return false;
+      state = { ...state, revision: (state.revision ?? 0) + 1 };
+      writeJson(stateFile, state);
+      return true;
+    },
+    jobs: () => jobs,
+    // A job submitted with no HTTP request: the same start() a page's POST /generations runs, as the run's owner.
+    async submit(input, identity) {
+      const { idempotencyKey, retryOf, ...sent } = input, out = {};
+      const res = { writeHead(status) { out.status = status; }, end(b) { out.body = b; } };
+      const prior = retryOf ? jobs.find((j) => j.id === retryOf) : null;
+      await remotionReady(sent);
+      await start(sent, res, { ...(idempotencyKey ? { idempotencyKey } : {}), ...(prior ? { retryOf } : {}) }, { vwIdentity: identity });
+      return JSON.parse(out.body || "null");
+    },
+    lastFrame: lastFrameAsset,
+    templates: remotion.catalog,
+    models: (ratio) => generationPolicy.videoModels(env).filter((m) => m.available !== false && (m.ratios || []).includes(ratio)),
+    twdRate: generationPolicy.TWD_RATE,
+    styleRow: styleRowOf,
+    styleText: (p) => String(p.customStyle ?? "").trim() || styleRowOf(p)?.prompt || "",
+    sceneModel(p, shot) {
+      const cap = sceneImage.capability(main);
+      if (!shot?.imageModel || !cap.available || !cap.ratios.includes(p.ratio)) return null;
+      return cap.groups.flatMap((g) => g.models).find((m) => m.id === shot.imageModel) || null;
+    },
+    log: (...a) => console.error(...a),
+  });
   function json(res, status, value) {
     res.writeHead(status, {
       "Content-Type": "application/json; charset=utf-8",
@@ -1548,7 +1700,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (req.method === "GET" && route === "/capabilities") {
         await elevenlabs.account(env, fetchImpl); // the plan + credits the ElevenLabs rows price by (cached 10 min)
         const soundOut = await soundPolicy.allowed(); // plan U7: rows that send sound out are off for a client who keeps it here
-        json(res, 200, { ...generationPolicy.capabilities(env, mediaTools.supported), blender: { ...require("./blender.cjs").capability(env), motions: blender3d().motions }, imageTo3d: imageTo3d.capability(env, { priced: !!main }), prices: costs.displayPrices({ ...providerModels, text: textModel, transcribe: transcribe.defaultEngine(env).model }), editorAgent: { ready: !!env.OPENAI_API_KEY }, transcribe: transcribe.capability(env, undefined, { soundOut }), audioTools: audioTools.capability(env, { soundOut }), imageEdit: imageEdit.capability(env), maxSentReferences: MAX_SENT_REFERENCES, remotion: await remotion.configured(env, appDir), remotionTemplates: remotion.catalog, introStyles: remotion.introStyles, sceneImage: sceneImage.capability(main), visualStyles: require("./visual-styles.cjs").catalog,
+        json(res, 200, { ...generationPolicy.capabilities(env, mediaTools.supported, req.vwIdentity), blender: { ...require("./blender.cjs").capability(env), motions: blender3d().motions }, imageTo3d: imageTo3d.capability(env, { priced: !!main }), prices: costs.displayPrices({ ...providerModels, imageQuality: generationPolicy.IMAGE_QUALITY, text: textModel, transcribe: transcribe.defaultEngine(env).model }), editorAgent: { ready: !!env.OPENAI_API_KEY }, transcribe: transcribe.capability(env, undefined, { soundOut }), audioTools: audioTools.capability(env, { soundOut }), imageEdit: imageEdit.capability(env), maxSentReferences: MAX_SENT_REFERENCES, remotion: await remotion.configured(env, appDir), remotionTemplates: remotion.catalog, introStyles: remotion.introStyles, sceneImage: sceneImage.capability(main, req.vwIdentity, env), visualStyles: require("./visual-styles.cjs").catalog,
           reference: require("./reference.cjs").allowed(env, req) && require("./reference.cjs").present(env),
           // P6 L3: connected = finished videos open next-admin /release (same origin) for review and delivery.
           // Plan X3: storageBases = our own storage (next-admin r2.ts publicBucketBases); [] when it cannot be read now.
@@ -1649,13 +1801,27 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           json(res, 200, { quoteId: crypto.randomUUID(), costUsd: audioTools.usdOf(input.operation + ":" + row.id, seconds), estimate: !!row.estimate });
           return true;
         }
-        if (jobInput(input).type === "audio") speech.key(speech.pick(input.speechModel, env), env);
+        if (jobInput(input, req.vwIdentity).type === "audio") speech.key(speech.pick(input.speechModel, env), env);
         else key();
         json(res, 200, {
           credits: null,
           quoteId: crypto.randomUUID(),
           billing: "供應商 API 依實際用量計費；本機版不扣平台點數。",
         });
+        return true;
+      }
+      // P0-G1 停止: written here, on the newest state (the runner may be between two writes of the same run); a step the runner
+      // is in the middle of sends nothing more (auto-run.cjs live check before every submission).
+      if (route === "/auto-run/stop" && req.method === "POST") {
+        const { projectId, episodeId, runId } = await body(req);
+        json(res, 200, { ok: true, stopped: autoRun.stopRun({ projectId, episodeId, runId }) });
+        return true;
+      }
+      // P0-G1: the projects page says a run is there (load, start, 從這裡繼續): its owner is recorded if missing, and it moves now.
+      if (route === "/auto-run/wake" && req.method === "POST") {
+        autoRun.recordOwners(state, req.vwIdentity || (main ? null : { userId: "local" }));
+        setImmediate(() => autoRun.tick());
+        json(res, 200, { ok: true });
         return true;
       }
       if (route === "/state" && req.method === "GET") {
@@ -1691,6 +1857,9 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         writeJson(stateFile, saved);
         state = saved;
         json(res, 200, { revision: state.revision });
+        // P0-G1: who started a running 一鍵成片 pays for its steps; a new or resumed run moves at once, not on the next tick.
+        autoRun.recordOwners(state, req.vwIdentity || (main ? null : { userId: "local" })); // local mode: no permits
+        setImmediate(() => autoRun.tick());
         return true;
       }
       const render = /^\/compositor\/renders(?:\/([\w-]+)\/(frames|finish|cancel))?$/.exec(route);
@@ -1709,6 +1878,14 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           id: crypto.randomUUID(), kind: "image", type: "image/png", url: output(buffer, "png"), size: buffer.length,
           origin: { kind: "render", engine: "workbench-3d-viewer", ...ref("sceneId"), ...(Number.isInteger(input.sceneRevision) ? { sceneRevision: input.sceneRevision } : {}), ...ref("parentAssetId") },
         }));
+        return true;
+      }
+      // Card W5 接上一鏡: { url, parentAssetId? } -> the video's last frame as a PNG picture (local ffmpeg, no vendor, no
+      // charge). Only this org's own generated or stored video: localFile resolves inside this org's dataDir, so another
+      // org's file does not exist here. The picture is a render of that video (rights follow it: sources = [url]).
+      if (req.method === "POST" && route === "/tools/last-frame") {
+        const input = await body(req);
+        json(res, 201, await lastFrameAsset(String(input.url || ""), input.parentAssetId));
         return true;
       }
       if (req.method === "POST" && route === "/compositor/stills") {
@@ -1783,7 +1960,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           if (!["queued", "running"].includes(job.status))
             throw Object.assign(Error("任務已結束"), { status: 409 });
           // Card U4.4: next-admin draws and bills a scene picture to the end once asked; it lands in the library instead.
-          if (job.status === "running" && sceneImage.modelOf(job.input))
+          if (job.status === "running" && sceneImage.modelOf(job.input) && !sceneImage.cancellable(job.input))
             throw Object.assign(Error("主系統正在生成這張圖並已計費，無法取消；完成後會放進素材庫。"), { status: 409 });
           if (job.stage === "finishing") {
             // The vendor run is done and paid: stop our finishing only (no vendor call); the job ends with the model's file.
@@ -1890,18 +2067,21 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         const result = await text(
           "你是影片分鏡師，依大綱及提供的角色、場景、道具、風格生成 " +
             count +
-            " 個鏡頭。僅輸出 JSON：shots 陣列，每個元素含 text（繁體中文，具體畫面與動作）、seconds（數字秒數）、line（繁體中文，這一鏡要念的旁白一句，可空）。不可宣稱已生成圖片。",
+            " 個鏡頭。僅輸出 JSON：shots 陣列，每個元素含 text（繁體中文，具體畫面與動作）、seconds（數字秒數）、line（繁體中文，這一鏡要念的旁白一句，可空）、shotSize（只能是 " +
+            Object.keys(StoryCast.SHOT_SIZES).join("、") + " 之一）、camera（運鏡，只能是 " + Object.keys(StoryCast.CAMERA).join("、") +
+            " 之一）、continuity（「接上一鏡」= 同一動作或同一地點連續、畫面直接接上一鏡最後一格；「新場景」= 換地點、換時間或換主體；第一鏡一定是新場景）。不可宣稱已生成圖片。",
           input,
           true,
         );
         if (!Array.isArray(result.shots) || !result.shots.length)
           throw Error("分鏡服務未回傳鏡頭");
         json(res, 200, {
-          shots: result.shots.slice(0, count).map((s) => ({
+          shots: result.shots.slice(0, count).map((s, i) => ({
             id: crypto.randomUUID(),
             text: String(s.text || ""),
             seconds: Math.max(1, Math.min(120, Number(s.seconds) || 5)),
             line: String(s.line || ""),
+            ...StoryCast.directorPicks(s, i), // card P0-A2: 景別／運鏡／接法 chips filled, only known values
           })),
         });
         return true;
@@ -1969,6 +2149,21 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         });
         return true;
       }
+      // R42 角色頁「從角色圖重寫外觀」: the description's looks rewritten from the main picture (the picture is what every
+      // video follows); personality and role kept. Only on the person's click (video.script price on the button).
+      if (req.method === "POST" && route === "/characters/look") {
+        const input = await body(req), url = typeof input.url === "string" ? input.url : "";
+        if (!localFile(url, { assets: true })) throw Object.assign(Error("請先放角色主圖（本機素材庫的圖片）"), { status: 400 });
+        const r = await text(
+          "你看一張角色圖。把使用者的角色設定改寫成繁體中文一段（120 字內）：保留身分、個性、年紀等非外觀內容；外觀（髮型髮色、五官、服裝與顏色、配件、畫風）一律照圖片描述，不照原文字。僅輸出 JSON：{\"description\": \"...\"}。",
+          { name: String(input.name ?? "").slice(0, 120), description: String(input.description ?? "").slice(0, 2000) },
+          true,
+          [{ url }],
+        );
+        if (typeof r?.description !== "string" || !r.description.trim()) throw Error("改寫回覆格式無效");
+        json(res, 200, { description: r.description.trim().slice(0, 2000) });
+        return true;
+      }
       if (req.method === "POST" && route === "/characters/draft") {
         const input = await body(req);
         json(
@@ -2017,6 +2212,8 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (req.method === "POST" && route === "/bible/apply") { json(res, 200, await storyBible.apply(await body(req))); return true; }
       if (req.method === "POST" && route === "/bible/draft") { json(res, 200, await storyBible.draft(await body(req))); return true; }
       if (req.method === "POST" && route === "/bible/public-urls") { json(res, 200, await storyBible.publicUrls(await body(req))); return true; }
+      // Card W7: the middle and last frame of each shot video, registered, for the 一致性比對 (backend/video-frames.cjs).
+      if (req.method === "POST" && route === "/bible/video-frames") { json(res, 200, await videoFrames.frames(await body(req))); return true; }
       // Card R3: a banner-tool card (我的設計) as the 片頭's picture. Only this server's organization's designs: the main
       // system answers by organization (next-admin lib/content/video/opener-designs.ts), a design of another one is a 404.
       // Picked = downloaded from our own storage and made a JPEG within the project's render size, whole and in its own

@@ -11,7 +11,7 @@
   <body>
     <header class="top">
       <div>AWAREWAVE · <strong>角色</strong></div>
-      <div>◎ 繁　♧　 <button>✦ 90 PTS</button>　<button>使用者 ▾</button></div>
+      <div>◎ 繁　♧</div>
     </header>
     <main>
       <div class="pagehead">
@@ -39,22 +39,22 @@
           id="search"
           placeholder="搜尋名字、性別、國籍、年齡、職業…"
         />
-        <div id="filters">
-          <select id="gender">
-            <option value="">所有性別</option>
-            <option>男</option>
-            <option>女</option>
-          </select>
-          <select id="age">
-            <option value="">所有年齡層</option>
-            <option value="child">兒童</option>
-            <option value="teen">青少年</option>
-            <option value="adult">成人</option>
-          </select>
-          <select id="country">
-            <option value="">所有國籍</option>
-            <option>日本</option>
-          </select>
+        <div id="filters" class="filters">
+          <div class="seg" role="group" aria-label="性別" data-filter="gender">
+            <button type="button" data-value="" aria-pressed="true" class="active">所有性別</button>
+            <button type="button" data-value="男" aria-pressed="false">男</button>
+            <button type="button" data-value="女" aria-pressed="false">女</button>
+          </div>
+          <div class="seg" role="group" aria-label="年齡層" data-filter="age">
+            <button type="button" data-value="" aria-pressed="true" class="active">所有年齡層</button>
+            <button type="button" data-value="child" aria-pressed="false">兒童</button>
+            <button type="button" data-value="teen" aria-pressed="false">青少年</button>
+            <button type="button" data-value="adult" aria-pressed="false">成人</button>
+          </div>
+          <div class="seg" role="group" aria-label="國籍" data-filter="country">
+            <button type="button" data-value="" aria-pressed="true" class="active">所有國籍</button>
+            <button type="button" data-value="日本" aria-pressed="false">日本</button>
+          </div>
           <button class="btn" id="favorite">☆ 只看收藏</button>
           <button class="btn" id="clear">清除篩選</button>
         </div>
@@ -86,6 +86,8 @@
     <div class="toast" id="toast"></div>
     <script src="../config.js"></script>
     <script src="../shared/models.js"></script>
+    <script src="../shared/visual-styles.js"></script>
+    <script src="../shared/character-sheets.js"></script>
     <script src="../shared/adapters.js"></script>
     <script src="../shared/purify.js"></script>
     <script src="../shared/runtime.js"></script>

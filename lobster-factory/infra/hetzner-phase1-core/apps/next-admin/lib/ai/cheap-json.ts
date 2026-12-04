@@ -4,10 +4,10 @@ import { GEMINI_LITE_MODEL } from "./gemini-models";
 import { loadAnthropic, type Anthropic, providerUrl } from "@/lib/ai/gateway";
 import { grantFor } from "@/lib/entitlements/grant";
 import type { Grant } from "@/lib/entitlements/can";
-import { isAiTextModel, isOpenAiTextModel, normalizeAiTextModel, openAiCompletionBudget, type AiTextModel } from "./text-model-options";
+import { OPENAI_NANO_MODEL, isAiTextModel, isOpenAiTextModel, normalizeAiTextModel, openAiCompletionBudget, type AiTextModel } from "./text-model-options";
 import { claudeFallback, claudeIncomplete, claudeParams, claudeText } from "./gateway";
 
-export const CHEAP_JSON_MODEL: AiTextModel = "gpt-5.4-nano";
+export const CHEAP_JSON_MODEL: AiTextModel = OPENAI_NANO_MODEL;
 
 interface CheapJsonTextArgs {
   route: string;

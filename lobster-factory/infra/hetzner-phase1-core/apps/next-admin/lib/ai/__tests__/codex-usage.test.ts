@@ -19,6 +19,11 @@ describe("buildSiteMonth", () => {
     expect(out[0].apiTwd).toBeCloseTo(0.5 * TWD_RATE);
     expect(out[2]).toMatchObject({ siteId: null, sub: 2, api: 0, apiTwd: 0 });
   });
+
+  it("G5: an article handed in from ChatGPT (vendor 訂閱) counts as 訂閱, NT$0, never as API", () => {
+    const out = buildSiteMonth([{ model: "chatgpt-subscription", vendor: "訂閱", cost_usd: "0.000000", job_id: "t1" }], new Map([["t1", "s1"]]), new Map([["s1", "站一"]]));
+    expect(out).toEqual([{ siteId: "s1", name: "站一", sub: 1, api: 0, apiTwd: 0 }]);
+  });
 });
 
 /** A db whose every query settles to `result`; chainable like PostgREST's builder. */

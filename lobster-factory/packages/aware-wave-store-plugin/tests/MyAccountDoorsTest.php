@@ -10,6 +10,20 @@ use AwareWave\Store\MyAccountDoors;
 use PHPUnit\Framework\TestCase;
 
 final class MyAccountDoorsTest extends TestCase {
+	public function test_manager_buttons_and_member_visibility(): void {
+		$data = array( 'unit' => 'TEST', 'balance' => 45, 'frozen' => false, 'role' => 'manager', 'buy_url' => 'https://aware-wave.com/credits/', 'products' => array(
+			array( 'key' => 'tarot', 'name' => '塔羅', 'label' => '未開通', 'can_enter' => false, 'opens_by_credits' => true ),
+			array( 'key' => 'design', 'name' => '設計', 'label' => '未開通', 'can_enter' => false, 'opens_by_credits' => false ),
+		) );
+		$ctx = array( 'form' => '/post', 'nonce' => '', 'back' => '/', 'workspace' => true );
+		$html = MyAccountDoors::html( array( 'ok' => true, 'data' => $data ), $ctx );
+		$this->assertStringContainsString( '單位：TEST', $html );
+		$this->assertStringContainsString( '購買點數開通', $html );
+		$this->assertStringContainsString( '尚未開放購買', $html );
+		$this->assertLessThan( strpos( $html, '<ul' ), strpos( $html, '進入我的工作台' ) );
+		$data['role'] = 'member';
+		$this->assertStringNotContainsString( 'href="https://aware-wave.com/credits/"', MyAccountDoors::html( array( 'ok' => true, 'data' => $data ), $ctx ) );
+	}
 
 	public function test_the_list_is_the_workspace_then_the_held_products_and_a_seller_site_has_no_workspace(): void {
 		$held = array( 'tarot' => '塔羅製圖' );

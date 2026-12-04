@@ -4,11 +4,12 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useCanvasReturn } from "@/components/tools/useCanvasReturn";
 import { BANNER_RETURN_TOOL, applyBannerCanvasReturn } from "./banner-canvas-return";
 import { renderBannerLayers, type ElemBox, type ElemKey, type TypeSizes } from "./banner-layers";
+import { STACK_KEYS } from "./banner-layout";
 import { clampField } from "./field-ranges";
 import { useBrandKit } from "./kit/useBrandKit";
 import { useSceneFlow } from "./steps/SceneFlow";
 import {
-  BANNER_FONTS_CSS, INIT, PRESETS, RATIO_PRESET, TEMPLATES, applyLayout, canClear, clearDesign, clearSizeTweak, editingSizeOf, enterSize, isUntouched, leaveSize,
+  BANNER_FONTS_CSS, INIT, PRESETS, RATIO_PRESET, TEMPLATES, applyLayout, canClear, clearDesign, clearSizeTweak, editShown, editingSizeOf, enterSize, isUntouched, leaveSize,
   presetLabel, pushHistory, restoreSnapshot, selectedSizes, templatePatch, variantOf,
   type BannerStaffApi, type PresetKey, type State,
 } from "./banner-state";
@@ -23,6 +24,7 @@ import StepCanvas from "./steps/StepCanvas";
 import StepMarketing from "./steps/StepMarketing";
 import StepStyle from "./steps/StepStyle";
 import StepExport from "./steps/StepExport";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 
 // ---------------------------------------------------------------------------
@@ -31,9 +33,9 @@ import StepExport from "./steps/StepExport";
 // ---------------------------------------------------------------------------
 
 /** The preview: the flat PNG plus where each element landed (hit-testing for dragging). */
-async function renderPreview(state: State): Promise<{ url: string; boxes: Partial<Record<ElemKey, ElemBox>>; type: TypeSizes }> {
+async function renderPreview(state: State): Promise<{ url: string; boxes: Partial<Record<ElemKey, ElemBox>>; type: TypeSizes; textTravel: number }> {
   const doc = await renderBannerLayers(state, PRESETS[state.preset], { flat: true });
-  return { url: doc.layers[0].canvas.toDataURL("image/png"), boxes: doc.boxes, type: doc.type };
+  return { url: doc.layers[0].canvas.toDataURL("image/png"), boxes: doc.boxes, type: doc.type, textTravel: doc.textTravel };
 }
 /** Topmost first: what a click on the preview grabs. */
 const HIT_ORDER: readonly ElemKey[] = ["badge", "logo", "cta", "trust", "price", "subtext", "headline", "product"];
@@ -67,6 +69,7 @@ function useWide(ref: React.RefObject<HTMLElement | null>): boolean {
 }
 
 export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
+  const money = useViewerMoney();
   const [s, setS]         = useState<State>(INIT);
   // 傳回 (C8.3): decide from the latest render and place the image at once (the dock waits ~2 s for the ack).
   const sRef = useRef(s);
@@ -75,6 +78,10 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
   const bgDragRef = useRef<{ x: number; y: number; bx: number; by: number; w: number; h: number } | null>(null);
   // C4: an element being dragged (pointer start, its centre then as a canvas share, the preview's on-screen size)
   const elemDragRef = useRef<{ key: ElemKey; x: number; y: number; cx: number; cy: number; w: number; h: number } | null>(null);
+  // R4-J: Shift + drag on a word of the automatic stack = the whole group up / down (sets textPos; pointer start, textPos
+  // then, the preview's on-screen height, the stack's travel in canvas px)
+  const textDragRef = useRef<{ y: number; v: number; h: number; travel: number } | null>(null);
+  const textTravelRef = useRef(0);
   const [previewBoxes, setPreviewBoxes] = useState<Partial<Record<ElemKey, ElemBox>>>({});
   const [drawnType, setDrawnType] = useState<TypeSizes | null>(null);
   const [guides, setGuides] = useState<{ key: ElemKey; v: number | null; h: number | null } | null>(null);
@@ -101,7 +108,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
   }, []);
 
   const set = useCallback(<K extends keyof State>(key: K, val: State[K]) =>
-    setS((prev) => ({ ...prev, [key]: val, saved: key === "saved" ? (val as boolean) : false, error: null }))
+    setS((prev) => ({ ...editShown(prev, { [key]: val } as Partial<State>), saved: key === "saved" ? (val as boolean) : false, error: null }))
   , []);
 
   const p        = PRESETS[s.preset];
@@ -111,8 +118,10 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
   useEffect(() => {
     let cancelled = false;
     const t = setTimeout(() => {
-      renderPreview(s).then(({ url, boxes, type }) => { if (!cancelled) { setPreviewUrl(url); setPreviewBoxes(boxes); setDrawnType(type); } }).catch(() => { /* mid-edit, ignore */ });
-    }, bgDragRef.current || elemDragRef.current ? 16 : 220);
+      renderPreview(s).then(({ url, boxes, type, textTravel }) => {
+        if (!cancelled) { setPreviewUrl(url); setPreviewBoxes(boxes); setDrawnType(type); textTravelRef.current = textTravel; }
+      }).catch(() => { /* mid-edit, ignore */ });
+    }, bgDragRef.current || elemDragRef.current || textDragRef.current ? 16 : 220);
     return () => { cancelled = true; clearTimeout(t); };
   }, [s, fontEpoch]);
 
@@ -126,7 +135,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
   // C8: the brand kit of the organization this banner is saved for (null = own / default organization)
   const brand = useBrandKit(saveOrg);
   // R4-D: ONE scene flow for both entries (AI 一鍵設計, 畫面「AI 合成進場景」): one lane, newest pick wins across them
-  const sceneFlow = useSceneFlow({ sRef, setS, kitColors: brand.kit?.colors.length ? brand.kit.colors : null });
+  const sceneFlow = useSceneFlow({ sRef, setS, kitColors: brand.kit?.colors.length ? brand.kit.colors : null, subscriptionOwner: staff?.subscriptionOwner === true });
   const saveOrgRef = useRef(saveOrg);
   saveOrgRef.current = saveOrg;
   useEffect(() => {
@@ -212,7 +221,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      setS((prev) => ({ ...prev, bgImgScale: clampField("bgImgScale", prev.bgImgScale * Math.exp(-e.deltaY * 0.0015)) ?? prev.bgImgScale, saved: false, error: null }));
+      setS((prev) => ({ ...editShown(prev, { bgImgScale: clampField("bgImgScale", prev.bgImgScale * Math.exp(-e.deltaY * 0.0015)) ?? prev.bgImgScale }), saved: false, error: null }));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
@@ -224,7 +233,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
     const x = ((e.clientX - r.left) / r.width) * p.w, y = ((e.clientY - r.top) / r.height) * p.h;
     return HIT_ORDER.find((k) => { const b = previewBoxes[k]; return !!b && x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; }) ?? null;
   };
-  const endDrag = () => { bgDragRef.current = null; elemDragRef.current = null; setGuides(null); };
+  const endDrag = () => { bgDragRef.current = null; elemDragRef.current = null; textDragRef.current = null; setGuides(null); };
   const hasPositions = Object.keys(s.positions).length > 0;
   // C13: nothing designed yet (no words, pictures, button, badge or logo) -> a line of guidance instead of an empty canvas
   const blank = isUntouched(s) && !s.designing;
@@ -253,7 +262,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
     <div className="page">
       {s.error && (
         <div className="form-message" style={{ marginBottom: 16, color: "var(--badge-red-text)" }}>
-          ⚠ {s.error}
+          ⚠ {money.text(s.error)}
         </div>
       )}
 
@@ -292,7 +301,7 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
                   onClick={() => { const next = clearDesign(s); setCleared(next); commitHistoryNow(next); }}>清除設計</button>
                 {hasPositions && (
                   <button className="btn btn-ghost" style={{ fontSize: 13, padding: "2px 9px" }} data-testid="banner-auto-layout"
-                    onClick={() => setS((prev) => ({ ...prev, positions: {}, saved: false, error: null }))}>回到自動排版</button>
+                    onClick={() => setS((prev) => ({ ...editShown(prev, { positions: {} }), saved: false, error: null }))}>回到自動排版</button>
                 )}
               </div>
             </div>
@@ -319,7 +328,11 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
                     if (e.button !== 0) return;
                     const r = e.currentTarget.getBoundingClientRect();
                     const key = hitAt(e);
-                    if (key) {
+                    if (key && e.shiftKey && (STACK_KEYS as readonly ElemKey[]).includes(key) && !s.positions[key]) {
+                      // R4-J: a word of the automatic stack with Shift: the whole text group, vertically only
+                      textDragRef.current = { y: e.clientY, v: s.textPos, h: r.height, travel: textTravelRef.current };
+                      setGuides({ key, v: null, h: null });
+                    } else if (key) {
                       // an element: drag it (its box centre, snapping to the centre / thirds lines)
                       const b = previewBoxes[key]!;
                       elemDragRef.current = { key, x: e.clientX, y: e.clientY, cx: (b.x + b.w / 2) / p.w, cy: (b.y + b.h / 2) / p.h, w: r.width, h: r.height };
@@ -331,17 +344,24 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
                     e.preventDefault();
                   }}
                   onPointerMove={(e) => {
+                    const td = textDragRef.current;
+                    if (td) {
+                      if (td.travel <= 0) return;   // the stack fills its band: nowhere to move
+                      const v = Math.max(0, Math.min(1, td.v + ((e.clientY - td.y) / td.h) * p.h / td.travel));
+                      setS((prev) => ({ ...editShown(prev, { textPos: Math.round(v * 100) / 100 }), saved: false, error: null }));
+                      return;
+                    }
                     const el = elemDragRef.current;
                     if (el) {
                       const x = snap(Math.max(0, Math.min(1, el.cx + (e.clientX - el.x) / el.w)));
                       const y = snap(Math.max(0, Math.min(1, el.cy + (e.clientY - el.y) / el.h)));
                       setGuides({ key: el.key, v: x.line, h: y.line });
-                      setS((prev) => ({ ...prev, positions: { ...prev.positions, [el.key]: { x: x.v, y: y.v } }, saved: false, error: null }));
+                      setS((prev) => ({ ...editShown(prev, { positions: { ...prev.positions, [el.key]: { x: x.v, y: y.v } } }), saved: false, error: null }));
                       return;
                     }
                     const d = bgDragRef.current;
                     if (!d) { setHoverHit(hitAt(e)); return; }
-                    setS((prev) => ({ ...prev, bgImgX: clampOff(d.bx + (e.clientX - d.x) / d.w), bgImgY: clampOff(d.by + (e.clientY - d.y) / d.h), saved: false, error: null }));
+                    setS((prev) => ({ ...editShown(prev, { bgImgX: clampOff(d.bx + (e.clientX - d.x) / d.w), bgImgY: clampOff(d.by + (e.clientY - d.y) / d.h) }), saved: false, error: null }));
                   }}
                   onPointerUp={endDrag}
                   onPointerCancel={endDrag}
@@ -394,29 +414,31 @@ export default function BannerStudio({ staff }: { staff?: BannerStaffApi }) {
               <div style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12, minHeight: 24 }}>
                 <b style={{ flexShrink: 0 }}>{picked.length} 個尺寸</b>
                 <span style={{ color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
-                  {s.editingSize ? `單獨微調 ${presetLabel(s.editingSize.key)}：位置、字級、對齊只改這張` : "點縮圖單獨微調那個尺寸"}
+                  {s.editingSize ? `單獨微調 ${presetLabel(s.editingSize.key)}：位置、字級、對齊只改這張` : "拖曳、位置、字級只改上面這張；點縮圖改那個尺寸"}
                 </span>
-                {Object.keys(s.sizeOverrides[editing] ?? {}).length > 0 && (
+                {/* R4-K: since R4-I a main-size edit pins values into every other size, so "has an override" no longer means "you
+                    tweaked it" (the old "tweaked" mark showed on every thumbnail). Inside a size's own tweak this button still does
+                    one plain thing: that size drops its own values and follows the main size again. */}
+                {s.editingSize && (
                   <button className="btn btn-ghost" style={{ fontSize: 11, padding: "1px 6px", flexShrink: 0 }} data-testid="banner-multi-clear-tweak"
-                    onClick={() => setS((prev) => ({ ...clearSizeTweak(prev, editing), saved: false }))}>清除這張的微調</button>
+                    onClick={() => setS((prev) => ({ ...clearSizeTweak(prev, editing), saved: false }))}>這張改回跟主尺寸一樣</button>
                 )}
                 {s.editingSize && (
                   <button className="btn btn-primary" style={{ fontSize: 11, padding: "1px 8px", flexShrink: 0, marginLeft: "auto" }} data-testid="banner-multi-done"
                     onClick={() => setS((prev) => ({ ...leaveSize(prev), saved: false }))}>完成，回主尺寸</button>
                 )}
               </div>
-              <div style={{ display: "flex", gap: 8, overflow: "auto", flex: 1, minHeight: 0, alignItems: "stretch" }}>
+              <div style={{ display: "flex", gap: 8, overflow: "auto", flex: 1, minHeight: 0, alignItems: "stretch", containerType: "size" }}>
                 {picked.map((k) => {
-                  const tweaked = Object.keys(s.sizeOverrides[k] ?? {}).length > 0;
                   return (
                     <button key={k} type="button" className="choice-card" aria-pressed={editing === k} data-testid={`banner-multi-thumb-${k}`}
                       style={{ width: "auto", flexShrink: 0, padding: 4, display: "flex", flexDirection: "column", alignItems: "center", gap: 2 }}
                       onClick={() => setS((prev) => ({ ...enterSize(prev, k), saved: false }))} title="點一下單獨微調這個尺寸">
                       {thumbs[k]
                         // eslint-disable-next-line @next/next/no-img-element
-                        ? <img src={thumbs[k]} alt={presetLabel(k)} style={{ display: "block", flex: "1 1 0", minHeight: 0, maxWidth: "none", aspectRatio: `${PRESETS[k].w} / ${PRESETS[k].h}` }} />
+                        ? <img src={thumbs[k]} alt={presetLabel(k)} style={{ display: "block", flex: "none", width: "auto", maxWidth: "none", height: "max(24px, calc(100cqh - 34px))", aspectRatio: `${PRESETS[k].w} / ${PRESETS[k].h}` }} />
                         : <span style={{ display: "flex", alignItems: "center", flex: 1, fontSize: 11 }}>產生中…</span>}
-                      <span style={{ fontSize: 11 }}><b>{presetLabel(k)}</b>{tweaked ? "・已微調" : ""}</span>
+                      <span style={{ fontSize: 11 }}><b>{presetLabel(k)}</b></span>
                     </button>
                   );
                 })}

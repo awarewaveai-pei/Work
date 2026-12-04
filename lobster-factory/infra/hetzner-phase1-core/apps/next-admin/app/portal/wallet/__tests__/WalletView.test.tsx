@@ -23,10 +23,10 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("點數與合約", () => {
   it("manager: balance in NT$, a top-up link to the shop, three visible tab buttons showing contracts and the ledger", async () => {
-    render(<WalletView topUpUrl={SHOP} canTopUp />);
+    render(<WalletView topUpUrl={SHOP} canTopUp productNames={{ content: "內容行銷" }} />);
     await screen.findByText("點數餘額");
     expect(screen.getByText(/NT\$1,240/)).toBeTruthy();
-    expect(screen.getByRole("link", { name: /儲值/ }).getAttribute("href")).toBe(SHOP);
+    expect(screen.getByRole("link", { name: "購買點數" }).getAttribute("href")).toBe(SHOP);
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["點數", "合約", "紀錄"]);
     expect(screen.queryByRole("combobox")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "合約" }));
@@ -37,21 +37,21 @@ describe("點數與合約", () => {
     expect(screen.getByText("+500")).toBeTruthy();
   });
 
-  it("manager, shop closed: no top-up link, one line 目前請聯絡我們儲值", async () => {
-    const { container } = render(<WalletView topUpUrl={SHOP} canTopUp={false} />);
+  it("manager, shop closed: no top-up link, one line 目前請聯絡我們購買點數", async () => {
+    const { container } = render(<WalletView topUpUrl={SHOP} canTopUp={false} productNames={{}} />);
     await screen.findByText("點數餘額");
-    expect(screen.getByText("目前請聯絡我們儲值")).toBeTruthy();
-    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByText("目前請聯絡我們購買點數")).toBeTruthy();
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/launcher"]);
     expect(container.innerHTML).not.toContain(SHOP);
   });
 
   it("member: balance and end date only -- no purchase button, no tabs, no contract or ledger section", async () => {
     vi.stubGlobal("fetch", reply(MEMBER));
-    const { container } = render(<WalletView topUpUrl={SHOP} canTopUp />);
+    const { container } = render(<WalletView topUpUrl={SHOP} canTopUp productNames={{}} />);
     await screen.findByText("點數餘額");
     expect(screen.getByText(/本期到：/)).toBeTruthy();
-    expect(screen.queryByRole("link")).toBeNull();
-    expect(screen.queryByText(/儲值/)).toBeNull();
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/launcher"]);
+    expect(screen.queryByText(/購買點數/)).toBeNull();
     expect(screen.queryAllByRole("tab")).toHaveLength(0);
     expect(container.querySelector("table")).toBeNull();
     expect(container.innerHTML).not.toContain(SHOP);
@@ -59,10 +59,15 @@ describe("點數與合約", () => {
     expect(screen.queryByText("紀錄")).toBeNull();
   });
 
+  it("回我的工作台 goes to the launcher (unprefixed path, nginx adds /portal/)", () => {
+    render(<WalletView topUpUrl={SHOP} canTopUp productNames={{}} />);
+    expect(screen.getByRole("link", { name: "回我的工作台" }).getAttribute("href")).toBe("/launcher");
+  });
+
   it("a failed read says so and the 重新整理 button reads again", async () => {
     const f = vi.fn().mockResolvedValueOnce(new Response("{}", { status: 503 })).mockResolvedValueOnce(new Response(JSON.stringify(MEMBER), { status: 200 }));
     vi.stubGlobal("fetch", f);
-    render(<WalletView topUpUrl={SHOP} canTopUp />);
+    render(<WalletView topUpUrl={SHOP} canTopUp productNames={{}} />);
     await screen.findByText(/讀取失敗/);
     fireEvent.click(screen.getByRole("button", { name: "重新整理" }));
     await waitFor(() => expect(screen.getByText("點數餘額")).toBeTruthy());

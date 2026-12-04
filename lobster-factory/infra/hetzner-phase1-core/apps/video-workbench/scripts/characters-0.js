@@ -3,6 +3,12 @@ const $ = (id) => document.getElementById(id);
 // /capabilities); each thumbnail says whether it is sent. Unknown until the capabilities arrive = no label.
 let sentRefs = null;
 const refTag = (i) => (Number.isInteger(sentRefs) ? (i < sentRefs ? "生成時送出" : "僅保存") : "");
+// Opening a style picker asks again: a failed load is retried.
+function loadStyles() {
+  VideoWorkbench.loadCapabilities()
+    .then(() => refreshStylePicker())
+    .catch(VideoWorkbench.reportError);
+}
 VideoWorkbench.loadCapabilities()
   .then((c) => {
     sentRefs = Number.isInteger(c?.maxSentReferences) ? c.maxSentReferences : null;
@@ -18,15 +24,14 @@ let tab = "library",
   refs = [],
   garments = [],
   accessories = [],
-  quickStyle = "預設（寫實）",
-  style = "預設（寫實）",
+  quickStyle,
+  style,
   draft = {
     name: "",
     description: "",
     tags: "",
   },
   voiceCount = 2,
-  angles = [],
   my = (() => {
     try {
       return JSON.parse(
@@ -36,17 +41,16 @@ let tab = "library",
       return [];
     }
   })();
-const STYLE = [
-  "預設（寫實）",
-  "日系電影感",
-  "賽博霓虹",
-  "清透紀實",
-  "復古膠片",
-  "卡通動漫",
-  "黑白電影",
-  "黃金時刻",
-  "夢幻粉彩",
-];
+// A character stores the style's name. The list is the project page's (/capabilities visualStyles); the default is
+// this page's own "no style chosen" value, and a stored name the list does not have is kept and sent as it is.
+const DEFAULT_STYLE = "預設（寫實）";
+const Styles = window.VideoWorkbenchStyles;
+// What image/video generation is told: the name, plus the catalog's description when it says more than the name.
+function styleText(name) {
+  const prompt = Styles.get(name)?.prompt;
+  return prompt && prompt !== name ? `${name}，${prompt}` : name;
+}
+const filters = { gender: "", age: "", country: "" };
 function art(bg, fg, label) {
   return (
     "data:image/svg+xml;charset=utf-8," +
@@ -221,14 +225,14 @@ function render() {
             .toLowerCase()
             .includes(q)) &&
         (tab !== "library" ||
-          ((!$("gender").value || c.gender === $("gender").value) &&
-            (!$("age").value ||
-              ($("age").value === "child"
+          ((!filters.gender || c.gender === filters.gender) &&
+            (!filters.age ||
+              (filters.age === "child"
                 ? c.age < 13
-                : $("age").value === "teen"
+                : filters.age === "teen"
                   ? c.age >= 13 && c.age < 18
                   : c.age >= 18)) &&
-            (!$("country").value || c.country === $("country").value) &&
+            (!filters.country || c.country === filters.country) &&
             (!fav || c.fav)))
       );
     },
@@ -262,15 +266,29 @@ document.querySelectorAll("#topTabs button").forEach(
     }),
 );
 $("search").oninput = render;
-["gender", "age", "country"].forEach((id) => ($(id).onchange = render));
+function setFilter(key, value) {
+  filters[key] = value;
+  for (const b of document.querySelectorAll(`[data-filter="${key}"] button`)) {
+    b.classList.toggle("active", b.dataset.value === value);
+    b.setAttribute("aria-pressed", String(b.dataset.value === value));
+  }
+}
+document.querySelectorAll("[data-filter] button").forEach(
+  (b) =>
+    (b.onclick = () => {
+      setFilter(b.parentElement.dataset.filter, b.dataset.value);
+      render();
+    }),
+);
 $("favorite").onclick = () => {
   fav = !fav;
   $("favorite").textContent = fav ? "★ 只看收藏" : "☆ 只看收藏";
   render();
 };
 $("clear").onclick = () => {
-  $("gender").value = $("age").value = $("country").value = "";
+  Object.keys(filters).forEach((key) => setFilter(key, ""));
   fav = false;
+  $("favorite").textContent = "☆ 只看收藏";
   render();
 };
 $("createBtn").onclick = $("emptyCreate").onclick = quickCreate;
@@ -295,11 +313,7 @@ $("gallery").onclick = (e) => {
     VideoWorkbench.characters.save(c).catch(VideoWorkbench.reportError);
     render();
   }
-  if (b.dataset.act === "add") {
-    c.inLibrary = true;
-    VideoWorkbench.characters.save(c).catch(VideoWorkbench.reportError);
-    toast("已加入素材庫，可在生成影片時引用");
-  }
+  if (b.dataset.act === "add") addToLibrary(c);
   if (b.dataset.act === "edit") {
     selected = c;
     draft = {
@@ -308,12 +322,22 @@ $("gallery").onclick = (e) => {
     refs = c.references || [];
     garments = c.garments || [];
     accessories = c.accessories || [];
-    style = c.style || STYLE[0];
+    style = c.style || DEFAULT_STYLE;
     editMode = true;
     subtab = "basic";
     fullEditor();
   }
 };
+// 加入素材庫: the same picture already in the library is named after the character, not added twice (runtime.js addCharacter).
+function addToLibrary(c, { quiet = false } = {}) {
+  VideoWorkbench.assets
+    .addCharacter(c)
+    .then((v) => {
+      if (v.inLibrary) c.inLibrary = true;
+      if (!quiet) toast(v.inLibrary ? "已加入素材庫，可在生成影片時引用" : "素材庫已有這張圖，已標上角色名稱「" + (c.name || "") + "」");
+    })
+    .catch(VideoWorkbench.reportError);
+}
 function closeDetailPage() {
   const root = $("detailRoot");
   if (root) root.remove();
@@ -344,35 +368,65 @@ function detailModal(c) {
       VideoWorkbench.characters.save(c).catch(VideoWorkbench.reportError);
       detailModal(c);
     }
-    if (a === "add") {
-      c.inLibrary = true;
-      VideoWorkbench.characters.save(c).catch(VideoWorkbench.reportError);
-      toast("已加入素材庫，可在生成影片時引用");
-    }
+    if (a === "add") addToLibrary(c);
     if (a === "generate") {
-      c.inLibrary = true;
-      VideoWorkbench.characters.save(c).catch(VideoWorkbench.reportError);
+      addToLibrary(c, { quiet: true });
       closeDetailPage();
       VideoWorkbench.navigate("generator");
     }
   };
 }
+// Same grouping as the project page's create screen (styleChoices). "自訂" has no prompt and this page has no field
+// for one, so it is not offered.
 function styleButtons(value, fn) {
-  return `<div class="styles">${STYLE.map((s) => `<button data-${fn}="${esc(s)}" class="${value === s ? "active" : ""}">◩ ${esc(s)}</button>`).join("")}</div>`;
+  const button = (name, label, picture = "") =>
+    `<button type="button" class="btn small ${value === name ? "primary" : "outline"}" data-${fn}="${esc(name)}" aria-pressed="${value === name}">${picture}<span>${esc(label)}</span></button>`;
+  const rows = Styles.rows().filter((s) => s.prompt);
+  const kept = value !== DEFAULT_STYLE && !rows.some((s) => s.zh === value);
+  const picture = (s) =>
+    s.legacyIndex >= 0 && s.legacyIndex < 8 ? `<img src="/examples/style-proj-${s.legacyIndex + 1}.webp" alt="">` : "";
+  return `<div class="style-picker" data-style-picker="${fn}"><div class="styles">${button(DEFAULT_STYLE, DEFAULT_STYLE)}${kept ? button(value, rows.length ? `${value}（既有風格）` : value) : ""}</div>${[
+    ...new Set(rows.map((s) => s.group)),
+  ]
+    .map(
+      (group) =>
+        `<section><h3>${esc(group)}</h3><div class="styles">${rows
+          .filter((s) => s.group === group)
+          .map((s) => button(s.zh, s.zh, picture(s)))
+          .join("")}</div></section>`,
+    )
+    .join("")}${rows.length ? "" : '<p class="muted">風格清單載入中…</p>'}</div>`;
+}
+// Selecting only repaints the buttons: the list keeps its scroll position and the typed text stays.
+function selectStyle(button) {
+  for (const b of button.closest("[data-style-picker]").querySelectorAll("button")) {
+    const on = b === button;
+    b.classList.toggle("primary", on);
+    b.classList.toggle("outline", !on);
+    b.setAttribute("aria-pressed", String(on));
+  }
+}
+function refreshStylePicker() {
+  const picker = document.querySelector("[data-style-picker]");
+  if (!picker || !Styles.rows().length) return;
+  const fn = picker.dataset.stylePicker;
+  picker.outerHTML = VideoWorkbench.sanitize(styleButtons(fn === "style" ? style : quickStyle, fn));
 }
 function quickCreate() {
+  quickStyle ||= DEFAULT_STYLE;
   openModal(
     "建立角色",
     `<div style="text-align:center"><p style="color:var(--accent);font-size:calc(var(--font-size-xl) * 1.04167)">✧</p><b>描述一次，AI 幫你建立角色</b><p class="muted">用一句話描述角色，AI 產生人設與主圖草稿，你再微調。</p></div><textarea id="quickPrompt" class="input" rows="3" maxlength="2000" placeholder="用一句話描述這個角色，例如：二十歲雙馬尾少女，冷靜寡言"></textarea><p style="text-align:center" class="muted">風格</p>${styleButtons(quickStyle, "quickstyle")}<p class="muted">此風格會引導 AI 生成主參考圖、角色表與延伸角度素材；選「預設（寫實）」則使用寫實風格。</p><button class="btn" id="quickQuestions" data-paid="video.script">✧ 問我幾個問題</button><div style="text-align:center;margin:14px 0"><button id="quickGenerate" class="btn primary" data-paid="video.script">✧ 生成角色草稿</button></div><div class="pills" style="justify-content:center"><button data-start="upload">↑ 上傳照片當基準</button><button data-start="library">▧ 用一張素材當基準</button><button data-start="manual">✎ 手動建立</button></div>`,
     "",
     true,
   );
+  loadStyles();
   $("modalInner").onclick = async (e) => {
     let b = e.target.closest("button");
     if (!b) return;
     if (b.dataset.quickstyle) {
       quickStyle = b.dataset.quickstyle;
-      quickCreate();
+      selectStyle(b);
     } else if (b.id === "quickGenerate") {
       let prompt = $("quickPrompt").value.trim();
       if (!prompt) return toast("請先描述角色");
@@ -440,14 +494,22 @@ function currentValues() {
   if (d) draft.description = d.value;
   if (t) draft.tags = t.value;
 }
+// R42: with a main picture, every video takes the person's looks from the pictures, not from this text (story-cast.js
+// shotLines named); a description that also describes looks says so, and 「從角色圖重寫外觀」 (paid, on click only) makes
+// the text agree with the picture. Old characters' text is never changed by itself.
+const LOOK_WORDS = /髮|頭髮|瀏海|眼睛|膚|衣|服|裙|褲|鞋|帽|戴|穿|色/;
+function lookControls() {
+  if (!refs[0]) return "";
+  return `${LOOK_WORDS.test(draft.description || "") ? '<p class="muted" role="note">影片以圖為準，文字外觀只在沒有圖時使用。</p>' : ""}<p><button class="btn" id="rewriteLook" data-paid="video.script">從角色圖重寫外觀描述</button></p>`;
+}
 function fullEditor() {
   let nav = `<div class="tabs2"><button data-sub="basic" class="${subtab === "basic" ? "active" : ""}">基本設定</button><button data-sub="wardrobe" class="${subtab === "wardrobe" ? "active" : ""}">服裝與配件 ${garments.length + accessories.length}/20</button><button data-sub="extend" class="${subtab === "extend" ? "active" : ""}">延伸生成</button></div>`;
   let main =
     subtab === "basic"
-      ? `<label>名稱 <span class="muted">0/120</span></label><input id="charName" class="input" maxlength="120" value="${esc(draft.name)}" placeholder="例如：女主角 小美"><label>角色設定 <span class="muted">0/2000</span></label><textarea id="charDescription" class="input" rows="5" maxlength="2000" placeholder="外觀、個性、服裝等，會用於生成">${esc(draft.description)}</textarea><label>風格</label>${styleButtons(style, "style")}<p class="muted">此風格會引導 AI 生成主參考圖、角色表與延伸角度素材；選「預設（寫實）」則使用寫實風格。<br>已有主圖時，角色表與延伸素材也會參考主圖外觀，若主圖風格不同，生成結果可能偏向主圖。</p><label>標籤</label><input id="charTags" class="input" value="${esc(draft.tags)}" placeholder="以逗號分隔，例如：女主角, 現代, 長髮">`
+      ? `<label>名稱 <span class="muted">0/120</span></label><input id="charName" class="input" maxlength="120" value="${esc(draft.name)}" placeholder="例如：女主角 小美"><label>角色設定 <span class="muted">0/2000</span></label><textarea id="charDescription" class="input" rows="5" maxlength="2000" placeholder="外觀、個性、服裝等，會用於生成">${esc(draft.description)}</textarea>${lookControls()}<label>風格</label>${styleButtons(style, "style")}<p class="muted">此風格會引導 AI 生成主參考圖、角色表與延伸角度素材；選「預設（寫實）」則使用寫實風格。<br>已有主圖時，角色表與延伸素材也會參考主圖外觀，若主圖風格不同，生成結果可能偏向主圖。</p><label>標籤</label><input id="charTags" class="input" value="${esc(draft.tags)}" placeholder="以逗號分隔，例如：女主角, 現代, 長髮">`
       : subtab === "wardrobe"
         ? `<p class="muted">獨立保存的服裝與配件，不會改變角色主圖或臉部參考。</p><div class="seg" style="width:max-content"><button data-type="服裝" class="${wardrobeType === "服裝" ? "active" : ""}">服裝</button><button data-type="配件" class="${wardrobeType === "配件" ? "active" : ""}">配件</button></div><div class="thumbs">${(wardrobeType === "服裝" ? garments : accessories).map((src, i) => `<div class="thumb"><img src="${src}"><button data-remove-wardrobe="${i}">×</button></div>`).join("")}<div class="drop" style="width:132px;min-height:175px" data-upload="wardrobe">↑<br>上傳圖片</div></div><div class="box" style="margin-top:20px"><label>描述要生成的物件（白底）</label><textarea id="wardrobePrompt" class="input" rows="3" placeholder="例如：深藍色金邊制服外套，正面平鋪"></textarea><div style="text-align:right"><button class="btn primary" id="wardrobeGenerate" data-paid="video.image">✧ AI 生成白底圖</button></div></div>`
-        : `<div class="extensions"><button class="ext" data-extension="ai"><b>✧　AI 生成設定圖　›</b><small>用文字描述，AI 產生人設與參考圖</small></button><button class="ext" data-extension="angles"><b>▦　角色表(多角度・表情)　›</b><small>以主圖為基準，一次生成多角度／表情參考圖</small></button><button class="ext" data-extension="sheet"><b>▤　角色設定圖　›</b><small>生成一張可下載的角色介紹海報（含資料欄文字）</small></button><button class="ext" data-extension="voice"><b>◉　角色聲音　›</b><small>生成並選定角色的聲音，引用角色時可一起帶入</small></button><button class="ext" data-extension="test"><b>▷　試鏡(測試能否生成影片)　›</b><small>花少量點數實測這個角色能否順利生成影片</small></button></div>`;
+        : `<div class="extensions"><button class="ext" data-extension="ai"><b>✧　AI 生成設定圖　›</b><small>用文字描述，AI 產生人設與參考圖</small></button><button class="ext" data-extension="angles"><b>▦　三視圖＋表情　›</b><small>以主圖為基準生成 2 張：正面／側面／背面全身、六種表情特寫</small></button><button class="ext" data-extension="sheet"><b>▤　角色設定圖　›</b><small>生成一張可下載的角色介紹海報（含資料欄文字）</small></button><button class="ext" data-extension="voice"><b>◉　角色聲音　›</b><small>生成並選定角色的聲音，引用角色時可一起帶入</small></button><button class="ext" data-extension="test"><b>▷　試鏡(測試能否生成影片)　›</b><small>花少量點數實測這個角色能否順利生成影片</small></button></div>`;
   let left = `<div class="leftPane"><div class="muted">參考圖 <span style="float:right">${refs.length}/8</span></div><div class="drop big" data-upload="refs">${refs.length ? `<img class="photostage" src="${refs[0]}">` : "↑<br>上傳"}</div><div class="thumbs">${refs.map((src, i) => `<div class="thumb"><img src="${src}"><button data-remove-ref="${i}">×</button><span class="ref-tag" data-ref-tag="${i}">${refTag(i)}</span></div>`).join("")}<button class="btn" data-upload="refs">↑ 上傳</button><button class="btn" data-library="1">▧ 從素材庫選取</button></div><div class="box" style="margin-top:15px"><span class="muted">生成一致性</span><p class="smalltext">無遮擋直接引用</p></div></div>`;
   openModal(
     editMode ? "編輯角色" : "建立角色",
@@ -461,10 +523,21 @@ function fullEditor() {
       currentValues();
       subtab = b.dataset.sub;
       fullEditor();
-    } else if (b.dataset.style) {
+    } else if (b.id === "rewriteLook") {
       currentValues();
+      b.disabled = true;
+      try {
+        const r = await VideoWorkbench.request("/characters/look", { url: refs[0], name: draft.name, description: draft.description });
+        draft.description = r.description;
+        fullEditor();
+        toast("已依角色圖改寫外觀描述；按「儲存」才會存下。");
+      } catch (err) {
+        b.disabled = false;
+        VideoWorkbench.reportError(err);
+      }
+    } else if (b.dataset.style) {
       style = b.dataset.style;
-      fullEditor();
+      selectStyle(b);
     } else if (b.dataset.type) {
       wardrobeType = b.dataset.type;
       fullEditor();
@@ -485,6 +558,7 @@ function fullEditor() {
     else if (b.id === "wardrobeGenerate")
       requestCharacterAction("白底圖生成需串接 AI 圖像模型 API");
   };
+  loadStyles();
   $("modalFoot").onclick = (e) => {
     let b = e.target.closest("button");
     if (!b) return;
@@ -497,6 +571,8 @@ function fullEditor() {
         id: editMode ? selected.id : draft.id || crypto.randomUUID(),
         style,
         references: [...refs],
+        // Card W20: a sheet whose picture was removed from the references is no longer a sheet.
+        sheets: CharacterSheets.reconcile(draft.sheets, refs),
         garments: [...garments],
         accessories: [...accessories],
         image: refs[0] || "",
@@ -504,6 +580,7 @@ function fullEditor() {
         country: "",
         age: "",
       };
+      if (!Object.keys(char.sheets).length) delete char.sheets; // a character without sheets stays as it was
       if (editMode) {
         const i = my.findIndex((c) => c.id === char.id);
         if (i >= 0) my[i] = char;
@@ -568,7 +645,7 @@ function returnEditor() {
 function extendedAI() {
   openModal(
     "AI 生成設定圖",
-    `<p class="smalltext">用文字描述，AI 產生人設與參考圖</p><textarea id="aiPrompt" class="input" rows="4" placeholder="用一句話描述這個角色，例如：二十歲雙馬尾少女，冷靜寡言"></textarea><div style="margin-top:14px"><button class="btn" id="ask" data-paid="video.script">問我幾個問題</button> <button class="btn" id="generateRole" data-paid="video.script">AI 產生人設（API 計費）</button></div><p><button class="btn primary" id="generateMain" data-paid="video.image">生成主圖（API 計費）</button></p>`,
+    `<p class="smalltext">用文字描述，AI 產生人設與參考圖</p><textarea id="aiPrompt" class="input" rows="4" placeholder="用一句話描述這個角色，例如：二十歲雙馬尾少女，冷靜寡言">${esc([draft.name, draft.description].filter(Boolean).join("，"))}</textarea><div style="margin-top:14px"><button class="btn" id="ask" data-paid="video.script">問我幾個問題</button> <button class="btn" id="generateRole" data-paid="video.script">AI 產生人設（API 計費）</button></div><p><button class="btn primary" id="generateMain" data-paid="video.image">生成主圖（API 計費）</button></p>`,
     `<button class="btn" id="backEdit">返回編輯</button>`,
   );
   $("modalInner").onclick = async (e) => {
@@ -600,22 +677,35 @@ function extendedAI() {
   };
   $("modalFoot").onclick = returnEditor;
 }
+// Card W20 (ROADMAP B1): 三視圖＋表情. Two pictures from the main picture (refs[0]), white background, the character's
+// style: shared/character-sheets.js owns the prompts and the sheets <-> references rule. Each can be regenerated or deleted.
+// Each sheet is drawn from the main picture: one reference picture (shared/paid-price.js imageUsd, the same sum as the
+// 生成畫面 buttons).
+function sheetsPrice(count) {
+  const usd = window.VideoWorkbenchPrices?.imageUsd(VideoWorkbench.capabilities, 1);
+  const t = usd !== null && usd !== undefined && window.VideoWorkbenchPrices.times(usd, count);
+  return t ? `約 ${t}` : "";
+}
 function anglesPanel() {
-  let choices = ["正面", "¾ 側", "側面", "背面", "微笑", "生氣"];
+  const sheets = CharacterSheets.reconcile(draft.sheets, refs), L = CharacterSheets.LABELS;
+  const card = (k) =>
+    `<div class="box" style="flex:1;min-width:220px"><b>${L[k]}</b><p class="smalltext">${k === "turnaround" ? "正面／側面／背面全身並排，白底" : "平靜／開心／驚訝／難過／生氣／害怕胸上特寫，兩排各三格，白底"}</p>${sheets[k] ? `<img src="${esc(sheets[k])}" alt="${L[k]}" style="width:100%;border-radius:8px"><p><button class="btn" data-sheet-regen="${k}" data-paid="video.image" data-paid-refs="1">↻ 重生這張</button> <button class="btn" data-sheet-delete="${k}">刪除</button></p>` : '<p class="muted">尚未生成</p>'}</div>`;
+  const price = sheetsPrice(2);
   openModal(
-    "角色表（多角度・表情）",
-    `<p class="smalltext">以主圖為基準，一次生成多個角度或表情（每張單獨計費）。</p><div class="pills">${choices.map((a) => `<button data-angle="${a}" class="${angles.includes(a) ? "active" : ""}">${a}</button>`).join("")}</div><p><button class="btn primary" id="generateAngles" data-paid="video.image">▧ 生成角色表（${angles.length} 張 · API 計費）</button></p>`,
+    "三視圖＋表情",
+    `<p class="smalltext">以主圖為基準生成 2 張參考圖（純白底、無文字、照角色風格）。完成後按「設為三視圖／設為表情表」加入參考圖，生成鏡頭時會一起帶入。</p>${refs.length ? "" : '<p class="muted">請先上傳或生成角色主圖。</p>'}<div style="display:flex;gap:12px;flex-wrap:wrap">${CharacterSheets.KINDS.map(card).join("")}</div><p><button class="btn primary" id="generateSheets" data-paid="video.image"${refs.length ? "" : " disabled"}>▧ 生成三視圖＋表情（2 張${price ? " · " + price : ""}）</button></p>`,
     `<button class="btn" id="backEdit">返回編輯</button>`,
   );
-  $("modalInner").onclick = async (e) => {
-    if (e.target.dataset.angle) {
-      let a = e.target.dataset.angle;
-      angles = angles.includes(a)
-        ? angles.filter((x) => x !== a)
-        : [...angles, a];
+  $("modalInner").onclick = (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.id === "generateSheets") requestCharacterAction("三視圖＋表情", { kinds: CharacterSheets.KINDS });
+    else if (b.dataset.sheetRegen) requestCharacterAction("三視圖＋表情", { kinds: [b.dataset.sheetRegen] });
+    else if (b.dataset.sheetDelete) {
+      ({ sheets: draft.sheets, refs } = CharacterSheets.remove(draft.sheets, refs, b.dataset.sheetDelete));
       anglesPanel();
-    } else if (e.target.id === "generateAngles")
-      requestCharacterAction("角色表");
+      toast("已刪除，請儲存角色");
+    }
   };
   $("modalFoot").onclick = returnEditor;
 }
@@ -665,7 +755,7 @@ function sheetModal() {
 function testPanel() {
   openModal(
     "試鏡(測試能否生成影片)",
-    `<p class="smalltext">花少量點數實測這個角色能否順利生成影片</p><input id="testPrompt" class="input" placeholder="給一句指令，例如：轉頭微笑並看向鏡頭"><p><button class="btn">免費預檢</button> <button class="btn primary" id="testGenerate" data-paid="video.motion">生成 4 秒試鏡（API 計費）</button></p>`,
+    `<p class="smalltext">花少量點數實測這個角色能否順利生成影片</p><input id="testPrompt" class="input" placeholder="給一句指令，例如：轉頭微笑並看向鏡頭"><p><button class="btn">免費預檢</button> <button class="btn primary" id="testGenerate" data-paid="video.motion">生成 4 秒試鏡 · ${esc(VideoWorkbenchVideoModels.priceText(VideoWorkbenchVideoModels.get(VideoWorkbench.capabilities), 4))}</button></p>`,
     `<button class="btn" id="backEdit">返回編輯</button>`,
   );
   $("modalInner").onclick = async (e) => {
@@ -680,7 +770,7 @@ function testPanel() {
   $("modalFoot").onclick = returnEditor;
 }
 render();
-async function requestCharacterAction(label) {
+async function requestCharacterAction(label, { kinds } = {}) {
   if (/素材庫/.test(label))
     return pickSharedAsset(/音訊/.test(label) ? "audio" : "image");
   try {
@@ -696,54 +786,59 @@ async function requestCharacterAction(label) {
     const sheet = [...document.querySelectorAll("#modalInner .formgrid input")]
       .map((x) => x.previousElementSibling?.textContent + ": " + x.value)
       .join("\n");
-    const variants = /角色表/.test(label)
-      ? angles
-      : type === "audio"
+    const variants =
+      type === "audio"
         ? Array.from({ length: voiceCount }, (_, i) => "候選 " + (i + 1))
         : [""];
-    if (!variants.length) throw Error("請先選擇至少一個角度或表情");
     draft.id ||= crypto.randomUUID();
     const character = { ...draft, references: [...refs] },
       originalId = draft.id;
-    for (const variant of variants) {
+    // Card W20: 三視圖／表情表 = shared/character-sheets.js inputs (main picture only, white background); else one run per variant.
+    const runs = kinds
+      ? CharacterSheets.jobs({ draft, refs, style: styleText(style), kinds })
+      : variants.map((variant) => ({
+          input: {
+            type,
+            operation:
+              type === "audio"
+                ? "character-voice"
+                : type === "video"
+                  ? "character-test"
+                  : "character-image",
+            duration: 4,
+            character,
+            references:
+              type === "video"
+                ? {
+                    images: refs
+                      .slice(0, 1)
+                      .map((url) => ({ url, type: "image/png" })),
+                  }
+                : undefined,
+            instructions:
+              ($("voiceDesc")?.value || "自然繁體中文口吻") + " " + variant,
+            prompt:
+              type === "audio"
+                ? prompt
+                : [
+                    prompt,
+                    "風格：" + styleText(style),
+                    /設定圖/.test(label)
+                      ? "完整角色介紹圖板，包含多角度與以下文字資料：\n" + sheet
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join("\n"),
+          },
+        }));
+    if (kinds) return await sheetRuns(runs, originalId);
+    for (const run of runs) {
       // paid: video.image video.tts video.motion
-      const job = await VideoWorkbench.generations.create({
-        type,
-        operation:
-          type === "audio"
-            ? "character-voice"
-            : type === "video"
-              ? "character-test"
-              : "character-image",
-        duration: 4,
-        character,
-        references:
-          type === "video"
-            ? {
-                images: refs
-                  .slice(0, 1)
-                  .map((url) => ({ url, type: "image/png" })),
-              }
-            : undefined,
-        instructions:
-          ($("voiceDesc")?.value || "自然繁體中文口吻") + " " + variant,
-        prompt:
-          type === "audio"
-            ? prompt
-            : [
-                prompt,
-                "風格：" + style,
-                variant && "角度或表情：" + variant,
-                /設定圖/.test(label)
-                  ? "完整角色介紹圖板，包含多角度與以下文字資料：\n" + sheet
-                  : "",
-              ]
-                .filter(Boolean)
-                .join("\n"),
-      });
+      const job = await VideoWorkbench.generations.create(run.input);
       VideoWorkbench.showJob(job, {
-        applyLabel:
-          type === "audio"
+        applyLabel: run.kind
+          ? "設為" + CharacterSheets.LABELS[run.kind]
+          : type === "audio"
             ? "設為角色聲音"
             : type === "image"
               ? "加入角色參考圖"
@@ -755,6 +850,17 @@ async function requestCharacterAction(label) {
                 if (draft.id !== originalId) {
                   toast("請返回原角色後從素材庫套用");
                   return false;
+                }
+                if (run.kind) {
+                  const next = CharacterSheets.apply(draft.sheets, refs, run.kind, v.result.url);
+                  if (next.error) {
+                    toast(next.error);
+                    return false;
+                  }
+                  ({ sheets: draft.sheets, refs } = next);
+                  anglesPanel();
+                  toast("已套用，請儲存角色");
+                  return;
                 }
                 if (type === "audio")
                   draft.voice = {
@@ -772,6 +878,35 @@ async function requestCharacterAction(label) {
   } catch (e) {
     VideoWorkbench.reportError(e);
   }
+}
+// Card W20 fix (live 2026-12-03): the two sheets are sent together and each lands on its own card in 三視圖＋表情 when
+// done -- one result window per job let the second hide the first, so 三視圖 could never be set. Saved with 儲存 as before.
+async function sheetRuns(runs, originalId) {
+  const L = CharacterSheets.LABELS;
+  toast(runs.map((r) => L[r.kind]).join("、") + "生成中，完成會直接放進卡片");
+  await Promise.all(
+    runs.map(async (run) => {
+      try {
+        // paid: video.image
+        let job = await VideoWorkbench.generations.create(run.input);
+        const until = Date.now() + 10 * 60 * 1000;
+        while (job.status !== "succeeded") {
+          if (["failed", "cancelled", "blocked"].includes(job.status)) throw Error(job.error?.message || job.error || job.status);
+          if (Date.now() > until) throw Error("仍在處理，稍後到素材庫找這張圖");
+          await new Promise((r) => setTimeout(r, 2000));
+          job = await VideoWorkbench.generations.get(job.id);
+        }
+        if (draft.id !== originalId) return toast(L[run.kind] + "已完成；請回到原角色後從素材庫套用");
+        const next = CharacterSheets.apply(draft.sheets, refs, run.kind, job.result.url);
+        if (next.error) return toast(next.error);
+        ({ sheets: draft.sheets, refs } = next);
+        if (document.getElementById("generateSheets")) anglesPanel(); // redrawn only while 三視圖＋表情 is the open window
+        toast(L[run.kind] + "已放上，請儲存角色");
+      } catch (e) {
+        toast(L[run.kind] + "失敗：" + e.message);
+      }
+    }),
+  );
 }
 async function pickSharedAsset(kind = "image") {
   try {

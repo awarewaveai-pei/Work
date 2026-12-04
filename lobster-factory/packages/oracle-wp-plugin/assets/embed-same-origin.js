@@ -16,10 +16,16 @@
  *    single-use, 60-second ticket. Not defined for anonymous visitors: the engine then reads anonymously.
  *  - Own birth data (logged-in visitors only): window.awOracleBirth() resolves to the member's stored birth
  *    fields from REST aworacle/v1/me, or null; the framed tool uses it to prefill its form.
+ *  - Save a reading (card P10): for logged-in visitors window.awOracleSaveReading({ tool, locale, text, chartId? })
+ *    checks the shape and size, POSTs it to REST aworacle/v1/readings (cookie + X-WP-Nonce) and resolves to
+ *    { ok: true, id, existing } or { ok: false, reason: 'invalid'|'limit'|'login'|'error', message }. Never rejects.
+ *    For anonymous visitors window.awOracleLoginUrl is the login address that comes back to this page instead, so
+ *    the frame can show "log in to save". The framed engine calls these only on the same origin
+ *    (engine lib/ai/memberRequest.ts saveToParent / parentSaveState).
  *  - Theme fonts: the frame's host-theme font names (Embed\ThemeTokens) get this page's same-origin
  *    @font-face files copied in (copyFonts); colours need no script, they are in the frame URL.
  * Config: window.AWORACLE_SAME ={ rootId, minHeight, pages: { slug: url }, ticket: { url, nonce } | null,
- *   me: { url, nonce } | null }.
+ *   me: { url, nonce } | null, readings: { url, nonce } | null, loginUrl: string | null }.
  */
 (function () {
   'use strict';
@@ -72,6 +78,52 @@
           return null;
         });
     };
+  }
+
+  // Same limits as the server (Members\Reading): checked here too so a wrong call never leaves the page.
+  var READING_TEXT_MAX = 40000;
+  var READING_LOCALES = ['zh-TW', 'en'];
+  var READING_TOOL = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+  if (cfg.readings && cfg.readings.url && typeof window.fetch === 'function') {
+    window.awOracleSaveReading = function (payload) {
+      var p = payload && typeof payload === 'object' ? payload : {};
+      var body = { tool: p.tool, locale: p.locale, text: p.text };
+      if (p.chartId !== undefined && p.chartId !== null) body.chartId = p.chartId;
+      var ok =
+        typeof body.tool === 'string' &&
+        READING_TOOL.test(body.tool) &&
+        READING_LOCALES.indexOf(body.locale) !== -1 &&
+        typeof body.text === 'string' &&
+        body.text.trim() !== '' &&
+        body.text.length <= READING_TEXT_MAX &&
+        (body.chartId === undefined || (typeof body.chartId === 'number' && body.chartId > 0 && body.chartId % 1 === 0));
+      if (!ok) return Promise.resolve({ ok: false, reason: 'invalid', message: '' });
+      return fetch(cfg.readings.url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'X-WP-Nonce': cfg.readings.nonce, Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      })
+        .then(function (res) {
+          return res
+            .json()
+            .catch(function () {
+              return {};
+            })
+            .then(function (json) {
+              if (res.ok && json && typeof json.id === 'number') return { ok: true, id: json.id, existing: !!json.existing };
+              var reason = res.status === 409 ? 'limit' : res.status === 401 ? 'login' : res.status === 400 ? 'invalid' : 'error';
+              return { ok: false, reason: reason, message: (json && typeof json.message === 'string' && json.message) || '' };
+            });
+        })
+        .catch(function () {
+          return { ok: false, reason: 'error', message: '' };
+        });
+    };
+  } else if (typeof cfg.loginUrl === 'string' && cfg.loginUrl) {
+    window.awOracleLoginUrl = cfg.loginUrl;
   }
 
   /** Lower-cased family names in a font-family list ('"Inter", Roboto, sans-serif' -> ['inter','roboto','sans-serif']). */

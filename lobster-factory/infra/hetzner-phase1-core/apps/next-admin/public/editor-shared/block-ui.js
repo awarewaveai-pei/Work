@@ -1,5 +1,7 @@
 // Visible button group instead of a <select> (operator rule: no dropdowns). Shared by the blocks that offer a choice; lives outside blocks/ so it is not a panel.
 // Buttons use the app's tab classes (`tab`, `tab--active`); the selected value is also in aria-pressed.
+import { creditsForUsd, nt } from "/editor-shared/image-models.js";
+
 export function choiceGroup(options, value, onChange) {
   const el = document.createElement("div");
   el.className = "row"; el.style.flexWrap = "wrap"; el.setAttribute("role", "group");
@@ -18,15 +20,23 @@ export function choiceGroup(options, value, onChange) {
   return { el, get: () => cur, set: (v) => { cur = v; paint(); } };
 }
 
-/** A model button: 「<名稱>　NT$<價>」 and the row's note under it. `m` = a catalog row (image-models.js). */
-export function modelButton(m, nt, onClick, kind = "btn-primary") {
+/** One run's price as the person looking reads it. The page that mounts the dock says who is looking
+ *  (window.__proEditor.viewer, components/tools/ProEditorFrame.tsx): staff read our cost in NT$, anyone else the credits
+ *  the run is charged (image-models.js creditsForUsd) -- never the cost. No page link = not known to be staff = credits. */
+export function priceText(usd, digits) {
+  if (globalThis.__proEditor?.viewer !== "staff") return creditsForUsd(usd) + " 點";
+  return "NT$" + (digits === undefined ? nt(usd) : nt(usd).toFixed(digits));
+}
+
+/** A model button: 「<名稱>　<價>」 and the row's note under it. `m` = a catalog row (image-models.js). */
+export function modelButton(m, onClick, kind = "btn-primary") {
   const b = document.createElement("button");
   b.type = "button";
   b.className = "btn " + kind;
   b.style.cssText = "display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;line-height:1.3;";
   const top = document.createElement("span");
   // Two decimals, same as everywhere else: nt() alone printed NT$1.6 next to the guide's NT$1.60.
-  top.textContent = m.label + "\u3000NT$" + nt(m.usd).toFixed(2);
+  top.textContent = m.label + "\u3000" + priceText(m.usd, 2);
   const note = document.createElement("small");
   note.textContent = m.note || "";
   note.style.cssText = "opacity:.75;font-size:11px;";

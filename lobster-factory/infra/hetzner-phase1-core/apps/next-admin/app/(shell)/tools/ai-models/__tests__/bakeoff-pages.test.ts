@@ -20,6 +20,7 @@ import { middleware } from "../../../../../middleware";
 import { GET } from "../bakeoff/[slug]/route";
 import MeasuredRuns, { TEST_KEYS } from "../MeasuredRuns";
 import { BAKEOFF_SLUGS } from "../bakeoff-pages";
+import data from "@/content/model-bakeoff/local-image/runs.json";
 
 const APP = path.resolve(__dirname, "../../../../..");
 const REPO = path.resolve(APP, "../../../../..");
@@ -82,9 +83,39 @@ describe("實測紀錄 tab", () => {
 
 // The source lives outside the app; sg-deploy ships the app alone, so the host has no source to compare with.
 describe.skipIf(!existsSync(path.join(REPO, "agency-os/reports/model-bakeoff")))("content/model-bakeoff copies", () => {
-  it("match what scripts/sync-model-bakeoff-pages.mjs writes from the source; the article page fetches nothing", () => {
+  it("match what scripts/sync-model-bakeoff-pages.mjs writes from the source (pages, local-image runs.json + pictures); the article page fetches nothing", () => {
     execFileSync(process.execPath, [path.join(REPO, "scripts/sync-model-bakeoff-pages.mjs"), "--check"], { stdio: "pipe" });
     const article = readFileSync(path.join(APP, "content/model-bakeoff/article/index.html"), "utf8");
     expect(article).not.toContain('fetch("articles.json")');
+  });
+
+});
+
+describe("pictures with their prompts", () => {
+  const imgs = (html: string) => [...html.matchAll(/<img src="([^"]+)"/g)].map((m) => m[1]);
+  const unescape = (t: string) => t.replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+
+  it("local-image: every run of runs.json is drawn under its mode, with the scene prompt it was sent above it", () => {
+    const html = renderToStaticMarkup(MeasuredRuns({ test: "local-image" }));
+    const runs: { tag: string }[] = data.runs;
+    expect(runs).toHaveLength(27);
+    for (const r of runs) expect(imgs(html), r.tag).toContain(`/guides/local-image/${r.tag}.webp`);
+    const text = unescape(html.replace(/<[^>]+>/g, ""));
+    for (const sc of data.scenes) for (const m of Object.values(data.modes)) expect(text).toContain(sc.text + m.add);
+    expect(html).not.toContain("<iframe");
+  });
+
+  it("banner-local: each picture card carries the prompt that run was sent", () => {
+    const html = renderToStaticMarkup(MeasuredRuns({ test: "banner-local" }));
+    const cards = [...html.matchAll(/<figure class="mr-shot">([\s\S]*?)<\/figure>/g)].map((m) => m[1]);
+    expect(cards.length).toBe(9);
+    for (const c of cards) expect(c.includes("<pre>") || c.includes("不用 prompt"), c.slice(0, 120)).toBe(true);
+  });
+
+  it("every picture either sub-tab shows is a file in public/", () => {
+    const html = ["local-image", "banner-local"].map((test) => renderToStaticMarkup(MeasuredRuns({ test }))).join("");
+    const srcs = imgs(html);
+    expect(srcs.length).toBeGreaterThan(30);
+    for (const src of srcs) expect(existsSync(path.join(APP, "public", src)), src).toBe(true);
   });
 });

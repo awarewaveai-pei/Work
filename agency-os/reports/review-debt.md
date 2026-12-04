@@ -90,3 +90,8 @@ f839c87f8 social UX -- needs Claude review
 | Codex | 05-social-claim-postiz-channel | 讓員工把 Postiz 上尚未歸屬品牌的頻道認領到指定品牌 | 只能員工認領；整合 ID 只屬一個品牌；併發時唯一約束拒絕重複歸屬 | claim 2 tests PASS；`npx tsc --noEmit` PASS；`npm test` 3381 PASS；權限守衛突變由 Claude 補做（拔 guard→1 紅，還原→2 綠） | ~~待審~~ 已審 pass（cc.py SDK review，0C/0M/2m，`reports/oracle/2026-10-26-claude-review-0fc611dfa.md`） |
 | Codex | 07-rls-0136-control-plane-tables | 21 張控制面表僅保留成員讀取，移除可自改的 JWT user_metadata 組織宣稱 | anon/authenticated 無寫政策或表／欄寫權；SELECT 與 service role 寫入保留；down 精確還原 | pytest 5 passed；environments 權限突變 1 failed，還原 1 passed；down→up 通過 | pass（Claude 審；已套 prod 0136） |
 | Codex | 08-rls-0137-partner-referrals | 佣金／歸屬資料只准控制面寫，成員保留讀取 | anon/authenticated 無非 SELECT 政策及表／欄寫權；service_role 可寫；down 還原 0010 | pytest 1 passed（成員 PATCH/DELETE 前後、SELECT、service_role CRUD、down→up）；撤權守衛突變 1 failed→還原 1 passed | 待審 |
+| Codex | 11-u20-member-favorites | 新增會員收藏資料表、個人 API、三種密度星號與工作台收藏區 | 使用者與組織雙重隔離、登記項目限定、重複收藏冪等、RLS 開啟且無 policy | `npx tsc --noEmit` PASS；favorites 3 tests、launcher 6 tests PASS（vitest `--no-cache`）；移除讀取及刪除的 user_id 篩選後擁有權測試紅（讀取外洩、誤刪均被抓到），還原後 3/3 綠；migration 未套用 | 待審 |
+
+| Codex | 12-u29-aware-wave-public-pages | 由公開 catalog 產生工具、分類與產品草稿頁，並提供可回復的 WordPress 寫入器 | 只使用已匯出的公開產品、BlockLibrary 積木、Kadence 驗證、受管理頁面與原頁備份 | node --test build-specs.test.mjs：3 pass；兩次輸出位元相同、非公開 fixture 不出現、積木均在 manifest | 待審 |
+| Codex | 13-u35-buyout-installs | 登記、停用並顯示客戶主機上的買斷安裝與網站入口 | 根帳戶與產品唯一；僅員工可寫；網域只能是正規 hostname；停用後重登記恢復一筆；買斷獨立於線上開通 | tsc 通過；指定 vitest 65 pass；移除 client 403 守衛後 1 紅，還原 65 綠；migration regex 一致 | 待審 |
+| Codex | 14-u30-search-gaps | 記錄產品門搜尋缺口與客人需求，提供員工月報 | 查詢排除個資、寫入限會員與產品門、同日去重、每日需求上限、月報不含身分欄位 | tsc 通過；指定 vitest 53 pass；移除 403 守衛後 1 紅，還原 53 綠；migration 未套用 | 待審 |

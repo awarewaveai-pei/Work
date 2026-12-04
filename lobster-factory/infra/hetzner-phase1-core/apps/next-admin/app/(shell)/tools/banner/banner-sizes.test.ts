@@ -58,7 +58,7 @@ describe("清除設計", () => {
     const { clearDesign, designSig } = await import("./banner-state");
     const st: State = {
       ...toggleSizePick(base, "r9x16"), headline: "夏日", copyBrief: "咖啡", bgColor: "#123456",
-      sizeOverrides: { r9x16: { textPos: "top" } },
+      sizeOverrides: { r9x16: { textPos: 0 } },
     };
     const tweaking: State = { ...st, preset: "r9x16", editingSize: { key: "r9x16", main: { preset: "r191x1", headlineSize: 64 } } };
     for (const s of [st, tweaking]) {
@@ -95,5 +95,91 @@ describe("清除設計 and undo", () => {
     h = pushHistory(h.hist, h.idx, listed, true);                  // commitHistoryNow
     h = pushHistory(h.hist, h.idx, clearDesign(listed), true);
     expect(h.hist[h.idx - 1].copyVariants).toHaveLength(1);
+  });
+});
+
+// ── R4-I (named tests): a direct element edit on the size shown changes only that size ──
+import { ELEM_KEYS } from "./banner-layers";
+import { BG_PLACE_RESET, SIZE_KEYS, TEMPLATES, applyLayout, editShown, enterSize, leaveSize, templatePatch, variantOf, type PresetKey } from "./banner-state";
+
+const PICKED: PresetKey[] = ["r4x5", "r16x9hero", "r3x1"];
+const multi: State = {
+  ...INIT, preset: "r4x5", multiSizes: ["r16x9hero", "r3x1"], headline: "夏日", subtext: "副標", ctaText: "買", badgeText: "限時",
+  showPrice: true, priceNow: "99", trustType: "stars", productImage: "data:image/png;base64,P", logoImage: "data:image/png;base64,L",
+  bgMode: "upload", bgImage: "data:image/png;base64,BG", positions: { headline: { x: 0.4, y: 0.3 } }, bgImgX: 0.1,
+  // an old saved design: r3x1 holds a partial override (a drag of its own + legacy hand type px without typeAuto)
+  sizeOverrides: { r3x1: { positions: { cta: { x: 0.8, y: 0.8 } }, headlineSize: 50 } },
+};
+const shown = (st: State, k: PresetKey) => Object.fromEntries(SIZE_KEYS.map((f) => [f, variantOf(st, k)[f]]));
+const shownAll = (st: State) => Object.fromEntries(PICKED.map((k) => [k, shown(st, k)]));
+const others = (st: State, k: PresetKey) => { const a = shownAll(st); delete a[k]; return a; };
+
+describe("R4-I 拖曳一個尺寸的元素，其他尺寸不動", () => {
+  for (const key of ELEM_KEYS) {
+    it(`drag ${key} on the main size (no 單獨微調 first): only the main size moves`, () => {
+      const before = others(multi, "r4x5");
+      const next = editShown(multi, { positions: { ...multi.positions, [key]: { x: 0.71, y: 0.62 } } });
+      expect(next.positions[key]).toEqual({ x: 0.71, y: 0.62 });
+      expect(others(next, "r4x5")).toEqual(before);
+    });
+    for (const k of ["r16x9hero", "r3x1"] as const) {
+      it(`drag ${key} inside the ${k} tweak: only ${k} moves`, () => {
+        const before = others(multi, k);
+        const inK = enterSize(multi, k);
+        const back = leaveSize(editShown(inK, { positions: { ...inK.positions, [key]: { x: 0.33, y: 0.44 } } }));
+        expect(variantOf(back, k).positions[key]).toEqual({ x: 0.33, y: 0.44 });
+        expect(others(back, k)).toEqual(before);
+      });
+    }
+  }
+});
+
+describe("R4-I 每條元素編輯路徑在主尺寸只改主尺寸", () => {
+  const paths: [string, Partial<State>][] = [
+    ["回到自動排版", { positions: {} }], ["product position", { productPos: "left" }], ["text position", { textPos: 1 }], ["text position slider", { textPos: 0.3 }],
+    ["alignment", { textAlignH: "right" }], ["badge position", { badgePos: "tl" }], ["logo position", { logoPos: "tr" }],
+    ["type px", { typeAuto: false, headlineSize: 90 }], ["tracking", { letterSpacing: 6 }], ["body tracking", { bodyLetterSpacing: 3 }],
+    ["product scale", { productScale: 0.6 }], ["badge scale", { badgeScale: 1.6 }], ["logo size", { logoAuto: false, logoScale: 0.3 }],
+    ["background zoom", { bgImgScale: 1.5 }], ["background drag", { bgImgX: -0.3, bgImgY: 0.2 }], ["background reset", { ...BG_PLACE_RESET }],
+  ];
+  for (const [name, patch] of paths) {
+    it(`${name}: every other picked size renders as before; in a size tweak only that size changes`, () => {
+      const before = others(multi, "r4x5");
+      const next = editShown(multi, patch);
+      expect(others(next, "r4x5")).toEqual(before);
+      const k = "r16x9hero", keep = others(multi, k);
+      expect(others(leaveSize(editShown(enterSize(multi, k), patch)), k)).toEqual(keep);
+    });
+  }
+});
+
+describe("R4-I 全設計動作仍套到每個尺寸", () => {
+  it("a template, words and a colour reach every size", () => {
+    const t = TEMPLATES.find((x) => x.key === "sale-blast")!;
+    const tpl = applyLayout(multi, templatePatch(t, multi.preset));
+    for (const k of PICKED) expect(variantOf(tpl, k)).toMatchObject({ badgePos: "tr", textColor: "#ffffff", ctaText: "立即選購" });
+    // Codex R4-I F1: a template after a main-size edit (which pinned the other sizes) still reaches them
+    const urgency = TEMPLATES.find((x) => x.key === "urgency")!;
+    const after = applyLayout(editShown(multi, { badgePos: "tl", productScale: 0.6 }), templatePatch(urgency, multi.preset));
+    for (const k of PICKED) expect(variantOf(after, k).badgePos).toBe(urgency.patch.badgePos);
+    // Codex R4-I round 2 F1: a size whose group layout sets the field keeps its own value (the template cannot reach it)
+    const lux = TEMPLATES.find((x) => x.key === "luxury-min")!;
+    const own = { ...multi, sizeOverrides: { ...multi.sizeOverrides, r16x9hero: { textAlignH: "center" as const } } };
+    expect(variantOf(applyLayout(own, templatePatch(lux, own.preset)), "r16x9hero").textAlignH).toBe("center");
+    // round 2 F2: a template picked inside a size tweak reaches every size
+    const inTweak = applyLayout(enterSize(editShown(multi, { badgePos: "tl" }), "r3x1"), templatePatch(urgency, multi.preset));
+    for (const k of PICKED) expect(variantOf(inTweak, k).badgePos).toBe(urgency.patch.badgePos);
+    const words = { ...multi, headline: "冬日", textColor: "#123456" };
+    for (const k of PICKED) expect(variantOf(words, k)).toMatchObject({ headline: "冬日", textColor: "#123456" });
+  });
+});
+
+describe("R4-I 舊存檔載入不變", () => {
+  it("an old saved design with partial size overrides renders as stored, and keeps its legacy hand type after a main edit", () => {
+    const loaded: State = { ...INIT, ...JSON.parse(JSON.stringify(multi)) }; // a stored state (fields it predates take INIT)
+    expect(shownAll(loaded)).toEqual(shownAll(multi));
+    expect(variantOf(loaded, "r3x1")).toMatchObject({ typeAuto: false, headlineSize: 50, positions: { cta: { x: 0.8, y: 0.8 } } });
+    const dragged = editShown(loaded, { positions: { headline: { x: 0.9, y: 0.9 } } });
+    expect(shown(dragged, "r3x1")).toEqual(shown(loaded, "r3x1"));
   });
 });

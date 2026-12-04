@@ -9,7 +9,8 @@ import { runSubText, runTextChain, skipNote, type ChainSkip } from "@/lib/ai/sub
 import { codexAllowed, deferCodexWork } from "@/lib/tarot/codex-bridge";
 import { claudeFallback, claudeParams } from "@/lib/ai/gateway";
 import { getSupabaseWriteClient } from "@/lib/supabase-server";
-import { canAccessOrg } from "@/lib/tenant-guard";
+import { canAccessOrg, userKindOf } from "@/lib/tenant-guard";
+import { viewerText } from "@/lib/pricing/viewer-money";
 import { loadSiteBrand } from "@/lib/content/brand-voice-store";
 import { renderSiteVoice } from "@/lib/content/brand-voice";
 import { forgePrompt, type ForgeCtx } from "@/lib/script-forge/modules";
@@ -124,7 +125,7 @@ async function handlePost(req: Request, grant: Grant): Promise<Response> {
       const key = createHash("sha256").update(JSON.stringify([body.module, body.task, model, system, prompt])).digest("hex"), saved = await reserveScriptRun(budgetDb, org, budget, key, reserved, { runQuote: (body.autoBudget as { runQuote?: unknown }).runQuote, model, sceneCount });
       if (saved.kind === "cached") return new Response(saved.text + "\n[SF_BUDGET]" + JSON.stringify({ spentTwd: saved.spentTwd, estimated: saved.estimated }), { headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache", "X-SF-Reserved-Twd": String(saved.spentTwd) } });
       claim = saved;
-    } catch (e) { return new NextResponse(e instanceof Error ? e.message : "無法保留執行預算", { status: (e as { status?: number }).status || 503 }); }
+    } catch (e) { return new NextResponse(viewerText(userKindOf(req.headers) === "client" ? "client" : "staff", e instanceof Error ? e.message : "無法保留執行預算"), { status: (e as { status?: number }).status || 503 }); }
   }
 
   // 訂閱段只給擁有者本人（PLAN I1）；其他人送來的 chain 當成只用 API。有訂閱段 = 不讓瀏覽器等 worker（I5）：同一條串流

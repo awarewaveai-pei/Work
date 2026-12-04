@@ -1,8 +1,9 @@
 // POST /api/internal/codex-images/claim  { waitMs?, leaving?, tools? }   leaving: true = the worker is stopping (workerLeft)
 //
 // Long-polled by a subscription worker (scripts/codex-image-worker.mjs): returns the oldest job this worker may take,
-// { ok, job: { id, kind: "image", prompt, aspectRatio, refs, timeLeftMs } | { id, kind: "text", tool, cliModel, system,
-// prompt, timeLeftMs } }, or { ok, job: null } after up to 25 s. tools: the CLIs the worker can run ("codex" | "claude");
+// { ok, job: { id, kind: "image", tool, prompt, aspectRatio, refs, refRole?, engine?, timeLeftMs } | { id, kind: "text", tool,
+// cliModel, system, prompt, timeLeftMs } }, or { ok, job: null } after up to 25 s. tools: what the worker can run ("codex" |
+// "claude" | "comfy" = the laptop's local image engine; a comfy job carries `engine`);
 // no tools list = an old picture-only worker (Codex pictures, never a text job: it would read job.refs). Each call also marks the worker online, so callers fail fast when it
 // is off (lib/tarot/codex-bridge.ts). The lane comes from the secret (../worker-auth.ts). The middleware does not run
 // on /api/internal/*: never fall back to a role header.

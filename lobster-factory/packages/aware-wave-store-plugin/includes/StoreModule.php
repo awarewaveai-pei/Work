@@ -60,6 +60,15 @@ final class StoreModule {
 			}
 		);
 
+		// WordPress deleted a user / changed an email -> the app knows (ADR 021 G10, M10). Registered while off too: the
+		// event is queued and held (HeldDelivery), never lost. Payment events are NOT queued while off: off = the whole shop is
+		// retired (Rollback = switch off, no AW product or checkout gate mounted), so there is no AW payment to report.
+		$memberEvents = new MemberEvents( $settings, $http );
+		$memberEvents->register();
+		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+			\WP_CLI::add_command( 'aw-store resend-deleted', new ResendDeletedCommand( $memberEvents ) );
+		}
+
 		if ( ! $settings->enabled ) {
 			return;
 		}
@@ -67,6 +76,8 @@ final class StoreModule {
 		( new ProductFields() )->register();
 		// Daily reconciliation read (next-admin lib/payments/woo-reconcile.ts); signed, read-only.
 		Reconcile::register( $shop, $settings );
+		// Member sync (M4): app -> WordPress TEST role, signed, idempotent.
+		MemberSync::register( $settings );
 
 		$events = new PaymentEvents( $shop, new WpMembers(), $queue, $settings->allowedGateways );
 		// woocommerce_payment_complete fires only when a gateway calls payment_complete(); an admin marking an order paid,
@@ -117,11 +128,12 @@ final class StoreModule {
 		( new EmailVerification() )->register();
 		// Staff-invited members (ADR 021 D4): the code is sent only after the email is verified (MemberInvite).
 		( new MemberInvite( $settings, $http, new WpMembers(), new TransientSummaryCache() ) )->register();
-		// WordPress deleted a user / changed an email -> the app knows (ADR 021 G10, M10).
-		( new MemberEvents( $settings, $http ) )->register();
 		( new GoogleSignup() )->register();
 		( new WelcomeGift( $settings->welcomeProductId, $shop ) )->register();
 		( new CheckoutGate( $shop, $settings ) )->register();
-		( new MyAccountDoors( $settings, $shop, $http, new Summary( $settings, $http, new TransientSummaryCache() ) ) )->register();
+		$summary = new Summary( $settings, $http, new TransientSummaryCache() );
+		( new MyAccountDoors( $settings, $shop, $http, $summary ) )->register();
+		( new AccountMenu() )->register();
+		( new CreditsPage( $summary ) )->register();
 	}
 }

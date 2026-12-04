@@ -14,6 +14,7 @@ import ImageLightbox from "@/components/tools/ImageLightbox";
 import { COLOR_LABEL, GENDER_LABEL, failureText, groupModels, inPairs, readJson, type LibraryPhoto, type Shot } from "./modelLibrary";
 import { fetchAwaitingCodex } from "@/lib/studio/codex-wait";
 import { saveDesign, urlToBlob } from "@/lib/studio/design-upload";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 /** useCanvasReturn tool id; slot `<batch>:<photo id>` = one composite of one batch. */
 export const COMPOSITE_RETURN_TOOL = "mockup-composite";
@@ -26,6 +27,7 @@ export default function ModelMockupPanel({ designRef, designName, photos, onOpen
   /** Switches Mockup Studio to 【模特兒印製】. */
   onOpenLibrary: () => void;
 }) {
+  const money = useViewerMoney();
   const models = useMemo(() => groupModels(photos), [photos]);
   const canvasHref = useDoorHref(CANVAS_STAFF_HREF);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -158,7 +160,7 @@ export default function ModelMockupPanel({ designRef, designName, photos, onOpen
             <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
               {PHOTO_PRINT_MODELS.map((m) => (
                 <button key={m.value} className={chip(model === m.value)} style={{ fontSize: 11, padding: "2px 8px" }} onClick={() => setModel(m.value)}>
-                  {m.label}（~NT${m.costNt}）
+                  {m.label}（~{money.twd(m.costNt)}）
                 </button>
               ))}
             </div>
@@ -169,7 +171,7 @@ export default function ModelMockupPanel({ designRef, designName, photos, onOpen
           </label>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
             <button className="btn-primary" disabled={pickedPhotos.length === 0 || !designRef || running} onClick={() => void composite("ai")}>
-              合成（{pickedPhotos.length} 張，約 NT${Math.round(pickedPhotos.length * costNt)}）
+              合成（{pickedPhotos.length} 張，約 {money.batch(costNt, pickedPhotos.length, Math.round(pickedPhotos.length * costNt))}）
             </button>
             <button className="btn-secondary" disabled={boxedPicked.length === 0 || !designRef || running} onClick={() => void composite("code")}
               title="不用 AI、不扣點、圖案原樣不被改；只用已在【模特兒印製】框好印花位置的圖">

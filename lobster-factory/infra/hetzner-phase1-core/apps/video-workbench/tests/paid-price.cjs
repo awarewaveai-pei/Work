@@ -131,7 +131,10 @@ for (const [f, text] of Object.entries(src))
     assert.equal(window.VideoWorkbenchPrices.text("video.tts", caps), "免費");
     const tts = rates.GEMINI_TTS_RATES["gemini-3.8-flash-lite-tts"], today = new Date().toISOString().slice(0, 10), tp = tts.prices.filter((p) => p.from <= today).at(-1);
     assert.deepEqual(caps.speech.models.find((m) => m.id === "gemini-3.8-flash-lite-tts").price, { usd: 60 * tts.audioTokensPerSec * tp.audioOutPerM / 1e6, unit: "分鐘", estimate: true });
-    assert.equal(caps.prices["video.image"].usd, rates.IMAGE_RATES["openai-high"].usd);
+    // Image: the row of the quality every request sends (card W4.1, tests/w4-image-price.cjs), not the highest row.
+    // (since 批 8: the measured per-run estimate, not the catalog row -- tests/w4-image-price.cjs)
+    const q = require("../backend/generation-policy.cjs").IMAGE_QUALITY, cost = require("../backend/provider-cost.cjs"), est = cost.imageEstimate(caps.models.image, q);
+    assert.equal(caps.prices["video.image"].usd, est ? cost.imageUsd(caps.models.image, cost.estimateUsage(est, 0), q) : rates.IMAGE_RATES["openai-" + q].usd);
     assert.match(window.VideoWorkbenchPrices.text("video.transcribe video.script", caps), /^免費 \+ 約 NT\$[\d.]+／次$/);
     // Video rows billed by token usage (GEMINI_VIDEO_RATES) carry estimate and show 約; per-second rows do not (both through priceText and the 影片 paid button).
     for (const m of caps.videoModels) {

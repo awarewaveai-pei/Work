@@ -1,4 +1,4 @@
-import type { RepairRunWithIncident } from "./types";
+import type { RepairPolicy, RepairRunWithIncident } from "./types";
 import { repairPolicyLabel } from "./policy";
 
 interface GithubIssueResult {
@@ -19,6 +19,13 @@ interface GithubIssueResult {
  */
 export const AUTO_REPAIR_TRIGGER_MENTION = "@claude";
 export const AUTO_REPAIR_LABEL = "auto-repair";
+/**
+ * The workflow gives a write token (branch + PR) only to an issue opened with this policy label, or to the
+ * escalation comment, which carries AUTO_REPAIR_ESCALATION_MARKER. Everything else runs the read-only analysis job.
+ * Escalation is that one comment and nothing else on GitHub, so it cannot be half-applied.
+ */
+export const AUTO_REPAIR_WRITE_LABEL: RepairPolicy = "auto_repair";
+export const AUTO_REPAIR_ESCALATION_MARKER = "/auto-repair-escalate";
 
 function env(name: string): string {
   return process.env[name]?.trim() ?? "";
@@ -103,8 +110,12 @@ export async function createRepairIssue(run: RepairRunWithIncident): Promise<Git
       "",
       "### Required Output",
       "",
-      "Please analyze this incident and open a PR only when the fix is code-scoped and safe.",
-      "Every PR must include a Chinese summary with: 問題 / 原因 / 修法 / 風險 / 建議.",
+      ...(r.policy === AUTO_REPAIR_WRITE_LABEL
+        ? [
+            "Please analyze this incident and open a PR only when the fix is code-scoped and safe.",
+            "Every PR must include a Chinese summary with: 問題 / 原因 / 修法 / 風險 / 建議.",
+          ]
+        : ["Analysis only: comment the root cause and a suggested fix. Do not change files or open a PR."]),
       "",
       "### Guardrails",
       "",
@@ -126,7 +137,7 @@ export async function postEscalationComment(args: {
   if (!token) return { ok: false, error: "github_token_not_configured" };
 
   const body = [
-    AUTO_REPAIR_TRIGGER_MENTION,
+    `${AUTO_REPAIR_TRIGGER_MENTION} ${AUTO_REPAIR_ESCALATION_MARKER}`,
     "",
     `🔼 **Escalation by ${args.actor}**`,
     "",

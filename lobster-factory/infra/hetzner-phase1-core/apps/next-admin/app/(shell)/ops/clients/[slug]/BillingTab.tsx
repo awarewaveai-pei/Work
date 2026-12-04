@@ -8,12 +8,14 @@ import type { BillingAccount } from "@/lib/entitlements/tables";
 import { Card, NoData, Tag } from "./hub-ui";
 import { StaffGrantsCard, type StaffGrantNotice, type StaffGrantsData } from "./StaffGrantsCard";
 import type { OperationsData } from "@/lib/entitlements/operations";
+import type { Buyout } from "@/lib/entitlements/buyouts";
 
 /** staff: the 給／收產品 card (StaffGrantsCard.tsx), null on an internal account or before the account is read;
  *  notice: the last save's result from the redirect query; operations: the 誰在操作 card, null where staff is null. */
 export type BillingTabData = {
   account: BillingAccount | null; error: string | null; staff?: StaffGrantsData | null; notice?: StaffGrantNotice | null;
   operations?: OperationsData | null;
+  buyouts?: { rows: Buyout[] | null; error: string | null; canEdit: boolean; products: { key: string; name: string }[] } | null;
 };
 
 const th: React.CSSProperties = { textAlign: "left", padding: "6px 10px", fontSize: 11, fontWeight: 700, color: "var(--text-secondary)", borderBottom: "1px solid var(--border-subtle)", whiteSpace: "nowrap" };
@@ -44,7 +46,7 @@ function Table({ head, rows }: { head: string[]; rows: ReactNode[][] }) {
   );
 }
 
-export function BillingTab({ data, slug, operationsCard }: { data: BillingTabData; slug: string; operationsCard?: ReactNode }) {
+export function BillingTab({ data, slug, operationsCard, buyoutsCard }: { data: BillingTabData; slug: string; operationsCard?: ReactNode; buyoutsCard?: ReactNode }) {
   if (data.error) return <Card title="帳務"><NoData>讀不到帳務資料：{data.error}</NoData></Card>;
   const a = data.account;
   if (!a) return <Card title="帳務"><NoData>找不到這個客戶的帳戶。</NoData></Card>;
@@ -74,6 +76,7 @@ export function BillingTab({ data, slug, operationsCard }: { data: BillingTabDat
       </Card>
 
       {operationsCard ?? null}
+      {buyoutsCard ?? null}
 
       {data.staff ? <StaffGrantsCard slug={slug} data={data.staff} notice={data.notice ?? null} allFeatures={!!a.all_features} /> : null}
 

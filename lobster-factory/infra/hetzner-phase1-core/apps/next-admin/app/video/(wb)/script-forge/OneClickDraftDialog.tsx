@@ -7,7 +7,8 @@ import { shotsFromScript } from "../../../(shell)/tools/video/video-handoff";
 import type { AutoDraftRequest, AutoScriptBudget } from "../../../(shell)/tools/video/ScriptForge";
 import type { Workbench } from "../workbench";
 import { defaultDraftChoices, requestDraftQuote, type DraftQuote } from "./draft-quote";
-import { maxText, typicalText } from "@/lib/script-forge/one-click";
+import { draftQuoteLine } from "@/lib/script-forge/one-click";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 // Per viewer: {organization + script plan -> runId} of a run not yet handed to the workbench (last 20). The server run is
 // the truth; this only lets a reopened dialog send the same runId, whose paid script and score come back from the server cache.
@@ -18,6 +19,7 @@ function rememberRun(key: string, runId: string | null) {
 }
 
 export default function OneClickDraftDialog({ request, workbench, close }: { request: AutoDraftRequest; workbench: Workbench; close: () => void }) {
+  const money = useViewerMoney();
   const dialog = useRef<HTMLDialogElement>(null), budgetEdited = useRef(false), runBudget = useRef<AutoScriptBudget | null>(null),
     [ratios, setRatios] = useState(() => defaultDraftChoices(request).ratios),
     [fill, setFill] = useState(() => defaultDraftChoices(request).fill), [tts, setTts] = useState<{ provider: string; voice: string } | null>(null),
@@ -84,13 +86,16 @@ export default function OneClickDraftDialog({ request, workbench, close }: { req
     {!!template && !caps?.remotion && <p role="alert">片頭模板服務尚未設定，請選標題卡或不要。</p>}
     <p><label><input type="checkbox" checked={embed} disabled={busy || !quote?.sites.length} onChange={(e) => { setEmbed(e.target.checked); if (e.target.checked && !siteId) setSiteId(quote?.sites[0]?.id || ""); }} />同時建一篇網站草稿文章並嵌入</label></p>
     {embed && <div role="group" aria-label="網站">{quote?.sites.map((s) => <button type="button" key={s.id} disabled={busy} style={optionStyle(siteId === s.id)} onClick={() => setSiteId(s.id)}>{s.name}</button>)}</div>}
-    <p data-testid="draft-quote">{quote ? `整趟${typicalText(quote)}，${maxText(quote)}` : "正在取得整趟報價…"}</p>
+    <p data-testid="draft-quote">{quote ? `整趟${draftQuoteLine(quote, money.twd)}` : "正在取得整趟報價…"}</p>
     <p>腳本尚未生成，以所選鏡頭數的上限計價；完成後按回報用量記帳。網站文章與社群都只存草稿。</p>
-    <label>花費上限 NT$<input aria-label="花費上限 NT$" type="number" min="0" step="0.01" disabled={busy} value={budget ?? ""} style={inputStyle()} onChange={(e) => { budgetEdited.current = true; setBudget(e.target.value === "" ? null : Number(e.target.value)); }} /></label>
-    {quote && <p data-testid="draft-budget-note">預填的是最多可能花到的錢，通常只花約 NT${quote.typicalTwd.toFixed(1)}。</p>}
-    {belowMax && <p data-testid="draft-budget-floor">上限至少要 NT${quote!.maxTwd.toFixed(2)} 才能開始；低於這個數，跑到一半就會停下，前面已花的錢拿不回來。</p>}
+    {/* A customer's cap is the quote's maximum (a run cannot start below it), read above as 最多 N 點: no cost box. */}
+    {money.viewer === "staff" && <>
+      <label>花費上限（新台幣）<input aria-label="花費上限（新台幣）" type="number" min="0" step="0.01" disabled={busy} value={budget === null ? "" : budget} style={inputStyle()} onChange={(e) => { budgetEdited.current = true; setBudget(e.target.value === "" ? null : Number(e.target.value)); }} /></label>
+      {quote && <p data-testid="draft-budget-note">預填的是最多可能花到的錢，通常只花約 {money.twd(quote.typicalTwd.toFixed(1))}。</p>}
+      {belowMax && <p data-testid="draft-budget-floor">上限至少要 {money.twd(quote!.maxTwd.toFixed(2))} 才能開始；低於這個數，跑到一半就會停下，前面已花的錢拿不回來。</p>}
+    </>}
     {unfinished && <p>這份腳本設定上次的一鍵到草稿還沒完成。續接上一趟會沿用已付費的腳本與評分，不重複計費；重新開始會重新生成並計費。</p>}
-    {error && <p role="alert">{error}</p>}
+    {error && <p role="alert">{money.text(error)}</p>}
     <div><button type="button" disabled={busy} style={buttonStyle()} onClick={close}>取消</button>{unfinished && <button type="button" disabled={invalid || busy} style={buttonStyle({ disabled: invalid || busy })} onClick={() => void start(unfinished)}>續接上一趟</button>}<button type="button" disabled={invalid || busy || belowMax} style={buttonStyle({ tone: "primary", disabled: invalid || busy || belowMax })} onClick={() => void start()}>{busy ? "正在生成腳本…" : unfinished ? "重新開始到草稿" : "確認，開始到草稿"}</button></div>
   </dialog>;
 }

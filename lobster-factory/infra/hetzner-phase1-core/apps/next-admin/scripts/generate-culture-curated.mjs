@@ -24,7 +24,9 @@ const PRESETS = join(APP, "lib/studio/culture-presets.ts");
 const ROUTE = join(APP, "app/api/tools/studio/culture/route.ts");
 const OUT = join(APP, "lib/studio/culture-curated.json");
 
-const MODEL = "gpt-5.4-nano";
+// The id lives in lib/ai/text-model-options.ts (OPENAI_NANO_MODEL); plain node cannot import that .ts, so read it from the source.
+const MODEL = readFileSync(join(APP, "lib/ai/text-model-options.ts"), "utf8").match(/export const OPENAI_NANO_MODEL = "([^"]+)"/)?.[1];
+if (!MODEL) throw new Error("OPENAI_NANO_MODEL not found in lib/ai/text-model-options.ts");
 const CONCURRENCY = 12;
 const MAX_TOKENS = 900;
 

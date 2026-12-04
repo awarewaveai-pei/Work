@@ -20,15 +20,15 @@ import { ClientContextProvider } from "./ClientContextProvider";
 import { ClientRail } from "./ClientRail";
 import { MobileShell } from "./MobileShell";
 import { bottomItems } from "./bottom-items";
-import { STAFF_HOST_KEY } from "@/lib/client-context/use-client-context";
+import { STAFF_HOST_KEY } from "@/lib/client-context/contract";
 import { buildSearchIndex, type SearchFrame } from "@/lib/portal/search-index";
 import { SearchBox } from "./SearchBox";
 
 /** The top-bar search row (U18): the index is built here on the server; the browser never imports the registry. */
-function SearchBar({ frame }: { frame: SearchFrame }) {
+function SearchBar({ frame, report }: { frame: SearchFrame; report?: { productKey: string | null } }) {
   return (
     <div style={{ padding: "10px 24px", borderBottom: "1px solid var(--card-border)", background: "var(--topbar-bg)" }}>
-      <SearchBox index={buildSearchIndex(frame)} />
+      <SearchBox index={buildSearchIndex(frame)} report={report} />
     </div>
   );
 }
@@ -171,20 +171,20 @@ async function DoorFrame({ productKey, bare = false, children }: { productKey: P
     );
   }
   const context = contextProps(h, true, null, doorSitesPath(door.api));
+  const tenant = resolveTenant({ headers: h });
   const body = (
     <div className="door-main">
       <DoorProvider nav={door.nav ?? []}>
         {!bare && <NavRail kind="door" page={door.page} name={product!.name} />}
         {!bare && <ClientRail />}
         <div className="door-content">
-          {!bare && <SearchBar frame="door" />}
+          {!bare && <SearchBar frame="door" report={tenant.userKind === "client" ? { productKey } : undefined} />}
           {children}
           {!bare && <div className="door-foot"><LogoutButton variant="page" /></div>}
         </div>
       </DoorProvider>
     </div>
   );
-  const tenant = resolveTenant({ headers: h });
   const items = bottomItems(tenant.userKind === "client"
     ? { kind: "member", portalOrigin: `https://${portalHost()}`, manager: await callerManagesUnit(tenant.orgId, h.get("x-ops-user-id")) }
     : { kind: "staff-door", staffOrigin: context.hosts[STAFF_HOST_KEY] });

@@ -1,6 +1,6 @@
 # aware-wave-oracle（WordPress 外掛）
 
-版本：0.5.4（與外掛檔頭 `Version:`、常數 `AWORACLE_VERSION` 同一個數字；`scripts/release-wp-bridge.sh --plugin oracle` 發佈前檢查三處一致）
+版本：0.5.7（與外掛檔頭 `Version:`、常數 `AWORACLE_VERSION` 同一個數字；`scripts/release-wp-bridge.sh --plugin oracle` 發佈前檢查三處一致）
 
 把 AwareWave 算命引擎的工具嵌進任何 WordPress 網站的頁面。oracle.aware-wave.com 只是第一個安裝的站；外掛內沒有任何網站專屬的網址或設定。設計正本：`agency-os/handoffs/2026-11-20-oracle-skills-supervisor/briefs/ORACLE-WP-SPEC.md`（§1、§2-1～§2-10、§2-13；本外掛卡 P1′、P2′、P3′）。
 
@@ -81,6 +81,18 @@
 - 版位：`[aw_oracle_me]` 只有這一段（可掛進任何頁，例如日後 WooCommerce「我的帳號」）；`[aw_oracle_my_charts]` 把它放在最上面。舊會員可直接從已存命盤挑一筆。
 - 一鍵訂閱：`POST aworacle/v1/me/subscribe`（登入＋nonce）以帳號信箱和「我自己」走 `Daily\Rest::accept`（同樣的限流、人機驗證、確認信）。
 - 工具預填：同網域父頁腳本替登入會員定義 `window.awOracleBirth()`，回傳 `Promise<出生欄位 | null>`（`calendar, year, month, day, hour, minute, isLeapMonth, gender, place{label,lat,lon,zone}, trueSolar, dayDivide`）；框內引擎呼叫 `window.parent.awOracleBirth()`。資料不進網址、不進頁面快取。**引擎端呼叫它的程式尚未做（另卡）。**
+
+## 我的解讀（P10，0.5.5）
+
+會員把工具裡看到的 AI 解讀存進自己的帳號，之後回來看。表 `{prefix}aworacle_readings`（`includes/Members/Readings.php`）；明文欄只有 id、user_id、`tier`（`brief` 免費／`deep` 付費）、`digest`（以站台金鑰做的 HMAC，同一份內容只存一筆）、時間；工具代稱、語言、命盤 id（可空）、原文、購買紀錄全在 Vault 密文（context `readings:<會員 id>`）。引擎不存任何東西。
+
+- 上限：免費每人 100 份（滿了 409，請會員自己刪，不自動刪）；付費另計 500 份，免費存滿也不擋付費報告；單份原文 40,000 字（`Reading::TEXT_MAX`），請求本體 250 KB。
+- REST（登入＋nonce，匿名 401）：`GET/POST /readings`、`GET/DELETE /readings/{id}`；別人的 id 一律 404。POST 只會存成 `brief`，請求無法指定付費。
+- 父頁通道：登入會員有 `window.awOracleSaveReading({ tool, locale, text, chartId? })`（先驗形狀與大小再送）；匿名訪客只有 `window.awOracleLoginUrl`（登入後回到本頁）。引擎在同源框內才顯示「存到我的帳號」或「登入後可以存起來」（引擎 `lib/ai/saveReading.ts`、`components/SaveReading.tsx`），獨立站不顯示。
+- 版位：`[aw_oracle_my_readings]` 只有這一段；`[aw_oracle_my_charts]` 依序為「我的出生資料」→「我的解讀」→「我的命盤」。其他宿主（例如 WooCommerce「我的帳號」端點）呼叫 `Members\Shortcodes::render( 'readings' )`。
+- 顯示：`assets/reading-text.js` 逐行移植引擎 `lib/ai/readingMarkdown.ts`＋`ReadingText.tsx`，只產生文字節點，內文不當 HTML。兩邊要一起改（P10 時以 3,000 組隨機字串比對兩個解析器結果相同）。
+- 隱私：匯出多一組「已存的解讀」；清除個人資料、刪帳號、移出網站、孤兒清理都走 `Store::deleteAllFor`／`purgeOrphans`，一起刪。
+- 付費報告（Z3）掛法：WooCommerce 訂單付款完成、引擎依購買票產生深度報告後，伺服器端 `Readings::create( $userId, Reading::withPurchase( Reading::clean( [tool, locale, text, chartId] ), $orderId, $itemId, $productId ), Options::dataKey(), Reading::TIER_DEEP )`。同一份重存回 `existing`（不會兩份）；「買過可重看」＝列出該會員 `tier=deep` 的列（清單已標「付費報告」）。購買紀錄在密文內，查「這張單是否已產生過」要解密比對該會員的 deep 列。
 
 ## 每日運勢信（P3′）
 
@@ -169,5 +181,6 @@ Resend 不在 FluentCRM 內建的退信回報名單內，所以外掛自己收 w
 - 單元測試（不需 WordPress）：`composer install` 後 `vendor/bin/phpunit`（需 sodium；本機沒有 composer 時用 `docker run --rm -v <外掛資料夾複本>:/app -w /app composer:2 sh -c "composer install && vendor/bin/phpunit"`，複本放暫存目錄，`vendor/` 不進 repo）。
 - 語法：`composer lint`，或對每個 `.php` 跑 `php -l`（7.4 與 8.x 各一次）。
 - 實際安裝：docker WordPress＋本機 nginx（引擎前綴轉到本機引擎，其餘到 WordPress）；12 個工具各開一次、看框高與捲動。
+- 我的解讀驗收（同上環境）：`wp eval-file tests/wp/readings-check.php`（匿名 401、別人讀刪不到、同份不重存、超量 409、過長 400、`<script>` 讀回仍是字、密文、匯出、清除與刪帳號後 0 筆、既有命盤與「我自己」不受影響）。
 - 會員存檔驗收（真 WordPress，外掛啟用、已設 `AWORACLE_DATA_KEY`）：`wp eval-file tests/wp/members-check.php seed` → `wp db export` 的檔裡 grep 不到 `Zed-Canary`、`Canaryville`、`1873` → `wp eval-file tests/wp/members-check.php finish`。任一 FAIL 時 exit 1。
 - 每日信與會員票驗收（真 WordPress＋FluentCRM＋FluentSMTP 指向假收信匣 Mailpit，**不可對外寄信**；本機引擎的 `ORACLE_SITES` 登記本站公鑰）：`wp eval-file tests/wp/daily-check.php`（四時區、夏令時間、不重寄、不補寄、引擎錯不寄、退訂、webhook 驗簽、確認流程、限流、隱私、票）；並發：`tests/wp/daily-parallel.php seed`，兩個 `run` 同時跑，再 `verify`。

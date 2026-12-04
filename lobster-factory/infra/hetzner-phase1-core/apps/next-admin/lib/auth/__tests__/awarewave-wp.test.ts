@@ -56,6 +56,23 @@ describe("WordPress one-time sign-in into a product door (ADR 015 order 1, 4b-4)
     expect(d.find).toHaveBeenCalledWith(d.db, { provider: "awarewave-wp", siteId: "site-awc", externalId: "57" });
   });
 
+  it("a signed bind (sha256 hex) rides into the link; a malformed one is refused before the nonce is spent", async () => {
+    const B = "d".repeat(64);
+    const { d } = deps();
+    await expect(call(req({ bind: B, nonce: "n-bind-0123456789abcdef" }), d)).resolves.toEqual(
+      { ok: true, url: `https://tarot.aware-wave.com/login/wp#token_hash=tok%2F%2B%3D&type=recovery&uid=user-1&bind=${B}` });
+    const bad = req({ bind: "not-hex", nonce: "n-bind-bad-0123456789ab" });
+    await expect(call(bad, deps().d)).resolves.toMatchObject({ status: 400, error: "invalid_bind" });
+    await expect(call(req({ nonce: "n-bind-bad-0123456789ab" }), deps().d)).resolves.toMatchObject({ ok: true });
+  });
+
+  it("a reseller's bind is never put in the link (only aware-wave.com can set the press cookie)", async () => {
+    const shop = req({ key_id: "shop-b", product_key: "social", bind: "e".repeat(64), nonce: "n-shop-bind-0123456789" });
+    const out = await call(shop, deps().d, signShop(shop));
+    expect(out).toMatchObject({ ok: true });
+    expect(out.ok && out.url).not.toContain("bind=");
+  });
+
   it("a legacy wp-handoff without key_id still signs in", async () => {
     // the plugin before 1.1.0 sends no key_id: it is aware-wave.com, on AUTH_WP_HANDOFF_SECRET as before 4c-2
     const { d } = deps();
@@ -206,7 +223,8 @@ const BILLING: BillingAccount = {
   grants: [{ product_key: "content", source: "contract", source_ref: "woo-9", state: "active", features: 13, ends_at: null },
     { product_key: "social", source: "comp", source_ref: "staff", state: "active", features: 4, ends_at: "2026-12-01T00:00:00Z" }],
   expired_grants: 0,
-  ledger: [{ at: "2026-11-20", units: -5, entry_type: "debit", reference_type: "x", reference_id: "r1" }],
+  ledger: [{ at: "2026-11-20", units: 50, entry_type: "grant", reference_type: "payment", reference_id: "r1" },
+    { at: "2026-11-21", units: -1, entry_type: "debit", reference_type: "entitlement", reference_id: "tarot.image" }],
   payments: [{ at: "t", provider: "woocommerce", event_id: "evt_secret", kind: "k", result: null }],
 };
 const sreq = (o: object = {}) => JSON.stringify({ wp_user_id: 57, ts: NOW, nonce: "s-0123456789abcdef", ...o });
@@ -217,9 +235,11 @@ const ROWS: Record<string, Row[]> = {
   content: door("content").features.map((f, i, all) => ({ feature_key: f.feature_key, source: "contract", limits: i >= all.length - 2 ? { pay: "credits" } : {} })),
   social: door("social").features.map((f) => ({ feature_key: f.feature_key, source: "comp", limits: {} })),
 };
-function sdeps(over: { billing?: BillingAccount | null; account?: typeof ACCOUNT | null; confirmed?: string | null; held?: string[]; rows?: Record<string, Row[]> } = {}) {
+function sdeps(over: { billing?: BillingAccount | null; account?: typeof ACCOUNT | null; confirmed?: string | null; held?: string[]; rows?: Record<string, Row[]>; manager?: boolean } = {}) {
   const { d } = deps({ account: over.account, confirmed: over.confirmed });
   const s: SummaryDeps = { db: d.db, site: d.site, find: d.find, now: d.now,
+    manager: vi.fn(async () => over.manager ?? false), canTopUp: vi.fn(async () => true),
+    plans: vi.fn(async () => [{ product_key: "video", kind: "addon", features: ["video.script"], limits: { "video.script": { pay: "credits" } } }]),
     held: vi.fn(async () => (over.held ?? ["content", "social"]).map(door)),
     account: vi.fn(async () => (over.billing === undefined ? BILLING : over.billing)),
     // the store's answer (listActiveEntitlements): per feature, the row pickEntitlementRow picks
@@ -243,6 +263,19 @@ const ok = async (d: SummaryDeps, nonce = "s-0123456789abcdef") => {
 describe("WordPress My Account summary (POST /api/auth/wp-summary)", () => {
   beforeEach(() => resetHandoffNonces());
 
+  it("sends ledger only to managers and words purchased and feature debits", async () => {
+    const manager = await ok(sdeps({ manager: true }));
+    expect(manager.role).toBe("manager");
+    expect(manager.buy_url).toBe("https://aware-wave.com/product-category/credits/");
+    expect(manager.ledger?.map((row) => row.label)).toEqual(["購買點數", "塔羅製圖・塔羅圖生成"]);
+    const member = await ok(sdeps({ manager: false }), "s-member-0123456789abcdef");
+    expect(member.role).toBe("member");
+    expect(member).not.toHaveProperty("ledger");
+    expect(member.buy_url).toBe("https://aware-wave.com/product-category/credits/");
+    expect(member.products.find((p) => p.key === "video")?.opens_by_credits).toBe(true);
+    expect(member.products.find((p) => p.key === "design")?.opens_by_credits).toBe(false);
+  });
+
   it("a member gets the unit, wallet and every member door: held ones with kind, rightLabel's badge, counts and URL", async () => {
     const d = sdeps();
     const out = await ok(d);
@@ -253,11 +286,11 @@ describe("WordPress My Account summary (POST /api/auth/wp-summary)", () => {
     expect(out.products.map((p) => p.key)).toEqual(servedNextAdminProducts().map((p) => p.key));
     const by = (k: string) => out.products.find((p) => p.key === k);
     expect(by("content")).toEqual({ key: "content", name: "內容行銷", can_enter: true, url: "https://content.aware-wave.com/",
-      right: { kind: "contract", label: "方案內", until: "2026-12-31T00:00:00Z", counts: { covered: n("content") - 2, gift: 0, credits: 2, locked: 0 } } });
+      right: { kind: "contract", label: "方案內（2 項功能扣點）", until: "2026-12-31T00:00:00Z", counts: { covered: n("content") - 2, gift: 0, credits: 2, locked: 0 } } });
     expect(by("social")).toEqual({ key: "social", name: "社群發文", can_enter: true, url: "https://social.aware-wave.com/",
       right: { kind: "comp", label: "贈送", until: "2026-12-01T00:00:00Z", counts: { covered: 0, gift: n("social"), credits: 0, locked: 0 } } });
     // not held: 未開通, no URL, nothing read for it
-    expect(by("video")).toEqual({ key: "video", name: "影片製作", can_enter: false,
+    expect(by("video")).toEqual({ key: "video", name: "影片製作", can_enter: false, opens_by_credits: true,
       right: { kind: "none", label: "未開通", counts: { covered: 0, gift: 0, credits: 0, locked: n("video") } } });
     // one store read for every held product
     expect(d.entitlements).toHaveBeenCalledTimes(1);

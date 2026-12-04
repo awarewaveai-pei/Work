@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { takeCanvasHandoff, type CanvasEditorId, type ProEditorHandoff } from "./canvas-handoff";
 import "./pro-editor-frame.css";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 // One frame for every Craft editor (VectorCraft, PhotoCraft; agency-os/handoffs/2026-11-05-photocraft-pro/R0-PLAN.md C3.1):
 // the editor's static web build in an iframe + our dock beside it. The dock's only link to this page is
@@ -31,6 +32,8 @@ export type ProEditorFrameProps = {
 export type ProEditorLink = {
   editor: CanvasEditorId;
   frame: HTMLIFrameElement | null;
+  /** Who is looking, for the dock's price labels (public/editor-shared/block-ui.js priceText): staff read our cost. */
+  viewer: "staff" | "client";
   /** Resolves to the design to open, or null. A promise: the handoff may sit in IndexedDB. */
   handoff: Promise<ProEditorHandoff | null>;
 };
@@ -49,6 +52,7 @@ function hasWebGL2(): boolean {
 
 export function ProEditorFrame({ editor, frameSrc, dockSrc, dockId, fallback, title, product }: ProEditorFrameProps) {
   const frame = useRef<HTMLIFrameElement>(null);
+  const { viewer } = useViewerMoney();
   // Taken once per page: a ref survives React's dev double-run of effects, which would otherwise take and clear the
   // handoff in the first run and find nothing in the second.
   const handoff = useRef<Promise<ProEditorHandoff | null> | null>(null);
@@ -68,7 +72,7 @@ export function ProEditorFrame({ editor, frameSrc, dockSrc, dockId, fallback, ti
     // The dock reads the frame from here. Its script may not be deployed yet: a failed load leaves the page as it is
     // (and the handoff in storage: only the dock's successful open clears it).
     handoff.current ??= takeCanvasHandoff(editor);
-    window.__proEditor = { editor, frame: frame.current, handoff: handoff.current };
+    window.__proEditor = { editor, frame: frame.current, handoff: handoff.current, viewer };
     const dock = document.createElement("script");
     dock.type = "module";
     dock.src = dockSrc;

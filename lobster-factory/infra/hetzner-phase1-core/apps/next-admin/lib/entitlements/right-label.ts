@@ -25,6 +25,7 @@ export interface RightInput {
   featureName?: string;
   /** Only to hide staff-only reseller keys (`X.resell`). */
   featureKey?: string;
+  buyout?: { domain: string } | null;
 }
 export interface RightLabel {
   code: string | null;
@@ -36,6 +37,10 @@ export interface RightLabel {
   note: string | null;
 }
 
+/** Right-label codes that mean "you cannot use this", not a state label. Plain module on purpose: ToolCard renders on the
+ *  server, and a constant imported from a "use client" file reaches it as a proxy (launcher 500, 2026-12-03). */
+export const BLOCKED_CODES: ReadonlySet<string> = new Set(["S1", "S2", "S7", "S8", "S9", "S11", "S12", "S14"]);
+
 export const SHADOW_NOTE = "影子模式：不擋、不扣點，顯示的是正式啟用後的結果";
 const NONE: RightLabel = { code: null, label: null, text: "", action: null, tone: "gray", note: null };
 const date = (v?: string | null) => (v ? (/^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : v) : null);
@@ -45,6 +50,7 @@ const L = (code: string, label: string | null, text: string, tone: RightTone, ac
 
 function core(i: RightInput): RightLabel {
   const verb = i.featureName ?? "執行";
+  if (i.buyout) return L("S19", "買斷", `裝在你自己的主機：${i.buyout.domain}`, "gray", "前往我的網站");
   if (i.comingSoon) return L("S13", "即將推出", "即將推出", "gray");
   if (i.door === "not_held") {
     const p = i.productName ? `「${i.productName}」` : "此產品";
@@ -62,7 +68,7 @@ function core(i: RightInput): RightLabel {
   if (!held) {
     if (e.reason === "no_credits") {
       return L("S7", "點數不足", hasNums ? `這次需要約 ${i.estimate} 點，你有 ${i.balance} 點。` : "點數不足。", "red",
-        i.viewer === "member" ? "請通知單位管理者儲值" : "儲值");
+        i.viewer === "member" ? "請通知單位管理者購買點數" : "購買點數");
     }
     if (e.reason === "no_entitlement") {
       if (i.contractStatus === "expired" && i.balance != null) {
@@ -97,6 +103,14 @@ export function rightLabel(input: RightInput): RightLabel {
   return input.viewer === "staff" && input.mode === "shadow" && r.code !== null ? { ...r, note: SHADOW_NOTE } : r;
 }
 
+/** A whole product's right (My Account row, launcher card): 方案內 (S3) or 贈送 (S4) must not hide features that still
+ *  debit the wallet -- W7 2026-12-04, 塔羅 read 「方案內，不另外扣點」 while tarot.image cost a point each time. */
+export function productRightLabel(r: RightLabel, counts: { credits: number }): RightLabel {
+  const n = counts.credits;
+  if (n <= 0 || (r.code !== "S3" && r.code !== "S4")) return r;
+  return { ...r, label: `${r.label}（${n} 項功能扣點）`, text: r.code === "S3" ? `方案內，其中 ${n} 項功能每次扣點` : `${r.text}；其中 ${n} 項功能每次扣點` };
+}
+
 /** After an operation or a purchase (S16a–c, S18): fixed sentences with the numbers filled in. */
 export type RightOutcome =
   | { kind: "refunded" }
@@ -108,7 +122,7 @@ export function outcomeLabel(o: RightOutcome): RightLabel {
   switch (o.kind) {
     case "refunded": return L("S16a", "已退回", "這次沒有產出，點數已退回。", "gray", "再試一次");
     case "partial": return L("S16b", "部分扣點", `已完成 ${o.done} 張，扣 ${o.charged} 點；${o.failed} 張失敗，已退回 ${o.refunded} 點。`, "yellow", `重試失敗的 ${o.failed} 張`);
-    case "depleted": return L("S16c", "點數用完", `結果已產出，但點數不夠付完整費用，已扣到 0（差 ${o.short} 點）。請儲值後再繼續。`, "red", "儲值");
+    case "depleted": return L("S16c", "點數用完", `結果已產出，但點數不夠付完整費用，已扣到 0（差 ${o.short} 點）。請購買點數後再繼續。`, "red", "購買點數");
     case "updated": return L("S18", "更新中", "已更新，最多 5 分鐘內全部功能生效。", "blue", "重新整理");
   }
 }

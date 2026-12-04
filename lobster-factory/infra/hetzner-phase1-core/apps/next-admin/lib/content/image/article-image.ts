@@ -9,7 +9,7 @@ import { usdToNtd } from "@/lib/ai/cost-calculator";
 import { IMAGE_MODELS } from "@/public/editor-shared/image-models.js";
 
 /** Body images (the article page can pick another per article). A program constant, not a site setting. */
-export const ARTICLE_IMAGE_RATIO = "4:3" as const;
+export const ARTICLE_IMAGE_RATIO = "3:2" as const;
 /** The cover's base picture: the finished cover is 4:3, but its picture area above the text block (K24's layout) is
  *  1200x675, so a 4:3 base would lose a quarter to the crop. A program constant. */
 export const ARTICLE_COVER_RATIO = "16:9" as const;

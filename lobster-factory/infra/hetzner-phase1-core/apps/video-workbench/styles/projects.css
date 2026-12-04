@@ -137,6 +137,16 @@ label {
 .btn.danger {
   color: var(--red);
 }
+/* Card G4: a shot with cast drawn by a model that takes no character pictures. */
+.shot-warn {
+  margin: 6px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--red);
+  border-radius: 8px;
+  color: var(--red);
+  font-weight: 600;
+  font-size: var(--font-size-sm);
+}
 .btn:disabled {
   filter: grayscale(0.3);
 }

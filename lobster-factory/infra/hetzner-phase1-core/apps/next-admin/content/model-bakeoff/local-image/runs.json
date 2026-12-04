@@ -1,0 +1,455 @@
+{
+ "lead": "要在影片工作台加「筆電（免費）生圖」，先決定三種模式各用哪個模型。2026-12-03 實跑，27 張全部 NT$0；各模式的排名是操作者看圖後的判定。",
+ "method": [
+  "筆電本機：RTX 5060 8 GB 顯示卡，在 WSL 裡的 ComfyUI 跑。Codex：同一台筆電登入的 ChatGPT 訂閱，雲端生成。",
+  "三句場景提示（夜市、辦公室、海灘），三種模式、四個模型逐字相同。本機模型同一個 seed 42、1344×768（16:9）；Codex 要求 16:9，尺寸由它決定。",
+  "三種模式只差兩件事：給不給圖、提示最後多不多一句（各區開頭寫明）。",
+  "參考圖生圖的參考圖是一張先生成的水彩插畫，看模型能不能照風格畫。人像不變的臉是 AI 生成的虛構人物，不是真人照片。",
+  "秒數是送出到拿到圖。本機每換一個模型，第一張要多花時間載入，圖下會註明。",
+  "每張圖的「通過／有缺點／出錯」是監工看圖的判斷，理由寫在圖下；圖框紅色＝出錯、橘色＝有缺點。"
+ ],
+ "scenes": [
+  {
+   "key": "market",
+   "label": "夜市",
+   "text": "A young East Asian woman with shoulder-length black hair, wearing a red raincoat, walks through a busy night market with paper lanterns and food stalls, warm lantern light, wide shot."
+  },
+  {
+   "key": "office",
+   "label": "辦公室",
+   "text": "A young East Asian woman with shoulder-length black hair, wearing a white blouse, works on a laptop at a desk in a bright modern office, morning window light, medium shot."
+  },
+  {
+   "key": "beach",
+   "label": "海灘",
+   "text": "A young East Asian woman with shoulder-length black hair, wearing a blue sundress, laughs on a sandy beach at sunset, wind in her hair, medium shot."
+  }
+ ],
+ "given": {
+  "style_ref": {
+   "src": "D:/AI/output/U1/style_ref.png",
+   "label": "水彩港口插畫（Z-Image 先生成，16 秒）",
+   "prompt": "A watercolor and ink illustration of a quiet harbor town at dusk, loose soft washes, visible paper texture, muted teal and orange palette, hand-drawn lines."
+  },
+  "face": {
+   "src": "D:/AI/output/bench/I4/face_00001_.png",
+   "label": "虛構人物正臉（Z-Image 生成，不是真人）",
+   "prompt": "Studio portrait photo of a fictional woman in her early 30s, East Asian, shoulder-length black hair with a side part, small mole under the left eye, light freckles, neutral expression, looking at the camera, plain light-grey background, soft even light, sharp focus, photographic."
+  }
+ },
+ "modes": {
+  "text": {
+   "label": "文字生圖",
+   "add": "",
+   "given": null,
+   "models": [
+    "zimage",
+    "klein",
+    "codex"
+   ],
+   "about": "只給一句話，不給任何圖。看畫質、照不照提示、速度。",
+   "pick": "寫實照片：Z-Image Turbo ＞ FLUX.2 klein 4B ＞ ChatGPT 訂閱。打光照片：ChatGPT 訂閱 ＞ FLUX.2 klein 4B ＞ Z-Image Turbo。",
+   "verdict": {
+    "zimage": "三張都清楚、寫實；每張 8–11 秒。",
+    "klein": "三張都照提示；第一張含載入 17 秒，之後 8–9 秒。",
+    "codex": "場景細節最多；每張 82–118 秒。"
+   }
+  },
+  "ref": {
+   "label": "參考圖生圖",
+   "add": " Use the art style, colors and texture of the reference image.",
+   "given": "style_ref",
+   "models": [
+    "klein",
+    "qwen",
+    "codex"
+   ],
+   "about": "給同一張水彩插畫，要模型照它的畫風、顏色和質感畫三個場景。",
+   "pick": "顏色最接近：FLUX.2 klein 4B ＞ ChatGPT 訂閱 ＞ Qwen-Image-Edit 2511。細節多：ChatGPT 訂閱 ＞ FLUX.2 klein 4B ＞ Qwen-Image-Edit 2511。",
+   "verdict": {
+    "klein": "夜市、海灘有水彩感；辦公室沒有套風格。",
+    "qwen": "三張都變成漫畫風；海灘把參考圖的房子搬進來。每張 63–102 秒。",
+    "codex": "水彩最像；辦公室窗外搬進了參考圖的港口。"
+   }
+  },
+  "face": {
+   "label": "人像不變生圖",
+   "add": " She is the same person as in the reference photo: keep her face exactly.",
+   "given": "face",
+   "models": [
+    "klein",
+    "qwen",
+    "codex"
+   ],
+   "about": "給同一張虛構人物的臉，要模型把她放進三個場景，臉要認得出是同一人。",
+   "pick": "ChatGPT 訂閱 ＞ Qwen-Image-Edit 2511 ＞ FLUX.2 klein 4B。",
+   "verdict": {
+    "klein": "三張都像同一人，臉型略圓。",
+    "qwen": "三張都像；這次沒有出錯，但最慢。",
+    "codex": "五官最接近測試臉。"
+   }
+  }
+ },
+ "models": {
+  "zimage": {
+   "label": "Z-Image Turbo",
+   "where": "筆電本機",
+   "size": "4.5 GB（另需文字編碼器 8.0 GB）",
+   "license": "Apache-2.0",
+   "note": "寫實質感最好；只能文字生圖。",
+   "skip": "不能吃圖，只能文字生圖，所以不做參考圖和人像。"
+  },
+  "klein": {
+   "label": "FLUX.2 klein 4B",
+   "where": "筆電本機",
+   "size": "7.8 GB（文字編碼器與 Z-Image 共用）",
+   "license": "Apache-2.0",
+   "note": "一個模型三種模式都能做，換模式不用換模型。"
+  },
+  "qwen": {
+   "label": "Qwen-Image-Edit 2511（Q4＋4 步加速）",
+   "where": "筆電本機",
+   "size": "12.8 GB（另需文字編碼器 9.4 GB）",
+   "license": "Apache-2.0",
+   "note": "最慢；照「同一個角色、同一個場景」的參考圖較準（稍早單項測試），照畫風較差。",
+   "skip": "是改圖模型，一定要給一張圖，所以不做文字生圖。"
+  },
+  "codex": {
+   "label": "Codex 生圖（ChatGPT 訂閱）",
+   "where": "雲端，走 ChatGPT 訂閱",
+   "size": "—",
+   "license": "依 OpenAI 使用條款",
+   "note": "要筆電開著、你本人登入；訂閱額度用完會停。"
+  }
+ },
+ "runs": [
+  {
+   "tag": "text-zimage-market",
+   "mode": "text",
+   "model": "zimage",
+   "scene": "market",
+   "seconds": 11.0,
+   "first": false,
+   "src": "D:/AI/output/U1/text-zimage-market_00001_.png",
+   "mark": "good",
+   "note": ""
+  },
+  {
+   "tag": "text-zimage-office",
+   "mode": "text",
+   "model": "zimage",
+   "scene": "office",
+   "seconds": 9.0,
+   "first": false,
+   "src": "D:/AI/output/U1/text-zimage-office_00001_.png",
+   "mark": "good",
+   "note": ""
+  },
+  {
+   "tag": "text-zimage-beach",
+   "mode": "text",
+   "model": "zimage",
+   "scene": "beach",
+   "seconds": 8.0,
+   "first": false,
+   "src": "D:/AI/output/U1/text-zimage-beach_00001_.png",
+   "mark": "good",
+   "note": ""
+  },
+  {
+   "tag": "text-klein-market",
+   "mode": "text",
+   "model": "klein",
+   "scene": "market",
+   "seconds": 17.1,
+   "first": true,
+   "src": "D:/AI/output/U1/text-klein-market_00001_.png",
+   "mark": "good",
+   "note": ""
+  },
+  {
+   "tag": "text-klein-office",
+   "mode": "text",
+   "model": "klein",
+   "scene": "office",
+   "seconds": 9.0,
+   "first": false,
+   "src": "D:/AI/output/U1/text-klein-office_00001_.png",
+   "mark": "good",
+   "note": ""
+  },
+  {
+   "tag": "text-klein-beach",
+   "mode": "text",
+   "model": "klein",
+   "scene": "beach",
+   "seconds": 8.0,
+   "first": false,
+   "src": "D:/AI/output/U1/text-klein-beach_00001_.png",
+   "mark": "good",
+   "note": ""
+  },
+  {
+   "tag": "ref-klein-market",
+   "mode": "ref",
+   "model": "klein",
+   "scene": "market",
+   "seconds": 17.9,
+   "first": false,
+   "src": "D:/AI/output/U1/ref-klein-market_00001_.png",
+   "mark": "good",
+   "note": "有鋼筆線條和淡彩，像插畫。"
+  },
+  {
+   "tag": "ref-klein-office",
+   "mode": "ref",
+   "model": "klein",
+   "scene": "office",
+   "seconds": 14.0,
+   "first": false,
+   "src": "D:/AI/output/U1/ref-klein-office_00001_.png",
+   "mark": "bad",
+   "note": "沒有套用水彩風格，畫成照片。"
+  },
+  {
+   "tag": "ref-klein-beach",
+   "mode": "ref",
+   "model": "klein",
+   "scene": "beach",
+   "seconds": 16.9,
+   "first": false,
+   "src": "D:/AI/output/U1/ref-klein-beach_00001_.png",
+   "mark": "good",
+   "note": "水彩感明顯，邊緣有紙的留白。"
+  },
+  {
+   "tag": "ref-qwen-market",
+   "mode": "ref",
+   "model": "qwen",
+   "scene": "market",
+   "seconds": 102.3,
+   "first": true,
+   "src": "D:/AI/output/U1/ref-qwen-market_00001_.png",
+   "mark": "warn",
+   "note": "畫成漫畫風，不是水彩。"
+  },
+  {
+   "tag": "ref-qwen-office",
+   "mode": "ref",
+   "model": "qwen",
+   "scene": "office",
+   "seconds": 70.9,
+   "first": false,
+   "src": "D:/AI/output/U1/ref-qwen-office_00001_.png",
+   "mark": "warn",
+   "note": "畫成漫畫風，不是水彩。"
+  },
+  {
+   "tag": "ref-qwen-beach",
+   "mode": "ref",
+   "model": "qwen",
+   "scene": "beach",
+   "seconds": 62.7,
+   "first": false,
+   "src": "D:/AI/output/U1/ref-qwen-beach_00001_.png",
+   "mark": "warn",
+   "note": "把參考圖裡港口的房子搬進海灘。"
+  },
+  {
+   "tag": "face-klein-market",
+   "mode": "face",
+   "model": "klein",
+   "scene": "market",
+   "seconds": 21.0,
+   "first": true,
+   "src": "D:/AI/output/U1/face-klein-market_00001_.png",
+   "mark": "good",
+   "note": "像同一人，臉型略圓。"
+  },
+  {
+   "tag": "face-klein-office",
+   "mode": "face",
+   "model": "klein",
+   "scene": "office",
+   "seconds": 17.0,
+   "first": false,
+   "src": "D:/AI/output/U1/face-klein-office_00001_.png",
+   "mark": "good",
+   "note": ""
+  },
+  {
+   "tag": "face-klein-beach",
+   "mode": "face",
+   "model": "klein",
+   "scene": "beach",
+   "seconds": 14.0,
+   "first": false,
+   "src": "D:/AI/output/U1/face-klein-beach_00001_.png",
+   "mark": "good",
+   "note": ""
+  },
+  {
+   "tag": "face-qwen-market",
+   "mode": "face",
+   "model": "qwen",
+   "scene": "market",
+   "seconds": 111.5,
+   "first": true,
+   "src": "D:/AI/output/U1/face-qwen-market_00001_.png",
+   "mark": "good",
+   "note": ""
+  },
+  {
+   "tag": "face-qwen-office",
+   "mode": "face",
+   "model": "qwen",
+   "scene": "office",
+   "seconds": 82.3,
+   "first": false,
+   "src": "D:/AI/output/U1/face-qwen-office_00001_.png",
+   "mark": "good",
+   "note": "像同一人。"
+  },
+  {
+   "tag": "face-qwen-beach",
+   "mode": "face",
+   "model": "qwen",
+   "scene": "beach",
+   "seconds": 135.8,
+   "first": false,
+   "src": "D:/AI/output/U1/face-qwen-beach_00001_.png",
+   "mark": "good",
+   "note": ""
+  },
+  {
+   "tag": "text-codex-market",
+   "mode": "text",
+   "model": "codex",
+   "scene": "market",
+   "seconds": 118,
+   "first": false,
+   "src": "D:/AI/output/U1/text-codex-market.png",
+   "mark": "good",
+   "note": "招牌是日文（提示沒指定地點）。"
+  },
+  {
+   "tag": "text-codex-office",
+   "mode": "text",
+   "model": "codex",
+   "scene": "office",
+   "seconds": 85,
+   "first": false,
+   "src": "D:/AI/output/U1/text-codex-office.png",
+   "mark": "good",
+   "note": ""
+  },
+  {
+   "tag": "text-codex-beach",
+   "mode": "text",
+   "model": "codex",
+   "scene": "beach",
+   "seconds": 82,
+   "first": false,
+   "src": "D:/AI/output/U1/text-codex-beach.png",
+   "mark": "good",
+   "note": ""
+  },
+  {
+   "tag": "ref-codex-market",
+   "mode": "ref",
+   "model": "codex",
+   "scene": "market",
+   "seconds": 355,
+   "first": false,
+   "src": "D:/AI/output/U1/ref-codex-market.png",
+   "mark": "good",
+   "note": "最像參考圖的水彩和紙張質感。這張特別慢（355 秒）。"
+  },
+  {
+   "tag": "ref-codex-office",
+   "mode": "ref",
+   "model": "codex",
+   "scene": "office",
+   "seconds": 110,
+   "first": false,
+   "src": "D:/AI/output/U1/ref-codex-office.png",
+   "mark": "warn",
+   "note": "水彩很像，但窗外搬進了參考圖的港口。"
+  },
+  {
+   "tag": "ref-codex-beach",
+   "mode": "ref",
+   "model": "codex",
+   "scene": "beach",
+   "seconds": 41,
+   "first": false,
+   "src": "D:/AI/output/U1/ref-codex-beach.png",
+   "mark": "good",
+   "note": "水彩、色調都和參考圖一致。"
+  },
+  {
+   "tag": "face-codex-market",
+   "mode": "face",
+   "model": "codex",
+   "scene": "market",
+   "seconds": 57,
+   "first": false,
+   "src": "D:/AI/output/U1/face-codex-market.png",
+   "mark": "good",
+   "note": "五官最像測試臉。"
+  },
+  {
+   "tag": "face-codex-office",
+   "mode": "face",
+   "model": "codex",
+   "scene": "office",
+   "seconds": 49,
+   "first": false,
+   "src": "D:/AI/output/U1/face-codex-office.png",
+   "mark": "good",
+   "note": "五官最像測試臉。"
+  },
+  {
+   "tag": "face-codex-beach",
+   "mode": "face",
+   "model": "codex",
+   "scene": "beach",
+   "seconds": 52,
+   "first": false,
+   "src": "D:/AI/output/U1/face-codex-beach.png",
+   "mark": "good",
+   "note": "五官像，笑起來仍認得出。"
+  }
+ ],
+ "earlierAbout": "這兩張不是這次的統一對照組，是稍早單項測試的 Qwen-Image-Edit 輸出：同一個模型偶爾會把主角畫兩次。這次的 6 張 Qwen 沒有再發生。",
+ "earlier": [
+  {
+   "key": "earlier-qwen-two-women",
+   "src": "D:/AI/output/bench/I4/qwen_s2_00001_.png",
+   "caption": "人像不變（辦公室）：同一個女人出現兩次。"
+  },
+  {
+   "key": "earlier-qwen-two-cats",
+   "src": "D:/AI/output/bench/T3/qwen_edit_00001_.png",
+   "caption": "參考圖生圖（客廳）：參考圖只有一隻貓，畫出兩隻。"
+  }
+ ],
+ "footnote": "原始檔在筆電 D:\\AI\\bench\\U1（prompts.json、run.py、codex.mjs、results.json），輸出在 D:\\AI\\output\\U1。稍早的單項測試（文字生圖 I1、參考圖 T3、人像 I4）結果在加速監工台。",
+ "sent": {
+  "local": "本機三個模型：下面這句原文直接送進文字編碼器，沒有另外加字。Qwen-Image-Edit 的負面提示是空白；seed 42、1344×768。",
+  "codex": "Codex：下面整段原文從標準輸入送給 codex exec（ChatGPT 訂閱），有圖的模式另用 -i 附上同一張圖。",
+  "codexHead": [
+   "Use the built-in image_gen tool to generate exactly ONE image.",
+   "Aspect ratio 16:9 (landscape), highest available resolution."
+  ],
+  "codexRefLine": "The attached image is the reference image.",
+  "codexTail": [
+   "Do not run shell commands and do not call any MCP tools.",
+   "When it is generated, reply with only the saved file path.",
+   "",
+   "Image description:"
+  ]
+ },
+ "coverageAbout": "總共 4 個免費模型，但不是每個都能做三種模式，所以每種模式各比 3 個。",
+ "pickLabel": "操作者判定"
+}

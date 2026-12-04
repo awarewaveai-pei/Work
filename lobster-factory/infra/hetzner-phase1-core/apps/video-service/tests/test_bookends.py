@@ -23,6 +23,10 @@ FA = {"16x9": ["https://cdn/a.png"]}
 class BookendValidation(unittest.TestCase):
     def test_no_intro_or_outro_is_the_old_path(self):
         self.assertIsNone(_validate_bookends({"format_assets": FA, "intro_title": "舊片頭"}))
+        # operator 2026-11-30: a transition alone (no intro, no outro) joins the shots; "none" alone is the old path
+        self.assertEqual(_validate_bookends({"format_assets": FA, "transition": "fade", "transition_duration": 0.5}),
+                         {"intro": None, "outro": None, "transition": "fade", "transition_s": 0.5})
+        self.assertIsNone(_validate_bookends({"format_assets": FA, "transition": "none"}))
 
     def test_title_and_template_segments(self):
         b = _validate_bookends({"format_assets": FA, "intro": {"asset_url": "https://r2/intro.mp4"},

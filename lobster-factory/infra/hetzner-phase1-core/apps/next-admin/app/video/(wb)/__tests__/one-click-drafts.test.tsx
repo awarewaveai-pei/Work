@@ -4,8 +4,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import OneClickDraftDialog from "../script-forge/OneClickDraftDialog";
 import type { AutoDraftRequest } from "../../../(shell)/tools/video/ScriptForge";
 import type { Workbench } from "../workbench";
+// staff by default; the customer case flips `view.viewer` (the real viewer-money rules, not a stand-in)
+const view = vi.hoisted(() => ({ viewer: "staff" as "staff" | "client" }));
+vi.mock("@/lib/pricing/use-viewer-money", async () => {
+  const vm = await import("@/lib/pricing/viewer-money");
+  return { useViewerMoney: () => ({ viewer: view.viewer, twd: (n: number | string, credits?: number) => vm.viewerTwd(view.viewer, n, credits), text: (t: string) => vm.viewerText(view.viewer, t) }) };
+});
 const handoff = { title: "完成腳本", script: { scenes: [{ visual: "畫面一", dialogue: "旁白一" }, { visual: "畫面二", dialogue: "旁白二" }] } };
-const QUOTE = { typicalTwd: 12.34, maxTwd: 50, runQuote: "signed-by-main", totalTwd: 50, scriptUpperTwd: 20, perRatioTwd: 1, fill: { twd: 2, perPictureTwd: 1 }, voices: [{ provider: "edge", voice: "tw", label: "繁中配音", available: true }], sites: [{ id: "site", name: "網站" }] };
+const QUOTE = { typicalTwd: 12.34, maxTwd: 50, typicalCredits: 40, maxCredits: 160, runQuote: "signed-by-main", totalTwd: 50, scriptUpperTwd: 20, perRatioTwd: 1, fill: { twd: 2, perPictureTwd: 1 }, voices: [{ provider: "edge", voice: "tw", label: "繁中配音", available: true }], sites: [{ id: "site", name: "網站" }] };
 function setup(generate = vi.fn(async (budget) => { budget.spentTwd = 5; return handoff; }), customScenes = 2) {
   const create = vi.fn(async (_payload: Parameters<Workbench["spine"]["create"]>[0]) => ({ projectId: "p", episodeId: "e" })), close = vi.fn();
   const workbench = { loadCapabilities: async () => ({ mainSystem: { organizationId: "org" }, remotionTemplates: [] }), spine: { create },
@@ -15,7 +21,7 @@ function setup(generate = vi.fn(async (budget) => { budget.spentTwd = 5; return 
   render(<OneClickDraftDialog request={request} workbench={workbench} close={close} />);
   return { create, close, generate, workbench };
 }
-afterEach(() => { cleanup(); localStorage.clear(); });
+afterEach(() => { cleanup(); localStorage.clear(); view.viewer = "staff"; });
 describe("one click to drafts", () => {
   it("quotes before generation; hands actual script cost and the optional website to the U5 runner", async () => {
     const { create, generate, close } = setup();
@@ -38,12 +44,22 @@ describe("one click to drafts", () => {
     await waitFor(() => expect(screen.getByTestId("draft-quote").textContent).toBe("整趟通常約 NT$12.3，最多 NT$50.00"));
     expect(screen.getByTestId("draft-budget-note").textContent).toContain("通常只花約 NT$12.3");
     expect(screen.queryByText(/腳本與評分最多/)).toBeNull();
-    const cap = screen.getByLabelText("花費上限 NT$") as HTMLInputElement, startButton = screen.getByText("確認，開始到草稿") as HTMLButtonElement;
+    const cap = screen.getByLabelText("花費上限（新台幣）") as HTMLInputElement, startButton = screen.getByText("確認，開始到草稿") as HTMLButtonElement;
     expect(Number(cap.value)).toBe(QUOTE.maxTwd);
     expect(vi.mocked(workbench.request).mock.calls[0][1]).toMatchObject({ fill: "stock-video" }); // 0 AI scenes on the page
     fireEvent.change(cap, { target: { value: "9" } });
     expect(startButton.disabled).toBe(true); expect(screen.getByTestId("draft-budget-floor").textContent).toContain("上限至少要 NT$50.00");
     fireEvent.click(startButton); expect(generate).not.toHaveBeenCalled();
+  });
+  it("a customer reads the quote's per-charge credits (never credits of the NT$ total) and has no cost box: the cap is the maximum", async () => {
+    view.viewer = "client";
+    const { generate, create } = setup(undefined, 0);
+    await waitFor(() => expect(screen.getByTestId("draft-quote").textContent).toBe("整趟通常約 40 點，最多 160 點"));   // credits of NT$50 would read 150
+    expect(screen.queryByLabelText(/花費上限/)).toBeNull();
+    expect(screen.queryByTestId("draft-budget-note")).toBeNull();
+    fireEvent.click(screen.getByText("確認，開始到草稿"));
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(generate.mock.calls[0][0]).toMatchObject({ budgetTwd: 50 });
   });
   it("cancel makes no paid call; a failed stage keeps its run id and spending on retry", async () => {
     let attempts = 0, id;

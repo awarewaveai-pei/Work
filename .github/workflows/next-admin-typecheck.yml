@@ -60,4 +60,7 @@ jobs:
         run: npm ci
 
       - name: TypeScript typecheck
+        # tsc ran out of the default heap twice on 2026-11-30 (runs 46362133193, 46367671140); the runner has 16 GB
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: npm run typecheck

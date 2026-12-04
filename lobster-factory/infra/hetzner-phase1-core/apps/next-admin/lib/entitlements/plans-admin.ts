@@ -103,3 +103,9 @@ export async function updatePlan(current: Pick<PlanRow, "planKey" | "productKey"
   if ("error" in check) return check.error;
   return call(client, "plan_admin_update", { p_plan_key: current.planKey, p_features: features, p_limits: limits, p_actor: who.actor, p_actor_role: who.actorRole }, "saved");
 }
+/** Credit addons owned by AwareWave, for the WordPress My Account summary. */
+export async function creditAddonPlans(client: SupabaseClient): Promise<Array<{ product_key: string; kind: string; features: string[]; limits: Record<string, { pay?: string }> }>> {
+  const { data, error } = await client.from("plans").select("product_key,kind,features,limits").eq("kind", "addon").is("owner_organization_id", null);
+  if (error) throw error;
+  return data ?? [];
+}

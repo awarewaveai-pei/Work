@@ -37,6 +37,15 @@ final class FakeSummaryCache implements SummaryCache {
 }
 
 final class SummaryTest extends TestCase {
+	public function test_optional_role_buy_url_and_manager_ledger_are_normalized(): void {
+		$base = array( 'unit' => array( 'name' => 'A' ), 'wallet' => array( 'balance' => 5, 'frozen' => false ), 'products' => array() );
+		$this->assertArrayNotHasKey( 'ledger', Summary::normalize( $base ) );
+		$manager = Summary::normalize( $base + array( 'role' => 'manager', 'buy_url' => 'https://aware-wave.com/credits/', 'ledger' => array( array( 'at' => '2026-12-04T00:00:00Z', 'units' => -1, 'label' => '塔羅製圖・塔羅圖生成' ) ) ) );
+		$this->assertSame( 'manager', $manager['role'] );
+		$this->assertSame( 'https://aware-wave.com/credits/', $manager['buy_url'] );
+		$this->assertCount( 1, $manager['ledger'] );
+		$this->assertArrayNotHasKey( 'ledger', Summary::normalize( $base + array( 'role' => 'member', 'ledger' => $manager['ledger'] ) ) );
+	}
 
 	const SECRET = 'awarewave-test-vector-secret-0123456789abcdef';
 

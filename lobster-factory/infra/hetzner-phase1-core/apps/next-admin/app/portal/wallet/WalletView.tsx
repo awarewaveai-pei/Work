@@ -2,7 +2,6 @@
 // 點數與合約 view. A member (authorized person) gets only balance and end date: the sections below are not rendered for
 // them at all (not hidden), so the response's role, not CSS, decides what the page contains (ADR 021 D5, assumption A4).
 import { useCallback, useEffect, useState } from "react";
-import { PRODUCTS } from "@/lib/portal/products";
 
 type Account = {
   ok: true;
@@ -19,7 +18,6 @@ type Tab = "points" | "contracts" | "ledger";
 const TABS: { key: Tab; label: string }[] = [{ key: "points", label: "點數" }, { key: "contracts", label: "合約" }, { key: "ledger", label: "紀錄" }];
 const CONTRACT: Record<string, string> = { trial: "試用", active: "有效", past_due: "逾期", canceled: "已取消" };
 const ENTRY: Record<string, string> = { grant: "加點", debit: "扣點", refund: "退點", adjustment: "調整" };
-const productName = (key: string) => PRODUCTS.find((p) => p.key === key)?.name ?? key;
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("zh-TW", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }) : "—");
 const when = (iso: string) => new Date(iso).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
 const nt = (n: number) => `NT$${n.toLocaleString("zh-TW")}`;
@@ -27,7 +25,9 @@ const nt = (n: number) => `NT$${n.toLocaleString("zh-TW")}`;
 const th: React.CSSProperties = { textAlign: "left", padding: "6px 10px", fontSize: 11, fontWeight: 700, color: "var(--text-secondary)", borderBottom: "1px solid var(--border-subtle)", whiteSpace: "nowrap" };
 const td: React.CSSProperties = { padding: "6px 10px", fontSize: 12.5, color: "var(--text-primary)", borderBottom: "1px solid var(--border-subtle)" };
 
-export function WalletView({ topUpUrl, canTopUp }: { topUpUrl: string; canTopUp: boolean }) {
+/** productNames = key → name from the server page (the registry itself never reaches the browser). */
+export function WalletView({ topUpUrl, canTopUp, productNames }: { topUpUrl: string; canTopUp: boolean; productNames: Readonly<Record<string, string>> }) {
+  const productName = (key: string) => productNames[key] ?? key;
   const [account, setAccount] = useState<Account | null>(null);
   const [failed, setFailed] = useState(false);
   const [tab, setTab] = useState<Tab>("points");
@@ -51,6 +51,7 @@ export function WalletView({ topUpUrl, canTopUp }: { topUpUrl: string; canTopUp:
 
   return (
     <div style={{ maxWidth: 720, margin: "0 auto", padding: "40px 16px" }}>
+      <a href="/launcher" className="btn-secondary" style={{ display: "inline-block", marginBottom: 12 }}>回我的工作台</a>
       <h1 style={{ fontSize: 22, fontWeight: 800, marginBottom: 16 }}>點數與合約</h1>
       {failed && (
         <div role="alert">
@@ -78,8 +79,8 @@ export function WalletView({ topUpUrl, canTopUp }: { topUpUrl: string; canTopUp:
               <p style={{ fontSize: 12.5, color: "var(--text-muted)", margin: "4px 0 12px" }}>1 點＝NT$1，約 {nt(account.balance)}。每次依實際用量扣點。</p>
               <p style={{ fontSize: 12.5, marginBottom: manager ? 12 : 0 }}>本期到：{day(account.next_period_end)}</p>
               {manager && (canTopUp
-                ? <a href={topUpUrl} className="btn-primary">儲值（回 aware-wave.com）</a>
-                : <p style={{ fontSize: 12.5, color: "var(--text-muted)" }}>目前請聯絡我們儲值</p>)}
+                ? <a href={topUpUrl} className="btn-primary">購買點數</a>
+                : <p style={{ fontSize: 12.5, color: "var(--text-muted)" }}>目前請聯絡我們購買點數</p>)}
             </div>
           )}
           {manager && shown === "contracts" && (

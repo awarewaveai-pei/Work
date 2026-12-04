@@ -15,6 +15,7 @@ import { DAILY_START_CAP } from "@/lib/content/topics/tick";
 import PublishModeButtons from "../sites/PublishModeButtons";
 import TopicModeButtons from "../sites/TopicModeButtons";
 import DailyTrendButtons from "../sites/DailyTrendButtons";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 const card: React.CSSProperties = { background: "var(--card-bg)", border: "1px solid var(--border)", borderRadius: 10, padding: 12 };
 const muted: React.CSSProperties = { color: "var(--text-muted)", fontSize: "var(--font-size-xs)" };
@@ -39,6 +40,7 @@ export function FlowCells({ site, row, cell, topics, month, schedule, planButton
   /** Step ④'s switch, given only by the staff page (StaffTopicsBoard); a door renders none and imports no /api/ops caller. */
   schedule?: ReactNode; planButton: ReactNode; onSiteSaved: (s: ManagedSite) => void;
 }) {
+  const money = useViewerMoney();
   const onDoor = useOnDoor();
   const topicsHref = withContext(useDoorHref(TOPICS_PAGE) ?? TOPICS_PAGE, { org: row.organizationId, site: site.id });
   const proposedN = topics.filter((t) => t.source !== "manual").length;
@@ -78,7 +80,7 @@ export function FlowCells({ site, row, cell, topics, month, schedule, planButton
           <PublishModeButtons site={site} onSaved={onSiteSaved} readOnly={onDoor} />
         </Step>
       </div>
-      <span style={muted}>提案一次約 NT${planCostTwd()}；其餘費用見各步驟與題目細節。</span>
+      <span style={muted}>提案一次約 {money.twd(planCostTwd())}；其餘費用見各步驟與題目細節。</span>
     </section>
   );
 }

@@ -8,6 +8,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ManagedSite } from "@/app/api/content/sites/route";
 import SiteManager from "../SiteManager";
+vi.mock("@/lib/pricing/use-viewer-money", async () => (await import("@/lib/pricing/testing")).staffMoney);
 
 // 目前客戶由外框的 ClientContextProvider 決定（ADR 020）；這裡只要一個固定的客戶。
 const ORG = "11111111-1111-4111-8111-111111111111";

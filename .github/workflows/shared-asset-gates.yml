@@ -60,6 +60,11 @@ jobs:
       - name: Deny-list parity (workstation template + remote-session mirror)
         run: node --test tests/hooks/settings-deny-parity.test.mjs
 
+      # registry.json names files all over the repo, so a deletion anywhere can leave a dead path; the path-filtered
+      # "Backup scripts tests" only ran this when the importer itself changed (SidebarNav.tsx, deleted 2026-11-25, went unseen).
+      - name: Systems registry -- every source path exists
+        run: python3 lobster-factory/infra/hetzner-phase1-core/tests/host-scripts/systems-import.test.py SystemsImportTest.test_real_registry_passes_with_no_dead_paths
+
       # Every migration from 0100 on keeps its down file in two places, byte-identical (migrations/*.down.sql and
       # scripts/*_down.sql). Only /verify ran this, so 0181 and 0183 reached main with one copy (2026-11-25).
       - name: Down-migration copies

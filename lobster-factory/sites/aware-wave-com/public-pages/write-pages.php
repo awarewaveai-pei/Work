@@ -1,0 +1,195 @@
+<?php
+/**
+ * Writes the pages in pages.json to aware-wave.com through the installed wp-bridge BlockLibrary.
+ *      wp eval-file write-pages.php --user=<admin>            build, validate, then save (new pages = drafts)
+ *      wp eval-file write-pages.php publish --user=<admin>    same, then publish every page in pages.json
+ *      wp eval-file write-pages.php rollback --user=<admin>   put back what this script changed
+ * Every page is composed and checked by KadenceValidator before anything is written. Only pages carrying the
+ * _aw_public_pages marker are ever updated; an unmarked page at the same address stops the run.
+ * Pictures: {media: "<name>"} = the media-library item import-assets.php stored under that name.
+ * {type: "contact_form"} = the Fluent Forms form apply-theme.php created (option aw_brand_contact_form).
+ */
+if ( ! defined( 'ABSPATH' ) || ! class_exists( 'WP_CLI' ) ) {
+	exit( 1 );
+}
+
+const AW_PUBLIC_PAGES_BACKUP = 'aw_brand_site_pages_backup';
+const AW_PUBLIC_PAGES_META   = '_aw_public_pages';
+const AW_BRAND_ASSET_META    = '_aw_brand_asset';
+const AW_BRAND_FORM_OPTION   = 'aw_brand_contact_form';
+const AW_PAGE_META           = array(
+	'_kad_post_title'            => 'hide',
+	'_kad_post_layout'           => 'fullwidth',
+	'_kad_post_content_style'    => 'unboxed',
+	'_kad_post_vertical_padding' => 'hide',
+);
+
+function aw_public_fail( string $message ): void {
+	WP_CLI::error( $message . ' Nothing written in this phase.' );
+}
+
+function aw_public_save( int $id, array $fields ): void {
+	$result = wp_update_post( array_merge( array( 'ID' => $id ), $fields ), true );
+	if ( is_wp_error( $result ) ) {
+		WP_CLI::error( 'Page ' . $id . ': ' . $result->get_error_message() . '. Run rollback.' );
+	}
+}
+
+$aw_args = isset( $args ) && is_array( $args ) ? $args : array();
+if ( get_template() !== 'kadence' ) {
+	aw_public_fail( 'Kadence theme required.' );
+}
+if ( ! class_exists( '\AwareWave\WpBridge\Content\BlockLibrary' ) || ! method_exists( '\AwareWave\WpBridge\Content\BlockLibrary', 'composePage' ) || ! class_exists( '\AwareWave\WpBridge\Validation\KadenceValidator' ) || ! method_exists( '\AwareWave\WpBridge\Validation\KadenceValidator', 'validate' ) ) {
+	aw_public_fail( 'wp-bridge BlockLibrary and KadenceValidator required.' );
+}
+
+$backup = get_option( AW_PUBLIC_PAGES_BACKUP );
+if ( in_array( 'rollback', $aw_args, true ) ) {
+	if ( ! is_array( $backup ) || ! isset( $backup['created'], $backup['updated'] ) ) {
+		aw_public_fail( 'No backup exists.' );
+	}
+	foreach ( array_reverse( $backup['created'] ) as $id ) {
+		if ( get_post_meta( $id, AW_PUBLIC_PAGES_META, true ) === '1' ) {
+			wp_trash_post( $id );
+		}
+	}
+	foreach ( $backup['updated'] as $id => $old ) {
+		if ( get_post_meta( $id, AW_PUBLIC_PAGES_META, true ) !== '1' ) {
+			WP_CLI::error( 'Managed marker missing on ' . $id . '; backup kept.' );
+		}
+		wp_save_post_revision( (int) $id );
+		$restore = array( 'post_title' => $old['title'], 'post_content' => wp_slash( $old['content'] ), 'post_parent' => $old['parent'], 'post_status' => $old['status'] );
+		if ( isset( $old['excerpt'] ) ) {
+			$restore['post_excerpt'] = wp_slash( $old['excerpt'] );
+		}
+		aw_public_save( (int) $id, $restore );
+		foreach ( (array) ( $old['meta'] ?? array() ) as $mk => $mv ) {
+			null === $mv ? delete_post_meta( (int) $id, $mk ) : update_post_meta( (int) $id, $mk, $mv );
+		}
+	}
+	delete_option( AW_PUBLIC_PAGES_BACKUP );
+	WP_CLI::success( 'Managed pages rolled back.' );
+	return;
+}
+
+$file = __DIR__ . '/pages.json';
+$data = is_readable( $file ) ? json_decode( file_get_contents( $file ), true ) : null;
+if ( ! is_array( $data ) || ! isset( $data['pages'] ) || ! is_array( $data['pages'] ) ) {
+	aw_public_fail( 'pages.json missing or invalid.' );
+}
+
+/** Named pictures -> media-library url + id; the contact_form placeholder -> the Fluent Forms brick. */
+$aw_media   = array();
+$aw_form_id = (int) get_option( AW_BRAND_FORM_OPTION, 0 );
+$aw_resolve = function ( $node ) use ( &$aw_resolve, &$aw_media, $aw_form_id ) {
+	if ( ! is_array( $node ) ) {
+		return $node;
+	}
+	if ( ( $node['type'] ?? '' ) === 'contact_form' ) {
+		if ( $aw_form_id <= 0 ) {
+			aw_public_fail( 'Contact form missing: run apply-theme.php first.' );
+		}
+		return array( 'type' => 'form', 'form_id' => $aw_form_id );
+	}
+	if ( isset( $node['media'] ) && is_string( $node['media'] ) ) {
+		$name = $node['media'];
+		if ( ! isset( $aw_media[ $name ] ) ) {
+			$found = get_posts( array( 'post_type' => 'attachment', 'post_status' => 'inherit', 'meta_key' => AW_BRAND_ASSET_META, 'meta_value' => $name, 'numberposts' => 1, 'fields' => 'ids' ) );
+			if ( ! $found ) {
+				aw_public_fail( 'Picture "' . $name . '" is not in the media library: run import-assets.php first.' );
+			}
+			$aw_media[ $name ] = array( 'id' => (int) $found[0], 'url' => (string) wp_get_attachment_url( (int) $found[0] ) );
+		}
+		unset( $node['media'] );
+		$node['url'] = $aw_media[ $name ]['url'];
+		$node['id']  = $aw_media[ $name ]['id'];
+	}
+	foreach ( $node as $k => $v ) {
+		$node[ $k ] = $aw_resolve( $v );
+	}
+	return $node;
+};
+
+// Dark site: cards sit on the page background (palette9) or a raised band (palette8); they take the other one's border.
+$library   = new \AwareWave\WpBridge\Content\BlockLibrary( array( 'cardBg' => 'palette8', 'accTitleBg' => 'palette8', 'accContentBg' => 'palette8', 'outlineBorder' => 'palette6' ) );
+$validator = new \AwareWave\WpBridge\Validation\KadenceValidator();
+$planned   = array();
+$seen      = array();
+foreach ( $data['pages'] as $page ) {
+	if ( ! is_array( $page ) || ! isset( $page['path'], $page['title'], $page['blocks'] ) || ! is_string( $page['path'] ) || ! is_string( $page['title'] ) || ! is_array( $page['blocks'] ) || ! preg_match( '~^/(?:[a-z0-9-]+/){0,3}$~', $page['path'] ) || isset( $seen[ $page['path'] ] ) ) {
+		aw_public_fail( 'Invalid or duplicate page spec.' );
+	}
+	$seen[ $page['path'] ] = true;
+	$built = $library->composePage( $aw_resolve( $page['blocks'] ) );
+	if ( ! empty( $built['unknown'] ) ) {
+		aw_public_fail( $page['path'] . ': unknown brick ' . implode( ', ', $built['unknown'] ) );
+	}
+	$checked = $validator->validate( parse_blocks( $built['content'] ) );
+	if ( ! $checked->isValid() ) {
+		aw_public_fail( $page['path'] . ': ' . wp_json_encode( $checked->toArray() ) );
+	}
+	// "/" is the front page: a top-level page with its own slug.
+	$slug = $page['path'] === '/' ? ( isset( $page['slug'] ) && preg_match( '/^[a-z0-9-]+$/', (string) $page['slug'] ) ? $page['slug'] : 'home' ) : trim( $page['path'], '/' );
+	$existing = get_page_by_path( $slug, OBJECT, 'page' );
+	if ( $existing && get_post_meta( $existing->ID, AW_PUBLIC_PAGES_META, true ) !== '1' ) {
+		aw_public_fail( $page['path'] . ': existing page is not managed.' );
+	}
+	$planned[] = array( 'path' => $page['path'], 'slug' => basename( $slug ), 'title' => $page['title'], 'excerpt' => (string) ( $page['description'] ?? '' ), 'content' => $built['content'], 'existing' => $existing );
+}
+foreach ( $planned as $page ) {
+	$parent_path = dirname( rtrim( $page['path'], '/' ) );
+	if ( $page['path'] !== '/' && $parent_path !== '/' && $parent_path !== '\\' && ! isset( $seen[ $parent_path . '/' ] ) ) {
+		aw_public_fail( $page['path'] . ': parent page missing.' );
+	}
+}
+usort( $planned, function ( $a, $b ) { return substr_count( $a['path'], '/' ) <=> substr_count( $b['path'], '/' ) ?: strcmp( $a['path'], $b['path'] ); } );
+if ( ! is_array( $backup ) ) {
+	$backup = array( 'created' => array(), 'updated' => array() );
+}
+update_option( AW_PUBLIC_PAGES_BACKUP, $backup, false );
+$publish = in_array( 'publish', $aw_args, true );
+$ids     = array();
+foreach ( $planned as $page ) {
+	$path        = $page['path'];
+	$parent_path = $path === '/' ? '/' : str_replace( '\\', '/', dirname( rtrim( $path, '/' ) ) );
+	$parent      = $parent_path === '/' ? 0 : ( $ids[ $parent_path . '/' ] ?? 0 );
+	if ( $parent_path !== '/' && ! $parent ) {
+		WP_CLI::error( $path . ': parent not created. Run rollback.' );
+	}
+	$existing = $page['existing'];
+	if ( $existing ) {
+		$id = (int) $existing->ID;
+		if ( ! in_array( $id, $backup['created'], true ) && ! isset( $backup['updated'][ $id ] ) ) {
+			$meta = array();
+			foreach ( array_keys( AW_PAGE_META ) as $mk ) {
+				$meta[ $mk ] = metadata_exists( 'post', $id, $mk ) ? get_post_meta( $id, $mk, true ) : null;
+			}
+			$backup['updated'][ $id ] = array( 'title' => $existing->post_title, 'excerpt' => $existing->post_excerpt, 'content' => $existing->post_content, 'parent' => (int) $existing->post_parent, 'status' => $existing->post_status, 'meta' => $meta );
+			update_option( AW_PUBLIC_PAGES_BACKUP, $backup, false );
+		}
+		wp_save_post_revision( $id );
+		aw_public_save( $id, array( 'post_title' => $page['title'], 'post_excerpt' => $page['excerpt'], 'post_content' => wp_slash( $page['content'] ), 'post_parent' => $parent ) );
+	} else {
+		$result = wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'draft', 'post_name' => $page['slug'], 'post_title' => $page['title'], 'post_excerpt' => $page['excerpt'], 'post_content' => wp_slash( $page['content'] ), 'post_parent' => $parent ), true );
+		if ( is_wp_error( $result ) || ! $result ) {
+			WP_CLI::error( $path . ': creation failed. Run rollback.' );
+		}
+		$id = (int) $result;
+		update_post_meta( $id, AW_PUBLIC_PAGES_META, '1' );
+		$backup['created'][] = $id;
+		update_option( AW_PUBLIC_PAGES_BACKUP, $backup, false );
+	}
+	clean_post_cache( $id );
+	if ( get_post_field( 'post_content', $id, 'raw' ) !== $page['content'] ) {
+		WP_CLI::error( $path . ': stored content differs from what was built (a save filter rewrote it; run with --user=<admin>). Run rollback.' );
+	}
+	foreach ( AW_PAGE_META as $mk => $mv ) {
+		update_post_meta( $id, $mk, $mv );
+	}
+	if ( $publish && get_post_status( $id ) !== 'publish' ) {
+		aw_public_save( $id, array( 'post_status' => 'publish' ) );
+	}
+	$ids[ $path ] = $id;
+	WP_CLI::log( $path . ' -> ' . $id . ' (' . get_post_status( $id ) . ')' );
+}
+WP_CLI::success( count( $planned ) . ' managed pages saved' . ( $publish ? ' and published.' : '; new pages are drafts.' ) );

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>使用教學</title>
+    <link rel="stylesheet" href="../styles/theme.css" />
+    <link rel="stylesheet" href="../styles/guide.css" />
+  </head>
+  <body>
+    <main class="guide">
+      <h1>製片流程教學</h1>
+      <p class="guide-lead">照著操作畫面一步一步做。上面選一支影片，按下面的章節可以直接跳到那一段。影片裡的金額是錄製當天的價格，實際以按鈕上標的為準。</p>
+      <div class="guide-tabs" role="tablist" aria-label="教學影片">
+        <button type="button" role="tab" class="guide-tab" id="guideTab-flow" aria-controls="guidePanel-flow" aria-selected="true" data-guide-tab="flow">完整流程（4 分鐘）</button>
+        <button type="button" role="tab" class="guide-tab" id="guideTab-full" aria-controls="guidePanel-full" aria-selected="false" data-guide-tab="full">開專案後所有功能（10 分鐘）</button>
+      </div>
+      <section class="guide-panel" id="guidePanel-flow" role="tabpanel" aria-labelledby="guideTab-flow" data-guide="flow" data-chapters="../assets/guides/chapters.json">
+        <video class="guide-video" controls preload="metadata" playsinline src="../assets/guides/workflow-2026-12-04.mp4"></video>
+        <p class="guide-now" aria-live="polite"></p>
+        <ol class="guide-chapters" aria-label="章節">
+          <li><button type="button" class="guide-chapter" data-t="0.0"><span class="guide-time">0:00</span>影片工作台</button><span class="guide-caption">從角色到成片：完整製片流程</span></li>
+          <li><button type="button" class="guide-chapter" data-t="12.5"><span class="guide-time">0:12</span>開始前・角色</button><span class="guide-caption">左邊「角色」→「我的角色」→「建立角色」，上傳主圖</span></li>
+          <li><button type="button" class="guide-chapter" data-t="22.8"><span class="guide-time">0:22</span>開始前・角色參考圖</button><span class="guide-caption">主圖、表情表、三視圖放在一起；外觀以圖為準</span></li>
+          <li><button type="button" class="guide-chapter" data-t="37.3"><span class="guide-time">0:37</span>開始前・三視圖＋表情</button><span class="guide-caption">不是自動的：「編輯角色」→「延伸生成」→「三視圖＋表情」</span></li>
+          <li><button type="button" class="guide-chapter" data-t="48.1"><span class="guide-time">0:48</span>開始前・三視圖＋表情</button><span class="guide-caption">以主圖為基準生 2 張白底圖（價格標在按鈕上）；按「設為三視圖／設為表情表」加入參考圖</span></li>
+          <li><button type="button" class="guide-chapter" data-t="75.7"><span class="guide-time">1:15</span>步驟 1・專案</button><span class="guide-caption">左邊帶入角色、場景、畫風；右邊是一集的 12 步，必做 1、2、3、9</span></li>
+          <li><button type="button" class="guide-chapter" data-t="90.7"><span class="guide-time">1:30</span>步驟 2・腳本與分鏡</button><span class="guide-caption">寫好本集大綱，按「AI 分鏡」拆成鏡頭</span></li>
+          <li><button type="button" class="guide-chapter" data-t="98.4"><span class="guide-time">1:38</span>步驟 2・每個鏡頭</button><span class="guide-caption">畫面描述、旁白、角色、景別、運鏡（推、拉、搖…）</span></li>
+          <li><button type="button" class="guide-chapter" data-t="108.0"><span class="guide-time">1:48</span>步驟 3・鏡頭畫面</button><span class="guide-caption">按「生成畫面」（價格以按鈕上標的為準）；「接上一鏡的最後一格」讓兩鏡接得上</span></li>
+          <li><button type="button" class="guide-chapter" data-t="120.6"><span class="guide-time">2:00</span>步驟 3・讓這鏡動起來</button><span class="guide-caption">插畫風建議 Seedance（付費，價格標在按鈕上）；選筆電免費，但筆電要開著</span></li>
+          <li><button type="button" class="guide-chapter" data-t="137.2"><span class="guide-time">2:17</span>步驟 3・批次生成</button><span class="guide-caption">一次生全部鏡頭；花錢前先顯示張數和總價</span></li>
+          <li><button type="button" class="guide-chapter" data-t="150.6"><span class="guide-time">2:30</span>步驟 5・片頭與片尾</button><span class="guide-caption">設定片頭、片尾，和鏡頭之間的轉場</span></li>
+          <li><button type="button" class="guide-chapter" data-t="158.5"><span class="guide-time">2:38</span>步驟 9・快速輸出</button><span class="guide-caption">用鏡頭畫面和旁白直接出片：選比例、聲線、配樂</span></li>
+          <li><button type="button" class="guide-chapter" data-t="169.1"><span class="guide-time">2:49</span>步驟 9・快速輸出</button><span class="guide-caption">成本明細：免費；鏡頭長度取影片和旁白較長者，最多 15 秒</span></li>
+          <li><button type="button" class="guide-chapter" data-t="184.5"><span class="guide-time">3:04</span>步驟 9・一鍵成片</button><span class="guide-caption">自動補齊缺的畫面 → 可選讓鏡頭動起來 → 自動出片</span></li>
+          <li><button type="button" class="guide-chapter" data-t="197.8"><span class="guide-time">3:17</span>步驟 9・花費上限</button><span class="guide-caption">一鍵成片要設上限，花到上限就停，不會自動加碼</span></li>
+          <li><button type="button" class="guide-chapter" data-t="204.9"><span class="guide-time">3:24</span>成片</button><span class="guide-caption">每輸出一次多一版、舊版保留；之後可以審片、發布</span></li>
+          <li><button type="button" class="guide-chapter" data-t="217.6"><span class="guide-time">3:37</span>成片範例</button><span class="guide-caption">深夜的塔羅牌（快速輸出，免費）</span></li>
+        </ol>
+      </section>
+      <section class="guide-panel" id="guidePanel-full" role="tabpanel" aria-labelledby="guideTab-full" data-guide="full" data-chapters="../assets/guides/full-chapters.json" hidden>
+        <video class="guide-video" controls preload="metadata" playsinline src="../assets/guides/features-2026-12-04.mp4"></video>
+        <p class="guide-now" aria-live="polite"></p>
+        <ol class="guide-chapters" aria-label="章節">
+          <li><button type="button" class="guide-chapter" data-t="0.0"><span class="guide-time">0:00</span>影片工作台</button><span class="guide-caption">開專案後的所有功能</span></li>
+          <li><button type="button" class="guide-chapter" data-t="12.8"><span class="guide-time">0:12</span>專案列表</button><span class="guide-caption">「建立新專案」或點一個專案打開；舊影片可「查看與審片」或「接手編輯」</span></li>
+          <li><button type="button" class="guide-chapter" data-t="26.9"><span class="guide-time">0:26</span>建立新專案</button><span class="guide-caption">名稱、單支影片或短影集、畫面比例</span></li>
+          <li><button type="button" class="guide-chapter" data-t="36.8"><span class="guide-time">0:36</span>建立新專案・風格錨點</button><span class="guide-caption">選一個畫風，整個專案每個鏡頭都照它畫</span></li>
+          <li><button type="button" class="guide-chapter" data-t="46.3"><span class="guide-time">0:46</span>專案總覽</button><span class="guide-caption">左邊製作聖經；右邊一集的 12 步；上方 AI 分鏡、批次生成、一鍵成片、帶入影片生成、更多</span></li>
+          <li><button type="button" class="guide-chapter" data-t="63.9"><span class="guide-time">1:03</span>製作聖經・新增角色</button><span class="guide-caption">可從「我的角色」帶入；AI 輔助寫描述（付費，價格標在按鈕上）；上傳參考圖</span></li>
+          <li><button type="button" class="guide-chapter" data-t="82.0"><span class="guide-time">1:22</span>製作聖經・場景與道具</button><span class="guide-caption">場景、道具和角色一樣：名稱、描述、參考圖</span></li>
+          <li><button type="button" class="guide-chapter" data-t="94.6"><span class="guide-time">1:34</span>製作聖經・風格與核准版本</button><span class="guide-caption">「存成核准版本」把設定定下來；「套用核准版本」還原</span></li>
+          <li><button type="button" class="guide-chapter" data-t="108.6"><span class="guide-time">1:48</span>生成設定・風格</button><span class="guide-caption">風格分專案和本集兩層；下面寫出關鍵幀實際送出的內容</span></li>
+          <li><button type="button" class="guide-chapter" data-t="122.1"><span class="guide-time">2:02</span>生成設定・影片模型</button><span class="guide-caption">專案預設影片模型（含筆電免費）、鎖定影片模型、影片預設提示</span></li>
+          <li><button type="button" class="guide-chapter" data-t="138.5"><span class="guide-time">2:18</span>更多</button><span class="guide-caption">預覽整集、匯出片段、更換封面、生成設定</span></li>
+          <li><button type="button" class="guide-chapter" data-t="147.4"><span class="guide-time">2:27</span>步驟 2・AI 分鏡</button><span class="guide-caption">寫大綱 → 選鏡頭數（自動或 2–12）→ AI 產生（付費，價格標在按鈕上）；「建立空白鏡頭」免費</span></li>
+          <li><button type="button" class="guide-chapter" data-t="166.7"><span class="guide-time">2:46</span>步驟 2・寫腳本</button><span class="guide-caption">ScriptForge：選語言、場景數、配圖張數、寫腳本的 AI 模型</span></li>
+          <li><button type="button" class="guide-chapter" data-t="178.5"><span class="guide-time">2:58</span>步驟 2・寫腳本</button><span class="guide-caption">填主題、平台、長度、目的、語氣、受眾；右邊 11 種腳本：短劇聖經、文章轉腳本、廣告 A/B/C…</span></li>
+          <li><button type="button" class="guide-chapter" data-t="199.5"><span class="guide-time">3:19</span>步驟 3・鏡頭卡</button><span class="guide-caption">每個鏡頭：畫面描述、旁白、出場角色</span></li>
+          <li><button type="button" class="guide-chapter" data-t="210.2"><span class="guide-time">3:30</span>步驟 3・景別、運鏡、生圖模型</button><span class="guide-caption">景別 5 種、運鏡 12 種；接上一鏡或新場景；生圖模型；時長</span></li>
+          <li><button type="button" class="guide-chapter" data-t="227.7"><span class="guide-time">3:47</span>生圖模型・預設與 FLUX</button><span class="guide-caption">「預設」會帶角色參考圖；另有 FLUX 5 種，價格各標在選項上</span></li>
+          <li><button type="button" class="guide-chapter" data-t="243.4"><span class="guide-time">4:03</span>生圖模型・Google、Ideogram、OpenAI</button><span class="guide-caption">Nano Banana 兩種；Ideogram 5 種；GPT-Image-2 低中高、Codex 免費生圖（價格標在選項上）</span></li>
+          <li><button type="button" class="guide-chapter" data-t="261.8"><span class="guide-time">4:21</span>步驟 3・生成畫面</button><span class="guide-caption">「生成畫面」按鈕直接標價；下一鏡可「接上一鏡的最後一格」</span></li>
+          <li><button type="button" class="guide-chapter" data-t="273.8"><span class="guide-time">4:33</span>步驟 3・圖庫素材、換圖</button><span class="guide-caption">「圖庫素材」從 Pexels 免費找圖或影片；「換圖」從素材庫挑一張</span></li>
+          <li><button type="button" class="guide-chapter" data-t="287.3"><span class="guide-time">4:47</span>步驟 4・修這張</button><span class="guide-caption">圖片局部編輯器：在圖上框出要改的地方（最多 8 處），各自下指令</span></li>
+          <li><button type="button" class="guide-chapter" data-t="304.2"><span class="guide-time">5:04</span>步驟 4・修圖模型</button><span class="guide-caption">從 FLUX 2 Klein 到 GPT-Image-2.6，每個模型標價格並寫優缺點</span></li>
+          <li><button type="button" class="guide-chapter" data-t="316.1"><span class="guide-time">5:16</span>步驟 3・讓這鏡動起來</button><span class="guide-caption">插畫風建議 Seedance（付費，價格標在按鈕上）；Kling 4.0 Flash；筆電（免費）照片動、首尾幀</span></li>
+          <li><button type="button" class="guide-chapter" data-t="337.8"><span class="guide-time">5:37</span>步驟 3・批次生成</button><span class="guide-caption">一次生全部鏡頭；花錢前在頁面裡先顯示張數和總價</span></li>
+          <li><button type="button" class="guide-chapter" data-t="351.1"><span class="guide-time">5:51</span>步驟 3・一致性比對</button><span class="guide-caption">把鏡頭畫面和核准版角色圖比對；先顯示總價，取消不扣錢</span></li>
+          <li><button type="button" class="guide-chapter" data-t="364.0"><span class="guide-time">6:04</span>步驟 5・片頭片尾與轉場</button><span class="guide-caption">片頭、片尾 8 種樣式；轉場：溶解、黑場、擦除…用在鏡頭之間</span></li>
+          <li><button type="button" class="guide-chapter" data-t="384.1"><span class="guide-time">6:24</span>步驟 5・動畫合成</button><span class="guide-caption">圖層、遮罩、關鍵影格做動態片頭與字幕；輸出透明影片放到剪輯</span></li>
+          <li><button type="button" class="guide-chapter" data-t="396.4"><span class="guide-time">6:36</span>步驟 6–8・剪輯、配音、字幕</button><span class="guide-caption">剪輯器：排成時間軸、用旁白產生字幕（免費）、配音照旁白逐句、剪輯 Agent、匯出</span></li>
+          <li><button type="button" class="guide-chapter" data-t="413.7"><span class="guide-time">6:53</span>步驟 7・配樂</button><span class="guide-caption">音樂生成：曲風、情緒、速度、調性、配器、人聲；做好自己放到音樂軌</span></li>
+          <li><button type="button" class="guide-chapter" data-t="429.3"><span class="guide-time">7:09</span>步驟 9・快速輸出</button><span class="guide-caption">用鏡頭畫面和旁白直接出片：選比例、聲線、配樂</span></li>
+          <li><button type="button" class="guide-chapter" data-t="440.0"><span class="guide-time">7:20</span>步驟 9・快速輸出</button><span class="guide-caption">成本明細：免費；每鏡長度取影片和旁白較長者，最多 15 秒</span></li>
+          <li><button type="button" class="guide-chapter" data-t="454.8"><span class="guide-time">7:34</span>步驟 9・一鍵成片</button><span class="guide-caption">自動補齊缺的畫面 → 可選讓鏡頭動起來 → 自動出片</span></li>
+          <li><button type="button" class="guide-chapter" data-t="468.0"><span class="guide-time">7:48</span>步驟 9・花費上限</button><span class="guide-caption">一鍵成片要設上限，花到上限就停</span></li>
+          <li><button type="button" class="guide-chapter" data-t="480.1"><span class="guide-time">8:00</span>步驟 10・加浮水印</button><span class="guide-caption">上傳 PNG 標誌，選位置、大小；另有「CTA 按鈕」可在指定秒數疊行動按鈕</span></li>
+          <li><button type="button" class="guide-chapter" data-t="497.4"><span class="guide-time">8:17</span>步驟 10・畫質增強、影音增強</button><span class="guide-caption">升到 1080p／2K／4K；影音增強：人聲降噪、音量均衡、去除字幕</span></li>
+          <li><button type="button" class="guide-chapter" data-t="510.5"><span class="guide-time">8:30</span>步驟 10・肖像權保護</button><span class="guide-caption">自動找人臉打馬賽克或模糊；在主機本機偵測，不送外部</span></li>
+          <li><button type="button" class="guide-chapter" data-t="525.1"><span class="guide-time">8:45</span>步驟 11・審片</button><span class="guide-caption">技術、字幕、編輯、版權四項檢查，全部通過才能核准</span></li>
+          <li><button type="button" class="guide-chapter" data-t="539.0"><span class="guide-time">8:59</span>步驟 12・發布</button><span class="guide-caption">核准比例、選封面；核准後可存社群草稿、嵌進網站文章（都是草稿）</span></li>
+          <li><button type="button" class="guide-chapter" data-t="556.1"><span class="guide-time">9:16</span>成片・怎麼做的</button><span class="guide-caption">列出這支成片用了哪些步驟和素材</span></li>
+          <li><button type="button" class="guide-chapter" data-t="565.3"><span class="guide-time">9:25</span>成片・剪成短影音、人物跟拍</button><span class="guide-caption">從長片挑精華剪成直式短片；人物跟拍：點選人物，剪出跟著他走的直式影片</span></li>
+          <li><button type="button" class="guide-chapter" data-t="581.1"><span class="guide-time">9:41</span>帶入影片生成</button><span class="guide-caption">把整集大綱和鏡頭描述、參考圖帶到「生成影片」，一次生整支</span></li>
+          <li><button type="button" class="guide-chapter" data-t="593.8"><span class="guide-time">9:53</span>成片</button><span class="guide-caption">每輸出一次多一版、舊版保留</span></li>
+          <li><button type="button" class="guide-chapter" data-t="603.7"><span class="guide-time">10:03</span>成片範例</button><span class="guide-caption">深夜的塔羅牌（快速輸出，免費）</span></li>
+        </ol>
+      </section>
+    </main>
+    <script src="../shared/theme.js"></script>
+    <script src="../scripts/guide.js"></script>
+  </body>
+</html>

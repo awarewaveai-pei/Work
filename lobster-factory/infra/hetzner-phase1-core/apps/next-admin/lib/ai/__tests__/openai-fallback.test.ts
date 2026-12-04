@@ -46,12 +46,15 @@ afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 describe("per-feature default model (TEXT_FEATURE_DEFAULTS)", () => {
   const noKeyClaude: Record<TextFeature, string> = { article: DEFAULT_AI_TEXT_MODEL, videoScript: "claude-opus-5-5",
-    socialRewrite: "claude-haiku-5-5", humanize: "claude-opus-5-5", outreach: "claude-haiku-5-5" };
+    socialRewrite: "claude-haiku-5-5", humanize: "claude-opus-5-5", outreach: "claude-haiku-5-5",
+    bannerCopy: "claude-sonnet-5-5", bannerDesign: "claude-opus-5-5" };
+  // The banner's two calls default to Claude (bake-off 2026-11-26); the five writing features to gpt-6.2-sol.
+  const noPick: Partial<Record<TextFeature, string>> = { bannerCopy: "claude-sonnet-5-5", bannerDesign: "claude-opus-5-5" };
   for (const f of Object.keys(TEXT_FEATURE_DEFAULTS) as TextFeature[]) {
-    it(`${f}: a pick is kept, none -> gpt-6.2-sol, none without an OpenAI key -> its Claude model`, () => {
+    it(`${f}: a pick is kept, none -> its default, none without an OpenAI key -> its Claude model`, () => {
       expect(resolveFeatureTextModel(f, "claude-sonnet-5-5", true)).toBe("claude-sonnet-5-5");
       expect(resolveFeatureTextModel(f, "gpt-5.4-mini", false)).toBe("gpt-5.4-mini");
-      expect(resolveFeatureTextModel(f, undefined, true)).toBe("gpt-6.2-sol");
+      expect(resolveFeatureTextModel(f, undefined, true)).toBe(noPick[f] ?? "gpt-6.2-sol");
       expect(resolveFeatureTextModel(f, undefined, false)).toBe(noKeyClaude[f]);
     });
   }

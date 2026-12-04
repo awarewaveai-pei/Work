@@ -4,7 +4,7 @@ import { getSupabaseWriteClient } from "@/lib/supabase-server";
 import { siteRowGate, siteUrlWriteGate } from "@/lib/content/wp-sites";
 import { staffOnly } from "@/lib/tenant-guard";
 import type { ManagedSite } from "@/app/api/content/sites/route";
-import { MAX_REQUIRED_BLOCKS, MAX_REQUIRED_BLOCK_CHARS, MAX_TREND_FEEDS, PUBLISH_MODES, TEXT_ROAD_API_MODELS, TEXT_ROAD_CHAINS, TEXT_ROAD_CLAUDE_MODELS, TEXT_ROAD_CODEX_MODELS, TOPIC_MODES, YOUTUBE_PRIVACIES, siteIntroCards, type SiteContentDefaults } from "@/lib/content/brand-voice";
+import { EXTERNAL_DAILY_COUNTS, MAX_REQUIRED_BLOCKS, MAX_REQUIRED_BLOCK_CHARS, MAX_TREND_FEEDS, PUBLISH_MODES, TEXT_ROAD_API_MODELS, TEXT_ROAD_CHAINS, TEXT_ROAD_CLAUDE_MODELS, TEXT_ROAD_CODEX_MODELS, TOPIC_MODES, YOUTUBE_PRIVACIES, siteIntroCards, type SiteContentDefaults } from "@/lib/content/brand-voice";
 import { subscriptionRoadDenied } from "@/lib/content/text-road-guard";
 import { SCHEDULE_IMAGE_CHOICES } from "@/lib/content/image/article-image";
 import { isSafePublicHttps } from "@/lib/content/public-https";
@@ -26,6 +26,9 @@ const GATE_MODES = [
   { field: "textCodexModel", allowed: TEXT_ROAD_CODEX_MODELS },
   // K26: the schedule's image source spends money without a person; codex-image is not one of them (article-image.ts)
   { field: "scheduleImageModel", allowed: SCHEDULE_IMAGE_CHOICES },
+  // S3: the MCP door spends the owner's ChatGPT subscription into the site and fills its topic queue without a person
+  { field: "externalIntake", allowed: [true, false] },
+  { field: "externalDailyCount", allowed: EXTERNAL_DAILY_COUNTS },
 ] as const;
 
 export const runtime = "nodejs";

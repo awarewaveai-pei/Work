@@ -1,6 +1,7 @@
 // /api/content/topics -- a site's topic queue (migration 0121; lib/content/topics/store.ts).
-//   GET  ?siteId&month=YYYY-MM[&folders=1]  the site's organization's topics of that month (+ its knowledge-base folders,
-//                                         offered as topic sources on the page)
+//   GET  ?siteId&month=YYYY-MM[&folders=1][&channels=1]  the site's organization's topics of that month (+ its knowledge-base
+//        folders, offered as topic sources on the page; + channels: the writer keys of its connected channels an article with
+//        social posts writes for, the 交付外部稿件 form's text boxes, W2)
 //   POST { siteId, month, title, keyword, angle?, day?, hour?, formats?, source?: "manual"|"kb", sourceRef? }  one proposed
 //        topic; day and hour are Taipei time (hour default 9)
 //   POST { siteId, month, keywords: string[], fromDay?, hour?, formats? }  one manual topic per line (max MAX_BULK_TOPICS),
@@ -18,6 +19,9 @@ import { loadSiteBrand } from "@/lib/content/brand-voice-store";
 import { listFolders } from "@/lib/kb/folders";
 import { daysIn, fromTaipei, isMonth, listTopics, MAX_BULK_TOPICS, monthKey, normalizeFormats, proposeTopics, spreadDays } from "@/lib/content/topics/store";
 import { DAILY_START_CAP } from "@/lib/content/topics/tick";
+import { topicTargets } from "@/lib/content/topics/lanes";
+import { listAccounts } from "@/lib/social/store";
+import { writerKeysFor } from "@/lib/social/write-posts";
 import { storedDailyLimit } from "@/lib/schedules/store";
 import { youtubeDraftPrivacies } from "@/lib/content/topics/youtube-draft-privacy";
 
@@ -47,7 +51,10 @@ export async function GET(req: Request): Promise<Response> {
     const [topics, folders, cap] = await Promise.all([listTopics(s.sb, s.org, month), q.get("folders") === "1" ? listFolders(s.org) : Promise.resolve([]),
       storedDailyLimit(s.org, "content_pipeline")]);
     const youtubePrivacy = await youtubeDraftPrivacies(s.org, topics);
-    return NextResponse.json({ ok: true, topics, folders: folders.map((f) => ({ id: f.id, name: f.name })), dailyCap: cap ?? DAILY_START_CAP, youtubePrivacy });
+    const channels = q.get("channels") === "1" ? writerKeysFor((await listAccounts(s.org, { hydrateProfile: false }))
+      .filter((a) => a.status === "connected" && topicTargets(["article", "social"], a.platform)).map((a) => a.platform)) : undefined;
+    return NextResponse.json({ ok: true, topics, folders: folders.map((f) => ({ id: f.id, name: f.name })), dailyCap: cap ?? DAILY_START_CAP, youtubePrivacy,
+      ...(channels ? { channels } : {}) });
   } catch (e) {
     console.error("[content/topics] list failed:", e);
     return NextResponse.json({ ok: false, error: "topics could not be read" }, { status: 500 });

@@ -11,11 +11,13 @@ import CoverSettingsFields from "./CoverSettingsFields";
 import PublishModeButtons from "./PublishModeButtons";
 import TopicModeButtons from "./TopicModeButtons";
 import DailyTrendButtons from "./DailyTrendButtons";
+import ExternalIntakeButtons from "./ExternalIntakeButtons";
 import YoutubePrivacyButtons from "./YoutubePrivacyButtons";
 import IntroStyleButtons from "./IntroStyleButtons";
 import RequiredBlocksField from "./RequiredBlocksField";
 import OptionButtons from "./OptionButtons";
 import ImageStyleButtons from "../ImageStyleButtons";
+import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
 const MKT_PRESETS: Record<string, string[]> = {
   audience: ["台灣 30-45 歲女性", "有焦慮/壓力的上班族", "正在尋找自我療癒的成人", "對心理健康有興趣的父母", "藝術愛好者（非專業）", "身心科/諮商後進階探索者"],
@@ -27,7 +29,7 @@ const MKT_PRESETS: Record<string, string[]> = {
 const IMAGE_CHOICES = [
   { value: "",     label: "不指定（用 Studio 預設）" },
   { value: "none", label: "None（不生成）" },
-  ...ARTICLE_IMAGE_SOURCES.map((s) => ({ value: s.value, label: articleImageSourceLabel(s) })),
+  ...ARTICLE_IMAGE_SOURCES.map((s) => ({ value: s.value, label: articleImageSourceLabel(s) })), // shown via money.text where it is rendered
 ];
 
 const LANGUAGES = [{ value: "", label: "不指定" }, ...["Traditional Chinese", "Simplified Chinese", "English", "Japanese", "Korean"].map(l => ({ value: l, label: l }))];
@@ -83,6 +85,7 @@ const EMPTY_DEFAULTS: SiteContentDefaults = {
 };
 
 function ContentDefaultsPanel({ site, onSaved }: { site: ManagedSite; onSaved: (updated: ManagedSite) => void }) {
+  const money = useViewerMoney();
   const [open, setOpen]     = useState(false);
   const [d, setD]           = useState<SiteContentDefaults>(() => ({ ...EMPTY_DEFAULTS, ...site.contentDefaults, marketing: { ...EMPTY_DEFAULTS.marketing, ...(site.contentDefaults?.marketing ?? {}) } }));
   const [saving, setSaving] = useState(false);
@@ -138,7 +141,7 @@ function ContentDefaultsPanel({ site, onSaved }: { site: ManagedSite; onSaved: (
               onChange={e => { setD(p => ({ ...p, targetCountry: e.target.value })); setSaved(false); }} />
           </label>
           <div>
-            <OptionButtons label="圖片模型" value={articleImageChoice(d.imageModel)} options={IMAGE_CHOICES} onChange={v => { setD(p => ({ ...p, imageModel: v })); setSaved(false); }} />
+            <OptionButtons label="圖片模型" value={articleImageChoice(d.imageModel)} options={IMAGE_CHOICES.map((o) => ({ ...o, label: money.text(o.label) }))} onChange={v => { setD(p => ({ ...p, imageModel: v })); setSaved(false); }} />
             {modelNote && <div className="form-hint" style={{ marginTop: 4 }}>{modelNote}</div>}
           </div>
           {/* K10: the style of every article image (cover and body); an article can change it for itself only */}
@@ -821,6 +824,12 @@ export default function SiteManager({ textRoad, heading }: { textRoad?: TextRoad
               readOnly={onDoor}
             />
             <YoutubePrivacyButtons
+              site={sites.find(x => x.id === site.id) ?? site}
+              onSaved={updated => setSites(s => s.map(x => x.id === updated.id ? updated : x))}
+              readOnly={onDoor}
+            />
+            {/* S3: the MCP door's switch and daily count for this site */}
+            <ExternalIntakeButtons
               site={sites.find(x => x.id === site.id) ?? site}
               onSaved={updated => setSites(s => s.map(x => x.id === updated.id ? updated : x))}
               readOnly={onDoor}

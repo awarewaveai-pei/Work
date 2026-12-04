@@ -9,9 +9,6 @@ import type { DecideStatus, Layer, SiteRow } from "./contract";
 /** /api/content/sites 回的一列：型別正本是該路由的 ManagedSite（不另寫一份）；organization_id 依 contract 的 SiteRow 視為必有。 */
 export type ContextSite = ManagedSite & SiteRow;
 
-/** Key of the staff console's origin in `hosts` (no product uses it). */
-export const STAFF_HOST_KEY = "staff";
-
 export interface ClientContextValue {
   viewer: "staff" | "client";
   /** 本頁登記的層；null＝本頁不需要客戶，客戶欄不出現。 */

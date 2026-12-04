@@ -8,8 +8,8 @@
 // is no seam or colour step; (3) an empty prompt is allowed (the server fills from the surroundings).
 // Also exports the request / Blob helpers the other AI image blocks share (genfx.js, edge-mask.js, ai-edit.js).
 import { OPS_ROLE_HEADER } from "/editor-shared/bg-remove.js";
-import { modelsFor, nt, takesBlankPrompt, takesChinese } from "/editor-shared/image-models.js";
-import { modelButton } from "/editor-shared/block-ui.js";
+import { modelsFor, takesBlankPrompt, takesChinese } from "/editor-shared/image-models.js";
+import { modelButton, priceText } from "/editor-shared/block-ui.js";
 import { fetchAwaitingCodex } from "/editor-shared/codex-wait.js";
 
 export const INPAINT_URL = "/api/tools/studio/inpaint";
@@ -205,7 +205,7 @@ export async function fillSelection(srcBlob, maskBlob, post, opts = {}) {
 // changes nothing and painting with the default black EXCLUDES the strokes (measured on build 98bcbfa, W3 smoke 2026-11-06).
 // "Paint = change" is therefore: Q, paint black, Q, then Select › Inverse (Shift+Ctrl+I).
 const AREA_HOW = "用選取工具框出範圍（或按 Q 用黑色塗 → 再按 Q → 按 Shift+Ctrl+I 反轉）";
-const price = (m) => "NT$" + nt(m.usd);
+const price = (m) => priceText(m.usd);
 
 export default {
   id: "ai-fill",
@@ -243,7 +243,7 @@ export default {
       if (layerRow) layerRow.style.display = mode === "fill" && typeof ctx.placeImage === "function" ? "flex" : "none";
       const models = $("afModels"); models.replaceChildren();
       for (const m of mode === "fill" ? FILL_MODELS : mode === "remove" ? REMOVE_MODELS : []) {
-        const b = modelButton(m, nt, () => run(m));
+        const b = modelButton(m, () => run(m));
         if (mode === "fill") {
           b.title = (takesBlankPrompt(m) ? "描述可以留空＝照周圍補" : "這顆一定要寫描述")
             + (takesChinese(m) ? "；中文可以" : "；描述要寫英文（中文這顆讀不懂）");

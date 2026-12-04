@@ -39,6 +39,10 @@
 .PARAMETER Theme
   啟用這個佈景（目錄須已在本機 wp-content\themes；正式站預演時放正式站同版本的佈景）。不給 = 不動佈景。
 
+.PARAMETER Crm
+  另外裝 FluentCRM（wp plugin install fluent-crm，只從 wordpress.org 官方庫，只第一次）並把本 repo 的 wp-bridge 複製進去啟用，
+  供 M4（會員標籤寫進 FluentCRM）在本機實跑。不給 = 不裝、不動既有棧。
+
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\scripts\local-member-flow.ps1
 .EXAMPLE
@@ -48,7 +52,8 @@ param(
     [int]$Port = 18770,
     [int]$StubPort = 18771,
     [switch]$KeepRunning,
-    [string]$Theme = ""
+    [string]$Theme = "",
+    [switch]$Crm
 )
 
 Set-StrictMode -Version Latest
@@ -133,6 +138,15 @@ $pluginDst = Join-Path $wpRoot "wp-content\plugins\aware-wave-store"
 & robocopy $pluginSrc $pluginDst /MIR /XD tests vendor .git /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { Stop-Env "robocopy plugin failed ($LASTEXITCODE)" }
 $null = Invoke-WpOk "activate aware-wave-store" plugin activate aware-wave-store
+if ($Crm) {
+    # M4: FluentCRM from the wordpress.org directory only, and this repo's wp-bridge (copied, like the store plugin)
+    if ((Invoke-Wp plugin is-installed fluent-crm).Code -ne 0) { $null = Invoke-WpOk "install fluent-crm" plugin install fluent-crm }
+    $null = Invoke-WpOk "activate fluent-crm" plugin activate fluent-crm
+    $bridgeDst = Join-Path $wpRoot "wp-content\plugins\aware-wave-wp-bridge"
+    & robocopy (Join-Path $repo "lobster-factory\packages\wp-bridge-plugin") $bridgeDst /MIR /XD tests vendor .git /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { Stop-Env "robocopy wp-bridge failed ($LASTEXITCODE)" }
+    $null = Invoke-WpOk "activate aware-wave-wp-bridge" plugin activate aware-wave-wp-bridge
+}
 
 # 3) local-only secrets (new each run; never written under the repo)
 function New-Secret([int]$n) { -join ((48..57) + (65..90) + (97..122) | Get-Random -Count $n | ForEach-Object { [char]$_ }) }

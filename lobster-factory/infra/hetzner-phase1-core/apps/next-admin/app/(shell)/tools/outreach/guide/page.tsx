@@ -1,5 +1,8 @@
 import { CAUTIONS, FAQ, INTRO, LIMITS, PRIVACY, SECTIONS } from "./content";
+import { headers } from "next/headers";
 import { SR_ONLY } from "@/lib/portal/sr-only";
+import { viewerText } from "@/lib/pricing/viewer-money";
+import { userKindOf } from "@/lib/tenant-guard";
 
 export const metadata = { title: "操作指南" };
 
@@ -7,7 +10,9 @@ const link = { color: "var(--text-primary)", textDecoration: "none", display: "b
 const muted = { color: "var(--text-secondary)", fontSize: 13, lineHeight: 1.7 } as const;
 const tag = { display: "inline-flex", marginRight: 8 } as const;
 
-export default function OutreachGuidePage() {
+export default async function OutreachGuidePage() {
+  // The examples name what a search costs: staff read our cost, a customer the credits (lib/pricing/viewer-money.ts).
+  const viewer = userKindOf(await headers()) === "staff" ? "staff" : "client";
   return (
     <>
       <h1 style={SR_ONLY}>操作指南</h1>
@@ -36,7 +41,7 @@ export default function OutreachGuidePage() {
                   <div key={j} className="card">
                     <div style={{ color: "var(--text-primary)", fontWeight: 600, marginBottom: 8 }}>{i}.{j + 1}　{st.do}</div>
                     <div style={muted}><span className="card-badge badge-gray" style={tag}>在哪裡</span>{st.where}</div>
-                    <div style={muted}><span className="card-badge badge-green" style={tag}>例</span>{st.example}</div>
+                    <div style={muted}><span className="card-badge badge-green" style={tag}>例</span>{viewerText(viewer, st.example)}</div>
                   </div>
                 ))}
               </div>

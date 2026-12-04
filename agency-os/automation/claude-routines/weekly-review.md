@@ -76,8 +76,8 @@ RULES:
 
 ## Watchdog
 
-`agency-os/reports/weekly/weekly-automation-LATEST.md` 的 mtime 應不超過 8 天。
-目前無自動 health-check gate（待補入 `system-health-check.ps1`）。
+`agency-os/reports/weekly/weekly-automation-LATEST.md` 在 `origin/main` 的最後提交應不超過 9 天。
+檢查：`scripts/check-routine-freshness.ps1`、`system-health-check.ps1` §11、主機 `routine-output-watchdog.sh`。
 
 ## Rollback
 

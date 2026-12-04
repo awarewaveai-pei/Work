@@ -8,6 +8,7 @@
 // never blocked by this number.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { usdToNtd } from "@/lib/ai/cost-calculator";
+import { creditsForCost } from "@/lib/entitlements/credit-price";
 import { TOPIC_BUDGET_EPOCH } from "./budget";
 import { ACTUAL_MIN_TOPICS, ACTUAL_WINDOW_DAYS, formatsKey, type TopicActual } from "./cost";
 import { normalizeFormats } from "./store";
@@ -43,7 +44,7 @@ export async function recentTopicActual(sb: SupabaseClient, organizationId: stri
     const ids = topics.map((r) => r.id);
     if (ids.length < ACTUAL_MIN_TOPICS) return {};
 
-    const usd = new Map<string, number>();
+    const usd = new Map<string, number>(), credits = new Map<string, number>();   // credits: each call rounded up, as charged
     for (let i = 0; i < ids.length; i += ID_CHUNK) {
       const chunk = ids.slice(i, i + ID_CHUNK);
       for (let page = 0; ; ) {
@@ -52,18 +53,22 @@ export async function recentTopicActual(sb: SupabaseClient, organizationId: stri
         if (r.error) return {};
         const rows = (r.data ?? []) as Array<{ job_id: string | null; cost_usd: number | string | null }>;
         if (!rows.length) break;
-        for (const row of rows) if (row.job_id) usd.set(row.job_id, (usd.get(row.job_id) ?? 0) + (Number(row.cost_usd) || 0));
+        for (const row of rows) if (row.job_id) {
+          usd.set(row.job_id, (usd.get(row.job_id) ?? 0) + (Number(row.cost_usd) || 0));
+          credits.set(row.job_id, (credits.get(row.job_id) ?? 0) + creditsForCost(Number(row.cost_usd) || 0));
+        }
         page += rows.length;   // advance by what came back: a server cap below 1000 must not end the read early
       }
     }
-    const groups = new Map<string, number[]>();
+    const groups = new Map<string, Array<{ usd: number; credits: number }>>();
     for (const tp of topics) {
       const v = usd.get(tp.id) ?? 0;
       const formats = normalizeFormats(tp.formats);   // an old "youtube" row is a video one (K30)
-      if (v > 0 && formats.length) groups.set(formatsKey(formats), [...(groups.get(formatsKey(formats)) ?? []), v]);
+      if (v > 0 && formats.length) groups.set(formatsKey(formats), [...(groups.get(formatsKey(formats)) ?? []), { usd: v, credits: credits.get(tp.id) ?? 0 }]);
     }
     const out: Record<string, TopicActual> = {};
-    for (const [key, spent] of groups) if (spent.length >= ACTUAL_MIN_TOPICS) out[key] = { twd: usdToNtd(medianOf(spent)), n: spent.length };
+    for (const [key, spent] of groups) if (spent.length >= ACTUAL_MIN_TOPICS)
+      out[key] = { twd: usdToNtd(medianOf(spent.map((s) => s.usd))), credits: Math.ceil(medianOf(spent.map((s) => s.credits))), n: spent.length };
     return out;
   } catch {
     return {};

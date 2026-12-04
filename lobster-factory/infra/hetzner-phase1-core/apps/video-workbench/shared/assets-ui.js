@@ -9,6 +9,29 @@
   });
   // styles/asset-card.css (VideoWorkbench.assetCard below) loads from here for the same reason.
   document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: new URL("../styles/asset-card.css", document.currentScript.src).href }));
+  document.head.append(Object.assign(document.createElement("link"), { rel: "stylesheet", href: new URL("../styles/spend-confirm.css", document.currentScript.src).href }));
+  // 花錢前確認 (DISPATCH 批 8 F5: the browser's own confirm() named no total and broke the page's look): an in-page dialog
+  // with the lines given (count, what it does), the NT$ total, 「ok」 and 取消. Resolves true only on ok; Esc / 取消 / closing
+  // = false. Text is set as text, never parsed as HTML.
+  VideoWorkbench.confirmSpend = ({ title, lines = [], total = "", ok = "確定生成" }) =>
+    new Promise((resolve) => {
+      const d = document.createElement("dialog"), body = document.createElement("div"), foot = document.createElement("form");
+      d.className = "spend-confirm";
+      d.setAttribute("aria-label", title);
+      body.className = "spend-confirm-body";
+      body.append(Object.assign(document.createElement("h2"), { textContent: title }),
+        ...lines.map((t) => Object.assign(document.createElement("p"), { textContent: t })),
+        ...(total ? [Object.assign(document.createElement("p"), { className: "spend-confirm-total", textContent: "總價：" + total })] : []));
+      foot.method = "dialog";
+      foot.className = "spend-confirm-foot";
+      foot.append(Object.assign(document.createElement("button"), { value: "cancel", textContent: "取消" }),
+        Object.assign(document.createElement("button"), { value: "ok", textContent: ok }));
+      d.append(body, foot);
+      d.addEventListener("close", () => { resolve(d.returnValue === "ok"); d.remove(); }, { once: true });
+      document.body.append(d);
+      d.showModal();
+      foot.querySelector('[value="cancel"]').focus(); // a stray Enter never spends
+    });
   VideoWorkbench.speak = (text) => {
     if (!("speechSynthesis" in window))
       throw Error("此瀏覽器不支援系統語音試聽");
@@ -24,6 +47,48 @@
     box.textContent = message;
     document.body.append(box);
     setTimeout(() => box.remove(), 3000);
+  };
+  // Copy that works where the Clipboard API is refused (a frame without clipboard-write, plain http): the API, else
+  // execCommand on a selected textarea, else the text shown selected for the person to copy -- never a raw error.
+  // The prompt a result was made from, shown in full under it with one 複製 (operator 2026-11-30: 以後回來看就能直接複製).
+  // The text stays in the job (input.prompt); nothing is stored twice.
+  VideoWorkbench.promptBlock = (text) => {
+    const box = document.createElement("div"), label = document.createElement("strong"), body = document.createElement("p"), copy = document.createElement("button");
+    box.className = "job-prompt"; label.textContent = "提示詞"; body.textContent = text; copy.type = "button"; copy.textContent = "複製";
+    copy.onclick = () => VideoWorkbench.copyText(text, "已複製提示詞");
+    box.append(label, copy, body);
+    return box;
+  };
+  // The job a library asset came from: a finished job's asset is "job-<id>" (runtime.js jobAsset). The job is read through
+  // this organization's own /generations route, so another organization's job is never reached.
+  VideoWorkbench.assetJobId = (a) => (/^job-([0-9a-f-]{8,})$/i.exec(String(a?.id || ""))?.[1]) || (typeof a?.origin?.jobId === "string" ? a.origin.jobId : null);
+  VideoWorkbench.copyText = async (text, done = "已複製") => {
+    try {
+      await navigator.clipboard.writeText(text);
+      return VideoWorkbench.notify(done);
+    } catch {}
+    const hidden = Object.assign(document.createElement("textarea"), { value: text, readOnly: true });
+    hidden.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.append(hidden);
+    hidden.select();
+    let copied = false;
+    try { copied = document.execCommand("copy"); } catch {}
+    hidden.remove();
+    if (copied) return VideoWorkbench.notify(done);
+    const dialog = document.createElement("dialog"), note = document.createElement("p"), box = document.createElement("textarea"), close = document.createElement("button");
+    dialog.className = "vw-copy-dialog";
+    dialog.dataset.copyFallback = "";
+    note.textContent = "這個瀏覽器不讓網頁直接複製；文字已選取，請按 Ctrl+C（Mac：⌘+C）複製。";
+    Object.assign(box, { value: text, readOnly: true, rows: 4 });
+    box.setAttribute("aria-label", "要複製的文字");
+    close.type = "button";
+    close.textContent = "關閉";
+    close.onclick = () => dialog.close();
+    dialog.addEventListener("close", () => dialog.remove());
+    dialog.append(note, box, close);
+    document.body.append(dialog);
+    dialog.showModal();
+    box.select();
   };
   const escape = (s) =>
     String(s ?? "").replace(
