@@ -1,4 +1,17 @@
 # Worklog
+## 2026-12-04（續40）aware-wave.com 開放註冊＋右上改用 Kadence Pro 帳號元件（登入／註冊 ↔ 我的帳號）
+
+- **授權**：操作者看首頁「沒有登入和註冊」→「打開註冊」；中途指示「應該要用 WP 的登入/註冊按鈕設定，你不要自己發明」→ 放棄外掛改字方案，改用佈景原生設定。
+- **根因**：`woocommerce_enable_myaccount_registration=no`（「我的帳號」頁只有登入表單）；右上是 Kadence 一般按鈕，固定寫「我的帳號」、不分登入狀態。
+- **改了什麼**（只改正式站設定，repo 無程式變更）：
+  - `woocommerce_enable_myaccount_registration` no→yes。
+  - Kadence Pro「Account」頁首元件取代一般按鈕：`header_desktop_items.main.main_right` button→account；手機彈出選單 mobile-button→mobile-account。未登入 label「登入／註冊」、登入後「我的帳號」，兩者連 `/my-account/`；配色沿用按鈕色（palette1／palette2、palette-btn）。
+  - `woocommerce_registration_privacy_policy_text` 英文預設 → 中文（舊值：WooCommerce 預設英文句）。
+- REALTEST_EVIDENCE: tool=curl | cmd=curl /my-account/（未登入）→ 登入、註冊兩個 h2 與 woocommerce-form-register；header-account-label=登入／註冊；Chrome（已登入）label=我的帳號，截圖確認金色按鈕 | exit=0 | ms=60000
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/1n（第一次套用文字色寫成 CSS 變數被 Kadence 包成 `var(--global-var(...))`，改用 `palette-btn` 後正確）
+- BUGHUNT_WAIVED: NA -- 只改正式站 WordPress 選項，repo 無程式與文件字串變更
+- **退回**：佈景設定 `/root/backups/wordpress/theme_mods_kadence-pre-account-20261204T073310Z.json`（`wp option update theme_mods_kadence --format=json < 該檔`）；註冊 `wp option update woocommerce_enable_myaccount_registration no`。
+- **注意**：開放註冊後新會員註冊即送 50 點；藍新未上線前只能用贈點。
 ## 2026-12-04（續32）E2：監工台卡標 done 要附跑過的檢查指令
 
 **[任務]** done 原本只要附 commit，由 agent 自己標。改成新標 done 的卡必須有 `verify`。
