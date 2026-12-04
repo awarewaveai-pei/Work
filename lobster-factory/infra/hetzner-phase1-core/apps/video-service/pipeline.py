@@ -846,16 +846,21 @@ def loudness_target(probe: dict) -> "float | None":
         return None
 
 
+def _join(spec: dict) -> tuple:
+    """(xfade kind, seconds) of one join -- the bookends' transition or one cut. A plain cut is (None, 0.0): it has no
+    length, so none is read (a bookends dict with transition "none" may carry no transition_s); a transition's length
+    is always read, never defaulted."""
+    kind = xfade_kind(spec.get("transition"))
+    return (kind, float(spec["transition_s"])) if kind else (None, 0.0)
+
+
 def cut_joins(bookends: "dict | None", scene_s: list) -> list:
     """The join of each cut between shots as the render makes it: [(xfade kind | None = a plain cut, seconds)], one per
     cut. Card D2: bookends["cuts"] gives each its own; without it every cut is the bookends' transition (as before D2).
     W18: a transition longer than half the shortest shot is shortened to that; a plain cut lasts 0.
     The one source for _join_bookends / _xfade_scenes and for the shot spans the review reads (clean_shot_spans)."""
     b = bookends or {}
-    if "cuts" in b:
-        raw = [(xfade_kind(c["transition"]), float(c["transition_s"])) for c in b["cuts"]]
-    else:
-        raw = [(xfade_kind(b.get("transition")), float(b.get("transition_s", 0)))] * (len(scene_s) - 1)
+    raw = [_join(c) for c in b["cuts"]] if "cuts" in b else [_join(b)] * (len(scene_s) - 1)
     half = min(scene_s) / 2 if scene_s else 0.0
     return [(k, min(t, half) if k else 0.0) for k, t in raw]
 
@@ -865,7 +870,7 @@ def clean_shot_spans(shot_s: list, lead_s: float, bookends: "dict | None") -> li
     next shot's first t seconds blend with the held last frame, _xfade_scenes), the intro's transition into shot 1 and
     the last shot's into the outro (_join_bookends: the bookends' own transition, a plain cut when it has none)."""
     b = bookends or {}
-    t = float(b.get("transition_s", 0)) if xfade_kind(b.get("transition")) else 0.0
+    t = _join(b)[1]
     blend_in = [t if b.get("intro") else 0.0] + [s for _, s in cut_joins(bookends, shot_s)]
     spans, start = [], lead_s
     for i, d in enumerate(shot_s):
@@ -935,8 +940,7 @@ def bookend_lead_s(bookends: "dict | None") -> float:
     seg = (bookends or {}).get("intro")
     if not seg:
         return 0.0
-    t = float(bookends.get("transition_s", 0)) if xfade_kind(bookends.get("transition")) else 0.0
-    return max(0.0, float(seg["duration"]) - t)
+    return max(0.0, float(seg["duration"]) - _join(bookends)[1])
 
 
 def _bookend_segment(seg: dict, name: str, w: int, h: int, fps: int) -> str:
@@ -969,12 +973,11 @@ def _join_bookends(scene_paths: list, scene_s: list, bookends: dict, out_path: s
     intro, outro = bookends.get("intro"), bookends.get("outro")
     parts = ([_bookend_segment(intro, "intro", w, h, fps)] if intro else []) + scene_paths + \
             ([_bookend_segment(outro, "outro", w, h, fps)] if outro else [])
-    kind = xfade_kind(bookends.get("transition"))
+    kind, t = _join(bookends)
     main_s = sum(scene_s)
     planned = (float(intro["duration"]) if intro else 0.0) + main_s + (float(outro["duration"]) if outro else 0.0)
     stills = lambda length: ([(0.0, float(intro["duration"]))] if intro else []) + \
         ([(length - float(outro["duration"]), length)] if outro else [])
-    t = float(bookends["transition_s"])
     # Card D2: each cut between shots has its own join; without "cuts" every one is the bookends' transition, which
     # joins the shots too (operator 2026-11-30: 轉場就是片子之間).
     cuts = cut_joins(bookends, scene_s)
