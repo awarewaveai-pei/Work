@@ -24,6 +24,8 @@ const store = vi.hoisted(() => ({
   accounts: new Set<string>(),        // app accounts that still exist (auth user + profile + membership)
   deleteFails: 0,
   opsAudits: [] as Array<[string, Record<string, unknown>]>,
+  sessions: [] as Array<{ user: string; created: string }>,   // auth.sessions rows (0189)
+  revokeFails: false,
 }));
 // the app account removal (client-invite.ts deleteClientAccount, tested on its own in lib/accounts/__tests__)
 const removeAccount = vi.fn(async (_db: unknown, orgId: string, userId: string, opts?: { sourceDeleted?: boolean }) => {
@@ -68,6 +70,15 @@ const fakeDb = {
       store.deletedEvents.add(String(args.p_event_id));
       return { data: "deleted", error: null };
     }
+    if (fn === "revoke_member_sessions") {   // 0189: the user's logins made at or before p_before end
+      if (store.revokeFails) return { data: null, error: { message: "connection reset" } };
+      // microseconds, as Postgres compares timestamptz (Date.parse would cut both sides to milliseconds)
+      const micros = (iso: string) => Date.parse(iso.replace(/\.\d+/, "")) * 1000 + Number((/\.(\d+)/.exec(iso)?.[1] ?? "").padEnd(6, "0").slice(0, 6));
+      const cut = micros(String(args.p_before));
+      const before = store.sessions.length;
+      store.sessions = store.sessions.filter((s) => s.user !== args.p_user_id || micros(s.created) > cut);
+      return { data: before - store.sessions.length, error: null };
+    }
     if (fn === "member_event_email_changed") {
       store.audits.push({ old: args.p_old_domain, new: args.p_new_domain });
       return { data: store.identity ? "audited" : "no_identity", error: null };
@@ -107,7 +118,7 @@ describe("POST /api/webhooks/awarewave-wp-member", () => {
     ensure.mockClear();
     orgName.mockClear();
     Object.assign(store, { identity: null, audits: [], prior: null, rpc: [], former: [], deletedEvents: new Set(), accounts: new Set(["user-42"]),
-      deleteFails: 0, opsAudits: [] });
+      deleteFails: 0, opsAudits: [], sessions: [], revokeFails: false });
     removeAccount.mockClear();
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
@@ -210,6 +221,41 @@ describe("POST /api/webhooks/awarewave-wp-member", () => {
     expect(JSON.stringify(store.rpc)).not.toContain("owner@");
     expect(store.identity).not.toBeNull();
     expect(await post(body.replace("boss@new.example", "not-an-email"))).toEqual([400, { ok: false, error: "invalid_email" }]);
+  });
+
+  it("member_logged_out ends the member's logins made up to the logout, on every door; a later login and other users stay", async () => {
+    store.identity = { external_id: "42", organization_id: ORG, user_id: "user-42" };
+    store.sessions = [
+      { user: "user-42", created: "2026-10-30T08:00:00Z" },   // the old Google login on another door
+      { user: "user-42", created: "2026-11-24T12:59:59Z" },
+      { user: "user-42", created: "2026-11-24T13:00:00.300800Z" },   // same millisecond, before the logout: ends
+      { user: "user-42", created: "2026-11-24T13:00:00.300950Z" },   // logged in again 50 µs after it: kept
+      { user: "user-7", created: "2026-10-30T08:00:00Z" },    // someone else: kept
+    ];
+    const out = (over: Record<string, unknown> = {}) => JSON.stringify({ kind: "member_logged_out", wp_user_id: 42,
+      event_id: "member_logged_out:42:dd", occurred_at: "2026-11-24T13:00:00.300900Z", ...over });
+    expect(await post(out())).toEqual([200, { ok: true, result: "logged_out", sessions_ended: 3 }]);
+    expect(store.sessions).toEqual([{ user: "user-42", created: "2026-11-24T13:00:00.300950Z" }, { user: "user-7", created: "2026-10-30T08:00:00Z" }]);
+    // the plugin's microseconds reach Postgres unchanged (a JS Date would cut them to .300)
+    expect(store.rpc).toEqual([["revoke_member_sessions", { p_user_id: "user-42", p_before: "2026-11-24T13:00:00.300900Z" }]]);
+    // a retry of the same event: nothing more to end, still 200 (the sender stops)
+    expect(await post(out())).toEqual([200, { ok: true, result: "logged_out", sessions_ended: 0 }]);
+    // a WordPress user with no member link
+    expect(await post(out({ wp_user_id: 43, event_id: "member_logged_out:43:ee" }))).toEqual([200, { ok: true, result: "no_identity", sessions_ended: 0 }]);
+  });
+
+  it("member_logged_out stamped ahead of the app's clock ends nothing made after it arrived; a database error is a retryable 500", async () => {
+    vi.useFakeTimers({ now: Date.parse("2026-11-24T13:00:00Z"), toFake: ["Date"] });
+    try {
+      store.identity = { external_id: "42", organization_id: ORG, user_id: "user-42" };
+      const ahead = JSON.stringify({ kind: "member_logged_out", wp_user_id: 42, event_id: "member_logged_out:42:ff", occurred_at: "2026-11-24T13:30:00Z" });
+      expect(await post(ahead)).toEqual([200, { ok: true, result: "logged_out", sessions_ended: 0 }]);
+      expect(store.rpc.at(-1)).toEqual(["revoke_member_sessions", { p_user_id: "user-42", p_before: "2026-11-24T13:00:00.000Z" }]);
+      store.revokeFails = true;
+      expect(await post(ahead)).toEqual([500, { ok: false, error: "member_event_not_recorded" }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("a wrong or missing signature is 401 and nothing is linked", async () => {

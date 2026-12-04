@@ -334,6 +334,18 @@ export async function memberEmailChangedEvent(db: SupabaseClient,
   });
 }
 
+/** member_logged_out (0189): ends every app login of the member's linked account made at or before the logout, on every
+ *  door and device. null = no member link (a WordPress user who never linked); else the number of logins ended. Needs no
+ *  event ledger: ending the same logins twice is a no-op, and a late retry cannot reach a login made after the logout. */
+export async function revokeMemberSessions(db: SupabaseClient, id: Identity, before: string): Promise<number | null> {
+  const account = await findBillingAccount(db, id);
+  if (!account) return null;
+  const { data, error } = await db.rpc("revoke_member_sessions", { p_user_id: account.userId, p_before: before });
+  if (error) throw new Error(`revoke_member_sessions failed: ${error.message}`);
+  if (typeof data !== "number") throw new Error("revoke_member_sessions returned no count");
+  return data;
+}
+
 /** The app account a member_deleted took the identity from (0184 former row, reason "deleted"): the route removes it
  *  (client-invite.ts deleteClientAccount sourceDeleted). Read again on every retry of the event, so nothing else stores it. */
 export async function deletedMemberAccount(db: SupabaseClient, id: Identity): Promise<BillingAccountIdentity | null> {

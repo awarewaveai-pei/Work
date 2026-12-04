@@ -1,9 +1,10 @@
 // POST /api/webhooks/awarewave-wp-member — member events a cash-register site's plugin (aware-wave-store) signs, apart
 // from payments: `member_invite` (ADR 021 D4, M6: a member who signed up through a staff invite and proved the email),
-// `member_deleted` and `member_email_changed` (G10, M10: WordPress deleted the user / changed its email). A kind not
-// listed is 400. Every event carries event_id (the payment events' format) and occurred_at (the site's clock, ISO UTC);
-// the database decides each once (0184 member_events): the same event_id answers its first result, an event older than
-// the member's latest applied change is event_stale (final). Auth = the payment-event signature and site row
+// `member_deleted` and `member_email_changed` (G10, M10: WordPress deleted the user / changed its email), `member_logged_out`
+// (W8 single logout, 0189). A kind not listed is 400. Every event carries event_id (the payment events' format) and
+// occurred_at (the site's clock, ISO UTC); the database decides the first three once (0184 member_events): the same
+// event_id answers its first result, an event older than the member's latest applied change is event_stale (final); a
+// logout is bounded by its own occurred_at instead (revokeMemberSessions). Auth = the payment-event signature and site row
 // (lib/payments/woo-billing.ts verify: X-AwareWave-Site names the seller_sites key id, that row's own payment key proves
 // the bytes; no header = aware-wave.com). /api/webhooks is outside middleware. Answers, read by the plugin
 // (PaymentSender::classify's rule): 200 done; 4xx final (409 carries the refusal code unchanged); 401 / 404 / 5xx (a
@@ -14,7 +15,7 @@ import { NextResponse } from "next/server";
 import { deleteClientAccount, normalizeEmail } from "@/lib/accounts/client-invite";
 import {
   deletedMemberAccount, findMemberInviteByCode, inviteTarget, memberDeletedEvent, memberEmailChangedEvent, memberEventCheck, memberInviteTransferOf,
-  redeemMemberInviteEvent, type Identity, type MemberEventStamp,
+  redeemMemberInviteEvent, revokeMemberSessions, type Identity, type MemberEventStamp,
 } from "@/lib/entitlements/identities";
 import { ensureWpCustomer, WpCustomerRefused, type MemberInviteDeps } from "@/lib/entitlements/wp-customers";
 import { readWebhookBody } from "@/lib/ops-inbox/readRequestBody";
@@ -110,10 +111,25 @@ async function memberEmailChanged(db: SupabaseClient, ev: Event): Promise<Respon
   return answer(await memberEmailChangedEvent(db, { ...ev.identity, ...ev.stamp, oldDomain: domain(oldEmail), newDomain: domain(newEmail) }));
 }
 
+/** member_logged_out: {kind, wp_user_id, event_id, occurred_at}. Sent for every WordPress logout; no member link = 200
+ *  with nothing ended. The bound is the logout's own instant at the precision of auth.sessions.created_at: the plugin
+ *  (1.6.5) stamps microseconds and the raw string goes to Postgres untouched (a JS Date keeps milliseconds; any coarser
+ *  bound keeps a login made just before the logout or ends one made just after it -- Codex 2026-12-04, rounds 1/2/4).
+ *  Capped at now: a stamp ahead of the app's clock (allowed up to MAX_FUTURE_MS) must not end a login made after the
+ *  event arrived. */
+async function memberLoggedOut(db: SupabaseClient, ev: Event): Promise<Response> {
+  const raw = ev.body.occurred_at as string;   // OCCURRED_AT-checked in POST
+  const now = Date.now();
+  const before = Date.parse(raw) > now ? new Date(now).toISOString() : raw;
+  const ended = await revokeMemberSessions(db, ev.identity, before);
+  return NextResponse.json({ ok: true, result: ended === null ? "no_identity" : "logged_out", sessions_ended: ended ?? 0 });
+}
+
 const EVENTS: Record<string, (db: SupabaseClient, ev: Event) => Promise<Response>> = {
   member_invite: memberInvite,
   member_deleted: memberDeleted,
   member_email_changed: memberEmailChanged,
+  member_logged_out: memberLoggedOut,
 };
 
 export async function POST(req: Request): Promise<Response> {

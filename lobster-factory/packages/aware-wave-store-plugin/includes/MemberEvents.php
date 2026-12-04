@@ -5,6 +5,7 @@
  * undo). One signed event per change, POST <target>/api/webhooks/awarewave-wp-member:
  *   {kind:"member_deleted", wp_user_id, event_id, occurred_at}
  *   {kind:"member_email_changed", wp_user_id, old_email, new_email, event_id, occurred_at}
+ *   {kind:"member_logged_out", wp_user_id, event_id, occurred_at}   (W8 single logout)
  * same signature and site header as the payment events (Settings::paymentHeaders). Sent through Action Scheduler like
  * the payment events (its own hook, so PaymentSender keeps its order notes), retried on PaymentSender::classify's rule
  * with PaymentSender::delay's backoff; a retry carries the same job, so the same event_id. The app answers the same
@@ -30,6 +31,8 @@ final class MemberEvents {
 	private $schedule;
 	/** @var callable():int */
 	private $clock;
+	/** @var callable():float seconds with a fraction: the logout stamp (an injected $clock drives it in tests) */
+	private $preciseNow;
 	/** @var callable(string):void */
 	private $log;
 	/** @var HeldDelivery */
@@ -39,8 +42,15 @@ final class MemberEvents {
 		$this->held     = $held ?? new HeldDelivery();
 		$this->settings = $settings;
 		$this->http     = $http;
-		$this->clock    = $clock ?? 'time';
-		$this->log      = $log ?? function ( string $line ): void {
+		$this->clock      = $clock ?? 'time';
+		$this->preciseNow = $clock !== null
+			? function () use ( $clock ): float {
+				return (float) call_user_func( $clock );
+			}
+			: function (): float {
+				return microtime( true );
+			};
+		$this->log     = $log ?? function ( string $line ): void {
 			error_log( $line ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions -- the only trace of a dropped event
 		};
 		$this->schedule = $schedule ?? function ( int $at, array $job ): bool {
@@ -113,6 +123,24 @@ final class MemberEvents {
 		$this->queue( $this->stamp( 'member_email_changed', $userId ) + array( 'old_email' => $old, 'new_email' => $new ) );
 	}
 
+	/** wp_logout (WordPress 5.5+ passes the id): the member's app logins on every door and device end too (W8 single
+	 *  logout; next-admin 0189). The app ends exactly the logins made before occurred_at, so the stamp carries
+	 *  microseconds, the precision of auth.sessions.created_at: anything coarser keeps a login made just before the
+	 *  logout or ends one made just after it (Codex 2026-12-04, rounds 1, 2 and 4). Queued while the switch is off like every member event (off = rollback, nothing is
+	 *  sent): sent once it is on. Meanwhile a door login still in daily use lives up to the GoTrue timebox, 30 days
+	 *  (accepted residual, WORKLOG 2026-12-04). */
+	public function onLogout( $userId ): void {
+		$uid = (int) $userId;
+		if ( $uid < 1 ) {
+			return;
+		}
+		$now  = (float) call_user_func( $this->preciseNow );
+		$sec  = (int) floor( $now );
+		$body = $this->stamp( 'member_logged_out', $uid );
+		$body['occurred_at'] = gmdate( 'Y-m-d\TH:i:s', $sec ) . sprintf( '.%06dZ', min( 999999, (int) floor( ( $now - $sec ) * 1000000 ) ) );
+		$this->queue( $body );
+	}
+
 	/**
 	 * One send. @param array{event_id:string,body:string,attempt:int} $job
 	 * @return string done | retry | final | gave_up | disabled
@@ -156,6 +184,7 @@ final class MemberEvents {
 	public function register(): void {
 		// Multisite: delete_user only removes the user from one site; the user is gone at wpmu_delete_user.
 		add_action( function_exists( 'is_multisite' ) && is_multisite() ? 'wpmu_delete_user' : 'delete_user', array( $this, 'onDeleteUser' ), 10, 1 );
+		add_action( 'wp_logout', array( $this, 'onLogout' ), 10, 1 );
 		add_action(
 			'profile_update',
 			function ( $userId, $oldUser, $userdata = array() ) {

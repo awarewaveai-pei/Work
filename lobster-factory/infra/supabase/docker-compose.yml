@@ -169,6 +169,9 @@ services:
       GOTRUE_JWT_AUD: authenticated
       GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
       GOTRUE_JWT_EXP: ${JWT_EXPIRY}
+      # member and staff logins end after 7 days unused or 30 days in all (2026-12-04, single logout W8)
+      GOTRUE_SESSIONS_INACTIVITY_TIMEOUT: 168h
+      GOTRUE_SESSIONS_TIMEBOX: 720h
 
       # Legacy symmetric HS256 key
       GOTRUE_JWT_SECRET: ${JWT_SECRET}

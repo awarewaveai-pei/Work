@@ -65,6 +65,8 @@ final class StoreModule {
 		// retired (Rollback = switch off, no AW product or checkout gate mounted), so there is no AW payment to report.
 		$memberEvents = new MemberEvents( $settings, $http );
 		$memberEvents->register();
+		// A password login must start on this site (login CSRF); not part of the shop, so on while off too.
+		LoginOriginGuard::register();
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			\WP_CLI::add_command( 'aw-store resend-deleted', new ResendDeletedCommand( $memberEvents ) );
 		}

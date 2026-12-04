@@ -39,8 +39,8 @@ final class MemberEventsTest extends TestCase {
 			function ( int $at, array $job ): void {
 				$this->queued[] = array( $at, $job );
 			},
-			function (): int {
-				return $this->now;
+			function () {
+				return $this->now;   // int, or a float to drive the logout stamp's milliseconds
 			},
 			function ( string $line ): void {
 				$this->logged[] = $line;
@@ -86,6 +86,32 @@ final class MemberEventsTest extends TestCase {
 		$req = $http->requests[0];
 		$this->assertSame( 'https://app.aware-wave.com/api/webhooks/awarewave-wp-member', $req['url'] );
 		$this->assertSame( Signature::sign( $req['body'], self::SECRET ), $req['headers'][ Signature::PAYMENT_HEADER ] );
+	}
+
+	public function test_a_logout_is_one_signed_member_logged_out_event_and_no_user_is_none(): void {
+		$http = new FakeHttp( 200, '{"ok":true,"result":"logged_out","sessions_ended":2}' );
+		$ev   = $this->events( $http );
+		$ev->onLogout( 0 );
+		$this->assertSame( array(), $this->queued, 'wp_logout without a user id sends nothing' );
+		$ev->onLogout( 42 );
+		$sent = $this->drain( $ev, $http );
+		$this->assertCount( 1, $sent );
+		$this->assertMatchesRegularExpression( '/^member_logged_out:42:[0-9a-f]{24}$/', $sent[0]['event_id'] );
+		$this->assertSame( array( 'kind' => 'member_logged_out', 'wp_user_id' => 42, 'occurred_at' => '2025-11-25T10:00:00.000000Z' ),
+			array_diff_key( $sent[0], array( 'event_id' => 1 ) ) );
+		$this->assertSame( 'https://app.aware-wave.com/api/webhooks/awarewave-wp-member', $http->requests[0]['url'] );
+	}
+
+	public function test_the_logout_stamp_carries_microseconds_so_the_app_can_tell_a_login_just_before_from_one_just_after(): void {
+		$http      = new FakeHttp( 200, '{"ok":true}' );
+		$ev        = $this->events( $http );
+		$this->now = 1764064800.25;
+		$ev->onLogout( 42 );
+		$sent = $this->drain( $ev, $http );
+		$this->assertSame( '2025-11-25T10:00:00.250000Z', $sent[0]['occurred_at'] );
+		$this->now = 1764064800.9999995;   // float rounding never carries into the next second
+		$ev->onLogout( 42 );
+		$this->assertMatchesRegularExpression( '/^2025-11-25T10:00:0[01]\.\d{6}Z$/', json_decode( $this->queued[0][1]['body'], true )['occurred_at'] );
 	}
 
 	public function test_an_email_change_is_one_event_with_both_addresses_and_no_change_is_none(): void {
