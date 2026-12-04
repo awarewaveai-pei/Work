@@ -1,4 +1,33 @@
 # Worklog
+## 2026-12-04（續17）客戶看點數第五段：整趟估價＝逐筆扣點加總
+
+**[任務]** 操作者：「整趟估價也要改成逐次呼叫算點數嗎??」→「你決定」。決定：改（客戶看到的點數少於實扣＝報價不實，開放註冊前要修）。
+
+**[根因]** 題目價格（每題約／最多、近 30 天中位數）與一鍵到草稿報價（通常約／最多）是多筆花費的總和；客戶點數由總和換算，但帳本每次 AI 呼叫、每個工作台工作各自進位（`log-ai-call.ts` chargeCall、`service-usage.ts`），所以顯示會比實扣少。
+
+**[已修改]**
+- `lib/content/topics/cost.ts`：`topicCostUsd` 多回 `charges {usual,max}`（文章一次、每張圖、每次社群改寫、影片付費行）；新 `chargedCredits`；`topicCostTwd`／`topicShownTwd` 多回 `usualCredits`／`maxCredits`。
+- `lib/content/video/video-cost.ts` 新 `videoCostCharges`（付費配音＝每次輸出一筆；其他付費行＝每單位一筆）；`defaults.ts` 新 `articleVideoChargesUsd`。
+- `lib/content/topics/actual-cost.ts`：近 30 天另算每題「逐筆點數」的中位數（`TopicActual.credits`）。
+- `quick-render/quote/route.ts`：回 `typicalCredits`／`maxCredits`；腳本＋評分拆兩筆（`run-budget.ts` 新 `forgeRunUpperCallsTwd`）；最多＝每張圖以最貴那張預留（與執行時預留同）。工作台 `video-workbench/backend/quick-render.cjs` 轉傳這兩欄。
+- `lib/pricing/viewer-money.ts`：`viewerTwd` 可帶估價自己的點數；刪 `capShown`／`capFromInput`／`capUnit`。
+- 一鍵到草稿對話框：客戶不再有「花費上限」金額框（上限＝報價最多，低於它本來就不能開始），只看「最多 N 點」；員工照舊（標籤改「花費上限（新台幣）」）。
+- 頁面：`TopicsBoard.tsx`（「最多」顯示與否照觀看者讀到的數字判斷）、`ScriptForge.tsx`、`OneClickDraftDialog.tsx`（`one-click.ts` 新 `draftQuoteLine` 取代 `typicalText`／`maxText`）。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit -p . ＋ npx vitest run（775 檔、6448 通過）＋ node tests/u5-one-click.cjs 等 6 個工作台測試 | exit=0 | ms=73000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/3m/0n（Codex 三輪，artifact agency-os/reports/oracle/2026-12-04-review-787a5644.md、-82caeac6.md、-0e0ab28c.md）
+  - m1 工作台轉傳漏了兩欄 → 修；next-admin 容許缺欄（工作台不在每晚自動部署，缺欄時客戶看總額換算的點數，同修前）。
+  - m2 題目按鈕用 NT$ 判斷要不要顯示「最多」→ 改照觀看者讀到的數字。
+  - m3「中位數漏算影片工作台扣點」→ 查證不成立：題目影片由 next-admin 自己的影片流程做，呼叫記在題目 id 下（`lib/content/topics/make.ts:844` `costJobId: t.id`）；`service-usage.ts` 只由工作台 app 的 usage route 呼叫。未改。
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=topicCostTwd|forgeRunUpperTwd|articleVideoCostUsd | hits=16（刪掉的 capShown／capFromInput／typicalText／maxText 全 repo 0 殘留）
+
+**[剩餘風險]**
+- r1 工作台不在每晚自動部署：今晚 03:00 next-admin 上線後，要等影片工作台下次部署，客戶在一鍵到草稿才看到逐筆點數（之前看到的是總額換算，跟修前一樣）。
+- r2 一鍵成片（工作台 `video-workbench/shared/episode-spine.js:541`）的上限仍以花費擋，不是以點數擋。
+- r3 沒有用客戶帳號在瀏覽器實看（註冊未開放）。
+
+**[rollback]** `git revert` 本 commit；無資料變更（`TopicActual.credits` 即時計算，不存庫）。
 ## 2026-12-04（續16）— Repair Center：「僅分析」的 issue 在 GitHub 端也擋住（route 選模式，job token 是閘）
 
 - [根因] `.github/workflows/auto-repair-claude.yml` 只看 `auto-repair` 標籤，不看 policy；且 `--allowedTools Edit,Read,Grep,Glob,LS` 不是閘：claude-code-action v1 tag mode 自帶 `--permission-mode acceptEdits|auto`＋自己的工具清單，使用者的 `claude_args` 只是附加（`anthropics/claude-code-action@v1` `src/modes/tag/index.ts:174-176,232-233,255-256`）。`analysis_only` issue 一開，Claude 就能改檔、推分支、開 PR。
