@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { formatDigest, planAlerts, runScheduleAlerts, runScheduleDigest, type AlertDeps, type OpenEpisode } from "../alerts";
 import type { SystemRow } from "../types";
+import { acceptanceFor } from "../red-age";
 
 const row = (key: string, state: SystemRow["state"], detail = ""): SystemRow => ({
   key, label: `L-${key}`, description: "", cadence: "", lastAt: null, state, detail,
@@ -125,5 +126,65 @@ describe("daily report content line", () => {
     const s = send();
     await runScheduleDigest({ rows: async () => [row("a", "ok")], send: s, pageUrl: "u", topics: async () => { throw new Error("db"); } });
     expect(s.mock.calls[0][0]).not.toContain("內容：");
+  });
+});
+
+describe("red age in the daily report (B1)", () => {
+  const now = new Date("2026-12-04T01:00:00Z"); // 09:00 Taipei
+  const sent = () => vi.fn(async (_t: string) => ({ delivered: true, complete: true, channels: { telegram: "sent" } }));
+  const backup = { ...row("lobster_backup", "failed", "exit 1") };
+  const laptop = { ...row("laptop_status_reports", "stale"), group: "laptop" as const, lastAt: "2026-10-29T17:12:17Z" };
+  const fresh = row("fresh", "failed");
+  const starts = async () => new Map([["lobster_backup", "2026-11-20T02:00:00Z"], ["fresh", "2026-12-02T02:00:00Z"]]);
+
+  it("a row red 7+ days is listed every day; younger reds and quiet rows under 7 days are not", async () => {
+    const s = sent();
+    await runScheduleDigest({ rows: async () => [backup, laptop, fresh], send: s, pageUrl: "u", now: () => now, episodeStarts: starts });
+    const t = s.mock.calls[0][0];
+    expect(t).toContain("🔴 紅超過 7 天（2");
+    expect(t.indexOf("🔴")).toBeLessThan(t.indexOf("執行失敗")); // above the plain list: a clipped copy keeps it
+    expect(t).toContain("L-lobster_backup：紅 13 天");
+    expect(t).toContain("L-laptop_status_reports：上次正常是 35 天前"); // quiet laptop row is not exempt from age
+    expect(t).not.toContain("L-fresh：紅");
+  });
+
+  it("an acceptance mutes the reminder until its day, then expires; over 30 days or no reason does not count", async () => {
+    const run = async (acceptances: unknown) => {
+      const s = sent();
+      await runScheduleDigest({ rows: async () => [backup], send: s, pageUrl: "u", now: () => now, episodeStarts: starts, acceptances });
+      return s.mock.calls[0][0];
+    };
+    const k = "host-schedule:lobster_backup";
+    expect(await run([{ key: k, until: "2026-12-04", reason: "換備份目標中" }])).toContain("已接受到 2026-12-04（換備份目標中）");
+    expect(await run([{ key: k, until: "2026-12-03", reason: "x" }])).toContain("接受已在 2026-12-03 過期");
+    expect(await run([{ key: k, until: "2027-03-01", reason: "x" }])).toContain("接受寫法不算（over_max_days）");
+    expect(await run([{ key: k, until: "2026-12-10", reason: " " }])).toContain("接受寫法不算（no_reason）");
+  });
+
+  it("no start to count from: a host row is named every day as unknown age; a quiet laptop row is not (in-memory lastAt)", async () => {
+    const s = sent();
+    const neverLaptop = { ...row("laptop_workers", "stale"), group: "laptop" as const };
+    await runScheduleDigest({ rows: async () => [row("new_job", "missing"), neverLaptop], send: s, pageUrl: "u", now: () => now, episodeStarts: starts });
+    const t = s.mock.calls[0][0];
+    expect(t).toContain("❔ 紅了但算不出天數（沒有事件也沒有上次正常時間）：L-new_job");
+    expect(t).not.toContain("L-laptop_workers：");
+    expect(t).not.toContain("🔴");
+  });
+
+  it("acceptance rules: Taipei day, real dates only, one entry per key, a list", async () => {
+    const k = "host-schedule:lobster_backup";
+    const tpeNextDay = new Date("2026-12-03T17:30:00Z"); // 2026-12-04 01:30 in Taipei
+    expect(acceptanceFor(k, [{ key: k, until: "2026-12-03", reason: "x" }], tpeNextDay).kind).toBe("expired");
+    expect(acceptanceFor(k, [{ key: k, until: "2026-12-04", reason: "x" }], tpeNextDay).kind).toBe("accepted");
+    expect(acceptanceFor(k, [{ key: k, until: "2026-12-32", reason: "x" }], now)).toEqual({ kind: "invalid", why: "until_not_a_date" });
+    expect(acceptanceFor(k, [{ key: k, until: "2027-02-30", reason: "x" }], new Date("2027-02-10T00:00:00Z"))).toEqual({ kind: "invalid", why: "until_not_a_date" });
+    expect(acceptanceFor(k, [{ key: k, until: "2026-12-01", reason: "x" }, { key: k, until: "2026-12-20", reason: "y" }], now)).toEqual({ kind: "invalid", why: "duplicate_key" });
+    expect(acceptanceFor(k, { key: k, until: "2026-12-20", reason: "y" }, now)).toEqual({ kind: "invalid", why: "file_not_a_list" });
+  });
+
+  it("an unreadable episode list is said in the report, not dropped", async () => {
+    const s = sent();
+    await runScheduleDigest({ rows: async () => [backup], send: s, pageUrl: "u", now: () => now, episodeStarts: async () => { throw new Error("db"); } });
+    expect(s.mock.calls[0][0]).toContain("紅燈天數算不出來");
   });
 });

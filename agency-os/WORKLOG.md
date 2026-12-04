@@ -1,4 +1,23 @@
 # Worklog
+## 2026-12-04（續27）紅燈計齡：紅超過 7 天每天提醒，到修好或寫明接受到哪天（監工台 B1）
+
+**[根因]** 只有 CI 檢查（`scripts/check-ci-health.ps1:263-283`）與雲端排程新鮮度會算天數；主機排程日報（`next-admin lib/schedules/alerts.ts` formatDigest）只列「需要注意」不帶天數，筆電群組更被設成不推播；筆電 smoke 檢查（mainline 落後、Docker 守門等）每次重算、不記第一次紅的時間。結果：筆電狀態報告 2026-10-30 起停推 35 天、每週安全稽核紅 11 天，都沒有每天提醒。
+
+**[已修改]**
+- `apps/next-admin/lib/schedules/red-age.ts`（新）：7 天門檻（同 CI ENTRENCHED_DAYS）、接受檔判讀（台灣日期過 until 失效；超過今天 +30 天或沒理由＝不算）、紅燈起點（ops_incidents 事件 last_seen_at；筆電列用 lastAt）。
+- `lib/schedules/red-acceptances.json`（新，`[]`）：主機與筆電共用的「接受到哪天」唯一檔，鍵 `host-schedule:<key>`／`smoke:<check>`。
+- `lib/schedules/alerts.ts`：日報標題下加「🔴 紅超過 7 天」（含筆電列）、「⏸ 已接受」、「❔ 紅了但算不出天數」（主機 missing／unregistered；筆電列無 lastAt 不列：laptop_workers lastAt 在記憶體、每次部署歸零）；放最上面防 Telegram 4000 字截斷；事件讀不到就寫明。
+- `app/api/internal/schedules/alerts/route.ts`：日報讀 open/investigating/ignored 事件的 last_seen_at（ignored 也計齡：忽略沒有到期日）。
+- `scripts/check-smoke-tests.ps1`：第一次紅存 `agency-os/.agency-state/smoke-red-since.json`（轉綠刪鍵、skip 保留；先寫 .tmp 再 rename）；紅 ≥7 天且未接受→`[紅 N 天] smoke:<check>` blocker。接受規則與 TS 同序（真日期 round trip、同 key 兩筆無效、非陣列／null／讀不了無效）。不變量：since 檔只要不是「物件：key→yyyy-MM-ddTHH:mm:ssZ 字串」就算損毀→改名 `.bad-<時間>` 重算＋blind spot `red_age:since_corrupt_restarted`（Codex 同段第 3 次回報後以型別檢查關整類）。
+- `.gitignore`：`smoke-red-since.json*` 不進 git。
+- runbook `自動排程監控與手機Telegram警報-維護手冊.md` §9：兩條腿、接受檔格式、rollback。
+
+**[驗證結果]**
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit (exit 0)；npx vitest run lib/schedules 127 pass（schedule-alerts 18）；突變 expired／over_max／台灣時區／duplicate_key／假日期 round trip 各 1 紅、還原綠；powershell check-smoke-tests.ps1 以種子 smoke:docker_watchdog=2026-11-24 跑 5 次：無接受→「[紅 10 天]」、until 2026-12-09→靜音、2026-12-03→過期、2027-03-01→over_max_days、無理由→no_reason；n8n_mcp 轉 ok 鍵被刪；接受檔 2026-12-32／重複 key／單一物件／null／壞 JSON 各出對應 note；since 檔 null／[]／數字／日期格式錯→改名重算＋blind spot，連跑兩次起點保留；主機日報 dry-run（真實筆電 lastAt 2026-10-29）印出「每週安全稽核：紅 11 天／筆電狀態報告：上次正常是 35 天前」 | exit=0 | ms=120000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/6n（critic：M1 天數不明誤報、m1–m6 全修；Codex 四輪 2m→1m→1m→0，全修，最終 agency-os/reports/oracle/2026-12-04-review-0fccc821.md NO FINDINGS）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=runScheduleDigest | hits=12
+
+**[避免再發生]** 新紅燈來源要計齡：主機排程自動帶（日報）；筆電新增 smoke 檢查只要進 `$checks` 就自動計齡。接受一律走 red-acceptances.json，最多 30 天、要理由。
 ## 2026-12-04（續23）週安全掃描 tar：上游未改 tar 8 → 登記有期限承認（監工台 A4 收尾）
 
 **[決策]** 監工定：上游 4.x 若已改 tar 8 就升級，否則用掃描器的承認機制。查得 `trigger.dev@4.9.1`（最新）仍 `tar ^7.5.13`，`@trigger.dev/core|sdk|build@4.9.1` 不依賴 tar → 登記承認。

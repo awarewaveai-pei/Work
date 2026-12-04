@@ -5,6 +5,7 @@
 // retried by the next run. Sent directly, not via the inbox dispatcher: it re-sends a still-open incident every
 // 15 min (notify/rules.ts duplicate_occurrence), which is exactly the repeat this must not do (same as site_watch).
 import { HOST_UI } from "./host-jobs";
+import { RED_AGE_DAYS, acceptanceFor, ageDays, redSince } from "./red-age";
 import type { SystemRow } from "./types";
 import { waitingLine, waitingSummary } from "@/lib/content/topics/waiting";
 
@@ -75,8 +76,50 @@ export function formatChange(plan: AlertPlan, pageUrl: string): string {
   return `${parts.join("\n\n")}\n\n${pageUrl}`;
 }
 
+/** Red-age input for the digest (lib/schedules/red-age.ts). episodeStart: row key -> open episode's start. */
+export interface DigestAge {
+  episodeStart: Map<string, string> | null;
+  acceptances: unknown;
+  now: Date;
+}
+
+/**
+ * The B1 section, placed right under the head so a clipped Telegram copy (4000 chars) loses the plain list, not this:
+ * every row red RED_AGE_DAYS or more, quiet (laptop) rows included -- a laptop that has not pushed its reports for a
+ * week is a blind spot, not a switched-off machine. Repeated every day until fixed or accepted. A non-quiet row with
+ * no start to count from (missing, unregistered, failed while the reporter had no episode) gets its own daily line:
+ * unknown is neither young nor old. Quiet rows without lastAt are skipped: laptop_workers' lastAt is in-memory and
+ * resets on every deploy, so "unknown" there is no evidence of anything.
+ */
+function ageSection(rows: SystemRow[], age: DigestAge, quiet: (r: SystemRow) => boolean): string[] {
+  if (!age.episodeStart) return ["", "⚠️ 讀不到排程事件，今天的紅燈天數算不出來"];
+  const old: string[] = [], held: string[] = [], unknown: string[] = [];
+  for (const r of rows) {
+    if (r.state === "ok" || r.state === "untracked") continue;
+    const s = redSince(r, age.episodeStart.get(r.key));
+    if (!s) {
+      if (!quiet(r)) unknown.push(r.label);
+      continue;
+    }
+    const days = ageDays(s.since, age.now);
+    if (days < RED_AGE_DAYS) continue;
+    const what = s.basis === "episode" ? `紅 ${days} 天` : `上次正常是 ${days} 天前`;
+    const v = acceptanceFor(`${FINGERPRINT_PREFIX}${r.key}`, age.acceptances, age.now);
+    if (v.kind === "accepted") held.push(`• ${r.label}：${what}，已接受到 ${v.until}（${v.reason}）`);
+    else if (v.kind === "expired") old.push(`• ${r.label}：${what}，接受已在 ${v.until} 過期`);
+    else if (v.kind === "invalid") old.push(`• ${r.label}：${what}，接受寫法不算（${v.why}）`);
+    else old.push(`• ${r.label}：${what}`);
+  }
+  return [
+    ...(old.length ? ["", `🔴 紅超過 ${RED_AGE_DAYS} 天（${old.length}，每天提醒到修好或寫明接受到哪天）`, ...old] : []),
+    ...(held.length ? ["", `⏸ 已接受（${held.length}）`, ...held] : []),
+    ...(unknown.length ? ["", `❔ 紅了但算不出天數（沒有事件也沒有上次正常時間）：${unknown.join("、")}`] : []),
+    ...(old.length || held.length || unknown.length ? [""] : []),
+  ];
+}
+
 /** Rows that need a look: anything not ok, except the two states that are not faults (untracked = by design). */
-export function formatDigest(rows: SystemRow[], pageUrl: string, contentLine: string | null = null): string {
+export function formatDigest(rows: SystemRow[], pageUrl: string, contentLine: string | null = null, age: DigestAge | null = null): string {
   const quiet = (r: SystemRow) => !!r.group && QUIET_GROUPS.includes(r.group);
   const off = (r: SystemRow) => r.state !== "ok" && r.state !== "untracked";
   const attention = rows.filter((r) => off(r) && !quiet(r));
@@ -85,7 +128,8 @@ export function formatDigest(rows: SystemRow[], pageUrl: string, contentLine: st
     ? `📋 每日排程報告：共 ${rows.length} 個排程，${attention.length} 個需要注意`
     : `📋 每日排程報告：${rows.length} 個排程全部正常`;
   const note = quietOff ? [HOST_UI.digest_quiet.replace("{n}", String(quietOff))] : [];
-  return [head, ...attention.map(line), ...note, ...(contentLine ? [contentLine] : []), "", pageUrl].join("\n");
+  const aged = age ? ageSection(rows, age, quiet) : [];
+  return [head, ...aged, ...attention.map(line), ...note, ...(contentLine ? [contentLine] : []), "", pageUrl].join("\n");
 }
 
 export interface Delivery {
@@ -140,12 +184,24 @@ export async function runScheduleAlerts(deps: AlertDeps): Promise<AlertResult> {
   }
 }
 
-export async function runScheduleDigest(deps: Pick<AlertDeps, "rows" | "send" | "pageUrl"> & { topics?: () => Promise<WaitingRow[]>; now?: () => Date }): Promise<AlertResult> {
+export async function runScheduleDigest(
+  deps: Pick<AlertDeps, "rows" | "send" | "pageUrl"> & {
+    topics?: () => Promise<WaitingRow[]>;
+    now?: () => Date;
+    /** row key -> open episode start; a failed read is said in the report, never dropped. */
+    episodeStarts?: () => Promise<Map<string, string>>;
+    acceptances?: unknown;
+  },
+): Promise<AlertResult> {
   try {
     const rows = await deps.rows();
+    const now = (deps.now ?? (() => new Date()))();
     // the content line is extra: a failed topic read leaves the report as it was
-    const contentLine = deps.topics ? await deps.topics().then((t) => waitingLine(waitingSummary(t, (deps.now ?? (() => new Date()))())), () => null) : null;
-    const d = await deps.send(formatDigest(rows, deps.pageUrl, contentLine));
+    const contentLine = deps.topics ? await deps.topics().then((t) => waitingLine(waitingSummary(t, now)), () => null) : null;
+    const age: DigestAge | null = deps.episodeStarts
+      ? { episodeStart: await deps.episodeStarts().catch(() => null), acceptances: deps.acceptances ?? [], now }
+      : null;
+    const d = await deps.send(formatDigest(rows, deps.pageUrl, contentLine, age));
     return { ok: d.complete, red: rows.filter(isRed).length, recovered: 0, channels: d.channels };
   } catch (e) {
     return { ok: false, red: 0, recovered: 0, errors: [String(e).slice(0, 200)] };

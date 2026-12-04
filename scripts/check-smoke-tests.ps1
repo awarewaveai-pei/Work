@@ -669,7 +669,83 @@ $allSkip    = @($checks | Where-Object { $results[$_] -notlike "skip:*" }).Count
 $blockers = @()
 if ($statusDigest) { $blockers = @($statusDigest.blockers) }
 $blockers += $mainlineBlockers
-$overall    = if ($hasWarn.Count -gt 0 -or $blindSpots.Count -gt 0 -or $blockers.Count -gt 0) { "WARN" } elseif ($allSkip) { "SKIP" } else { "PASS" }
+
+# Red age (handoffs/2026-12-04-harness-self-maintenance card B1): when each check turned red lives in ONE local file;
+# red 7+ days and not accepted in red-acceptances.json -> a blocker line, so AO-RESUME §6 repeats it every run until
+# fixed. Acceptance rules = next-admin lib/schedules/red-age.ts acceptanceFor, same order: change both together.
+# ok drops the key (a new red starts at 0); skip keeps it (no measurement is not a recovery).
+$redAgeDays = 7; $maxAcceptDays = 30
+$sincePath  = Join-Path $root "agency-os\.agency-state\smoke-red-since.json"
+$acceptPath = Join-Path $root "lobster-factory\infra\hetzner-phase1-core\apps\next-admin\lib\schedules\red-acceptances.json"
+$nowUtc = [DateTime]::UtcNow
+$today  = $nowUtc.AddHours(8).ToString("yyyy-MM-dd")   # Asia/Taipei calendar day, as the host side
+$maxDay = $nowUtc.AddHours(8).AddDays($maxAcceptDays).ToString("yyyy-MM-dd")
+# Each file fails on its own: a corrupt since-file is set aside and restarted (ages restart, said as a blind spot);
+# an unreadable acceptance file means nothing is accepted. Neither stops first-seen from being recorded.
+$since = @{}
+try {
+    if (Test-Path -LiteralPath $sincePath) {
+        # Invariant: the file is exactly what this block writes -- one JSON object of "smoke:<check>" -> UTC time in
+        # yyyy-MM-ddTHH:mm:ssZ. Anything else (bad JSON, null, array, other value types or formats) is corruption.
+        $obj = Get-Content -LiteralPath $sincePath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($obj -isnot [System.Management.Automation.PSCustomObject]) { throw "since_not_an_object" }
+        foreach ($p in $obj.PSObject.Properties) {
+            $d = [DateTime]::MinValue
+            if (-not ($p.Value -is [string] -and [DateTime]::TryParseExact($p.Value, "yyyy-MM-ddTHH:mm:ssZ", [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$d))) { throw "since_bad_value" }
+            $since[$p.Name] = $p.Value
+        }
+    }
+} catch {
+    $since = @{}
+    Move-Item -LiteralPath $sincePath -Destination ($sincePath + ".bad-" + $nowUtc.ToString("yyyyMMddHHmmss")) -Force -ErrorAction SilentlyContinue
+    $blindSpots += "red_age:since_corrupt_restarted"
+}
+$accepts = $null; $acceptErr = ""
+try {
+    if (Test-Path -LiteralPath $acceptPath) {
+        # PS 5.1 ConvertFrom-Json emits a JSON array as ONE object: keep it in a variable, never @() the pipeline.
+        $parsed = Get-Content -LiteralPath $acceptPath -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($parsed -is [array]) { $accepts = @($parsed) } else { $acceptErr = "file_not_a_list" }   # null too, as the TS side
+    } else { $accepts = @() }
+} catch { $acceptErr = "file_unreadable" }
+try {
+    $next = [ordered]@{}
+    foreach ($c in $checks) {
+        $key = "smoke:$c"; $v = [string]$results[$c]
+        if ($v -like "skip:*") { if ($since.ContainsKey($key)) { $next[$key] = $since[$key] }; continue }
+        if (-not ($v -like "warn:*" -or $v -like "fail:*")) { continue }
+        $first = if ($since.ContainsKey($key)) { $since[$key] } else { $nowUtc.ToString("yyyy-MM-ddTHH:mm:ssZ", [Globalization.CultureInfo]::InvariantCulture) }
+        $next[$key] = $first
+        $days = [int][Math]::Floor(($nowUtc - [DateTime]::Parse($first, $null, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime()).TotalDays)
+        if ($days -lt $redAgeDays) { continue }
+        $note = ""
+        if ($acceptErr) { $note = "，接受寫法不算（$acceptErr）" }
+        else {
+            $hits = @($accepts | Where-Object { $_ -and $_.PSObject -and $_.PSObject.Properties['key'] -and [string]$_.key -eq $key })
+            if ($hits.Count -gt 1) { $note = "，接受寫法不算（duplicate_key）" }
+            elseif ($hits.Count -eq 1) {
+                $a = $hits[0]
+                $until  = if ($a.PSObject.Properties['until'])  { [string]$a.until }  else { "" }
+                $reason = if ($a.PSObject.Properties['reason']) { ([string]$a.reason).Trim() } else { "" }
+                $d = [DateTime]::MinValue
+                $isDay = [DateTime]::TryParseExact($until, 'yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$d)
+                if (-not $isDay)            { $note = "，接受寫法不算（until_not_a_date）" }
+                elseif (-not $reason)       { $note = "，接受寫法不算（no_reason）" }
+                elseif ($until -lt $today)  { $note = "，接受已在 $until 過期" }
+                elseif ($until -gt $maxDay) { $note = "，接受寫法不算（over_max_days）" }
+                else { continue }           # accepted: muted until that day; the check itself stays red above
+            }
+        }
+        $blockers += "[紅 $days 天] ${key} = $v$note -- 修好，或在 red-acceptances.json 寫明接受到哪天（最多 $maxAcceptDays 天）"
+    }
+    $null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $sincePath)
+    $tmp = "$sincePath.tmp"   # write then rename: a cut-off write never leaves a half file in place
+    [System.IO.File]::WriteAllText($tmp, ($next | ConvertTo-Json -Depth 2), (New-Object System.Text.UTF8Encoding $false))
+    Move-Item -LiteralPath $tmp -Destination $sincePath -Force
+} catch {
+    $blindSpots += "red_age:$($_.Exception.GetType().Name)"   # the age leg failed: say so, never report "no old reds"
+}
+$overall   = if ($hasWarn.Count -gt 0 -or $blindSpots.Count -gt 0 -or $blockers.Count -gt 0) { "WARN" } elseif ($allSkip) { "SKIP" } else { "PASS" }
 $colour     = if ($overall -eq "PASS") { "Green" } elseif ($overall -eq "SKIP") { "DarkGray" } else { "Yellow" }
 
 # --- Write LATEST JSON ---

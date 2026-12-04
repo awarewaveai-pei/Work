@@ -13,6 +13,7 @@ import { SlackNotifier } from "@/lib/ops-inbox/notify/slack";
 import { hostStatusRows } from "@/lib/schedules/adapters/host-status";
 import { FINGERPRINT_PREFIX, runScheduleAlerts, runScheduleDigest, type Delivery, type OpenEpisode } from "@/lib/schedules/alerts";
 import type { SystemRow } from "@/lib/schedules/types";
+import redAcceptances from "@/lib/schedules/red-acceptances.json";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,12 +57,20 @@ export async function POST(request: Request) {
   const rows = () => hostStatusRows();
 
   const episodes = () =>
-    sb.from("ops_incidents").select("id, fingerprint, title, status")
+    sb.from("ops_incidents").select("id, fingerprint, title, status, last_seen_at")
       .eq("source", "schedule").eq("environment", environment).like("fingerprint", `${FINGERPRINT_PREFIX}%`);
 
   const result = new URL(request.url).searchParams.get("digest")
     ? await runScheduleDigest({
         rows, send, pageUrl,
+        acceptances: redAcceptances,
+        // last_seen_at = this episode's start (one upsert per episode). ignored episodes age too: an ignore has no
+        // end date, which is what red-acceptances.json's "until" is for (lib/schedules/red-age.ts).
+        episodeStarts: async () => {
+          const { data, error } = await episodes().in("status", ["open", "investigating", "ignored"]);
+          if (error) throw new Error(`episodes:${error.message}`);
+          return new Map((data ?? []).map((r) => [String(r.fingerprint).slice(FINGERPRINT_PREFIX.length), String(r.last_seen_at)]));
+        },
         // all brands: what waits for approval / publish (the report is one message, not per brand)
         topics: async () => {
           const { data, error } = await sb.from("content_topics").select("status, scheduled_for, updated_at").in("status", ["proposed", "reviewed"]).limit(5000);
