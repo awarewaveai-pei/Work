@@ -1,0 +1,172 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!-- 影片工作台路線圖（artifact LX2zpbvUVWB7wDX5QFEkEe）的原稿。改這裡 → publish_files 發布到同一個網址。完整版（給 AI 讀）：ROADMAP.md；每批細節：DISPATCH.md。 -->
+<title>影片工作台路線圖</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap">
+<style>
+/* layout: one reading column; each roadmap item = a row with a status chip, then 現況／做法／為什麼／費用 */
+:root {
+  --bg: #f6f5f2; --panel: #ffffff; --fg: #1d1c1a; --muted: #6a6660; --line: #e2ded6;
+  --accent: #b3341f; --p0: #b3341f; --p1: #2f5d8a; --p2: #7a7468; --paid: #8a5a00; --done: #2f7a4a; --todo: #6a6660;
+  --chip-fg: #ffffff;
+  --display: "Noto Serif TC", "Songti TC", serif; --body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #161513; --panel: #201f1c; --fg: #ece9e3; --muted: #a39e95; --line: #35322d;
+  --accent: #e0664f; --p0: #d2553e; --p1: #5b8fc4; --p2: #8f897d; --paid: #c99a3a; --done: #4fa874; --todo: #a39e95; --chip-fg: #111; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #161513; --panel: #201f1c; --fg: #ece9e3; --muted: #a39e95; --line: #35322d;
+  --accent: #e0664f; --p0: #d2553e; --p1: #5b8fc4; --p2: #8f897d; --paid: #c99a3a; --done: #4fa874; --todo: #a39e95; --chip-fg: #111; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.75; }
+.wrap { max-width: 760px; margin: 0 auto; padding-block: 32px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 28px; }
+h1 { font-family: var(--display); font-size: 1.9rem; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--display); font-size: 1.25rem; margin: 0 0 10px; text-wrap: balance; }
+p { margin: 0; }
+.lead { color: var(--muted); }
+section { display: flex; flex-direction: column; gap: 10px; }
+.item { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.head strong { font-size: 1.02rem; }
+.chip { font-size: .75rem; letter-spacing: .04em; padding: 1px 8px; border-radius: 999px; color: var(--chip-fg); font-weight: 700; white-space: nowrap; }
+.p0 { background: var(--p0); } .p1 { background: var(--p1); } .p2 { background: var(--p2); } .paid { background: var(--paid); } .done { background: var(--done); } .todo { background: var(--todo); }
+.id { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .85rem; }
+.k { color: var(--muted); font-size: .85rem; margin-right: 6px; }
+.money { font-variant-numeric: tabular-nums; }
+.wait { border-left: 3px solid var(--paid); padding-left: 8px; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; min-width: 520px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: .85rem; color: var(--muted); font-weight: 500; }
+ul { margin: 0; padding-left: 1.2em; }
+a { color: var(--accent); }
+.note { font-size: .85rem; color: var(--muted); }
+</style>
+
+<div class="wrap">
+  <header style="display:flex;flex-direction:column;gap:8px">
+    <h1>影片工作台路線圖</h1>
+    <p class="lead">目標：做成國際頂尖的 AI 生成影片＋剪輯＋自動化工具。金額都是 NT$（匯率 32）。2026-11-30 查證，2026-12-04 更新：第一批全部上線，下一批拆成工作卡。</p>
+  </header>
+
+  <section>
+    <h2>工作卡（下一批，照順序做）</h2>
+    <p class="lead">一張卡做完、上線、在網站上看過，才算完成。開發費是估算；「使用」是之後每次用要不要花錢。</p>
+    <div class="item">
+      <div class="head"><span class="chip todo">還沒做</span><span class="id">D2</span><strong>每個接點各自選硬切、溶解或黑場</strong></div>
+      <p><span class="k">現在</span>一集只有一種轉場，全片同一種溶解。</p>
+      <p><span class="k">做法</span>連續動作硬切，換時間、換地點溶解，段落結束黑場；AI 分鏡先填好，每個接點都可以改。</p>
+      <p><span class="k">為什麼</span>全片同一種溶解，是「不夠順」的主因之一。</p>
+      <p class="money"><span class="k">費用</span>開發約 NT$400；使用不花錢。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
+    </div>
+    <div class="item">
+      <div class="head"><span class="chip todo">還沒做</span><span class="id">D3</span><strong>剪接點對齊音樂拍點</strong></div>
+      <p><span class="k">做法</span>讀配樂的拍子，每個剪接點移到最近的拍上（前後 0.3 秒內），轉場長度取 1 或 2 拍。</p>
+      <p><span class="k">為什麼</span>觀眾覺得「順」，多半是剪在拍子上。</p>
+      <p class="money"><span class="k">費用</span>開發約 NT$400；使用不花錢。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
+    </div>
+    <div class="item">
+      <div class="head"><span class="chip todo">還沒做</span><span class="id">A3</span><strong>同一場景幾個鏡頭一次生成 30 秒</strong></div>
+      <p><span class="k">做法</span>同場景 3–6 鏡打包成一段有時間點的描述，一次生 30 秒，再照時間切回各鏡；單鏡仍可重生。</p>
+      <p><span class="k">為什麼</span>同一次生成，人物、光線、空間天然一致。</p>
+      <p><span class="k">已知</span>12-03 已實測 Kling 4.0 一次 30 秒（NT$151）：人物一致，照時間切在 6.9／13.9／22.9 秒（要求 7／14／22）；剪紙風只到背景。</p>
+      <p class="money"><span class="k">費用</span>開發約 NT$500；使用每 30 秒約 NT$150。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
+    </div>
+    <div class="item">
+      <div class="head"><span class="chip todo">還沒做</span><span class="id">C2</span><strong>尾幀也指定</strong></div>
+      <p><span class="k">做法</span>下一鏡的畫面當這一鏡的最後一格，跟「接上一鏡」一頭一尾互補。</p>
+      <p class="money"><span class="k">費用</span>開發約 NT$300；使用同一般生成。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
+    </div>
+    <div class="item">
+      <div class="head"><span class="chip todo">還沒做</span><span class="id">B3</span><strong>人物不一致就自動重生一次</strong></div>
+      <p><span class="k">現在</span>每支片生完會比對人物，但只報告。</p>
+      <p><span class="k">做法</span>分數低於門檻，在花費上限內自動重生一次；第二次還不對才停下給你看。</p>
+      <p class="money"><span class="k">費用</span>開發約 NT$300；重生＝一支鏡頭費。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
+    </div>
+    <div class="item">
+      <div class="head"><span class="chip todo">還沒做</span><span class="id">H1</span><strong>成片前自動審片再加四項</strong></div>
+      <p><span class="k">做法</span>參考圖被畫成牆上的畫、開頭殘留設定圖或黑邊、字幕超出畫面、音量不對；不過就停在審片，指出哪一鏡。</p>
+      <p><span class="k">為什麼</span>實測過的失敗都變成機器檢查，不靠人看。</p>
+      <p class="money"><span class="k">費用</span>開發約 NT$400；每支約 NT$1。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
+    </div>
+    <div class="item">
+      <div class="head"><span class="chip todo">還沒做</span><span class="id">H2</span><strong>已知錯誤自動換模型重送</strong></div>
+      <p><span class="k">做法</span>版權音訊被拒、E005 這類已知錯誤，自動換第二個模型重送一次。</p>
+      <p class="money"><span class="k">費用</span>開發約 NT$150；重送＝一支鏡頭費。<span class="k" style="margin-left:10px">建議模型</span>Sonnet（卡寫死）</p>
+    </div>
+    <div class="item">
+      <div class="head"><span class="chip todo">還沒做</span><span class="id">E3</span><strong>每個角色固定聲線</strong></div>
+      <p><span class="k">做法</span>角色卡綁聲音（含 ElevenLabs），台詞照角色念，旁白另一條。</p>
+      <p class="money"><span class="k">費用</span>開發約 NT$300；ElevenLabs 免費額度內不花錢。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
+    </div>
+    <div class="item">
+      <div class="head"><span class="chip todo">還沒做</span><span class="id">I1</span><strong>先低畫質看動作，再正式生</strong></div>
+      <p><span class="k">為什麼</span>省下約一半的重生費。</p>
+      <p class="money"><span class="k">費用</span>開發約 NT$200。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
+    </div>
+    <div class="item">
+      <div class="head"><span class="chip todo">還沒做</span><span class="id">I2</span><strong>不只靠 Replicate</strong></div>
+      <p><span class="k">做法</span>同一個模型接第二家供應商，自動走便宜又有餘額的。</p>
+      <p><span class="k">為什麼</span>Replicate 沒錢時，全部生成會停擺。</p>
+      <p class="wait"><span class="k">要你決定</span>要開新的供應商帳號（BytePlus 或 fal）。輪到這張卡時再問你。</p>
+      <p class="money"><span class="k">費用</span>開發約 NT$500。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
+    </div>
+    <div class="item">
+      <div class="head"><span class="chip todo">還沒做</span><span class="id">G2</span><strong>一鍵從大綱到成片，含「動起來」</strong></div>
+      <p><span class="k">做法</span>一鍵成片連影片也照順序生，在花費上限內。</p>
+      <p class="money"><span class="k">費用</span>開發約 NT$400；每鏡 5 秒約 NT$15。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
+    </div>
+    <div class="item"><div class="head"><span class="chip p2">有需要再做</span><strong>多集排程、全片調色、J-cut、對外 API</strong></div><p>等上面穩定再做。</p></div>
+  </section>
+
+  <section>
+    <h2>第一批（已全部上線）</h2>
+    <div class="item"><div class="head"><span class="chip done">已完成</span><strong>一鍵成片改在主機上跑</strong></div><p>關掉頁面也會跑完。</p></div>
+    <div class="item"><div class="head"><span class="chip done">已完成</span><strong>鏡頭之間動作自動接上</strong></div><p>下一鏡從上一鏡最後一格開始；付費實測開頭就是上一鏡最後一格。</p></div>
+    <div class="item"><div class="head"><span class="chip done">已完成</span><strong>依畫風自動選模型</strong></div><p>剪紙等插畫風用 Seedance，真人風用 Gemini Omni。</p></div>
+    <div class="item"><div class="head"><span class="chip done">已完成</span><strong>成片加配樂，保留模型生的音效</strong></div><p>旁白時配樂自動壓低。</p></div>
+    <div class="item"><div class="head"><span class="chip done">已完成</span><strong>角色三視圖＋表情表</strong></div><p>表情表 12-04 改成 6 種（平靜、開心、驚訝、難過、生氣、害怕）；近景帶表情表、遠景帶三視圖。</p></div>
+    <div class="item"><div class="head"><span class="chip done">已完成</span><strong>分鏡表加運鏡、景別、接法按鈕</strong></div><p>AI 分鏡會預填。推、拉、搖模型做不到時改用後製；環繞、升降標「需實測」。</p></div>
+    <div class="item"><div class="head"><span class="chip done">已完成</span><strong>另外加做</strong></div><p>轉場長度可選；生圖標價照實扣；花錢前在頁面裡確認；生圖模型帶角色圖；場景固定時間與光線；使用教學兩支影片。</p></div>
+  </section>
+
+  <section>
+    <h2>付費實測</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>測什麼</th><th>結果</th><th>約多少</th></tr></thead>
+        <tbody>
+          <tr><td>Kling 4.0 一次 30 秒</td><td>已測（12-03）：人物一致，照時間切鏡頭準；剪紙風只到背景</td><td>NT$151</td></tr>
+          <tr><td>Seedance 2.5 一次 30 秒（720p）</td><td>沒測</td><td>NT$222</td></tr>
+          <tr><td>Gemini Omni 15 秒再延長到 25 秒</td><td>沒測</td><td>NT$55</td></tr>
+          <tr><td>運鏡按鈕驗證（10 種 × 3 個模型）</td><td>你 12-03 決定不測</td><td>NT$450</td></tr>
+          <tr><td>對嘴（3 支 5 秒）</td><td>沒測</td><td>NT$45</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">沒測的都不在工作卡的必要條件裡；要測時另外問你。</p>
+  </section>
+
+  <section>
+    <h2>別家現在做到哪（11-30 查證）</h2>
+    <ul>
+      <li>一次生成 30 秒、一次生成好幾個鏡頭：Kling 4.0、Seedance 2.5、Higgsfield 都有。</li>
+      <li>影片自帶對白對嘴、音效、立體聲：Kling 4.0、Seedance 2.5、Gemini Omni 都有。</li>
+      <li>運鏡用按的：Higgsfield 有 30 多種運鏡按鈕。</li>
+      <li>剪在音樂拍點上：CapCut 有 Beat Sync。</li>
+      <li>人不在也會跑完：Runway、Descript、Google Flow 都有 Agent。</li>
+      <li>Sora 已經下架；Google 的主力改成 Gemini Omni（我們已經接了）。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>來源</h2>
+    <ul class="note">
+      <li><a href="https://kling.ai/blog/kling-4-ai-video-model">Kling 4.0 官方</a>　<a href="https://dreamina.capcut.com/resource/seedance-2-5-launch">Seedance 2.5 官方</a>　<a href="https://docs.byteplus.com/docs/en/modelark/model-pricing.md">BytePlus 價格</a></li>
+      <li><a href="https://blog.google/innovation-and-ai/technology/developers-tools/introducing-gemini-omni-1-2-flash/">Gemini Omni 1.2</a>　<a href="https://support.google.com/flow/answer/16352836">Flow 說明</a>　<a href="https://developers.openai.com/api/docs/models/sora-2">Sora 2 下架</a></li>
+      <li><a href="https://higgsfield.ai/blog/cinema-studio-4-0">Higgsfield Cinema Studio 4.0</a>　<a href="https://capcut.com/help/auto-cut-in-capcut">CapCut Beat Sync</a>　<a href="https://runway.com/changelog">Runway 更新</a>　<a href="https://docs.ltx.io/pricing.md">LTX 價格</a>　<a href="https://descript.com/underlord">Descript</a></li>
+      <li>完整版（給 AI 讀，含程式位置）：agency-os/handoffs/2026-11-29-video-story-consistency/ROADMAP.md</li>
+    </ul>
+  </section>
+</div>
+
+</body></html>
