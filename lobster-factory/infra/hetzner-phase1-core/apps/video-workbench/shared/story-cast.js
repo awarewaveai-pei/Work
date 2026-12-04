@@ -257,22 +257,64 @@
   // The job input of a shot's video (projects page 讓這鏡動起來 and the server runner). `row` = { model, route, refs, seconds }.
   // R42: personCheck = the host compares the clip's person with the pictures sent (backend/person-check.cjs) and lands
   // the answer on the shot; postCamera = the camera move made in post (cameraPlan "post"), its prompt says 固定.
+  // Card I1: row.draftRun (a row's draft, only from the page's 草稿 button) = the cheap run: its resolution and seconds,
+  // link.target "draft:<id>" so settle keeps it as a step of the episode and never lands it on the shot (shotDrafts reads
+  // it); no person check (the draft never reaches a cut). The one-click runner never sets draftRun.
+  // The pictures a run of `row` sends for this shot: { images, lastFrame? } (motionJob's references). The one list a draft
+  // records (draftFrom) and shotDrafts compares against, so a draft is offered only while a full run would send the same.
+  const motionPictures = (shot, row) => row.route === "cast"
+    ? { images: row.refs || [] }
+    : { images: [{ url: shot.image }], ...(row.model.lastFrame && shot.endFrame?.url ? { lastFrame: [{ url: shot.endFrame.url }] } : {}) };
+  // slot "shot:<id>" = the first frame (frame route), "end" = the last frame, "ref" = a cast picture.
+  const draftFrom = (shot, row) => {
+    const { images, lastFrame } = motionPictures(shot, row);
+    return [...images.map((r) => ({ slot: row.route === "cast" ? "ref" : "shot:" + shot.id, key: r.url })), ...(lastFrame || []).map((r) => ({ slot: "end", key: r.url }))];
+  };
   function motionJob(p, episode, shot, style, row, submission = {}) {
-    const cast = row.route === "cast", plan = cameraPlan(row.model, shot.camera), post = plan?.via === "post";
+    const cast = row.route === "cast", plan = cameraPlan(row.model, shot.camera), post = plan?.via === "post",
+      draft = row.draftRun || null, seconds = draft ? draft.seconds : row.seconds;
     return {
       type: "video",
       ...submission,
       ...(row.resend ? { resend: row.resend } : {}),
-      personCheck: true,
+      personCheck: !draft,
       ...(post ? { postCamera: shot.camera } : {}),
       prompt: motionPrompt(p, episode, shot, style, cast ? "cast" : "frame", row.refs, post ? "固定" : shot.camera),
       model: row.model.id,
-      duration: row.seconds,
+      duration: seconds,
       ratio: p.ratio,
-      settings: { model: row.model.id, ratio: p.ratio, duration: row.seconds },
-      references: { images: cast ? row.refs : [{ url: shot.image }], ...(row.model.lastFrame && !cast && shot.endFrame?.url ? { lastFrame: [{ url: shot.endFrame.url }] } : {}) },
-      link: { projectId: p.id, episodeId: episode.id, shotId: shot.id, tool: "generator", step: "shot", target: "shot:" + shot.id, ...(cast ? {} : { from: [{ slot: "shot:" + shot.id, key: shot.image }] }) },
+      settings: { model: row.model.id, ratio: p.ratio, duration: seconds, ...(draft ? { quality: draft.resolution, draft: true } : {}) },
+      references: motionPictures(shot, row),
+      link: { projectId: p.id, episodeId: episode.id, shotId: shot.id, tool: "generator", step: draft ? "draft" : "shot", target: (draft ? "draft:" : "shot:") + shot.id,
+        // A draft records every picture it was sent (draftFrom); a full clip only its first frame, as before.
+        ...(draft ? { from: draftFrom(shot, row) } : cast ? {} : { from: [{ slot: "shot:" + shot.id, key: shot.image }] }) },
     };
+  }
+  // Card I1: the draft a model row offers for a full run of `seconds` (count pictures, last = with a last frame):
+  // { resolution, seconds, usd } | null. The model's draft (generation-policy.cjs draftOf) is its lower resolution at the
+  // same length, else its shortest allowed length at 720p -- none when that is not shorter (nothing cheaper to see).
+  function motionDraft(m, seconds, count = 1, last = false) {
+    const d = m?.draft;
+    if (!d || !Number.isFinite(Number(d.usdPerSec))) return null;
+    const s = d.seconds == null ? seconds : motionSeconds(m, d.seconds, count, last);
+    if (d.resolution === "720p" && !(s < seconds)) return null;
+    return { resolution: d.resolution, seconds: s, usd: Math.round(Number(d.usdPerSec) * s * 1e6) / 1e6, estimate: !!m.estimate };
+  }
+  // Card I1: a shot's drafts (settled draft:<id> jobs), newest first: { url, model, seconds, resolution, route }. Only a
+  // draft whose pictures (first frame, last frame, cast pictures) are exactly what the full run of its model would send
+  // now (rows = { frame, cast }: frameMotion / castMotion rows) -- any other shows motion of other pictures.
+  function shotDrafts(episode, shot, rows = {}) {
+    if (!shot?.id) return [];
+    const key = (list) => JSON.stringify((list || []).map((f) => [f.slot, f.key]));
+    return (Array.isArray(episode?.steps) ? episode.steps : [])
+      .filter((s) => s?.target === "draft:" + shot.id && s.output?.url)
+      .map((s) => ({ step: s, route: String(s.from?.[0]?.slot || "").startsWith("shot:") ? "frame" : "cast" }))
+      .filter(({ step, route }) => {
+        const row = (rows[route] || []).find((r) => r.model.id === step.settings?.model);
+        return !!row && key(step.from) === key(draftFrom(shot, { ...row, route }));
+      })
+      .map(({ step: s, route }) => ({ url: s.output.url, model: s.settings?.model, seconds: Number(s.settings?.duration), resolution: s.settings?.quality, route }))
+      .reverse();
   }
 
   // The reference pictures a shot's own picture uses, at most `max` (the workbench image model's limit): the bound
@@ -342,9 +384,10 @@
   // Card W2 「從這張畫面開始」: the models that start from the shot's picture (firstFrame); none without a picture.
   // `models` = the ones this host can run at this ratio.
   // C2: a shot with a last frame (shot.endFrame) sends it to a model that takes one (motionJob), so its seconds fit that.
+  // Card I1: each row also carries its draft (motionDraft), the 草稿 button beside it.
   const frameSeconds = (m, shot) => motionSeconds(m, shot?.seconds, 1, !!(m?.lastFrame && shot?.endFrame?.url));
   const frameMotion = (shot, models) =>
-    shot?.image ? (Array.isArray(models) ? models : []).filter((m) => m?.firstFrame).map((m) => ({ model: m, seconds: frameSeconds(m, shot) })) : [];
+    shot?.image ? (Array.isArray(models) ? models : []).filter((m) => m?.firstFrame).map((m) => ({ model: m, seconds: frameSeconds(m, shot), draft: motionDraft(m, frameSeconds(m, shot), 1, !!(m?.lastFrame && shot?.endFrame?.url)) })) : [];
 
   // Card W2 「用角色圖直接生」: models taking more than one picture, sent the bound cast's and scene's pictures (at most the
   // model's maxImages). A first-frame model reads one picture as its first frame, so it needs two here. Nothing bound
@@ -357,7 +400,8 @@
       .filter((m) => Number(m?.maxImages) > 1)
       .map((m) => {
         const refs = shotReferences(p, shot, m.maxImages);
-        return refs.length >= (m.firstFrame ? 2 : 1) ? { model: m, refs, seconds: motionSeconds(m, shot?.seconds, refs.length) } : null;
+        const seconds = motionSeconds(m, shot?.seconds, refs.length);
+        return refs.length >= (m.firstFrame ? 2 : 1) ? { model: m, refs, seconds, draft: motionDraft(m, seconds, refs.length) } : null;
       })
       .filter(Boolean);
     return { rows, reason: rows.length ? "" : "這個畫面比例沒有能用角色圖的影片模型，或綁的圖不到 2 張" };
@@ -372,8 +416,9 @@
   function shotJobs(jobs, shotIds) {
     const want = new Set(shotIds || []), newest = {};
     for (const j of Array.isArray(jobs) ? jobs : []) {
-      const id = String(j?.input?.link?.target || "").replace(/^shot:/, ""), type = j?.type ?? j?.input?.type;
-      if (!want.has(id) || (type !== "image" && type !== "video")) continue;
+      // Card I1: a draft job (draft:<id>) is its own kind beside the shot's image and video.
+      const [, place, id] = /^(shot|draft):(.*)$/.exec(String(j?.input?.link?.target || "")) || [], type = place === "draft" ? "draft" : j?.type ?? j?.input?.type;
+      if (!want.has(id) || !["image", "video", "draft"].includes(type)) continue;
       const key = id + "|" + type, was = newest[key];
       if (!was || String(j.createdAt || "") >= String(was.createdAt || "")) newest[key] = j;
     }
@@ -412,7 +457,7 @@
   // Card G5: the chips of 時間 and 光線 (buttons, never a dropdown); free text is allowed beside them.
   const TIMES = Object.freeze(["清晨", "上午", "正午", "黃昏", "夜晚", "深夜", "室內"]);
   const LIGHTS = Object.freeze(["自然光", "窗外自然光", "陰天柔光", "檯燈暖光", "霓虹燈光", "燭光"]);
-  const api = { TIMES, LIGHTS, timeLight, SHOT_SIZES, MAX_REFS, CAMERA, POST_CAMERA, DEPTH_CAMERA, cameraSupport, cameraPlan, CONTINUITY, joinsPrev, directorPicks, shotImageJob, styleKind, recommendedMotion, autoMotion, resendRow, motionJob, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, sceneReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource };
+  const api = { TIMES, LIGHTS, timeLight, SHOT_SIZES, MAX_REFS, CAMERA, POST_CAMERA, DEPTH_CAMERA, cameraSupport, cameraPlan, CONTINUITY, joinsPrev, directorPicks, shotImageJob, styleKind, recommendedMotion, autoMotion, resendRow, motionJob, motionDraft, shotDrafts, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, sceneReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.StoryCast = api;
 })(typeof self === "undefined" ? globalThis : self);

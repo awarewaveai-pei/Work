@@ -15,6 +15,17 @@ describe("video-motion-models", () => {
     }
   });
 
+  it("card I1: every resolution a model sends has a price (720p = usdPerSec, the lower one = lowRes) and reaches Seedance's input", () => {
+    for (const [id, m] of Object.entries(MOTION_MODELS)) {
+      const rate = VIDEO_MOTION_RATES[id as keyof typeof VIDEO_MOTION_RATES];
+      expect(m.resolutions.at(-1)).toBe("720p");
+      expect(m.resolutions.filter((r) => r !== "720p")).toEqual(rate.lowRes ? [rate.lowRes.resolution] : []);
+      if (rate.lowRes) expect(rate.lowRes.usdPerSec).toBeLessThan(rate.usdPerSec);
+    }
+    expect(MOTION_MODELS["seedance-2-0-mini"].buildInput({ prompt: "p", aspectRatio: "16:9", durationSec: 5, imageUrl: "u", resolution: "480p" }).resolution).toBe("480p");
+    expect(MOTION_MODELS["kling-v4-flash"].resolutions).toEqual(["720p"]);
+  });
+
   it("imports nothing (video-workbench requires it without the next-admin build)", () => {
     const src = readFileSync(path.join(__dirname, "../video-motion-models.ts"), "utf8");
     expect(src).not.toMatch(/^\s*import\s/m);

@@ -1029,9 +1029,10 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         const seconds = Number(input.duration || input.settings?.duration || 8);
         generationPolicy.checkVideoImages(vm, refs.length, seconds, input.referenceMode);
         // Recorded before the call: refresh prices, labels and polls by what was sent, not by later settings.
-        job.video = { id: vm.id, provider: vm.provider, model: vm.model, seconds };
+        // resolution (card I1 草稿): validate allowed it for this model; the charge prices it (provider-cost.cjs videoUsd).
+        job.video = { id: vm.id, provider: vm.provider, model: vm.model, seconds, resolution: input.settings?.quality || "720p" };
         job.providerId = await generationPolicy.videoVendor(vm.provider).create({
-          model: vm.id, prompt, ratio, seconds, env, fetchImpl, signal,
+          model: vm.id, prompt, ratio, seconds, resolution: job.video.resolution, env, fetchImpl, signal,
           // 靜音 reaches the vendor only on a model that can switch sound off (validate refuses it on the others).
           audio: input.settings?.audio !== "靜音",
           // One picture = imageUrl (the first frame where the model has one); more = subject references, all of them.
@@ -1201,7 +1202,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (result.status === "succeeded") {
         const { video, usage } = await vendor.download({ output: result.output, fetchImpl });
         if (job.status === "cancelled") return job;
-        const made = { url: output(video, "mp4"), origin: aiOrigin("video", costs.videoUsd(job.video.id, job.video.seconds, usage), job.video) };
+        const made = { url: output(video, "mp4"), origin: aiOrigin("video", costs.videoUsd(job.video.id, job.video.seconds, usage, job.video.resolution), job.video) };
         // 破框貼文動畫: the text hold + ratio cut run after this answer (finishBreakout); the job stays running meanwhile.
         if (job.input?.operation === "breakout") {
           job.stage = "finishing";

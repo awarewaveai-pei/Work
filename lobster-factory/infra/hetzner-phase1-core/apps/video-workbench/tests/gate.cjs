@@ -73,6 +73,7 @@ const tests = [
   "w7-video-frames",
   "l4-laptop-ui",
   "c2-last-frame",
+  "i1-draft",
   "p0-auto-run",
   "r42-camera",
 ];
