@@ -82,7 +82,7 @@ ol.rl .m{grid-column:1/-1;margin:0;font-size:13px;color:var(--muted)} ol.rl li.z
 <aside><div class="in">
   <h1>系統自我維護監工台</h1>
   <p class="upd">更新於 <span data-computed>2026-12-04</span></p>
-  <div class="bar" data-computed><i class="d" style="width:70.83333333333334%"></i><i class="g" style="width:8.333333333333332%"></i></div>
+  <div class="bar" data-computed><i class="d" style="width:70.83333333333334%"></i><i class="g" style="width:12.5%"></i></div>
   <nav><a href="#now"><span>現況</span><small></small></a><a href="#design"><span>設計</span><small><span data-computed>5</span> 條</small></a><a href="#steps"><span>要做的卡</span><small><span data-computed>17</span>／<span data-computed>24</span> 完成</small></a><a href="#rules"><span>每條規則有沒有觸發</span><small><span data-computed>41</span> 條</small></a><a href="#open"><span>要你做的事</span><small><span data-computed>7</span> 件</small></a><a href="#safe"><span>怎麼還原</span><small></small></a><a href="#paths"><span>檔案</span><small></small></a></nav>
 </div></aside>
 <main>
@@ -230,15 +230,17 @@ ol.rl .m{grid-column:1/-1;margin:0;font-size:13px;color:var(--muted)} ol.rl li.z
         <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
         <p><b>完成於：</b><code>8e2c8f36c</code></p>
       </details>
-    </div></li><li class="step todo" id="C4">
+    </div></li><li class="step doing" id="C4">
     <div class="n">13</div>
     <div class="b">
       <p class="plain">每輪載入的指令檔現在 428 行。先砍重複和過期的；之後依 C2 的數字，把沒觸發的規則對應的條文移出。</p>
-      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">建議模型：Fable 5.1</span></p>
+      <p class="meta"><span class="pill st-doing">進行中</span><span class="pill risk-med">風險 Medium</span><span class="who">建議模型：Fable 5.1</span></p>
       <p class="donewhen"><b>完成的樣子：</b>每輪載入的行數低於 C3 訂的上限；治理指標檢查通過。</p>
       <details><summary>細節：C4 指令檔瘦身</summary>
         <p><b>需先完成：</b><a href="#C2">C2</a>、<a href="#C3">C3</a></p>
+        <p><b>決定：</b>第一段 2026-12-04 完成：CLAUDE.md 62→32、AGENTS.md 221→203，只搬重複、過期和理由句，規則一條沒少（每句去向寫在 commit）。三檔合計約 380 行，上限 250 還差約 130 行；第二段靠規則命中數移條文、合併 MEMORY.md、縮觸發索引。</p>
         <p><b>紀錄：</b><code>agency-os/handoffs/2026-12-04-harness-self-maintenance/data.mjs</code></p>
+        <p><b>完成於：</b><code>68354d6ca</code></p>
       </details>
     </div></li><li class="grp">可同時做：<a href="#D1">D1</a>、<a href="#D2">D2</a>、<a href="#D3">D3</a>、<a href="#D4">D4</a>、<a href="#D5">D5</a>、<a href="#D6">D6</a></li><li class="step done" id="D1">
     <div class="n">14</div>

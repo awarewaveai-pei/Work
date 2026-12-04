@@ -102,7 +102,7 @@ const STEP_LIST = [
     what: '歸檔只搬不刪；續號和搜尋腳本要能讀歸檔檔。',
     gate: '巡檢報告多一列檔案大小；WORKLOG.md 低於上限且舊條目在歸檔檔裡找得到。', risk: 'Medium', model: OPUS, verify: { cmd: 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/archive-completed-tasks.test.ps1' }, status: 'done', commit: '8e2c8f36c', depends: ['B1'], decided: '你 2026-12-04 說「你決定」：採建議值——指令檔合計 250 行、WORKLOG.md 只留當年、TASKS.md 500 行。' },
   { code: 'C4', group: 'C', title: '指令檔瘦身', plain: '每輪載入的指令檔現在 428 行。先砍重複和過期的；之後依 C2 的數字，把沒觸發的規則對應的條文移出。',
-    gate: '每輪載入的行數低於 C3 訂的上限；治理指標檢查通過。', risk: 'Medium', model: THINK, status: 'not_started', depends: ['C2', 'C3'] },
+    gate: '每輪載入的行數低於 C3 訂的上限；治理指標檢查通過。', decided: '第一段 2026-12-04 完成：CLAUDE.md 62→32、AGENTS.md 221→203，只搬重複、過期和理由句，規則一條沒少（每句去向寫在 commit）。三檔合計約 380 行，上限 250 還差約 130 行；第二段靠規則命中數移條文、合併 MEMORY.md、縮觸發索引。', risk: 'Medium', model: THINK, status: 'in_progress', commit: '68354d6ca', depends: ['C2', 'C3'] },
   // D 活下去
   { code: 'D1', group: 'D', title: '套件自動更新', plain: '裝一個自動更新工具，每週開更新用的 PR。只開 PR，不自動合併，測試綠了才合。',
     gate: '第一個自動開的更新 PR 出現，而且 CI 有跑。', risk: 'Low', model: OPUS, status: 'done', commit: 'c72d18a4b', depends: ['A3'] },
