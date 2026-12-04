@@ -34,8 +34,8 @@ jobs:
       run:
         working-directory: lobster-factory/infra/hetzner-phase1-core/apps/aw-image-probe
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: "22.x"
           cache: npm

@@ -40,7 +40,7 @@ jobs:
   shared-asset-gates:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: MCP reference gate -- self-test
         run: node scripts/verify-asset-mcp-refs.mjs --self-test

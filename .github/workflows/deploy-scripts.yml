@@ -54,7 +54,7 @@ jobs:
   tests:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Syntax of the deploy scripts
         run: for f in sg-deploy.sh rollback-phase1.sh own-compose-apps.sh compose-state-lock.sh safe-infra-patch.sh; do bash -n "lobster-factory/infra/hetzner-phase1-core/scripts/$f"; done
       - name: Own-compose apps -- deploy path per app dir, env file never dropped
@@ -66,7 +66,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: sg-deploy.sh own-compose path end to end (stand-in services, real Docker)
         run: bash lobster-factory/infra/hetzner-phase1-core/tests/host-scripts/own-compose-deploy.test.sh
       - name: Interference during a deploy -- shared lock, container stopped / renamed from outside, container removed under a restore

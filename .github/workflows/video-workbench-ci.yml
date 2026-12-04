@@ -77,10 +77,10 @@ jobs:
         working-directory: lobster-factory/infra/hetzner-phase1-core/apps/video-workbench
 
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Use Node.js 24.14.0
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v6
         with:
           node-version: "24.14.0"
           cache: "npm"
@@ -95,7 +95,7 @@ jobs:
 
       # The editor's pinned fonts (export fontsdir; tests export-glyphs / editor-fonts): skipped by --ignore-scripts above.
       - name: Cache editor fonts
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/vendor/fonts
           key: vw-fonts-${{ hashFiles('lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/vendor/fonts/sources.json') }}
