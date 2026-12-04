@@ -263,6 +263,7 @@
       type: "video",
       ...submission,
       ...(row.resend ? { resend: row.resend } : {}),
+      ...(row.regen ? { regen: row.regen } : {}), // card B3: the one automatic re-make of a clip the check called low
       personCheck: true,
       ...(post ? { postCamera: shot.camera } : {}),
       prompt: motionPrompt(p, episode, shot, style, cast ? "cast" : "frame", row.refs, post ? "固定" : shot.camera),
@@ -381,8 +382,8 @@
     for (const [key, j] of Object.entries(newest)) {
       const [id, type] = key.split("|"),
         state = FAILED.includes(j.status) ? { error: String(j.error?.message || j.error || "生成失敗") } : RUNNING_DONE.includes(j.status) ? null : { busy: true, ...(j.vendorDetail ? { status: j.status, detail: shown(j.vendorDetail) } : {}) };
-      const resend = j.input?.resend;
-      if (state || resend) (out[id] ||= {})[type] = { ...state, ...(resend ? { resend } : {}) };
+      const resend = j.input?.resend, regen = j.input?.regen;
+      if (state || resend || regen) (out[id] ||= {})[type] = { ...state, ...(resend ? { resend } : {}), ...(regen ? { regen } : {}) };
     }
     return out;
   }

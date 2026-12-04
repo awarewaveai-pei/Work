@@ -74,6 +74,7 @@ const tests = [
   "l4-laptop-ui",
   "c2-last-frame",
   "p0-auto-run",
+  "g1b-history-keeps-run",
   "r42-camera",
 ];
 const checks = [

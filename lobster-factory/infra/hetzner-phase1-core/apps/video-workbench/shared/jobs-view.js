@@ -443,6 +443,13 @@
         line.textContent = "改用 " + resend.label + " 重送（" + (resend.estimate ? "約 " : "") + window.VideoWorkbenchMoney(resend.usd) + "）";
         result.prepend(line);
       }
+      const regen = v.input?.regen; // card B3
+      if (regen) {
+        const line = document.createElement("p");
+        line.className = "note";
+        line.textContent = "自動重生 1 次：" + regen.reason + "（" + regen.label + "，" + (regen.estimate ? "約 " : "") + window.VideoWorkbenchMoney(regen.usd) + "）";
+        result.prepend(line);
+      }
       // A result's own remark (e.g. 破框: finishing stopped, the model's file delivered) is part of what was delivered.
       if (v.result?.note) {
         const note = document.createElement("p");
