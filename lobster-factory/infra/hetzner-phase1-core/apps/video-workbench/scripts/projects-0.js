@@ -31,13 +31,18 @@ function shotControls(p, s, i) {
     `<div class="row" role="group" aria-label="運鏡"><span class="tiny">運鏡</span>${Object.keys(StoryCast.CAMERA).map((k) => chip("shotCamera", k, k, s.camera === k)).join("")}</div>` +
     // Card P0-A1: how this shot joins the one before. 接上一鏡 = 一鍵成片 starts it on that shot's last frame (動作接得上).
     timeLightRow(p, s, i) +
-    (i > 0 ? `<div class="row" role="group" aria-label="和上一鏡"><span class="tiny">和上一鏡</span>${StoryCast.CONTINUITY.map((k) => chip("shotContinuity", k, k, (s.continuity || "新場景") === k)).join("")}</div>` + cutRow(i) : "");
+    (i > 0 ? `<div class="row" role="group" aria-label="和上一鏡"><span class="tiny">和上一鏡</span>${StoryCast.CONTINUITY.map((k) => chip("shotContinuity", k, k, (s.continuity || "新場景") === k)).join("")}</div>` + cutRow(i) + speechRow(i) : "");
 }
 // Card D2: how the cut into shot i is made, one button each (Transitions.CUTS); an older episode's own transition, when it
 // is none of them, is shown pressed beside them.
 function cutRow(i) {
   const now = EpisodeSpine.cutOf(ep(), i), ids = [...new Set([...Transitions.CUTS.map(([id]) => id), now])];
   return `<div class="row" role="group" aria-label="接法"><span class="tiny">接法</span>${ids.map((id) => `<button class="btn small ${id === now ? "primary" : "outline"}" data-action="shotCut" data-index="${i}" data-value="${esc(id)}" aria-pressed="${id === now}"${Transitions.offered(id) ? "" : " disabled"}>${esc(id === "無" ? "直接切" : Transitions.label(id) ?? id)}</button>`).join("")}</div>`;
+}
+// Card D4: how this shot's narration meets the cut into it (EpisodeSpine.SPEECH_CUTS); 同步 = as before.
+function speechRow(i) {
+  const now = EpisodeSpine.speechOf(ep(), i), label = { 同步: "同步", J: "早進 " + EpisodeSpine.SPEECH_CUT_S + " 秒（J）", L: "晚進 " + EpisodeSpine.SPEECH_CUT_S + " 秒（L）" };
+  return `<div class="row" role="group" aria-label="旁白接點"><span class="tiny">旁白</span>${EpisodeSpine.SPEECH_CUTS.map(([id, when]) => `<button class="btn small ${id === now ? "primary" : "outline"}" data-action="shotSpeech" data-index="${i}" data-value="${esc(id)}" aria-pressed="${id === now}" title="${esc(when)}">${esc(label[id])}</button>`).join("")}</div>`;
 }
 // Card G5: 時間與光線 of one shot -- 照場景 (the scene's, said here) or its own: a few chips (a flashback by day, ...) or free
 // text (data-bind shot.N.light). The line under it is the one its picture and video prompts send (StoryCast.timeLight).
@@ -66,7 +71,7 @@ function motionModels(p) {
 // Card P0-B2: the project's style kind ("photo" | "drawn") and what 一鍵成片's 動起來 reads -- the same ctx the server runner
 // builds (backend/api.cjs autoRun styleRow/styleText/models).
 const styleKindOf = (p) => StoryCast.styleKind(Styles.get(p.styleId ?? p.style) || null, styleText(p));
-const motionCtx = (p) => ({ models: motionModels(p), kind: styleKindOf(p), twdRate: Number(VideoWorkbench.capabilities?.twdRate) || 0 });
+const motionCtx = (p) => ({ models: motionModels(p), speech: VideoWorkbenchProviders.rows("speech"), kind: styleKindOf(p), twdRate: Number(VideoWorkbench.capabilities?.twdRate) || 0 });
 // 動起來's estimate: each shot without a video priced with the model autoMotion would pick (a shot whose picture is still to
 // be made is priced as if it had one).
 function motionEstimate(p, e) {
@@ -78,14 +83,25 @@ function motionEstimate(p, e) {
   });
   return { count, twd: Math.round(twd * 100) / 100 };
 }
+// Card E3b: 一鍵成片's 配台詞 estimate -- each line a character speaks not voiced yet, priced like the run prices it
+// (StoryCast.lineVoiceUsd); blocked = lines whose voice row cannot run (the run stops there).
+function voiceEstimate(p, e) {
+  const ctx = motionCtx(p), lines = StoryCast.unvoicedLines(p, e, ctx.speech);
+  return { count: lines.length, blocked: lines.filter((l) => !l.job || l.usd === null).length, twd: Math.round(lines.reduce((n, l) => n + (l.usd || 0) * ctx.twdRate, 0) * 100) / 100 };
+}
+// The default cap of 一鍵成片: the quote, 動起來 when on, and 配台詞.
+const oneClickBudget = (d, p, e) => Math.ceil((Number(d.quote?.totalTwd) || 0) + (d.motion ? motionEstimate(p, e).twd : 0) + voiceEstimate(p, e).twd);
 // Card W2: each shot's running or failed picture / video job, read from the jobs list the top page broadcasts (no polling
 // of its own); refreshed on every vw:changed, the card redraws only when a shot's state changes.
 let shotJobsNow = {},
-  shotJobsSeen = "";
+  shotJobsSeen = "",
+  runJobsNow = []; // card I3: the same list, for the episode's cost table (runLedger); a change in it redraws too
 function refreshShotJobs() {
   const ids = (ep()?.shots || []).map((s) => s.id).filter(Boolean);
   return VideoWorkbench.generations.list().then((jobs) => {
-    const next = StoryCast.shotJobs(jobs, ids), sig = JSON.stringify(next);
+    const next = StoryCast.shotJobs(jobs, ids), runId = ep()?.autoRun?.runId,
+      sig = JSON.stringify([next, runId ? jobs.filter((j) => j?.input?.runId === runId).map((j) => [j.id, j.status, j.result?.origin?.costUsd ?? j.finishing?.origin?.costUsd]) : []]);
+    runJobsNow = jobs;
     if (sig === shotJobsSeen) return false;
     shotJobsNow = next;
     shotJobsSeen = sig;
@@ -201,6 +217,7 @@ function wakeNotes(models) {
 // the next shot's storyboard picture, taken with one click; the button shows only while the next shot has a picture. The
 // URL is kept as taken: a later new picture on the next shot is said, never swapped in silently. The models in that row
 // that take no last frame are named (their clip is sent without it).
+const END_FRAME_HINT = "尾幀只適合同一場景的連續動作；兩鏡畫面差很多時，請改用接法「溶解」（免費）。";
 function endFrameRow(e, s, i, frame) {
   if (!frame.some((r) => r.model.lastFrame)) return "";
   const next = StoryCast.nextFrame(e, i), end = s.endFrame?.url ? s.endFrame : null,
@@ -211,7 +228,8 @@ function endFrameRow(e, s, i, frame) {
     ? `<img src="${esc(end.url)}" alt="尾幀" style="width:96px;max-height:60px;object-fit:contain"><span class="tiny">尾幀：${from >= 0 ? name(from) + " 的分鏡圖" : "已刪除鏡頭的分鏡圖"}${next && from === next.index && next.image !== end.url ? "（那一鏡的畫面換過了，再按一次換成新的）" : ""}</span><button class="btn small outline" data-action="clearEndFrame" data-index="${i}">拿掉尾幀</button>`
     : `<span class="tiny">${frame.some((r) => r.model.lastFrameRequired) ? "首尾幀要有尾幀" : "尾幀（選填）：這鏡結尾停在下一鏡的畫面"}${next ? "" : "：下一鏡有分鏡圖後才能帶入"}</span>`;
   const without = frame.filter((r) => !r.model.lastFrame).map((r) => r.model.label);
-  return `<div class="row" role="group" aria-label="尾幀">${take}${now}</div>${without.length ? `<p class="tiny">${esc(without.join("、"))} 不收尾幀：用它${end ? "不會帶上這張尾幀" : "時沒有尾幀"}。</p>` : ""}`;
+  // C2b, paid + laptop checks 12-05 (DISPATCH R88/R92): across two very different pictures the style drifts or the clip jumps.
+  return `<div class="row" role="group" aria-label="尾幀">${take}${now}</div><p class="tiny">${END_FRAME_HINT}</p>${without.length ? `<p class="tiny">${esc(without.join("、"))} 不收尾幀：用它${end ? "不會帶上這張尾幀" : "時沒有尾幀"}。</p>` : ""}`;
 }
 // Card W5: a picture taken from a shot's last frame says so under the shot's picture (it was not generated).
 function frameNote(e, s) {
@@ -268,6 +286,7 @@ function makeEpisode(n, title = "") {
     name: title || `第 ${n} 集`,
     outline: "",
     shots: [],
+    colorMatch: { ...EpisodeSpine.NEW_COLOR_MATCH }, // card B4: a new episode starts with 全片色調統一 on
   };
 }
 let state = {
@@ -284,8 +303,8 @@ const spineSignature = (s) =>
     s?.open ?? 0,
     (s?.projects || []).flatMap((p) =>
       (p.episodes || [])
-        .map((e) => [p.id, e.id, e.edit ?? null, e.steps ?? null, e.outputs ?? null, (e.shots || []).filter((x) => x?.image || x?.video).map((x) => [x.id, x.image ?? null, x.video ?? null]), e.intro ?? null, e.outro ?? null, e.autoRun ?? null])
-        .filter(([, , edit, steps, outputs, pictures, intro, outro, run]) => edit || steps || outputs || pictures.length || intro || outro || run),
+        .map((e) => [p.id, e.id, e.edit ?? null, e.steps ?? null, e.outputs ?? null, (e.shots || []).filter((x) => x?.image || x?.video).map((x) => [x.id, x.image ?? null, x.video ?? null]), e.intro ?? null, e.outro ?? null, e.autoRun ?? null, e.colorMatch ?? null])
+        .filter(([, , edit, steps, outputs, pictures, intro, outro, run, color]) => edit || steps || outputs || pictures.length || intro || outro || run || color),
     ),
   ]);
 let spineSeen = "";
@@ -400,7 +419,7 @@ function renderWorkbench() {
   const total = e.shots.length;
   const menu = `<div class="row"><button class="btn small outline" data-action="preview">◉　預覽整集</button><button class="btn small outline" data-action="export">↓　匯出片段 · 0</button><button class="btn small outline" data-action="cover">▧　更換封面</button><button class="btn small outline" data-action="settings">☷　生成設定</button></div>`;
   $("workbench").innerHTML = VideoWorkbench.sanitize(
-    `<div class="work-nav"><button class="btn small outline" data-action="backHome">←　專案列表</button><span class="eyebrow" style="color:var(--text-muted)">AWAREWAVE · 專案</span><span class="quiet">本機專案 · AI 依 API 用量計費</span></div><div class="work-grid"><aside class="bible"><div class="eyebrow">— 製作聖經 · BIBLE</div><h2>${esc(p.title)}</h2><div class="quiet">${esc(p.type === "series" ? "短影集" : "單支影片")} · ${p.episodes.length} 集 · ${esc(p.ratio)}</div><div class="fixed">♙　卡司、場景與風格定義一次，在所有鏡頭間保持一致。</div>${["character", "scene", "prop"].map((k) => entityList(k, p)).join("")}<div class="entity-group"><div class="entity-header">◉　風格錨點</div><div class="style-record"><h3>${esc(Styles.name(p.styleId ?? p.style))}</h3><div class="muted">${esc(styleText(p))}</div></div></div><button class="btn" style="width:100%;margin-top:20px" data-action="settings">☷　生成設定　⌃</button><p class="tiny">風格與負面提示詞的專案／本集兩層設定，會合成後用於實際內容。</p></aside><main class="work-content"><div class="work-top"><div><div class="quiet">專案　›　${esc(p.title)}</div><h1>第 ${state.episode + 1} 集 · ${esc(state.episode === 0 ? p.title : e.name)}</h1><div class="tiny">${total} 個鏡頭 · 約 ${e.shots.reduce((v, s) => v + Number(s.seconds || 5), 0)} 秒 · ${esc(p.ratio)} · ${e.shots.filter((s) => s.image).length}/${total} 已生成</div></div><div class="work-actions"><button class="btn primary" data-action="storyboard">✧　AI 分鏡</button><button class="btn"${batchAttrs(p, e)} data-action="batch">▤　批次生成</button><button class="btn" data-action="oneClick">✦　一鍵成片</button><button class="btn" data-action="fullVideo">✧　帶入影片生成</button><div style="position:relative"><button class="btn" data-action="toggleMore">⋯　更多</button><div class="panel" id="more-menu" hidden style="position:absolute;right:0;top:43px;z-index:4;width:205px;padding:7px">${menu}</div></div></div></div>${autoRunBanner(e)}${episodeSteps(e)}<div class="outline-box"><label>□ 本集大綱</label><textarea data-bind="episode.outline" placeholder="用幾句話寫下這一集的故事：誰、在哪裡、發生什麼、怎麼收尾">${esc(e.outline)}</textarea><div class="tiny">AI 分鏡會從這裡開始。改了大綱之後可以重新分鏡。</div></div><div class="episode-tabs">${p.episodes.map((x, i) => `<button class="${i === state.episode ? "on" : ""}" data-action="episode" data-index="${i}">EP${i + 1}　${esc(x.name)} ${x.shots.length}</button>`).join("")}<button data-action="addEpisode" aria-label="新增一集">＋</button></div>${total ? `<div class="split" style="margin-bottom:16px"><strong>本集鏡頭 <span class="quiet">${total} 個</span></strong><button class="btn small primary" data-action="addShot">＋　新增鏡頭</button></div><div class="shot-grid">${e.shots.map((s, i) => `<div class="shot"><div class="split"><h3>鏡頭 ${String(i + 1).padStart(2, "0")}</h3><button class="btn small danger" data-action="deleteShot" data-index="${i}" title="刪除鏡頭">×</button></div>${shotMedia(s)}${frameNote(e, s)}<label>畫面描述</label><textarea data-bind="shot.${i}.text" placeholder="描述鏡頭內的動作與構圖">${esc(s.text)}</textarea><label>旁白</label><textarea data-bind="shot.${i}.line" placeholder="這一鏡要念的一句話（配音和字幕照它做）">${esc(s.line || "")}</textarea>${shotControls(p, s, i)}${imageModelRow(p, s, i)}<div class="row"><label style="margin:0">時長 <input aria-label="鏡頭時長" style="width:70px;padding:6px" type="number" min="1" max="120" data-bind="shot.${i}.seconds" value="${esc(s.seconds)}"></label><span class="tiny">秒</span><button class="btn small" data-paid="video.image"${sceneModel(p, s) ? scenePaid(p, s, sceneModel(p, s)) : ` data-paid-refs="${StoryCast.shotReferences(p, s).length}"`} data-action="shotGenerate" data-index="${i}"${shotJobsNow[s.id]?.image?.busy ? " disabled" : ""}>${shotJobsNow[s.id]?.image?.busy ? "生成中…" : "生成畫面"}</button>${s.image ? `<button class="btn small outline" data-action="fixShot" data-index="${i}">修這張</button>` : ""}</div>${jobNote(shotJobsNow[s.id]?.image, "畫面")}${shotSources(p, s, i)}</div>`).join("")}</div>` : `<div class="work-empty panel"><h3>這一集還沒有鏡頭，從這裡開始</h3><div class="step"><span class="circle">1</span><div><strong>先建立角色與場景</strong><p>每個角色、場景、道具都可以上傳參考圖。鏡頭鎖定它們之後，長相與環境才會每一鏡都一致。</p><button class="btn small outline" data-action="asset" data-kind="character">♧　建立角色</button></div></div><div class="step"><span class="circle">2</span><div><strong>寫下大綱，讓 AI 分鏡</strong><p>AI 導演會先問幾個問題，再把故事拆成一顆一顆鏡頭，你可以逐鏡修改後再建立。</p><button class="btn small outline" data-action="storyboard">✧　AI 分鏡</button></div></div><div class="step"><span class="circle">3</span><div><strong>或者自己加一顆鏡頭</strong><p>想手動控制每一鏡的細節與鏡頭，就直接開始寫。</p><button class="btn small outline" data-action="addShot">＋　新增鏡頭</button></div></div></div>`}</main></div>`,
+    `<div class="work-nav"><button class="btn small outline" data-action="backHome">←　專案列表</button><span class="eyebrow" style="color:var(--text-muted)">AWAREWAVE · 專案</span><span class="quiet">本機專案 · AI 依 API 用量計費</span></div><div class="work-grid"><aside class="bible"><div class="eyebrow">— 製作聖經 · BIBLE</div><h2>${esc(p.title)}</h2><div class="quiet">${esc(p.type === "series" ? "短影集" : "單支影片")} · ${p.episodes.length} 集 · ${esc(p.ratio)}</div><div class="fixed">♙　卡司、場景與風格定義一次，在所有鏡頭間保持一致。</div>${["character", "scene", "prop"].map((k) => entityList(k, p)).join("")}<div class="entity-group"><div class="entity-header">◉　風格錨點</div><div class="style-record"><h3>${esc(Styles.name(p.styleId ?? p.style))}</h3><div class="muted">${esc(styleText(p))}</div></div></div><button class="btn" style="width:100%;margin-top:20px" data-action="settings">☷　生成設定　⌃</button><p class="tiny">風格與負面提示詞的專案／本集兩層設定，會合成後用於實際內容。</p></aside><main class="work-content"><div class="work-top"><div><div class="quiet">專案　›　${esc(p.title)}</div><h1>第 ${state.episode + 1} 集 · ${esc(state.episode === 0 ? p.title : e.name)}</h1><div class="tiny">${total} 個鏡頭 · 約 ${e.shots.reduce((v, s) => v + Number(s.seconds || 5), 0)} 秒 · ${esc(p.ratio)} · ${e.shots.filter((s) => s.image).length}/${total} 已生成</div></div><div class="work-actions"><button class="btn primary" data-action="storyboard">✧　AI 分鏡</button><button class="btn"${batchAttrs(p, e)} data-action="batch">▤　批次生成</button><button class="btn" data-action="oneClick">✦　一鍵成片</button><button class="btn" data-action="fullVideo">✧　帶入影片生成</button><div style="position:relative"><button class="btn" data-action="toggleMore">⋯　更多</button><div class="panel" id="more-menu" hidden style="position:absolute;right:0;top:43px;z-index:4;width:205px;padding:7px">${menu}</div></div></div></div>${autoRunBanner(e)}${costTable(e)}${episodeSteps(e)}<div class="outline-box"><label>□ 本集大綱</label><textarea data-bind="episode.outline" placeholder="用幾句話寫下這一集的故事：誰、在哪裡、發生什麼、怎麼收尾">${esc(e.outline)}</textarea><div class="tiny">AI 分鏡會從這裡開始。改了大綱之後可以重新分鏡。</div></div><div class="episode-tabs">${p.episodes.map((x, i) => `<button class="${i === state.episode ? "on" : ""}" data-action="episode" data-index="${i}">EP${i + 1}　${esc(x.name)} ${x.shots.length}</button>`).join("")}<button data-action="addEpisode" aria-label="新增一集">＋</button></div>${total ? `<div class="split" style="margin-bottom:16px"><strong>本集鏡頭 <span class="quiet">${total} 個</span></strong><button class="btn small primary" data-action="addShot">＋　新增鏡頭</button></div><div class="shot-grid">${e.shots.map((s, i) => `<div class="shot"><div class="split"><h3>鏡頭 ${String(i + 1).padStart(2, "0")}</h3><button class="btn small danger" data-action="deleteShot" data-index="${i}" title="刪除鏡頭">×</button></div>${shotMedia(s)}${frameNote(e, s)}<label>畫面描述</label><textarea data-bind="shot.${i}.text" placeholder="描述鏡頭內的動作與構圖">${esc(s.text)}</textarea><label>旁白</label><textarea data-bind="shot.${i}.line" placeholder="這一鏡要念的一句話（配音和字幕照它做）">${esc(s.line || "")}</textarea>${speakerRow(p, e, s, i)}${shotControls(p, s, i)}${imageModelRow(p, s, i)}<div class="row"><label style="margin:0">時長 <input aria-label="鏡頭時長" style="width:70px;padding:6px" type="number" min="1" max="120" data-bind="shot.${i}.seconds" value="${esc(s.seconds)}"></label><span class="tiny">秒</span><button class="btn small" data-paid="video.image"${sceneModel(p, s) ? scenePaid(p, s, sceneModel(p, s)) : ` data-paid-refs="${StoryCast.shotReferences(p, s).length}"`} data-action="shotGenerate" data-index="${i}"${shotJobsNow[s.id]?.image?.busy ? " disabled" : ""}>${shotJobsNow[s.id]?.image?.busy ? "生成中…" : "生成畫面"}</button>${s.image ? `<button class="btn small outline" data-action="fixShot" data-index="${i}">修這張</button>` : ""}</div>${jobNote(shotJobsNow[s.id]?.image, "畫面")}${shotSources(p, s, i)}</div>`).join("")}</div>` : `<div class="work-empty panel"><h3>這一集還沒有鏡頭，從這裡開始</h3><div class="step"><span class="circle">1</span><div><strong>先建立角色與場景</strong><p>每個角色、場景、道具都可以上傳參考圖。鏡頭鎖定它們之後，長相與環境才會每一鏡都一致。</p><button class="btn small outline" data-action="asset" data-kind="character">♧　建立角色</button></div></div><div class="step"><span class="circle">2</span><div><strong>寫下大綱，讓 AI 分鏡</strong><p>AI 導演會先問幾個問題，再把故事拆成一顆一顆鏡頭，你可以逐鏡修改後再建立。</p><button class="btn small outline" data-action="storyboard">✧　AI 分鏡</button></div></div><div class="step"><span class="circle">3</span><div><strong>或者自己加一顆鏡頭</strong><p>想手動控制每一鏡的細節與鏡頭，就直接開始寫。</p><button class="btn small outline" data-action="addShot">＋　新增鏡頭</button></div></div></div>`}</main></div>`,
   );
   wireReviewLinks();
   wireStepBookends();
@@ -568,6 +587,7 @@ function wireReviewLinks() {
 }
 document.addEventListener("toggle", (event) => {
   const box = event.target;
+  if (box?.matches?.("#workbench details[data-cost-table]")) costOpen = box.open; // card I3: stays open across redraws
   if (!box?.matches?.("#workbench details[data-output]")) return;
   box.open ? openedOutputs.add(box.dataset.job) : openedOutputs.delete(box.dataset.job);
   const i = Number(box.dataset.output), summary = box.querySelector(":scope > summary");
@@ -683,7 +703,7 @@ function renderDialog() {
     }[kind];
     html = modal(
       `${dialog.index !== undefined ? "編輯" : "新增"}${label}`,
-      `<div class="locked-note">♙　此${label}會在鏡頭間維持一致外觀。</div>${kind === "character" ? ownCharacterRow(d) : ""}<label>✧　<strong>AI 輔助</strong>　寫一句話，AI 幫你寫好下方的${kind === "character" ? "外觀 / 氣質描述" : "描述"}</label><div class="ai-input"><input id="asset-ai" value="${esc(dialog.aiInput || "")}" placeholder="一句話描述這個${label}，例如：${kind === "character" ? "冷酷的未來都市女刑警" : kind === "scene" ? "雨夜的霓虹小巷" : "刻有家徽的黃銅懷錶"}"${dialog.assisting ? " disabled" : ""}><button class="btn" data-paid="video.script" data-action="aiAssist"${dialog.assisting ? ' disabled aria-busy="true"' : ""}>${dialog.assisting ? "撰寫中…" : "開始"}</button></div><label>參考圖</label><div class="upload-grid">${(d.refs || []).map((src, i) => `<div class="upload-thumb"><img src="${src}"><button data-action="removeAssetRef" data-index="${i}" aria-label="移除圖片">×</button></div>`).join("")}${(d.refs || []).length < 8 ? `<button class="upload-tile" data-action="pickFile" data-target="asset">↑<span>上傳參考</span></button><button class="upload-tile" data-action="library">▧<span>從素材庫選擇</span></button>` : ""}</div><div class="tiny">上傳 1–8 張參考圖，鎖定外觀一致。${kind === "scene" ? "可以放一張室內配置圖（家具、門窗的位置），每一鏡的擺設就會照它。" : ""}</div><label>名稱</label><input id="asset-name" value="${esc(d.name || "")}" placeholder="${assetLabels[0]}">${kind === "character" ? `<label>角色定位</label><input id="asset-role" value="${esc(d.role || "")}" placeholder="${assetLabels[1]}">` : ""}${kind === "scene" ? `<label>時間與光線　<span class="tiny">這個場景的每一鏡都照這個時間和光線，切鏡頭光線才不會忽明忽暗；單一鏡頭可在鏡頭卡另外指定</span></label><div class="option-row" role="group" aria-label="時間">${StoryCast.TIMES.map((t) => `<button class="chip ${d.time === t ? "on" : ""}" data-action="sceneTime" data-value="${t}" aria-pressed="${d.time === t}">${t}</button>`).join("")}</div><div class="option-row" role="group" aria-label="光線">${StoryCast.LIGHTS.map((t) => `<button class="chip ${d.light === t ? "on" : ""}" data-action="sceneLight" data-value="${t}" aria-pressed="${d.light === t}">${t}</button>`).join("")}</div><input id="asset-light" aria-label="光線（自填）" value="${esc(d.light || "")}" placeholder="或自己寫光線，例如：檯燈暖光從左邊打過來">` : ""}<label>${kind === "character" ? "外觀 / 氣質描述" : kind === "scene" ? "描述" : "描述"}　<span class="tiny">餵給生成模型的 subject 段</span></label><textarea id="asset-descr" rows="4" placeholder="${assetLabels[2]}">${esc(d.descr || "")}</textarea>${dialog.assistNote ? `<p class="tiny" role="status" id="asset-assist-note">${esc(dialog.assistNote)}</p>` : ""}${kind === "prop" ? `<label><input type="checkbox" id="asset-locked" style="width:auto" ${d.locked ? "checked" : ""}> 維持外觀一致（產品鎖定）</label>` : ""}`,
+      `<div class="locked-note">♙　此${label}會在鏡頭間維持一致外觀。</div>${kind === "character" ? ownCharacterRow(d) : ""}<label>✧　<strong>AI 輔助</strong>　寫一句話，AI 幫你寫好下方的${kind === "character" ? "外觀 / 氣質描述" : "描述"}</label><div class="ai-input"><input id="asset-ai" value="${esc(dialog.aiInput || "")}" placeholder="一句話描述這個${label}，例如：${kind === "character" ? "冷酷的未來都市女刑警" : kind === "scene" ? "雨夜的霓虹小巷" : "刻有家徽的黃銅懷錶"}"${dialog.assisting ? " disabled" : ""}><button class="btn" data-paid="video.script" data-action="aiAssist"${dialog.assisting ? ' disabled aria-busy="true"' : ""}>${dialog.assisting ? "撰寫中…" : "開始"}</button></div><label>參考圖</label><div class="upload-grid">${(d.refs || []).map((src, i) => `<div class="upload-thumb"><img src="${src}"><button data-action="removeAssetRef" data-index="${i}" aria-label="移除圖片">×</button></div>`).join("")}${(d.refs || []).length < 8 ? `<button class="upload-tile" data-action="pickFile" data-target="asset">↑<span>上傳參考</span></button><button class="upload-tile" data-action="library">▧<span>從素材庫選擇</span></button>` : ""}</div><div class="tiny">上傳 1–8 張參考圖，鎖定外觀一致。${kind === "scene" ? "可以放一張室內配置圖（家具、門窗的位置），每一鏡的擺設就會照它。" : ""}</div><label>名稱</label><input id="asset-name" value="${esc(d.name || "")}" placeholder="${assetLabels[0]}">${kind === "character" ? `<label>角色定位</label><input id="asset-role" value="${esc(d.role || "")}" placeholder="${assetLabels[1]}">${characterVoiceRow(d)}` : ""}${kind === "scene" ? `<label>時間與光線　<span class="tiny">這個場景的每一鏡都照這個時間和光線，切鏡頭光線才不會忽明忽暗；單一鏡頭可在鏡頭卡另外指定</span></label><div class="option-row" role="group" aria-label="時間">${StoryCast.TIMES.map((t) => `<button class="chip ${d.time === t ? "on" : ""}" data-action="sceneTime" data-value="${t}" aria-pressed="${d.time === t}">${t}</button>`).join("")}</div><div class="option-row" role="group" aria-label="光線">${StoryCast.LIGHTS.map((t) => `<button class="chip ${d.light === t ? "on" : ""}" data-action="sceneLight" data-value="${t}" aria-pressed="${d.light === t}">${t}</button>`).join("")}</div><input id="asset-light" aria-label="光線（自填）" value="${esc(d.light || "")}" placeholder="或自己寫光線，例如：檯燈暖光從左邊打過來">` : ""}<label>${kind === "character" ? "外觀 / 氣質描述" : kind === "scene" ? "描述" : "描述"}　<span class="tiny">餵給生成模型的 subject 段</span></label><textarea id="asset-descr" rows="4" placeholder="${assetLabels[2]}">${esc(d.descr || "")}</textarea>${dialog.assistNote ? `<p class="tiny" role="status" id="asset-assist-note">${esc(dialog.assistNote)}</p>` : ""}${kind === "prop" ? `<label><input type="checkbox" id="asset-locked" style="width:auto" ${d.locked ? "checked" : ""}> 維持外觀一致（產品鎖定）</label>` : ""}`,
       `${dialog.index !== undefined ? '<button class="btn danger" data-action="deleteAsset">刪除</button>' : ""}<span style="flex:1"></span>${btnCancel}<button class="btn primary" data-action="saveAsset">✓　儲存</button>`,
       "mid",
     );
@@ -781,13 +801,14 @@ function renderDialog() {
       n = d.ratios.length,
       missing = (ep()?.shots || []).filter((s) => !s.image && !s.video).length,
       motion = d.oneClick ? motionEstimate(project(), ep()) : { count: 0, twd: 0 },
+      voicing = d.oneClick ? voiceEstimate(project(), ep()) : { count: 0, blocked: 0, twd: 0 },
       money = (usd) => (usd === 0 ? "免費" : window.VideoWorkbenchMoney(usd) || "價格讀取失敗"),
       bad = [...(q?.problems || []), ...bookendProblems(d)],
       ready = q && !bad.length && n && !d.busy && (!d.oneClick || d.budgetTwd >= 0) && (!d.embed || d.siteId);
     html = modal(
       d.oneClick ? "一鍵成片" : "快速輸出",
       (d.oneClick
-        ? `<p class="tiny">先把缺畫面的鏡頭補齊，再用每個鏡頭的畫面和旁白直接出片。在主機上跑：頁面關掉也會繼續做（圖庫補畫面要開著頁面）；已有畫面的鏡頭不會重做。每個鏡頭都要有旁白；鏡頭長度取影片和旁白配音較長的那個（影片較長就播完，最多 15 秒；旁白念完後畫面照常播）。</p><label>缺的畫面怎麼補（${missing} 個鏡頭）</label><div class="row" role="group" aria-label="缺的畫面怎麼補">${FILL_MODES.map(([k, label]) => chip("quickFill", k, label, d.fill === k)).join("")}</div>` +
+        ? `<p class="tiny">先把缺畫面的鏡頭補齊，再用每個鏡頭的畫面和旁白直接出片。在主機上跑：頁面關掉也會繼續做；已有畫面的鏡頭不會重做。每個鏡頭都要有旁白；鏡頭長度取影片和旁白配音較長的那個（影片較長就播完，最多 15 秒；旁白念完後畫面照常播）。</p><label>缺的畫面怎麼補（${missing} 個鏡頭）</label><div class="row" role="group" aria-label="缺的畫面怎麼補">${FILL_MODES.map(([k, label]) => chip("quickFill", k, label, d.fill === k)).join("")}</div>` +
           // Card P0-G2/A1/B2: 動起來 -- shots without a video move before the cut; model by the project's style; 接上一鏡 shots in order.
           `<label>讓鏡頭動起來（${motion.count} 個鏡頭）</label><div class="row" role="group" aria-label="讓鏡頭動起來">${chip("quickMotion", "off", "不要（用靜態畫面）", !d.motion)}${chip("quickMotion", "on", "要", !!d.motion, motion.count ? "" : "沒有可用的影片模型或鏡頭")}</div><p class="tiny">${styleKindOf(project()) === "photo" ? "真人／照片風：有角色圖的鏡頭用 Gemini Omni，其他從畫面開始。" : "插畫風：從畫面開始，用 Seedance 2.0 Mini（最照畫風）。"}標「接上一鏡」的鏡頭會等上一鏡做好，用上一鏡最後一格開始，不另外生圖。</p>`
         : `<p class="tiny">用每個鏡頭的畫面和旁白直接出片：主系統配音、燒字幕、接上片頭片尾，成片回到這一集。每個鏡頭都要有畫面和旁白；鏡頭長度取影片和旁白配音較長的那個（影片最多算 15 秒，時長欄不使用）；一集最多 30 個鏡頭，每個素材 200 MB 以內。</p>`) +
@@ -795,6 +816,7 @@ function renderDialog() {
         soundControls(d) +
         bookendControls(d) +
         `<label>做到哪裡停</label><div class="row" role="group" aria-label="做到哪裡停">${[["video", "成片"], ["drafts", "草稿"]].map(([k, label]) => chip("quickUntil", k, label, d.until === k)).join("")}</div><p class="tiny">${d.until === "drafts" ? "成片後由排程自動做品質檢查、核准、建立社群草稿；只到草稿，不會對外發布。" : "做到成片就停，審片與發布由你決定。"}</p>${d.until === "drafts" ? embedControls(d) : ""}` +
+        (d.oneClick ? (voicing.blocked ? `<p class="tiny" data-quick-unvoiced>有 ${voicing.blocked} 句角色台詞的配音服務目前無法使用，跑到配台詞會停下；到角色卡換一個聲線，或把這句改回旁白。</p>` : "") : unvoicedNote(p, ep())) +
         `<div class="settings-section" data-quick-cost><h3>成本明細</h3>${
           d.error
             ? `<p class="tiny">${esc(d.error)}</p>`
@@ -802,7 +824,11 @@ function renderDialog() {
               ? '<p class="tiny">讀取中…</p>'
               : (q.fill?.pictures ? `<div class="split"><span>補畫面 ${q.fill.pictures} 張</span><span>${money(q.fill.usd)}</span></div>` : "") +
                 q.lines.map((l) => `<div class="split"><span>${esc(l.label)}（${esc(l.tool)}）</span><span>${money(l.usd)}</span></div>`).join("") +
+                // Card E3: lines already spoken in a character's voice were charged when that voice was made.
+                (q.voiced ? `<div class="split"><span>角色聲線 ${q.voiced} 句（配音時已計費，這裡不再算）</span><span>—</span></div>` : "") +
                 (d.intro.kind !== "none" || d.outro.kind !== "none" ? `<div class="split"><span>片頭／片尾（同樣內容只渲染一次）</span><span>免費</span></div>` : "") +
+                // Card E3b: 一鍵成片 voices each character line not voiced yet before the cut (EpisodeSpine.autoRunNext 配台詞).
+                (voicing.count ? `<div class="split"><span>角色台詞 ${voicing.count} 句（用角色聲線配，同一句只配一次，約）</span><span>${VideoWorkbenchTwd(voicing.twd)}</span></div>` : "") +
                 (d.motion && motion.count ? `<div class="split"><span>動起來 ${motion.count} 支（依畫風選模型，約）</span><span>${VideoWorkbenchTwd(motion.twd)}</span></div>` : "") +
                 (q.draftsUsd ? `<div class="split"><span>社群草稿文案（含一次修正的費用上界）</span><span>${money(q.draftsUsd)}</span></div>` : "") +
                 `<div class="split"><strong>輸出每個比例 ${money(q.perRatioUsd)} × ${n} 個比例</strong><strong>合計 ${money(q.totalUsd)}</strong></div>`
@@ -852,8 +878,9 @@ function snapshotAsset() {
     const el = $(id);
     if (el) dialog.draft[prop] = el.value;
   }
-  const lock = $("asset-locked"), ai = $("asset-ai");
+  const lock = $("asset-locked"), ai = $("asset-ai"), emotion = $("asset-emotion");
   if (lock) dialog.draft.locked = lock.checked;
+  if (emotion && dialog.draft.voice) dialog.draft.voice.emotion = emotion.value.trim().slice(0, 200);
   if (ai) dialog.aiInput = ai.value;
 }
 function openAsset(kind, index) {
@@ -1056,6 +1083,41 @@ async function motionShot(index, modelId, route, shown, draft = false) {
 }
 // Plan U5.3: the dialog's button groups (no dropdowns). off = a reason the button cannot be pressed.
 const chip = (act, value, label, on, off = "", extra = "") => `<button class="btn small ${on ? "primary" : "outline"}" data-action="${act}" data-value="${esc(value)}" aria-pressed="${on}"${off ? ` disabled title="${esc(off)}"` : ""}${extra}>${esc(label)}</button>`;
+// Card E3: the character's own voice (capabilities speech.models; buttons, never a dropdown). Its lines in a shot
+// (鏡頭卡「誰說這句」) are spoken with it; 不綁 = the narrator's voice. A row that speaks no 語氣 keeps no emotion.
+function characterVoiceRow(d) {
+  const rows = VideoWorkbenchProviders.rows("speech"), v = d.voice || {}, row = rows.find((r) => r.id === v.model);
+  return `<label>♪　<strong>角色聲線</strong>　<span class="tiny">鏡頭裡由這個角色說的台詞用這個聲音念；不綁＝照舊用旁白聲線</span></label><div class="option-row" role="group" aria-label="角色配音服務">${chip("charVoiceModel", "", "不綁（旁白）", !row)}${rows.map((r) => chip("charVoiceModel", r.id, r.label, row?.id === r.id, r.available ? "" : "尚未設定服務金鑰")).join("")}</div>${
+    row
+      ? `<div class="option-row" role="group" aria-label="角色聲線">${row.voices.map((x) => chip("charVoiceVoice", x.id, x.label, v.voice === x.id)).join("")}</div>${
+          row.styled ? `<input id="asset-emotion" aria-label="預設情緒" value="${esc(v.emotion || "")}" placeholder="預設情緒（語氣），例如：溫柔、帶點疲憊">` : '<p class="tiny">此聲線不支援語氣（照原文念）。</p>'
+        }`
+      : ""
+  }`;
+}
+// Card E3: who speaks this shot's line -- 旁白 or a character bound to this shot. A character not in the shot or without a
+// voice is the narrator (StoryCast.speakerOf), and the card says so. The paid button voices the line once; 快速輸出 and
+// 一鍵成片 then play that clip while the line and the voice stay the same (StoryCast.spokenLine).
+function speakerRow(p, e, s, i) {
+  const cast = (p.assets.character || []).filter((a) => (s.characterIds || []).includes(a.id));
+  if (!cast.length) return s.speaker ? '<p class="tiny">說這句的角色已不在這一鏡，這句用旁白聲線念。</p>' : "";
+  const who = StoryCast.speakerOf(p, s), line = String(s.line || "").trim(), voiced = StoryCast.spokenLine(p, e, s),
+    job = shotJobsNow[s.id]?.voice, send = !voiced && StoryCast.lineVoiceJob(p, e, s, VideoWorkbenchProviders.rows("speech")),
+    old = (e.steps || []).some((x) => x.target === "voice:" + s.id),
+    picked = cast.find((a) => a.id === s.speaker),
+    note = !s.speaker ? "" : !who ? (picked ? `「${picked.name}」還沒設角色聲線（在左邊角色卡設定），這句用旁白聲線念。` : "說這句的角色不在這一鏡，這句用旁白聲線念。")
+      : !line ? "這一鏡沒有台詞。"
+      : voiced ? `已用「${who.name}」的聲線配好；輸出時直接用這段。`
+      : (old ? "台詞或聲線改了，" : "") + `還沒用「${who.name}」的聲線配音；配好之前，輸出時這句用旁白聲線念。` + (send ? "" : "這個角色的配音服務目前無法使用。");
+  return `<div class="row" role="group" aria-label="誰說這句"><span class="tiny">誰說這句</span>${chip("shotSpeaker", "", "旁白", !picked, "", ` data-index="${i}"`)}${cast.map((a) => chip("shotSpeaker", a.id, a.name, picked?.id === a.id, "", ` data-index="${i}"`)).join("")}${
+    send ? `<button class="btn small" data-paid="video.tts" data-paid-model="${esc(send.speechModel)}" data-action="shotVoice" data-index="${i}"${job?.busy ? " disabled" : ""}>${job?.busy ? "配音中…" : "用角色聲線配這句"}</button>` : ""
+  }</div>${note ? `<p class="tiny">${esc(note)}</p>` : ""}${jobNote(job, "角色配音")}`;
+}
+// Card E3: the quick-render dialog says how many lines with a speaker are still spoken by the narrator.
+function unvoicedNote(p, e) {
+  const n = (e?.shots || []).filter((s) => StoryCast.speakerOf(p, s) && String(s.line || "").trim() && !StoryCast.spokenLine(p, e, s)).length;
+  return n ? `<p class="tiny" data-quick-unvoiced>有 ${n} 句設了說話角色但還沒配角色聲線，這次用旁白聲線念（在鏡頭卡按「用角色聲線配這句」）。</p>` : "";
+}
 // Card W19 配樂 + 原生音效: the built-in library's music tracks (/assets/audio-library.json, the editor's list), chosen
 // by genre then title; free (CC0). The render lays the track under the shots, ducked under the voice.
 let musicTracks = null;
@@ -1082,6 +1144,9 @@ function soundControls(d) {
       : `<div class="row" role="group" aria-label="配樂曲風">${chip("quickMusic", "none", "不加", !d.music)}${genres.map((g) => chip("quickMusicGenre", g, label(g), genre === g)).join("")}</div>` +
         (genre ? `<div class="row" role="group" aria-label="配樂曲目">${lib.items.filter((x) => (x.genre || "other") === genre).map((x) => chip("quickMusic", x.id, x.title, d.music?.libraryId === x.id, "", x.use ? ` title="${esc(x.use)}"` : "")).join("")}</div>` : "")) +
     `<p class="tiny">內建音樂庫（免費）。放在鏡頭底下，有旁白時自動壓低，結尾淡出；不放在片頭片尾。</p>` +
+    // Card D3: one switch, saved with the episode's run; only with music
+    (d.music ? `<label>剪輯點</label><div class="row" role="group" aria-label="剪輯點">${chip("quickBeat", "off", "照旁白", !d.beatSync)}${chip("quickBeat", "on", "對齊配樂節拍", !!d.beatSync)}</div>` +
+      `<p class="tiny">對齊節拍：每個換鏡移到最近的拍點（0.3 秒內，只裁旁白後的空白或把影片放慢最多 1.25 倍；做不到的換鏡照舊），轉場長度取 1 或 2 拍。</p>` : "") +
     `<label>鏡頭原本的聲音</label><div class="row" role="group" aria-label="鏡頭原本的聲音">${chip("quickNative", "keep", "保留（壓在旁白底下）", d.nativeSound !== "off")}${chip("quickNative", "off", "不要", d.nativeSound === "off")}</div>`
   );
 }
@@ -1109,7 +1174,20 @@ function bookendControls(d) {
     attrs: (id) => `data-action="bookendTransition" data-value="${esc(id)}"`, look: (on) => "btn small " + (on ? "primary" : "outline") }) +
     // operator 2026-11-30: 0.5 s dissolves felt abrupt -- the length is chosen here (video-service keeps it under half the shortest shot)
     // card D2: a cut between shots that is a transition takes this length too, so it is chosen even with 無 here
-    (d.transition === "無" && !EpisodeSpine.renderCuts(ep())?.some((c) => c.transition !== "無") ? "" : `<label>轉場長度</label><div class="row" role="group" aria-label="轉場長度">${EpisodeSpine.TRANSITION_SECONDS.map((v) => chip("bookendTransitionSeconds", String(v), v + " 秒", d.transitionSeconds === v)).join("")}</div>`);
+    (d.transition === "無" && !EpisodeSpine.renderCuts(ep())?.some((c) => c.transition !== "無") ? "" : `<label>轉場長度</label><div class="row" role="group" aria-label="轉場長度">${EpisodeSpine.TRANSITION_SECONDS.map((v) => chip("bookendTransitionSeconds", String(v), v + " 秒", d.transitionSeconds === v)).join("")}</div>`) +
+    colorControls(d);
+}
+// Card B4 全片色調統一: on/off and the shot every other shot is matched to (EpisodeSpine.colorReference), saved with the bookends.
+function colorControls(d) {
+  const all = ep()?.shots || [],
+    shots = all.map((s, i) => [s, i]).filter(([s]) => s?.id && (s.video || s.image)),
+    auto = EpisodeSpine.colorReference({ shots: all, colorMatch: { ref: null } }),
+    picked = d.colorMatch && shots.some(([s]) => s.id === d.colorMatch.ref) ? d.colorMatch.ref : null;
+  return `<label>全片色調</label><div class="row" role="group" aria-label="全片色調">${chip("colorMatch", "on", "統一", !!d.colorMatch)}${chip("colorMatch", "off", "各鏡照原樣", !d.colorMatch)}</div>` +
+    (d.colorMatch
+      ? `<label>對齊哪個鏡頭</label><div class="row" role="group" aria-label="色調對齊的鏡頭">${chip("colorRef", "", `自動（第 ${auto + 1} 鏡）`, !picked)}${shots.map(([s, i]) => chip("colorRef", s.id, `第 ${i + 1} 鏡`, picked === s.id)).join("")}</div>` +
+        `<p class="tiny">輸出前把每個鏡頭的亮度和顏色調成跟這個鏡頭一致，換鏡時顏色不會忽冷忽暖。自動＝第一個有影片的鏡頭，沒有影片就用第一鏡。免費。</p>`
+      : "");
 }
 function embedControls(d) {
   const sites = d.quote?.sites || [];
@@ -1142,7 +1220,8 @@ function bookendProblems(d) {
 // Card W17: the episode's one bookend setting as a dialog draft (快速輸出, 一鍵成片 and step ⑤ all start from it).
 function bookendDraft(e) {
   const draft = (b) => (b ? structuredClone(b) : { kind: "none" });
-  return { intro: draft(e.intro), outro: draft(e.outro), transition: EpisodeSpine.episodeTransition(e).transition, transitionSeconds: EpisodeSpine.bookendTransitionSeconds(e) };
+  return { intro: draft(e.intro), outro: draft(e.outro), transition: EpisodeSpine.episodeTransition(e).transition, transitionSeconds: EpisodeSpine.bookendTransitionSeconds(e),
+    colorMatch: e.colorMatch ? { ref: e.colorMatch.ref ?? null } : null }; // card B4
 }
 // The ratio step ⑤ checks and previews in: the one 快速輸出 starts with.
 const bookendRatio = (p) => (EpisodeSpine.QUICK_RATIOS.includes(p.ratio) ? p.ratio : "16:9");
@@ -1183,6 +1262,7 @@ function openQuickRender(oneClick) {
     budgetTwd: null,
     music: e.autoRun?.music || null, // card W19: { libraryId } of a library music track, or null = 不加
     nativeSound: e.autoRun?.nativeSound || "keep",
+    beatSync: e.autoRun?.beatSync === true, // card D3
     musicGenre: null,
   });
   loadMusicTracks();
@@ -1207,11 +1287,11 @@ async function quickQuote() {
   renderDialog();
   if (!d.ratios.length) return;
   try {
-    const q = await VideoWorkbench.request("/quick-render/quote", { scenes: EpisodeSpine.quickScenes(ep()), shotModels: (ep()?.shots || []).map((s) => ({ id: s.id, imageModel: s.imageModel })), until: d.until, ratios: d.ratios, ...(d.tts ? { tts: d.tts } : {}), ...(d.oneClick ? { fill: d.fill } : {}) });
+    const q = await VideoWorkbench.request("/quick-render/quote", { scenes: EpisodeSpine.quickScenes(ep(), project()), shotModels: (ep()?.shots || []).map((s) => ({ id: s.id, imageModel: s.imageModel })), until: d.until, ratios: d.ratios, ...(d.tts ? { tts: d.tts } : {}), ...(d.oneClick ? { fill: d.fill } : {}) });
     if (dialog !== d || d.asked !== asked) return;
     d.quote = q;
     d.tts ||= { provider: q.voices[0].provider, voice: q.voices[0].voice };
-    if (d.oneClick && !d.budgetEdited) d.budgetTwd = Math.ceil((Number(q.totalTwd) || 0) + (d.motion ? motionEstimate(project(), ep()).twd : 0));
+    if (d.oneClick && !d.budgetEdited) d.budgetTwd = oneClickBudget(d, project(), ep());
   } catch (err) {
     if (dialog !== d || d.asked !== asked) return;
     d.error = err.message;
@@ -1250,35 +1330,9 @@ async function serverRun(p, run, action, budgetTwd, rerender) {
   const { item } = await call("POST", { organizationId: VideoWorkbench.capabilities?.mainSystem?.organizationId, title: p.title, productionMode: "quick_video", source: "video_workbench", sourceRef: p.id });
   return (await call("PATCH", { id: item.id, autoRun: { runId: run.runId, action, ...(budgetTwd >= 0 ? { budgetTwd } : {}), ...(rerender ? { rerender: true } : {}) } })).armed === true;
 }
-// Card P0-G1: the server moves every run (backend/auto-run.cjs). The page does only what needs the person's own main-system
-// session: 圖庫 fill (fill "stock-*") and reading the drafts row (until "drafts"). The page shows progress: while a run
-// moves it asks for the newest state every 4 s (VideoWorkbench.refreshState) and wakes the server (POST /auto-run/wake:
-// records who started the run when the server has no owner yet, e.g. a run started before this card).
-async function autoRunStep(p, e, next) {
-  const run = e.autoRun,
-    announce = (text) => VideoWorkbench.notify(text + " · " + p.title + "／" + e.name + " · " + location.origin + "/?open=projects&project=" + encodeURIComponent(p.id) + "&episode=" + encodeURIComponent(e.id)),
-    stop = async ({ step, reason, jobId, detail }) => { await runPatch(p, e, { status: "stopped", stop: { step, reason, jobId, detail } }); announce("停在" + (STOP_STEP[step] || "這一步") + "：" + reason); };
-  try {
-    if (next.do === "fill") {
-      for (const id of next.shotIds) {
-        const i = e.shots.findIndex((s) => s.id === id);
-        await stockShot(i, run.fill === "stock-video" ? "video" : "image", String(e.shots[i].text || "").trim() || p.title, p, e);
-      }
-    } else if (next.do === "drafts") {
-      const org = VideoWorkbench.capabilities?.mainSystem?.organizationId;
-      const response = await fetch("/api/video/projects?organizationId=" + encodeURIComponent(org) + "&sourceRef=" + encodeURIComponent(p.id), { credentials: "same-origin", cache: "no-store" });
-      if (!response.ok) throw Error("讀不到草稿執行狀態，已停止自動執行");
-      const row = ((await response.json()).items || [])[0];
-      if (!row || row.brief_json?.autoBudget?.runId !== run.runId) throw Error("主系統的草稿執行代號不符，請檢查執行紀錄");
-      if (row.last_error) return stop(EpisodeSpine.autoRunFailure("drafts", {}, row.last_error));
-      if (row.lifecycle_stage !== "measure") return;
-      await runPatch(p, e, { status: "done", stop: null, spentTwd: Number(row.brief_json.autoBudget.spentTwd) });
-      announce("社群草稿與選用的網站草稿已完成");
-    }
-  } catch (err) {
-    await stop(EpisodeSpine.autoRunFailure(next.do === "drafts" ? "drafts" : "fill", {}, err));
-  }
-}
+// Card P0-G1 / R35: the server moves every run and sends every step (backend/auto-run.cjs). The page shows progress: while
+// a run moves it asks for the newest state every 4 s (VideoWorkbench.refreshState) and wakes the server (POST
+// /auto-run/wake: records who started the run when the server has no owner yet, e.g. a run started before this card).
 async function driveAutoRuns() {
   if (driving) return;
   driving = true;
@@ -1288,16 +1342,10 @@ async function driveAutoRuns() {
     await VideoWorkbench.ready;
     any = sharedProjects().some((p) => (p.episodes || []).some((e) => e.autoRun?.status === "running"));
     if (any) {
+      // Card R35: every step of a run is the host's (backend/auto-run.cjs, 圖庫 and drafts included); the page only wakes it
+      // and shows the newest state.
       await VideoWorkbench.request("/auto-run/wake", {}).catch(() => {});
       await VideoWorkbench.refreshState().catch(() => {});
-      const jobs = await VideoWorkbench.generations.list(),
-        templates = VideoWorkbench.capabilities?.remotionTemplates || [];
-      for (const p of sharedProjects())
-        for (const e of p.episodes || []) {
-          if (e.autoRun?.status !== "running") continue;
-          const next = EpisodeSpine.autoRunNext(p, e, jobs, templates, motionCtx(p));
-          if ((next?.do === "fill" && e.autoRun.fill !== "ai") || next?.do === "drafts") await autoRunStep(p, e, next);
-        }
     }
   } catch (err) {
     VideoWorkbench.reportError(err);
@@ -1313,13 +1361,29 @@ function autoRunBanner(e) {
   // F7: named after the button pressed (autoRun.kind); a run saved before kind existed = 一鍵成片, as it said then.
   const name = r.kind === "quick" ? "快速輸出" : "一鍵成片", // A customer's figure is "約": the run adds up cost per step, the wallet rounds each call up to a whole credit.
     used = `已用${VideoWorkbenchCap.unit() === "NT$" ? " " : "約 "}${VideoWorkbenchTwd(r.spentTwd)}／上限 ${VideoWorkbenchTwd(r.budgetTwd)}`;
-  if (r.status === "running") return `<div class="panel" style="padding:10px;margin-bottom:12px" data-autorun="running"><div class="row"><strong>${name}進行中</strong><span class="tiny">${used} · 在主機上跑，頁面關掉也會繼續${r.fill !== "ai" ? "（圖庫補畫面要開著頁面）" : ""}</span><button class="btn small outline" data-action="autoRunStop">停止</button></div></div>`;
+  if (r.status === "running") return `<div class="panel" style="padding:10px;margin-bottom:12px" data-autorun="running"><div class="row"><strong>${name}進行中</strong><span class="tiny">${used} · 在主機上跑，頁面關掉也會繼續</span><button class="btn small outline" data-action="autoRunStop">停止</button></div></div>`;
   const s = EpisodeSpine.readStop(r.stop) || { step: "", reason: "", jobId: null, detail: "" },
     end = s.step === "intro" || s.step === "outro" ? s.step : null,
     // B26: the cut was made from shot pictures that were swapped since; 從這裡繼續 renders again first (EpisodeSpine.autoRunNext).
     // The main system's review stop is written as step "drafts" (its last_error); the only test is the cut, never a step name.
     again = r.until !== "script" && EpisodeSpine.cutOutdated(e);
   return `<div class="panel" style="padding:10px;margin-bottom:12px" data-autorun="stopped"><strong>${name}停在「${STOP_STEP[s.step] || "這一步"}」</strong><p class="tiny">${esc(VideoWorkbenchMoneyText(s.reason))}（${used}）</p>${again ? `<p class="tiny" data-autorun="rerender">鏡頭已換，會先重新出片再審。</p>` : ""}${!s.jobId && s.detail ? `<details class="tiny"><summary>錯誤原文（給客服看）</summary>${esc(VideoWorkbenchMoneyText(s.detail))}</details>` : ""}<div class="row"><label style="margin:0">上限 ${VideoWorkbenchCap.unit()} <input id="autorun-budget" aria-label="花費上限" type="number" min="0" step="1" style="width:90px;padding:6px" value="${esc(VideoWorkbenchCap.shown(r.budgetTwd))}"></label><button class="btn small primary" data-action="autoRunResume">${end ? "重試" + END_LABEL[end] : "從這裡繼續"}</button>${end ? `<button class="btn small outline" data-action="autoRunSkipEnd" data-which="${end}">不加${END_LABEL[end]}先出片</button>` : ""}${s.jobId ? `<button class="btn small outline" data-action="autoRunJob" data-job="${esc(s.jobId)}">檢視任務</button>` : ""}<button class="btn small outline" data-action="autoRunClear">關閉</button></div></div>`;
+}
+// Card I3 每集成本表: what the episode's run spent, on which step / shot / model, from the same rule the budget stop reads
+// (EpisodeSpine.runLedger). spentTwd above the rows = what the main system recorded itself (drafts copy) or rows whose jobs
+// history no longer holds: one row, so the total always equals 已用.
+let costOpen = false;
+const COST_STEP = { earlier: "之前的執行", fill: "補畫面", motion: "動起來", voice: "配台詞", render: "輸出", other: "其他" };
+function costTable(e) {
+  const r = e?.autoRun;
+  if (!r) return "";
+  const ledger = EpisodeSpine.runLedger(r, runJobsNow, Number(VideoWorkbench.capabilities?.twdRate) || 0, VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities), e, VideoWorkbenchProviders.rows("speech")),
+    rest = Math.round((Number(r.spentTwd || 0) - ledger.totalTwd) * 100) / 100,
+    rows = rest > 0 ? [...ledger.rows, { step: "other", shot: null, model: "", twd: rest, note: "主系統記下的其他花費（如社群草稿文案），或任務紀錄已清掉的部分" }] : ledger.rows,
+    total = Math.round((ledger.totalTwd + Math.max(0, rest)) * 100) / 100;
+  return `<details class="panel" style="padding:10px;margin-bottom:12px" data-cost-table${costOpen ? " open" : ""}><summary><strong>這集花費明細</strong> <span class="tiny">合計 ${VideoWorkbenchTwd(total)}／上限 ${VideoWorkbenchTwd(r.budgetTwd)}</span></summary>${rows.length
+    ? `<table style="width:100%"><thead><tr><th>步驟</th><th>鏡頭</th><th>模型</th><th>花費</th><th>說明</th></tr></thead><tbody>${rows.map((x) => `<tr data-cost-row="${esc(x.step)}"><td>${COST_STEP[x.step] || esc(x.step)}</td><td>${x.shot ? String(x.shot).padStart(2, "0") : "—"}</td><td>${esc(x.model || "—")}</td><td>${VideoWorkbenchTwd(x.twd)}</td><td class="tiny">${esc(VideoWorkbenchMoneyText(x.note))}</td></tr>`).join("")}</tbody><tfoot><tr><th colspan="3">合計</th><th data-cost-total>${VideoWorkbenchTwd(total)}</th><th class="tiny">上限 ${VideoWorkbenchTwd(r.budgetTwd)}</th></tr></tfoot></table>`
+    : '<p class="tiny">這次執行還沒有花錢的步驟。</p>'}<p class="tiny">只算一鍵成片／快速輸出這次執行送出的任務；在鏡頭卡上自己按的生成或角色配音不在這裡（一鍵成片自己配的台詞在「配台詞」）。失敗而沒有計費的任務記 0，並寫出原因。</p></details>`;
 }
 // Card PJ.2: a tool opened for this episode; what it makes comes back here (shared/episode-spine.js settle).
 function openTool(tool, link, asset) {
@@ -1410,6 +1474,11 @@ async function action(a, button) {
       save();
       renderWorkbench();
       break;
+    case "shotSpeech": // card D4
+      if (!EpisodeSpine.setSpeech(ep(), index, button.dataset.value)) break;
+      save();
+      renderWorkbench();
+      break;
     case "shotContinuity": {
       const shot = ep().shots[index];
       if (!shot) break;
@@ -1467,6 +1536,40 @@ async function action(a, button) {
       shot.light = button.dataset.value && shot.light !== button.dataset.value ? button.dataset.value : "";
       save();
       renderWorkbench();
+      break;
+    }
+    case "charVoiceModel": {
+      // Card E3: a model chosen = its first voice; a row without 語氣 keeps no emotion (none would be sent).
+      snapshotAsset();
+      const row = VideoWorkbenchProviders.rows("speech").find((r) => r.id === button.dataset.value);
+      if (!row) delete dialog.draft.voice;
+      else if (dialog.draft.voice?.model !== row.id) dialog.draft.voice = { model: row.id, voice: row.defaultVoice, emotion: row.styled ? dialog.draft.voice?.emotion || "" : "" };
+      renderDialog();
+      break;
+    }
+    case "charVoiceVoice":
+      snapshotAsset();
+      if (dialog.draft.voice) dialog.draft.voice.voice = button.dataset.value;
+      renderDialog();
+      break;
+    case "shotSpeaker": {
+      const shot = ep().shots[index];
+      if (!shot) break;
+      if (button.dataset.value && shot.speaker !== button.dataset.value) shot.speaker = button.dataset.value;
+      else delete shot.speaker;
+      save();
+      renderWorkbench();
+      break;
+    }
+    case "shotVoice": {
+      const shot = ep().shots[index], job = shot && StoryCast.lineVoiceJob(p, ep(), shot, VideoWorkbenchProviders.rows("speech"));
+      if (!job) break;
+      try {
+        // paid: video.tts
+        VideoWorkbench.showJob(await VideoWorkbench.generations.create(job));
+      } catch (e) {
+        VideoWorkbench.reportError(e);
+      }
       break;
     }
     case "saveAsset": {
@@ -1679,7 +1782,7 @@ async function action(a, button) {
       const d = dialog, e = ep();
       d.busy = button.disabled = true;
       try {
-        await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro"), transition: d.transition, transitionSeconds: d.transitionSeconds });
+        await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro"), transition: d.transition, transitionSeconds: d.transitionSeconds, colorMatch: d.colorMatch });
         closeDialog();
         notify("片頭片尾已儲存；快速輸出和一鍵成片會帶入。");
       } catch (err) {
@@ -1762,6 +1865,14 @@ async function action(a, button) {
       dialog.transitionSeconds = Number(button.dataset.value);
       renderDialog();
       break;
+    case "colorMatch": // card B4
+      dialog.colorMatch = button.dataset.value === "on" ? { ref: dialog.colorMatch?.ref ?? null } : null;
+      renderDialog();
+      break;
+    case "colorRef":
+      dialog.colorMatch = { ref: button.dataset.value || null };
+      renderDialog();
+      break;
     case "quickMusicGenre":
       dialog.musicGenre = button.dataset.value;
       renderDialog();
@@ -1770,13 +1881,17 @@ async function action(a, button) {
       dialog.music = button.dataset.value === "none" ? null : { libraryId: button.dataset.value };
       renderDialog();
       break;
+    case "quickBeat":
+      dialog.beatSync = button.dataset.value === "on";
+      renderDialog();
+      break;
     case "quickNative":
       dialog.nativeSound = button.dataset.value === "off" ? "off" : "keep";
       renderDialog();
       break;
     case "quickMotion":
       dialog.motion = button.dataset.value === "on";
-      if (!dialog.budgetEdited && dialog.quote) dialog.budgetTwd = Math.ceil((Number(dialog.quote.totalTwd) || 0) + (dialog.motion ? motionEstimate(p, ep()).twd : 0));
+      if (!dialog.budgetEdited && dialog.quote) dialog.budgetTwd = oneClickBudget(dialog, p, ep());
       renderDialog();
       break;
     case "quickSend": {
@@ -1797,13 +1912,13 @@ async function action(a, button) {
       closeDialog();
       notify(d.oneClick ? "一鍵成片送出中…" : "快速輸出送出中…");
       try {
-        await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro"), transition: d.transition, transitionSeconds: d.transitionSeconds });
+        await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro"), transition: d.transition, transitionSeconds: d.transitionSeconds, colorMatch: d.colorMatch });
         await VideoWorkbench.spine.setAutoRun({
           projectId: p.id,
           episodeId: e.id,
           autoRun: {
             kind: d.oneClick ? "oneClick" : "quick", until: d.until, budgetTwd: d.oneClick ? d.budgetTwd : Number(q.totalTwd), fill: d.fill, ratios: d.ratios, tts: d.tts, ...(d.oneClick && d.motion ? { motion: true } : {}),
-            ...(d.music ? { music: d.music } : {}), nativeSound: d.nativeSound,
+            ...(d.music ? { music: d.music } : {}), ...(d.music && d.beatSync ? { beatSync: true } : {}), nativeSound: d.nativeSound,
             embedSiteId: d.until === "drafts" && d.embed ? d.siteId : null,
             prices: { perPictureTwd: q.fill?.perPictureTwd ?? 0, perRatioTwd: q.perRatioTwd, byShotTwd: q.fill?.byShotTwd || {} },
           },

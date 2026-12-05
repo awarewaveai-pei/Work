@@ -1,6 +1,6 @@
 # aware-wave-oracle（WordPress 外掛）
 
-版本：0.5.7（與外掛檔頭 `Version:`、常數 `AWORACLE_VERSION` 同一個數字；`scripts/release-wp-bridge.sh --plugin oracle` 發佈前檢查三處一致）
+版本：0.5.9（與外掛檔頭 `Version:`、常數 `AWORACLE_VERSION` 同一個數字；`scripts/release-wp-bridge.sh --plugin oracle` 發佈前檢查三處一致）
 
 把 AwareWave 算命引擎的工具嵌進任何 WordPress 網站的頁面。oracle.aware-wave.com 只是第一個安裝的站；外掛內沒有任何網站專屬的網址或設定。設計正本：`agency-os/handoffs/2026-11-20-oracle-skills-supervisor/briefs/ORACLE-WP-SPEC.md`（§1、§2-1～§2-10、§2-13；本外掛卡 P1′、P2′、P3′）。
 
@@ -93,6 +93,16 @@
 - 顯示：`assets/reading-text.js` 逐行移植引擎 `lib/ai/readingMarkdown.ts`＋`ReadingText.tsx`，只產生文字節點，內文不當 HTML。兩邊要一起改（P10 時以 3,000 組隨機字串比對兩個解析器結果相同）。
 - 隱私：匯出多一組「已存的解讀」；清除個人資料、刪帳號、移出網站、孤兒清理都走 `Store::deleteAllFor`／`purgeOrphans`，一起刪。
 - 付費報告（Z3）掛法：WooCommerce 訂單付款完成、引擎依購買票產生深度報告後，伺服器端 `Readings::create( $userId, Reading::withPurchase( Reading::clean( [tool, locale, text, chartId] ), $orderId, $itemId, $productId ), Options::dataKey(), Reading::TIER_DEEP )`。同一份重存回 `existing`（不會兩份）；「買過可重看」＝列出該會員 `tier=deep` 的列（清單已標「付費報告」）。購買紀錄在密文內，查「這張單是否已產生過」要解密比對該會員的 deep 列。
+
+## 付費報告頁（0.5.9）
+
+頁面＝操作者的 Kadence 版面（oracle 站 page 110）；每個報告文字區塊裡放一個短碼，外掛依 `Report\View::pick` 選的報告填字：會員自己的（`?report=<id>`，`Readings::get` 驗擁有者）→ 否則示範報告（option `aworacle_report_demo`，`View::demo`）。打不開的自己報告只顯示一句通知，不給示範。
+
+- `[aw_oracle_report_slot slot=<格> item= part= p= li=]`：一格文字的一段（`Report\Pick`：cards／timeline／段落／條列，`p=N+` 取第 N 段到最後，報告比版面長也不截掉）。輸出只有跳脫後的文字＋粗體＋換行，外觀全由所在 Kadence 區塊決定。
+- `[aw_oracle_report_field field=…]`：報告裡引擎算的命盤（`Report\Chart`，`chart` schema `ziwei-chart/1`）：`hero.title`、`ming.stars`、`body.palace`、`now.*`、`palace.<鍵>.ganzhi|chips|now_tag`、`decade.<n>.*`、`pattern.<n>.name|text`、`now.what`（現在這段大限的說明）。
+- `[aw_oracle_report_own part=chart|radar|dbar]…原圖…[/aw_oracle_report_own]`：示範＝原圖不動；會員＝`Report\Own` 依他的命盤重畫格子、中宮、每宮「看懂這一宮」（`palace.<鍵>.read.*` 四格）、雷達、大限條；工具列、圖例、標籤沿用原圖文字。`part=sample`＝只有示範有的字（會員頁不出現）。
+- 空的一段 → `<span class="aw-rs-empty" hidden>`，`SlotBlock::CSS` 把整個區塊／卡片（`.aw-report-item` 的 h3/h4 空）／分頁標題／清單項藏起來；現在這段大限那一列由 `SlotBlock::JS` 加 `is-now`。
+- 改版面：照常在 Kadence 改；要換整頁時用 `lobster-factory/sites/oracle-aware-wave-com/report-blocks/convert.mjs`（舊頁 → 新頁＋示範 JSON），`roundtrip.php` 驗訪客看到的字與舊頁相同。
 
 ## 每日運勢信（P3′）
 

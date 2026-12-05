@@ -30,7 +30,7 @@ param(
     [string]$SshUser = "",
     [string]$PrivateKeyPath = "",
     # Same port on both ends. ExitOnForwardFailure drops the whole tunnel if any local port is taken (a dev server on 3000),
-    # so callers that need only Postgres pass -Ports 5432 (mcp-local-wrappers/postgres-full-access-mcp.mjs does).
+    # so callers that need only Postgres pass -Ports 5432.
     [int[]]$Ports = @(5432, 3000, 8000),
     [switch]$Background
 )

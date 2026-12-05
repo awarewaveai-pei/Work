@@ -1,6 +1,6 @@
 ---
 name: client-onboarding
-description: Onboard a new client into the Ops Dashboard. Creates the Supabase organizations record, sets client_config (platform/SSH/MainWP/waves), stores SSH key on ks-aw-01 if needed, and verifies the client appears correctly at /ops/clients. Use when adding any new WordPress or SaaS client to the system.
+description: Onboard a new client into the Ops Dashboard. Creates the Supabase organizations record, sets client_config (platform/host_slug/MainWP/waves/license_gated), and verifies the client appears correctly at /ops/clients. Use when adding any new WordPress or SaaS client to the system.
 model: inherit
 tools: Read, Grep, Glob, Bash, WebSearch, WebFetch
 ---
@@ -20,14 +20,14 @@ Your job is to add a new client to `organizations.metadata.client_config` in Sup
 | Platform | wordpress / saas / static | |
 | Hosting type | hostinger / hetzner / cloudflare | legacy `client_config` label; not `environments.hosting_provider` |
 | Site URL | https://soulfulexpression.org | used for health probe |
-| WP slug | soulful | matches `-ClientSlug` in update-client-wp-plugins.ps1 (WP only) |
-| Update method | ssh / mainwp | how plugin updates will be triggered |
+| Host slug | soulful | `client_config.host_slug`: the site's code on ks-aw-01 for the wp-update route (WP only; see `agency-os/docs/operations/WP_MANAGED_UPDATES.md` §5) |
+| Update method | gate / mainwp | gate = site on ks-aw-01 (Wave buttons); mainwp = inventory/backup only |
 
-## Decision: SSH vs MainWP
+## Decision: host gate vs MainWP
 
-Ask: **"你管主機（有 SSH 帳密）還是客戶自管主機？"**
+Ask: **"網站在 ks-aw-01 上，還是客戶自管主機？"**
 
-- **你管主機** → SSH path（下方 §SSH）
+- **在 ks-aw-01** → 主機閘（下方 §Updates）
 - **客戶自管主機** → MainWP path（下方 §MainWP）
 
 ---
@@ -91,71 +91,25 @@ Expected: 200 or 301/302.
 
 ---
 
-## §SSH — SSH-managed hosting path
+## §Updates — plugin updates through the host gate
 
-Use when the agency controls the server credentials.
+Plugin updates run only on ks-aw-01 sites, through `aw-hosting-gate.sh site-wp <host_slug> plugin-update` (one plugin
+at a time, backup + health check + auto-rollback). next-admin holds no SSH key for client sites (I3). Spec:
+`agency-os/docs/operations/WP_MANAGED_UPDATES.md` §5.
 
-### SSH fields to add to client_config
-
+1. Built by the site flow → the gate already knows the slug. Hand-built on ks-aw-01 → the operator runs
+   `register-existing-site.sh` on the host (dry run, then `--apply`); this agent does not.
+2. Merge into client_config (DB is the only copy of these lists):
 ```sql
--- Merge into the UPDATE above:
-'ssh_host',     '<IP or hostname>',
-'ssh_port',     <22 or 65002 for Hostinger>,
-'ssh_user',     '<cpanel username>',
-'ssh_key_name', '<KEY_LABEL>',   -- e.g. HOSTINGER_SOULFUL
-'wp_path',      '<absolute path to WP root>',
+'host_slug', '<gate slug>',
 'waves', jsonb_build_object(
-  'wave1', '[]'::jsonb,  -- fill after: wp plugin list --update=available
-  'wave2', '[]'::jsonb,
-  'wave3', '[]'::jsonb
-)
+  'wave1', '[]'::jsonb,  -- auth, payment, WooCommerce core, security plugins
+  'wave2', '[]'::jsonb,  -- forms, SEO, caching, URL structure
+  'wave3', '[]'::jsonb   -- utilities, widgets, analytics helpers
+),
+'license_gated', '[]'::jsonb  -- licensed plugins: never updated by the gate, update in wp-admin
 ```
-
-### Store SSH key on ks-aw-01
-
-```powershell
-# Run on LOCAL machine
-$b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\.ssh\<keyfile>"))
-$envLine = "SSH_KEY_<KEY_LABEL_UPPERCASE>=$b64"
-
-# Append to ks-aw-01 .env（原 SG，2026-08-31 整併；路徑 /root/lobster-phase1 不變，ubuntu 需 sudo）
-ssh -i "$HOME\.ssh\id_ed25519" -p 58122 ubuntu@145.239.195.47 "echo '$envLine' >> /root/lobster-phase1/.env"
-
-# Add to staging docker-compose.yml via the MANDATED safe-infra-patch.sh (Auto-Repair 紅線 --
-# backup -> apply(stdin) -> `docker compose config` validate -> `up -d --no-build` -> wait-healthy
-# -> auto-restore-from-backup on failure. A raw `sed -i` + manual `docker compose up -d`, as an
-# earlier version of this doc had, skips ALL of that and is not the approved way to touch this file
-# (2026-09-20 finding: docker-compose.yml is machine-local, sg-deploy.sh never syncs it -- this is
-# the one script allowed to change it on the server).
-ssh -i "$HOME\.ssh\id_ed25519" -p 58122 ubuntu@145.239.195.47 `
-  "sed 's|TRIGGER_ACCESS_TOKEN: \${TRIGGER_ACCESS_TOKEN:-}|TRIGGER_ACCESS_TOKEN: \${TRIGGER_ACCESS_TOKEN:-}\n      SSH_KEY_<KEY_LABEL_UPPERCASE>: \${SSH_KEY_<KEY_LABEL_UPPERCASE>:-}|' /root/lobster-phase1/docker-compose.yml | sudo /root/lobster-phase1/scripts/safe-infra-patch.sh compose /root/lobster-phase1/docker-compose.yml next-admin"
-
-# Also add to repo docker-compose.yml (commit later) -- keeps the two in sync for future reference;
-# a repo-only edit has ZERO effect on production by itself (see note above). `/check-drift`'s
-# composeVarDrift field (2026-09-20) will WARN if this step gets forgotten.
-# lobster-factory/infra/hetzner-phase1-core/docker-compose.yml
-
-# Verify (safe-infra-patch.sh already waited for healthy before returning; this confirms the
-# actual env value landed, which is the only thing docker compose config --quiet does NOT prove)
-ssh -i "$HOME\.ssh\id_ed25519" -p 58122 ubuntu@145.239.195.47 \
-  "docker exec lobster-next-admin printenv | grep SSH_KEY"
-```
-
-### Set wave assignments
-
-SSH into the client server and list pending updates:
-```bash
-ssh -p <port> <user>@<host> \
-  "wp plugin list --update=available --format=json --path=<wp_path> --allow-root" \
-  | python3 -c "import sys,json; [print(p['name']) for p in json.load(sys.stdin)]"
-```
-
-Classify plugins:
-- **wave1** (high risk): auth, payment, WooCommerce core, security plugins
-- **wave2** (medium risk): forms, SEO, caching, URL structure
-- **wave3** (low risk): utilities, widgets, analytics helpers
-
-Update Supabase waves via SQL.
+3. Fill the waves from the plugin list on MainWP or wp-admin.
 
 ---
 

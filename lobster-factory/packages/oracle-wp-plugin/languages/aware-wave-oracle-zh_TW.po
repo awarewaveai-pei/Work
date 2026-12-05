@@ -1118,3 +1118,31 @@ msgstr "擇日"
 #: includes/Members/Shortcodes.php:159
 msgid "Daily fortune"
 msgstr "每日運勢"
+
+#: includes/Report/SlotBlock.php
+msgid "Zi Wei report slot"
+msgstr "紫微報告格子"
+
+#: includes/Report/SlotBlock.php
+msgid "Choose the slot this block shows:"
+msgstr "選這個積木要顯示哪一格："
+
+#: includes/Report/SlotBlock.php
+msgid "Find a slot (title or key)"
+msgstr "找格子（標題或代號）"
+
+#: includes/Report/SlotBlock.php
+msgid "Slot:"
+msgstr "格子："
+
+#: includes/Report/SlotBlock.php
+msgid "This slot is not in the slot list; the block shows nothing."
+msgstr "這一格不在格子清單裡，前台不會顯示任何內容。"
+
+#: includes/Report/SlotBlock.php
+msgid "On the published page: the text of this slot in the report of the signed-in member, or in the demo report."
+msgstr "發布後：顯示登入會員自己那份報告的這一格；沒有報告時顯示示範報告。"
+
+#: includes/Report/SlotBlock.php
+msgid "This report cannot be opened right now. Please contact us."
+msgstr "這份報告目前無法開啟，請聯絡我們。"

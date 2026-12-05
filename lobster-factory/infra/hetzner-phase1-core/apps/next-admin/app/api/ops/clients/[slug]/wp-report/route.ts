@@ -1,5 +1,6 @@
 // POST /api/ops/clients/:slug/wp-report
-// Receives the structured JSON report from scripts/update-client-wp-plugins.ps1
+// Receives a structured JSON report from an external updater (MainWP webhook; the local
+// scripts/update-client-wp-plugins.ps1 that used to post here is retired -- updates go through wp-update + the host gate)
 // and upserts it into organizations.metadata under "wp_update_latest".
 //
 // Auth: requires operator role or above (same as canModifyIncidentStatus).

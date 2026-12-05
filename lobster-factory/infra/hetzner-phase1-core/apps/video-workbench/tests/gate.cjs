@@ -65,6 +65,9 @@ const tests = [
   "w17-step-bookends",
   "w18-transition-seconds",
   "d2-cut-joins",
+  "d3-beat-sync",
+  "b4-color-match",
+  "d4-speech-cuts",
   "w19-quick-render-sound",
   "w20-character-sheets",
   "w4-image-price",
@@ -73,10 +76,13 @@ const tests = [
   "w7-video-frames",
   "l4-laptop-ui",
   "c2-last-frame",
+  "c2b-two-tab-save",
   "i1-draft",
   "p0-auto-run",
   "g1b-history-keeps-run",
+  "e3-character-voice",
   "r42-camera",
+  "i3-cost-table",
 ];
 const checks = [
   "server.cjs",

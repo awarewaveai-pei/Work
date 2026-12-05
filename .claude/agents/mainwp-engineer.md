@@ -65,7 +65,7 @@ wp eval 'echo get_option("mainwp_child_uniqueId");' --allow-root --path=/var/www
 - Always use wave system for updates (wave1/2/3) — do not bulk-update all at once without classification
 
 ### Update Wave System
-Waves are configured per client in `agency-os/tenants/<slug>/core/wp-update-config.json`:
+Waves are configured per client in DB `organizations.metadata.client_config.waves` (+ `license_gated`; runbook `agency-os/docs/operations/WP_MANAGED_UPDATES.md`):
 - `wave1`: high-risk plugins (payment, auth, security, ecommerce) — one at a time, manual approval
 - `wave2`: medium-risk — one at a time
 - `wave3`: low-risk — batchable after backup gate passes

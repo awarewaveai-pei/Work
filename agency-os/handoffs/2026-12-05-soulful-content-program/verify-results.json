@@ -1,0 +1,22 @@
+{
+  "U1": {
+    "cmd": "bash lobster-factory/infra/hetzner-phase1-core/tests/host-scripts/hosting-gate-site.test.sh",
+    "ranAt": "2026-12-05T10:10:53.996Z",
+    "exit": 0
+  },
+  "B1": {
+    "cmd": "cd lobster-factory/infra/hetzner-phase1-core/apps/next-admin && npx vitest run lib/studio lib/content/publish",
+    "ranAt": "2026-12-05T10:11:02.693Z",
+    "exit": 0
+  },
+  "C1": {
+    "cmd": "cd lobster-factory/infra/hetzner-phase1-core/apps/next-admin && npx vitest run app/api/content/topics lib/content/topics",
+    "ranAt": "2026-12-05T10:47:46.073Z",
+    "exit": 0
+  },
+  "U2": {
+    "cmd": "cd lobster-factory/infra/hetzner-phase1-core/apps/next-admin && npx vitest run \"app/api/ops/clients/[slug]/wp-update\"",
+    "ranAt": "2026-12-05T11:56:31.541Z",
+    "exit": 0
+  }
+}

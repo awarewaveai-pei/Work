@@ -16,7 +16,9 @@
             <directory>tests/Auth</directory>
             <directory>tests/Content</directory>
             <directory>tests/Crm</directory>
+            <directory>tests/Events</directory>
             <directory>tests/Http</directory>
+            <directory>tests/Idempotency</directory>
             <directory>tests/Post</directory>
             <directory>tests/Transaction</directory>
             <directory>tests/Validation</directory>

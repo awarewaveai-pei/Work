@@ -218,12 +218,9 @@ This path does not require the SSH tunnel.
 
 ### 4.2 SQL Path
 
-Standard SQL path:
+Production SQL has one path: `scripts/apply-db-migration.mjs` (ssh -> `docker exec -i supabase-db psql -U supabase_admin`). Apply by migration number/filename; read back with `--status`. There is no SQL MCP: `supabase-awarewave-postgres` was removed 2026-12-05 (tunnel-bound, no query timeout -- hung when the tunnel dropped -- and ran DDL/DML outside every gate).
 
-1. Tunnel: the MCP wrapper opens it itself on a refused connect (`-Ports 5432`, `mcp-local-wrappers/postgres-full-access-mcp.mjs`); psql / Studio still need `.\scripts\open-supabase-ssh-tunnel.ps1 -Background`
-2. Use MCP server: `supabase-awarewave-postgres`
-3. Wrapper script: `scripts/run-postgres-mcp.ps1`
-4. DSN env: `SUPABASE_AWAREWAVE_POSTGRES_DSN`
+The tunnel (`.\scripts\open-supabase-ssh-tunnel.ps1 -Background`) + `SUPABASE_AWAREWAVE_POSTGRES_DSN` remain only for psql / Studio and the legacy one-off scripts (`npm run smoke:supabase-tunnel`, `apply-*-eu.mjs`).
 
 Do not configure self-hosted AwareWave Supabase through `mcp.supabase.com`; that hosted MCP is for Supabase Cloud projects only.
 

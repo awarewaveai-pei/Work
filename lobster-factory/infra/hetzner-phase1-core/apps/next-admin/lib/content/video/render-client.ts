@@ -13,6 +13,8 @@ import { grantFor } from "@/lib/entitlements/grant";
 interface RenderScene {
   id: number;
   narration: string;
+  /** Card E3: the line already spoken in its character's voice (video-service capability scene_voice): no TTS for it. */
+  voice_url?: string;
 }
 
 /** /render 成功回應的 outputs 結構（各平台輸出路徑）。 */
@@ -42,8 +44,16 @@ export interface VideoServiceCapability {
   audio_mix?: boolean;
   /** 2026-12-03: shot_length "longer" -- a shot lasts the longer of its voice and its clip (pipeline.py _shot_seconds). */
   shot_length?: boolean;
+  /** Card E3: scenes[].voice_url -- a scene voiced from a given file instead of TTS (video-service pipeline.py generate_audio). */
+  scene_voice?: boolean;
   /** Card D2: "cuts" -- one join per cut between shots (video-service server.py _validate_bookends). */
   cut_joins?: boolean;
+  /** Card D3: "beat_sync" -- each cut between shots on a beat of the music (video-service pipeline.py _beat_sync). */
+  beat_sync?: boolean;
+  /** Card B4: "color_match" -- every shot colour-matched to one shot before the cut (video-service pipeline.py color_grades). */
+  color_match?: boolean;
+  /** Card D4: "speech_cuts" -- J-cut／L-cut per cut between shots (video-service pipeline.py speech_offsets). */
+  speech_cuts?: boolean;
   formats: string[];
 }
 
@@ -65,6 +75,12 @@ export interface RenderSound {
   nativeSound: "keep" | "off";
   /** 2026-12-03 workbench 快速輸出: "longer" = a shot lasts the longer of its voice and its video clip; missing / "voice" = the voice (as before). */
   shotLength?: "voice" | "longer";
+  /** Card D3: true (with musicUrl only) = each cut between shots on a beat of the music; missing = as before. */
+  beatSync?: boolean;
+}
+/** Card B4: the shot (scene index) every other shot is colour-matched to; absent = no grading (as before). */
+export interface RenderColorMatch {
+  reference: number;
 }
 const segmentBody = (s: BookendSegment) => ("assetUrl" in s ? { asset_url: s.assetUrl } : { title: s.title, duration: s.duration });
 
@@ -96,7 +112,7 @@ async function assertNativeMultiformat(base: string, formats: string[]): Promise
     });
     const body = (await r.json().catch(() => ({}))) as {
       ok?: boolean;
-      capabilities?: { native_multiformat?: boolean; format_assets?: boolean; output_dimensions?: boolean; openai_tts?: boolean; bookends?: boolean; bookend_xfade?: boolean; audio_mix?: boolean; shot_length?: boolean; cut_joins?: boolean };
+      capabilities?: { native_multiformat?: boolean; format_assets?: boolean; output_dimensions?: boolean; openai_tts?: boolean; bookends?: boolean; bookend_xfade?: boolean; audio_mix?: boolean; shot_length?: boolean; cut_joins?: boolean; scene_voice?: boolean; beat_sync?: boolean; color_match?: boolean; speech_cuts?: boolean };
       formats?: string[];
     };
     const serviceFormats = new Set(body.formats ?? []);
@@ -120,6 +136,10 @@ async function assertNativeMultiformat(base: string, formats: string[]): Promise
           audio_mix: body.capabilities?.audio_mix === true,
           shot_length: body.capabilities?.shot_length === true,
           cut_joins: body.capabilities?.cut_joins === true,
+          scene_voice: body.capabilities?.scene_voice === true,
+          beat_sync: body.capabilities?.beat_sync === true,
+          color_match: body.capabilities?.color_match === true,
+          speech_cuts: body.capabilities?.speech_cuts === true,
           formats: body.formats ?? [],
         },
       };
@@ -155,6 +175,10 @@ export interface RenderOpts {
   bookends?: RenderBookends;
   /** Card W19 music + native sound; multi-format only, and only to a service that says it mixes them. */
   sound?: RenderSound;
+  /** Card B4 全片色調統一; multi-format only, and only to a service that says it grades. */
+  colorMatch?: RenderColorMatch;
+  /** Card D4 J-cut／L-cut: one offset per cut between scenes (< 0 the next narration before the cut, > 0 after it). */
+  speechCuts?: number[];
 }
 
 export async function submitRender(
@@ -191,6 +215,21 @@ export async function submitRender(
   if (longer && !(useMulti && serviceCapability?.shot_length)) {
     return { ok: false, status: 503, error: "video-service 尚未部署「鏡頭長度跟影片」版本（/health 需回報 shot_length）；請先更新 video-service。" };
   }
+  // Card D3: same invariant -- an older service would cut where the narration ends, off the beat, silently.
+  const beatSync = sound?.beatSync === true && Boolean(sound.musicUrl);
+  if (beatSync && !(useMulti && serviceCapability?.beat_sync)) {
+    return { ok: false, status: 503, error: "video-service 尚未部署「剪輯點對齊配樂節拍」版本（/health 需回報 beat_sync）；請先更新 video-service，或關掉對齊節拍先出片。" };
+  }
+  // Card B4: same invariant -- an older service would deliver the shots in their own colours, silently.
+  const colorMatch = opts?.colorMatch;
+  if (colorMatch && !(useMulti && serviceCapability?.color_match)) {
+    return { ok: false, status: 503, error: "video-service 尚未部署「全片色調統一」版本（/health 需回報 color_match）；請先更新 video-service，或關掉色調統一先出片。" };
+  }
+  // Card D4: same invariant -- an older service would start every narration at its picture cut, silently.
+  const speechCuts = opts?.speechCuts?.some((x) => x !== 0) ? opts.speechCuts : undefined;
+  if (speechCuts && !(useMulti && serviceCapability?.speech_cuts)) {
+    return { ok: false, status: 503, error: "video-service 尚未部署「旁白 J-cut／L-cut」版本（/health 需回報 speech_cuts）；請先更新 video-service，或把旁白接點改回同步先出片。" };
+  }
   // Card R2: the transition is now an FFmpeg xfade name. A video-service from before (this app deploys every night, it
   // does not) knows only its old names: the ones it has get them (the transitions module's old names, read back), the
   // others are refused -- so 無／溶解／黑場 keep working whichever deploys first.
@@ -204,10 +243,16 @@ export async function submitRender(
     if (!old) return { ok: false, status: 503, error: "video-service 尚未部署全部轉場的片頭接合版本（/health 需回報 bookend_xfade）；請先更新 video-service，或改用無、溶解、黑場。" };
     bookends = { ...bookends, transition: old };
   }
+  // Card E3: an older service would speak a voiced scene with TTS again, silently -- refused.
+  const voiced = scenes.filter((s) => s.voice_url).length;
+  if (voiced && !(useMulti && serviceCapability?.scene_voice)) {
+    return { ok: false, status: 503, error: "video-service 尚未部署「角色配音」版本（/health 需回報 scene_voice）；請先更新 video-service。" };
+  }
   // OpenAI narration is the paid voice (video-cost.ts "openai"); video-service calls it out of process, behind no
   // in-process seam, so the render asks here and meters when it submits (like a seam: reaching the paid work counts).
+  // Card E3: a render whose every line is already spoken has no narration to pay for.
   let ttsGrant: Grant | null = null;
-  if (opts?.ttsProvider === "openai") {
+  if (opts?.ttsProvider === "openai" && voiced < scenes.length) {
     try { ttsGrant = await grantFor("video.tts"); } catch (e) {
       if (e instanceof EntitlementRequired) return { ok: false, status: 403, error: e.message };
       throw e;
@@ -241,6 +286,9 @@ export async function submitRender(
         ...(sound?.musicUrl && { music: { asset_url: sound.musicUrl } }),
         ...(sound?.nativeSound === "keep" && { native_sound: "keep" }),
         ...(longer && { shot_length: "longer" }),
+        ...(beatSync && { beat_sync: true }),
+        ...(colorMatch && { color_match: { reference: colorMatch.reference } }),
+        ...(speechCuts && { speech_cuts: speechCuts }),
       }),
       signal: AbortSignal.timeout(30_000),
     });

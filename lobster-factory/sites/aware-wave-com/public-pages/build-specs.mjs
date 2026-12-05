@@ -351,7 +351,47 @@ export function buildSpecs(catalog, copy, prices = []) {
     { path: '/get-started/', title: c.start.hero.title, description: c.start.hero.sub, blocks: start(c, list) },
   ];
   const trial_form = { options: list.map(p => (p.status ? `${p.name}（${p.status}）` : p.name)), fields: k_trial.fields, consent_option: k_trial.consent_option, submit: k_trial.submit, after: k_trial.after, after_cta: k_trial.after_cta, after_link: ACCOUNT, redirect: '/get-started/', emails: trialEmails(c, list), low_points_email: c.low_points_email };
-  return { contact_form: { options: c.contact.options, after: c.contact.after }, trial_form, pages, account: { blocks: account(c) } };
+  return { contact_form: { options: c.contact.options, after: c.contact.after, fields: c.contact.fields, submit: c.contact.submit }, trial_form, pack_product: c.pricing.pack_product, pages, account: { blocks: account(c) } };
+}
+
+// ---- other languages (FALANG-PLAN.md F1). Chinese is the only source; a language is a dictionary file whose keys are
+// the exact Chinese text a visitor reads (a text node: entity-decoded, trimmed -- what TranslatePress stored, so the
+// en.json written for it keeps working). Every text leaf of the built pages is split at HTML tags and each Chinese
+// piece is looked up whole; a piece with no translation stops the build, so no page goes out half Chinese.
+export const LANGUAGES = [{ locale: 'en_US', dictionary: 'en.json' }];
+const HAN = /[一-鿿]/;
+const unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+/** A copy of `node` in the dictionary's language; `missing` collects Chinese pieces the dictionary lacks. */
+export function translateSpecs(node, dict, missing = new Set()) {
+  const piece = s => {
+    const [, lead, text, tail] = s.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    const key = unesc(text);
+    if (!HAN.test(key)) return s;
+    const t = Object.hasOwn(dict, key) ? dict[key] : undefined;
+    if (typeof t !== 'string' || t.trim() === '') { missing.add(key); return s; }
+    // Leaves are escaped by some bricks and not by others; a translation needing & < > would be escaped wrongly in one of them.
+    if (/[&<>]/.test(t)) throw new Error(`Translation of "${key}" contains & < or >: write it without them.`);
+    return lead + t + tail;
+  };
+  const walk = n => Array.isArray(n) ? n.map(walk)
+    : n && typeof n === 'object' ? Object.fromEntries(Object.entries(n).map(([k, v]) => [k, walk(v)]))
+      : typeof n === 'string' && HAN.test(n) ? n.split(/(<[^>]*>)/).map(p => (p.startsWith('<') ? p : piece(p))).join('')
+        : n;
+  return walk(node);
+}
+
+/** A translated credit-pack template must use the Chinese one's price placeholders and no others ({zhe} and {off}
+ * are the same discount, Chinese and percent-off; write-pages.php fills them from WooCommerce). Returns the problems. */
+export function packPlaceholderErrors(zh, tr) {
+  const KNOWN = ['units', 'price', 'regular', 'sale', 'zhe', 'off'];
+  const marks = s => new Set([...String(s ?? '').matchAll(/\{([a-z_]+)\}/g)].map(m => m[1]).map(m => (m === 'zhe' || m === 'off' ? 'discount' : m)));
+  const out = [];
+  for (const field of ['title', 'excerpt', 'excerpt_sale']) {
+    const unknown = [...String(tr?.[field] ?? '').matchAll(/\{([a-z_]+)\}/g)].map(m => m[1]).filter(m => !KNOWN.includes(m));
+    const a = [...marks(zh?.[field])].sort().join(','), b = [...marks(tr?.[field])].sort().join(',');
+    if (unknown.length || a !== b) out.push(`pack_product.${field} placeholders {${b}} should be {${a}}${unknown.length ? `, unknown ${unknown.join(',')}` : ''}`);
+  }
+  return out;
 }
 
 /** Every link in the specs (a visitor can click it) must ask for a new tab. Returns the offenders. */
@@ -371,6 +411,19 @@ export async function generate(catalogPath = catalogFile, targetPath = outputFil
   const specs = buildSpecs(JSON.parse(readFileSync(catalogPath, 'utf8')), copy, prices);
   const missing = linksWithoutNewTab([specs.pages, specs.account]);
   if (missing.length) throw new Error(`Links without new_tab: ${missing.join(', ')}`);
+  // `frame` = what apply-theme.php writes around the pages (menus, header button, footer line, tagline, WooCommerce
+  // page titles, the forms' "please fill in" line). The forms and the trial emails get one copy per language
+  // (FALANG-PLAN.md F4); the low-points email is not translated (its trigger is a tag, not a form: §3).
+  const frame = { ...copy.frame, footer_blurb: copy.site.footer_blurb, tagline: copy.site.tagline };
+  const { low_points_email, ...trial_form } = specs.trial_form;
+  specs.translations = {};
+  for (const { locale, dictionary } of LANGUAGES) {
+    const lacking = new Set();
+    specs.translations[locale] = translateSpecs({ pages: specs.pages, account: specs.account, frame, contact_form: specs.contact_form, trial_form, pack_product: specs.pack_product }, JSON.parse(readFileSync(resolve(here, dictionary), 'utf8')), lacking);
+    if (lacking.size) throw new Error(`${dictionary} lacks ${lacking.size} text(s): ${[...lacking].map(s => JSON.stringify(s)).join(', ')}`);
+    const bad = packPlaceholderErrors(specs.pack_product, specs.translations[locale].pack_product);
+    if (bad.length) throw new Error(`${dictionary}: ${bad.join('; ')}`);
+  }
   const result = JSON.stringify(specs, null, 1) + '\n';
   writeFileSync(targetPath, result, 'utf8');
   return result;

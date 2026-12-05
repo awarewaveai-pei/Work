@@ -54,7 +54,7 @@ case "$PLUGIN" in
 	        NEXT="aware-wave.com only -- first time: powershell -File scripts/rollout-wp-bridge.ps1 -Plugin store -Install -Site lobster-wordpress -DryRun; later: -Plugin store -DryRun; then without -DryRun (High)" ;;
 	oracle) SLUG=aware-wave-oracle;    PKG=oracle-wp-plugin;        VERSION_CONST=AWORACLE_VERSION
 	        MIRROR_FILES="README.md phpunit.xml composer.json uninstall.php .distignore"
-	        MIRROR_DIRS="includes assets languages tests bin .github"
+	        MIRROR_DIRS="includes assets data languages tests bin .github"
 	        NEXT="product plugin, opt-in per site -- new sites: set releaseVersion of aware-wave-oracle in next-admin lib/wp-plugin-stack-catalog.ts (the site flow installs that pin); sites that already have it: powershell -File scripts/rollout-wp-bridge.ps1 -Plugin oracle -DryRun, then without -DryRun (High)" ;;
 	*) echo "[release-wp-bridge] ERROR: --plugin must be bridge, store or oracle" >&2; exit 1 ;;
 esac
@@ -72,6 +72,14 @@ die() { echo "[release-wp-bridge] ERROR: $*" >&2; exit 1; }
 
 # 1. Resolve + sanity-check the version (header 'Version:' MUST equal the version define).
 [ -f "$PLUGIN_FILE" ] || die "plugin file not found: $PLUGIN_FILE"
+# Every top-level folder of the package must be in MIRROR_DIRS, or the release silently ships without it
+# (2026-12-05: oracle data/ was added and the release CI failed on the missing slot list).
+for p in "$SRC"/*/ "$SRC"/.github/; do
+	[ -d "$p" ] || continue
+	d=$(basename "$p")
+	case "$d" in vendor|node_modules) continue ;; esac
+	case " $MIRROR_DIRS " in *" $d "*) ;; *) die "folder $d/ in $PKG is not in MIRROR_DIRS -- add it (or it never reaches the release)" ;; esac
+done
 VER_DEFINE=$(grep -oE "${VERSION_CONST}', '[0-9]+\.[0-9]+\.[0-9]+'" "$PLUGIN_FILE" | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" || true)
 VER_HEADER=$(grep -oE "Version:[[:space:]]+[0-9]+\.[0-9]+\.[0-9]+" "$PLUGIN_FILE" | grep -oE "[0-9]+\.[0-9]+\.[0-9]+" || true)
 [ -n "$VER_DEFINE" ] || die "could not parse $VERSION_CONST from $PLUGIN_FILE"

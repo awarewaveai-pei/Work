@@ -10,7 +10,7 @@
 - **MCP 設定檔（現行 SSOT）**：**`mcp/registry.template.json`** 宣告完整 server 清單，經同步器輸出根 **`.mcp.json`**、**`%USERPROFILE%\.codex\config.toml`** managed block 與其他 client 設定；路徑用可解析的相對路徑／環境變數，機密只出現在 env 名稱，不含明文。
 - 下表 **「設定鍵」** 指 `mcpServers` 裡的 **名稱**（須與實際 JSON 一致）；新增／改名 MCP 時請 **同步更新本檔**。
 - **Client 設定 vs repo**：Claude Code 讀根 `.mcp.json`；Codex 讀 **`%USERPROFILE%\.codex\config.toml`** 的 managed block；不要手改生成檔，也不要建立已退場的 `.cursor/` 設定。
-- **`supabase-awarewave-postgres`（stdio）**：由 **`run-postgres-mcp.ps1`** 啟動 **`mcp-local-wrappers/postgres-full-access-mcp.mjs`**，讀 **`SUPABASE_AWAREWAVE_POSTGRES_DSN`**（及既有 fallback）；**可執行完整 SQL**（非舊版 `npx @modelcontextprotocol/server-postgres` 之唯讀）。可選 **`POSTGRES_MCP_READ_ONLY=true`** 還原唯讀。需先於 **`mcp-local-wrappers/`** 執行 **`npm install`**。多數 MCP 主機不會在 `args` 內展開任意 **`${…}`**，仍須依賴腳本／環境注入 DSN。
+- **正式資料庫沒有 SQL MCP**（2026-12-05 移除 `supabase-awarewave-postgres`：靠 SSH 通道、無查詢逾時，通道斷就卡死，且 DDL/DML 不經任何閘）。套用與讀回只走 **`scripts/apply-db-migration.mjs`**（SSH → `docker exec supabase-db psql`；套用給檔名、讀回用 `--status`）。
 - **執行期備援（Agent 必讀）**：先驗證本 runtime 暴露的工具；MCP 未可用則走 **SSH／API／CLI**；設定新增與 env/vault 流程見 [`mcp-add-server-quickstart.md`](mcp-add-server-quickstart.md)。
 
 ## 2) Monorepo `mcp.json`／自訂 MCP（設定鍵 → 建議分工）

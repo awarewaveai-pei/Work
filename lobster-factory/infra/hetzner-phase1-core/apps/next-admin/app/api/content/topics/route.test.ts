@@ -14,6 +14,8 @@ vi.mock("@/lib/kb/folders", () => ({ listFolders: m.listFolders }));
 vi.mock("@/lib/schedules/store", () => ({ storedDailyLimit: async () => 3 }));
 vi.mock("@/lib/entitlements/grant", () => ({ withFeature: (_k: string, h: (r: Request, g: unknown) => unknown) => (r: Request) => h(r, {}) }));
 vi.mock("@/lib/content/topics/plan", () => ({ proposeMonth: m.proposeMonth, planAsker: () => async () => "" }));
+const camp = vi.hoisted(() => ({ list: [] as unknown[] }));
+vi.mock("@/lib/content/topics/campaigns", async (orig) => ({ ...(await orig<typeof import("@/lib/content/topics/campaigns")>()), listCampaigns: async () => camp.list }));
 vi.mock("@/lib/content/topics/store", async (orig) => ({
   ...(await orig<typeof import("@/lib/content/topics/store")>()),
   listTopics: m.listTopics, proposeTopics: m.proposeTopics, move: m.move, setFormats: m.setFormats, topicById: async () => m.topic,
@@ -141,6 +143,16 @@ describe("POST /api/content/topics/plan", () => {
     m.proposeMonth.mockResolvedValue([{ id: "a" }, { id: "b" }]);
     const r = await PLAN(req("/api/content/topics/plan", STAFF, "POST", { siteId: "s1", month: "2026-11" }));
     expect(await r.json()).toMatchObject({ ok: true, added: 2 });
-    expect(m.proposeMonth.mock.calls[0][1]).toMatchObject({ organizationId: "org-a", siteId: "s1", month: "2026-11" });
+    expect(m.proposeMonth.mock.calls[0][1]).toMatchObject({ organizationId: "org-a", siteId: "s1", month: "2026-11", campaign: null });
+  });
+
+  it("a month inside the site's active campaign is planned with the campaign, as the schedule would", async () => {
+    camp.list = [{ id: "c1", organization_id: "org-a", site_id: "s1", start_month: "2026-10-01", period: "quarter", theme: "T", topics_per_month: 9,
+      status: "active", created_by: "x", created_at: "2026-10-01T00:00:00Z", updated_at: "" }];
+    try {
+      m.proposeMonth.mockResolvedValue([]);
+      await PLAN(req("/api/content/topics/plan", STAFF, "POST", { siteId: "s1", month: "2026-11" }));
+      expect(m.proposeMonth.mock.calls[0][1].campaign).toEqual({ campaignId: "c1", count: 9, theme: "T" });
+    } finally { camp.list = []; }
   });
 });

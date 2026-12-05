@@ -20,6 +20,7 @@ import { LANE_LABEL, LANE_ORDER, approvedStartText, draftUrl, inLane, laneCounts
   socialDraftsUrl, topicLane, youtubePrivacyMismatch, type DraftPrivacy, type LaneFilter, type PublishConfirm } from "@/lib/content/topics/lanes";
 import { FlowCells } from "./AutoContentOverview";
 import { ExternalSubmitForm } from "./ExternalSubmitForm";
+import { CampaignPanel } from "./CampaignPanel";
 import { useClientContext } from "@/lib/client-context/use-client-context";
 import { useViewerMoney } from "@/lib/pricing/use-viewer-money";
 
@@ -432,6 +433,7 @@ export function TopicsBoard({ overview, scheduleFor, view = "topics" }: {
       <p style={{ margin: 0, fontSize: "var(--font-size-sm)", color: "var(--text-muted)" }}>
         {T.current}<strong style={{ color: "var(--text-primary)" }}>{siteRow ? `${siteRow.orgName}・${siteRow.siteName}` : site?.name ?? "—"}</strong>
       </p>
+      <CampaignPanel siteId={siteId} onPlanned={() => void load()} />
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
         <button type="button" className="btn btn-secondary" onClick={() => setMonth(shiftMonth(month, -1))}>‹ 上個月</button>
         <strong style={{ fontVariantNumeric: "tabular-nums" }}>{month}</strong>

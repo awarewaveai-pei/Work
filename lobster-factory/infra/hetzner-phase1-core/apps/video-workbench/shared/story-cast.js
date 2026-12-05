@@ -417,9 +417,10 @@
   function shotJobs(jobs, shotIds) {
     const want = new Set(shotIds || []), newest = {};
     for (const j of Array.isArray(jobs) ? jobs : []) {
-      // Card I1: a draft job (draft:<id>) is its own kind beside the shot's image and video.
-      const [, place, id] = /^(shot|draft):(.*)$/.exec(String(j?.input?.link?.target || "")) || [], type = place === "draft" ? "draft" : j?.type ?? j?.input?.type;
-      if (!want.has(id) || !["image", "video", "draft"].includes(type)) continue;
+      // Card I1: a draft job (draft:<id>) is its own kind beside the shot's image and video; card E3: so is its line's
+      // character voice (voice:<id>).
+      const [, place, id] = /^(shot|draft|voice):(.*)$/.exec(String(j?.input?.link?.target || "")) || [], type = place === "shot" ? j?.type ?? j?.input?.type : place;
+      if (!want.has(id) || !["image", "video", "draft", "voice"].includes(type)) continue;
       const key = id + "|" + type, was = newest[key];
       if (!was || String(j.createdAt || "") >= String(was.createdAt || "")) newest[key] = j;
     }
@@ -455,10 +456,63 @@
     return { index: (episode.shots || []).findIndex((s) => s?.id && s.id === slot) };
   }
 
+  // Card E3: a character's own voice. character.voice = { model: speech row id, voice: its voice id, emotion: a 語氣 sentence,
+  // kept "" for a row that does not speak one (Edge, ElevenLabs: speech.cjs styled) }. A shot's line is spoken by
+  // shot.speaker only when that character is bound to the shot (characterIds) and has a voice; anyone else = the narrator.
+  function speakerOf(p, shot) {
+    const id = shot?.speaker;
+    if (!id || !(Array.isArray(shot?.characterIds) ? shot.characterIds : []).includes(id)) return null;
+    const c = (p?.assets?.character || []).find((a) => a?.id === id);
+    return c?.voice?.model && c.voice.voice ? c : null;
+  }
+  const spokenText = (shot) => String(shot?.line ?? "").trim();
+  // What a voiced line was made from; a different key now (other voice, emotion or words) = that clip is not this line's.
+  const voiceKey = (c, line) => [c.id, c.voice.model, c.voice.voice, c.voice.emotion || "", line].join("|");
+  // The paid job that speaks a shot's line in its speaker's voice (api.cjs audio job; priced and charged there, once),
+  // or null (no speaker, no line). rows = capabilities speech.models: a row that is not live and available sends nothing;
+  // the emotion goes only to a row that speaks one (styled).
+  function lineVoiceJob(p, episode, shot, rows) {
+    const c = speakerOf(p, shot), line = spokenText(shot);
+    if (!c || !line || !shot.id) return null;
+    const row = (Array.isArray(rows) ? rows : []).find((r) => r?.id === c.voice.model);
+    if (!row?.available) return null;
+    const emotion = row.styled ? String(c.voice.emotion || "").trim() : "";
+    return {
+      type: "audio", operation: "voice", prompt: line, speechModel: row.id, voice: c.voice.voice, ...(emotion ? { instructions: emotion } : {}),
+      settings: { voiceKey: voiceKey(c, line) },
+      link: { projectId: p.id, episodeId: episode.id, tool: "voice", step: "sound", target: "voice:" + shot.id, from: [{ slot: "line:" + shot.id, key: line }] },
+    };
+  }
+  // The url of the clip that speaks this shot's line now (its newest settled voice step with today's key), else null.
+  function spokenLine(p, episode, shot) {
+    const c = speakerOf(p, shot), line = spokenText(shot);
+    if (!c || !line) return null;
+    const key = voiceKey(c, line);
+    return (Array.isArray(episode?.steps) ? episode.steps : []).findLast((s) => s?.target === "voice:" + shot.id && s.settings?.voiceKey === key && s.output?.url)?.output.url ?? null;
+  }
+  // Card E3b: what voicing a line is expected to cost (US$) from its row's button price (capabilities speech.models[].price =
+  // provider-cost.cjs speechPrice): per 1000 characters, or per audio minute with the line read at 3 characters a second
+  // (slow speech, so the estimate errs high). null = the row has no price (the server refuses such a job too).
+  const LINE_CHARS_PER_MIN = 180;
+  function lineVoiceUsd(row, line) {
+    const price = row?.price, n = String(line ?? "").trim().length, usd = Number(price?.usd);
+    if (!price || !Number.isFinite(usd) || usd < 0) return null;
+    return usd * (price.unit === "千字" ? n / 1000 : Math.max(n, 1) / LINE_CHARS_PER_MIN);
+  }
+  // Card E3b: the episode's lines a character speaks that are not spoken in that voice yet, in shot order:
+  // [{ shot, index, job: lineVoiceJob | null (row not live / not available), usd: lineVoiceUsd | null }].
+  function unvoicedLines(p, episode, rows) {
+    return (Array.isArray(episode?.shots) ? episode.shots : []).flatMap((shot, index) => {
+      if (!speakerOf(p, shot) || !spokenText(shot) || spokenLine(p, episode, shot)) return [];
+      const job = lineVoiceJob(p, episode, shot, rows);
+      return [{ shot, index, job, usd: job ? lineVoiceUsd(rows.find((r) => r?.id === job.speechModel), job.prompt) : null }];
+    });
+  }
+
   // Card G5: the chips of 時間 and 光線 (buttons, never a dropdown); free text is allowed beside them.
   const TIMES = Object.freeze(["清晨", "上午", "正午", "黃昏", "夜晚", "深夜", "室內"]);
   const LIGHTS = Object.freeze(["自然光", "窗外自然光", "陰天柔光", "檯燈暖光", "霓虹燈光", "燭光"]);
-  const api = { TIMES, LIGHTS, timeLight, SHOT_SIZES, MAX_REFS, CAMERA, POST_CAMERA, DEPTH_CAMERA, cameraSupport, cameraPlan, CONTINUITY, joinsPrev, directorPicks, shotImageJob, styleKind, recommendedMotion, autoMotion, resendRow, motionJob, motionDraft, shotDrafts, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, sceneReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource };
+  const api = { TIMES, LIGHTS, timeLight, SHOT_SIZES, MAX_REFS, CAMERA, POST_CAMERA, DEPTH_CAMERA, cameraSupport, cameraPlan, CONTINUITY, joinsPrev, directorPicks, shotImageJob, styleKind, recommendedMotion, autoMotion, resendRow, motionJob, motionDraft, shotDrafts, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, sceneReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource, speakerOf, voiceKey, lineVoiceJob, spokenLine, lineVoiceUsd, unvoicedLines };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.StoryCast = api;
 })(typeof self === "undefined" ? globalThis : self);

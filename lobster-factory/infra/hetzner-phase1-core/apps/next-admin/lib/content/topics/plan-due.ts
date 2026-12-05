@@ -4,12 +4,15 @@
 //  B2 the paid step is claimed in the DB (wp_sites.content_plan_attempted_at, 0139) BEFORE the AI call, at most once per 24 h;
 //  B3 one firing plans at most one site and then does not tick (the caller returns the summary);
 //  B4 topics are approved only for ai_pick sites, never because of publishMode;
-//  B8 no entitlement = skip quietly (no claim, no spend, the tick still runs); any other error is a real failure.
+//  B8 no entitlement = skip quietly (no claim, no spend, the tick still runs); any other error is a real failure;
+//  B9 a month inside the site's active campaign (campaigns.ts) is planned with its count and theme, its topics carry its
+//     id; a paused or done campaign, or none, leaves the month plan as before. Still one month at a time (that month's trends).
 // Everything outside the decisions is injected (PlanDueDeps), so tests need no DB and no model.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { aiPicksTopics, type SiteContentDefaults } from "@/lib/content/brand-voice";
 import { EntitlementRequired } from "@/lib/entitlements/can";
 import { grantFor, runForOrg } from "@/lib/entitlements/grant";
+import { campaignForMonth, listCampaigns, planOf, type CampaignPlan } from "./campaigns";
 import { planAsker, proposeMonth } from "./plan";
 import { monthKey, move, taipeiParts, type Topic } from "./store";
 
@@ -18,7 +21,8 @@ export interface PlanDueDeps {
   sites(): Promise<Array<{ id: string; defaults: SiteContentDefaults }>>;
   hasProposal(siteId: string, month: string): Promise<boolean>;
   claimAttempt(siteId: string, now: Date): Promise<boolean>;
-  propose(siteId: string, month: string): Promise<Topic[]>;
+  campaignFor(siteId: string, month: string): Promise<CampaignPlan | null>;
+  propose(siteId: string, month: string, campaign: CampaignPlan | null): Promise<Topic[]>;
   approve(t: Topic): Promise<Topic | null>;
 }
 
@@ -36,11 +40,12 @@ export async function planIfDue(deps: PlanDueDeps, now: Date): Promise<string | 
   if (!due.length) return null;
   if (!(await deps.canPlan())) return null;
   for (const s of due) {
+    const campaign = await deps.campaignFor(s.id, month);   // read before the claim: a failed read spends no 24 h retry
     if (!(await deps.claimAttempt(s.id, now))) continue;
-    const topics = await deps.propose(s.id, month);
+    const topics = await deps.propose(s.id, month, campaign);
     let approved = 0;
     if (aiPicksTopics(s.defaults)) for (const t of topics) if (await deps.approve(t)) approved++;
-    return `planned site=${s.id} month=${month} topics=${topics.length} approved=${approved}`;
+    return `planned site=${s.id} month=${month} topics=${topics.length} approved=${approved}${campaign ? ` campaign=${campaign.campaignId}` : ""}`;
   }
   return null;
 }
@@ -76,8 +81,12 @@ export function planDueDeps(sb: SupabaseClient, organizationId: string, actor: s
       if (error) fail("claim", error);
       return (data ?? []).length === 1;
     },
-    propose: (siteId, month) => runForOrg(organizationId, actor, async () =>
-      proposeMonth(sb, { organizationId, siteId, month, actor }, planAsker(await grantFor("content.plan"), "lib/schedules/content_pipeline"))),
+    async campaignFor(siteId, month) {
+      const c = campaignForMonth(await listCampaigns(sb, siteId), siteId, month);
+      return c && c.organization_id === organizationId ? planOf(c) : null;
+    },
+    propose: (siteId, month, campaign) => runForOrg(organizationId, actor, async () =>
+      proposeMonth(sb, { organizationId, siteId, month, actor, campaign }, planAsker(await grantFor("content.plan"), "lib/schedules/content_pipeline"))),
     approve: (t) => move(sb, t, "approved"),
   };
 }

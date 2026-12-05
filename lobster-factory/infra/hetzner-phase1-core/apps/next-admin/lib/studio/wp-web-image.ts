@@ -9,7 +9,8 @@
  * It NEVER touches the masters:
  *   - the full-res ORIGINAL design stays in the R2 `designs/` bucket (so re-editing has the big file);
  *   - the high-res PRINT FILE goes to Printful / any print provider unchanged (printing needs full res).
- * It bakes a SEPARATE small display derivative under the R2 `web/` prefix and returns its URL.
+ * It bakes a SEPARATE small display derivative under the R2 `web/` prefix (named by the hash of its source, so the same
+ * picture always gets the same URL) and returns its URL.
  *
  * SSRF: callers MUST gate input URLs through `isDesignsAsset` (our R2 only) before passing them here —
  * `normalizeForWp` additionally fails closed on redirects (`redirect: "manual"`) so an allowlisted
@@ -17,8 +18,9 @@
  *
  * @package next-admin/lib/studio
  */
+import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { buildWebImageKey, putDesignObject } from "../storage/r2";
+import { buildContentWebImageKey, putDesignObject } from "../storage/r2";
 
 /** Operator rule: nothing over 150KB lands in WordPress. */
 const WP_MAX_BYTES = 150 * 1024;
@@ -37,6 +39,14 @@ const DEFAULT_CONCURRENCY = 3;
 // product photos crisp; most designs resolve within the first dimension at a high quality.
 const DIMENSION_STEPS = [1280, 1024, 800, 600];
 const QUALITY_STEPS = [82, 74, 66, 58, 50, 42];
+
+/** Everything besides the source bytes that decides the derivative. Part of its key: change the encode, the key changes. */
+const ENCODE_SETTINGS = `wp-webp-v1 cap=${WP_MAX_BYTES} dims=${DIMENSION_STEPS.join(",")} q=${QUALITY_STEPS.join(",")} limit=${SHARP_LIMIT_INPUT_PIXELS} flatten=ffffff`;
+
+/** R2 key of the WebP derivative of `source`: same bytes -> same key -> same URL (see buildContentWebImageKey). */
+export function webDerivativeKey(source: Buffer): string {
+  return buildContentWebImageKey(createHash("sha256").update(`${ENCODE_SETTINGS}|`).update(source).digest("hex"));
+}
 
 /**
  * Encode `input` as a WebP ≤150KB. Returns the first buffer at or under the cap; if even the
@@ -123,7 +133,9 @@ export async function normalizeForWp(url: string): Promise<string | null> {
     return null;
   }
 
-  const put = await putDesignObject(buildWebImageKey(), webp, "image/webp");
+  // Content-addressed: a repeat publish of the same picture overwrites the same object (same source, same settings) and
+  // hands the bridge the same URL, so the /post body -- and its request_id -- repeats too.
+  const put = await putDesignObject(webDerivativeKey(input), webp, "image/webp");
   return put.ok ? put.publicUrl : null;
 }
 

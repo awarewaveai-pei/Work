@@ -4,7 +4,7 @@
  * The caller authorizes the org, validates the scenes and decides which input objects may be deleted afterwards;
  * this module checks the asset hosts and submits. Finishing is /api/video/status -> finalize.ts (job-store row).
  */
-import type { RenderBookends, RenderSound, VideoServiceCapability } from "./render-client";
+import type { RenderBookends, RenderColorMatch, RenderSound, VideoServiceCapability } from "./render-client";
 import type { RightsSource } from "./asset-origin";
 
 /**
@@ -31,7 +31,8 @@ export async function renderAssetHostError(urls: string[]): Promise<string | nul
 
 export interface DraftRender {
   organizationId: string | null;
-  scenes: { id: number; narration: string }[];
+  /** Card E3: voiceUrl = the scene's line already spoken (an org audio asset's url, host-checked): no TTS for it. */
+  scenes: { id: number; narration: string; voiceUrl?: string }[];
   /** One asset per scene (single set), or one set per format with `formats` (native multi-ratio render). */
   assets?: string[];
   formatAssets?: Record<string, string[]>;
@@ -45,6 +46,10 @@ export interface DraftRender {
   bookends?: RenderBookends;
   /** Card W19: music bed + shot clips' own sound (multi-format only); the music url already host-checked. */
   sound?: RenderSound;
+  /** Card B4: every other shot colour-matched to one shot (multi-format only). */
+  colorMatch?: RenderColorMatch;
+  /** Card D4: one J/L offset per cut between scenes (multi-format only). */
+  speechCuts?: number[];
   /** Input objects deleted once the render finished (finalize.ts); [] = delete nothing. */
   r2Keys: string[];
   rightsSources: RightsSource[];
@@ -64,7 +69,7 @@ export async function submitDraftRender(p: DraftRender): Promise<{ ok: true; job
   const render = byId("video/render");
   if (!render) return { ok: false, status: 500, error: "video/render 積木未註冊" };
   const sub = (await render.run({
-    scenes: p.scenes.map((s) => ({ id: s.id, narration: s.narration })),
+    scenes: p.scenes.map((s) => ({ id: s.id, narration: s.narration, ...(s.voiceUrl ? { voiceUrl: s.voiceUrl } : {}) })),
     // 多格式 → 傳 formatAssets+formats（EU 原生多格式）；否則舊單組 assets。
     ...(multi ? { formatAssets: p.formatAssets, formats: p.formats } : { assets: p.assets }),
     title: p.title,
@@ -75,6 +80,8 @@ export async function submitDraftRender(p: DraftRender): Promise<{ ok: true; job
     introDuration: p.introDuration,
     ...(p.bookends ? { bookends: p.bookends } : {}),
     ...(p.sound ? { sound: p.sound } : {}),
+    ...(p.colorMatch ? { colorMatch: p.colorMatch } : {}),
+    ...(p.speechCuts ? { speechCuts: p.speechCuts } : {}),
   })) as
     | { ok: true; jobId: string; serviceCapability?: VideoServiceCapability }
     | { ok: false; status: number; error: string };

@@ -587,7 +587,6 @@ Server Component，啟動時並行 fetch：
 
 **右欄**：
 - 快速連結（前台 / WP後台 / Supabase / Trigger.dev / n8n）
-- CLI 快速指令（update-client-wp-plugins.ps1 各 wave）
 - Raw config JSON
 
 ---
@@ -739,7 +738,7 @@ DepartmentSelector：選擇部門覆蓋率（20 個 clusters）
 |--------|-------|------|------|
 | GET | `/api/ops/clients` | 無 | 所有客戶 metadata |
 | GET | `/api/ops/clients/[slug]/wp-report` | operator+ 或 sync-key | WP 更新報告 |
-| POST | `/api/ops/clients/[slug]/wp-report` | operator+ 或 OPS_PROXY_SHARED_SECRET | 接收 update-client-wp-plugins.ps1 回報 |
+| POST | `/api/ops/clients/[slug]/wp-report` | operator+ 或 OPS_PROXY_SHARED_SECRET | 接收外部更新回報（MainWP webhook；本機 ps1 已於 2026-12-05 退役） |
 | POST | `/api/ops/clients/[slug]/wp-update?wave=` | operator+ | SSE streaming WP 外掛更新 |
 | GET | `/api/ops/clients/[slug]/department-summary` | 無 | 部門覆蓋率 |
 
@@ -1187,8 +1186,7 @@ GITHUB_WEBHOOK_SECRET
 
 ### WP 更新
 ```
-SSH_KEY_<NAME>                          # base64 private key（NAME = client_config.ssh_key_name uppercase）
-SSH_KEY_HOSTINGER_SOULFUL               # soulful client
+# 無 SSH key：外掛更新走主機閘（`HOSTING_BRIDGE_*` 同 site flow），WP_MANAGED_UPDATES.md
 OPS_PROXY_SHARED_SECRET                 # 也用於 wp-report sync key
 ```
 

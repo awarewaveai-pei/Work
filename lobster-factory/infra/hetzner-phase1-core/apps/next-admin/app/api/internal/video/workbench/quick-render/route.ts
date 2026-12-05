@@ -36,6 +36,15 @@ export const dynamic = "force-dynamic";
  * video clip (operator 2026-12-03; video-service capability shot_length).
  * Card D2: cuts? = [{transition, transitionSeconds}], one per cut between scenes (scenes - 1): each cut's own join; absent =
  * every cut is `transition` (as before). Sent with the bookends (video-service capability cut_joins).
+ * Card E3: scenes[].voiceAssetId? = the line already spoken in its character's voice (an audio asset of THIS org, made and
+ * charged once by the workbench's speech job): its url goes to video-service as the scene's voice, so that scene has no
+ * TTS here. Another org's id or a non-audio asset refuses the whole request (400). No voiceAssetId = the old request.
+ * Card D3: beatSync? true (with music only; missing = false = as before) = each cut between shots on a beat of the music
+ * (video-service capability beat_sync).
+ * Card B4: colorMatch? {reference: scene index} = every other shot colour-matched to that shot before the cut; missing =
+ * no grading (as before). Sent as colorMatch (video-service capability color_match).
+ * Card D4: speechCuts? = one number per cut between scenes (scenes - 1), seconds the next scene's narration starts off
+ * the picture cut (< 0 = before it, J-cut; > 0 = after it, L-cut; |x| <= 1); missing = as before (capability speech_cuts).
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF = /^[A-Za-z0-9._:-]{1,200}$/;
@@ -52,7 +61,7 @@ const fail = (status: number, error: string) => NextResponse.json({ ok: false, e
 type Join = { transition: string; transitionSeconds: number };
 type Bookend = { kind: "title"; title: string; seconds: number } | { kind: "template"; assetId: string };
 type Parsed = {
-  organizationId: string; sourceRef: string; title: string; ratio: string; scenes: { narration: string; assetId: string }[];
+  organizationId: string; sourceRef: string; title: string; ratio: string; scenes: { narration: string; assetId: string; voiceAssetId?: string }[];
   tts: { provider: "edge" | "openai"; voice: string }; intro: { title: string; seconds: number } | null; autonomy: string | null; actor: string;
   bookends: { intro: Bookend | null; outro: Bookend | null; transition: string; transitionSeconds: number; cuts?: Join[] } | null;
   embedSiteId: string | null;
@@ -60,6 +69,9 @@ type Parsed = {
   musicAssetId: string | null;
   nativeSound: "keep" | "off";
   shotLength: "voice" | "longer";
+  beatSync: boolean;
+  colorReference: number | null;
+  speechCuts: number[] | null;
 };
 function bookend(v: unknown): Bookend | string {
   const o = obj(v);
@@ -91,7 +103,9 @@ function parse(b: Body | null): Parsed | string {
     const o = obj(s), narration = typeof o?.narration === "string" ? o.narration.trim() : "", assetId = typeof o?.assetId === "string" ? o.assetId : "";
     // The engine times a scene by its voice (video-service pipeline.py _audio_duration): a scene without words has no length.
     if (!narration || narration.length > 2000 || !UUID.test(assetId)) return "every scene needs narration (1-2000 characters) and an assetId";
-    scenes.push({ narration, assetId });
+    const voice = o?.voiceAssetId;
+    if (voice !== undefined && !(typeof voice === "string" && UUID.test(voice))) return "a scene voice needs an assetId";
+    scenes.push({ narration, assetId, ...(typeof voice === "string" ? { voiceAssetId: voice } : {}) });
   }
   const t = b.tts === undefined ? {} : obj(b.tts);
   const provider = t?.provider ?? "edge", voice = t?.voice ?? "";
@@ -134,8 +148,20 @@ function parse(b: Body | null): Parsed | string {
   if (nativeSound !== "keep" && nativeSound !== "off") return "nativeSound must be keep or off";
   const shotLength = b.shotLength === undefined ? "voice" : b.shotLength;
   if (shotLength !== "voice" && shotLength !== "longer") return "shotLength must be voice or longer";
+  const beatSync = b.beatSync === undefined ? false : b.beatSync;
+  if (typeof beatSync !== "boolean") return "beatSync must be true or false";
+  if (beatSync && music === null) return "beatSync needs music";
+  const cm = b.colorMatch === undefined || b.colorMatch === null ? null : obj(b.colorMatch);
+  const colorReference = cm === null ? null : cm?.reference;
+  if (b.colorMatch !== undefined && b.colorMatch !== null && !(Number.isInteger(colorReference) && (colorReference as number) >= 0 && (colorReference as number) < scenes.length))
+    return "colorMatch.reference must be a scene index";
+  const speechCuts = b.speechCuts === undefined || b.speechCuts === null ? null : b.speechCuts;
+  if (speechCuts !== null && !(Array.isArray(speechCuts) && speechCuts.length === scenes.length - 1 &&
+      speechCuts.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= 1)))
+    return "speechCuts must have one number (-1 to 1 seconds) per cut between scenes";
   return { organizationId, sourceRef, title, ratio, scenes, tts: { provider, voice }, intro, autonomy, actor: "video:" + (b.userId ?? "workbench"), bookends, embedSiteId, autoBudget,
-    musicAssetId: music ? String(music.assetId) : null, nativeSound, shotLength };
+    musicAssetId: music ? String(music.assetId) : null, nativeSound, shotLength, beatSync,
+    colorReference: colorReference === null ? null : (colorReference as number), speechCuts: speechCuts as number[] | null };
 }
 
 export async function POST(req: Request): Promise<Response> {
@@ -147,17 +173,20 @@ export async function POST(req: Request): Promise<Response> {
   // Invariant: a scene's picture and a template bookend are registered assets of this org; url and rights come from the row.
   const ends = [p.bookends?.intro, p.bookends?.outro].flatMap((e) => (e?.kind === "template" ? [e.assetId] : []));
   const music = p.musicAssetId ? [p.musicAssetId] : [];
-  const ids = [...new Set([...p.scenes.map((s) => s.assetId), ...ends, ...music])];
+  const voices = p.scenes.flatMap((s) => (s.voiceAssetId ? [s.voiceAssetId] : []));
+  const ids = [...new Set([...p.scenes.map((s) => s.assetId), ...ends, ...music, ...voices])];
   const found = await db.from("media_assets").select("id, object_url, mime_type, metadata").eq("organization_id", p.organizationId).in("id", ids);
   if (found.error) return fail(502, "asset_lookup_failed");
   const byId = new Map((found.data ?? []).map((r) => [String(r.id), r]));
+  // Card E3: a voice is refused as a whole request (not skipped, never another org's file): this org's audio only.
+  if (voices.some((id) => !String(byId.get(id)?.mime_type ?? "").startsWith("audio/"))) return fail(400, "a scene voice must be an audio asset of this organization");
   if (ids.some((id) => !byId.has(id))) return fail(404, "asset not found");
   if (p.scenes.some((s) => !/^(image|video)\//.test(String(byId.get(s.assetId)!.mime_type ?? "")))) return fail(400, "a scene asset must be an image or a video");
   if (ends.some((id) => !String(byId.get(id)!.mime_type ?? "").startsWith("video/"))) return fail(400, "a template bookend must be a video");
   if (music.some((id) => !String(byId.get(id)!.mime_type ?? "").startsWith("audio/"))) return fail(400, "music must be an audio asset");
   const urls = p.scenes.map((s) => String(byId.get(s.assetId)!.object_url ?? ""));
   const urlOf = (id: string) => String(byId.get(id)!.object_url ?? "");
-  const hostError = await renderAssetHostError([...urls, ...ends.map(urlOf), ...music.map(urlOf)]);
+  const hostError = await renderAssetHostError([...urls, ...ends.map(urlOf), ...music.map(urlOf), ...voices.map(urlOf)]);
   if (hostError) return fail(400, hostError);
   // The video's rights = its pictures' recorded entries (as the workbench's own renders inherit them, main-system.cjs).
   const seen = new Set<string>(), rightsSources: RightsSource[] = []; // a template bookend's and the music's rights are the video's too
@@ -184,13 +213,15 @@ export async function POST(req: Request): Promise<Response> {
   if (stoppedRun(project.item)) return fail(409, "這趟一鍵執行已停止");
   const submit = () => submitDraftRender({
     organizationId: p.organizationId,
-    scenes: p.scenes.map((s, i) => ({ id: i + 1, narration: s.narration })),
+    scenes: p.scenes.map((s, i) => ({ id: i + 1, narration: s.narration, ...(s.voiceAssetId ? { voiceUrl: urlOf(s.voiceAssetId) } : {}) })),
     formatAssets: { [p.ratio]: urls }, formats: [p.ratio],
     title: p.title,
     ttsProvider: p.tts.provider, ttsVoice: p.tts.voice || undefined,
     ...(p.intro ? { introTitle: p.intro.title, introDuration: p.intro.seconds } : {}),
     ...(p.bookends ? { bookends: { intro: seg(p.bookends.intro), outro: seg(p.bookends.outro), transition: p.bookends.transition, transitionSeconds: p.bookends.transitionSeconds, ...(p.bookends.cuts ? { cuts: p.bookends.cuts } : {}) } } : {}),
-    ...(p.musicAssetId || p.nativeSound === "keep" || p.shotLength === "longer" ? { sound: { ...(p.musicAssetId ? { musicUrl: urlOf(p.musicAssetId) } : {}), nativeSound: p.nativeSound, ...(p.shotLength === "longer" ? { shotLength: "longer" as const } : {}) } } : {}),
+    ...(p.musicAssetId || p.nativeSound === "keep" || p.shotLength === "longer" ? { sound: { ...(p.musicAssetId ? { musicUrl: urlOf(p.musicAssetId) } : {}), nativeSound: p.nativeSound, ...(p.shotLength === "longer" ? { shotLength: "longer" as const } : {}), ...(p.beatSync ? { beatSync: true } : {}) } } : {}),
+    ...(p.colorReference !== null ? { colorMatch: { reference: p.colorReference } } : {}),
+    ...(p.speechCuts ? { speechCuts: p.speechCuts } : {}),
     r2Keys: [],
     rightsSources,
     projectId,

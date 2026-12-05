@@ -81,12 +81,12 @@ ul.opts li.pick{color:var(--ink)} ul.opts li.pick b{color:var(--done)}
 <aside><div class="in">
   <h1>Soulful 內容工程 監工台</h1>
   <p class="upd">更新於 <span data-computed>2026-12-05</span></p>
-  <div class="bar" data-computed><i class="d" style="width:11.76470588235294%"></i><i class="g" style="width:17.647058823529413%"></i></div>
-  <nav><a href="#now"><span>現況</span><small></small></a><a href="#outcomes"><span>做完能做到什麼</span><small></small></a><a href="#steps"><span>批次與卡</span><small><span data-computed>2</span>／<span data-computed>17</span> 已併入</small></a><a href="#safe"><span>不會弄壞現有的東西</span><small></small></a><a href="#open"><span>到時要你點頭</span><small><span data-computed>6</span> 項</small></a><a href="#risks"><span>風險與處置</span><small></small></a><a href="#paths"><span>檔案</span><small></small></a></nav>
+  <div class="bar" data-computed><i class="d" style="width:41.17647058823529%"></i><i class="g" style="width:23.52941176470588%"></i></div>
+  <nav><a href="#now"><span>現況</span><small></small></a><a href="#outcomes"><span>做完能做到什麼</span><small></small></a><a href="#steps"><span>批次與卡</span><small><span data-computed>7</span>／<span data-computed>17</span> 已併入</small></a><a href="#safe"><span>不會弄壞現有的東西</span><small></small></a><a href="#open"><span>到時要你點頭</span><small><span data-computed>6</span> 項</small></a><a href="#risks"><span>風險與處置</span><small></small></a><a href="#paths"><span>檔案</span><small></small></a></nav>
 </div></aside>
 <main>
 <p class="sub">讓 AI 完整操控 soulfulexpression.org（全部欄位、內部連結、安全更新外掛），內容工具一次排一個月、一季或一年的文章。現有內容管線已做好大半，這裡只補缺口。共 <span data-computed>17</span> 張卡。</p>
-<section id="now"><h2>現況</h2><p class="lead">目前真的能不能用。</p><ul class="yn"><li class="yes"><b>可以</b><span>內容工具每月自動提 28 個題目、寫文章、做 SEO 與 GEO 檢查、存到 WordPress。<small>既有內容管線的卡全部完成（2026-10-28）。</small></span></li><li class="no"><b>還不行</b><span>一次排一季或一年。<small>現在只能一個月；題目表限定每月 1 號。</small></span></li><li class="no"><b>還不行</b><span>提題目前先做市場研究。<small>市場研究功能存在，但沒有接進提題目的流程。</small></span></li><li class="no"><b>還不行</b><span>AI 能寫入 soulful 文章的所有欄位（ACF、ACPT、Rank Math 全部、分類、精選圖）。<small>WP Bridge 0.25.1 只能在建立文章時寫標題、內文、分類、精選圖和 Rank Math 三個欄位。</small></span></li><li class="yes"><b>可以</b><span>內部連結。<small>soulful 用 Internal Link Juicer；bridge 建文章時已寫入關鍵字。</small></span></li><li class="no"><b>還不行</b><span>外掛更新有備份與自動還原。<small>本機腳本有；後台按鈕沒有（見待決 1）。MainWP 只用來看畫面和異地備份。</small></span></li></ul></section>
+<section id="now"><h2>現況</h2><p class="lead">目前真的能不能用。</p><ul class="yn"><li class="yes"><b>可以</b><span>內容工具每月自動提 28 個題目、寫文章、做 SEO 與 GEO 檢查、存到 WordPress。<small>既有內容管線的卡全部完成（2026-10-28）。</small></span></li><li class="no"><b>還不行</b><span>一次排一季或一年。<small>現在只能一個月；題目表限定每月 1 號。</small></span></li><li class="no"><b>還不行</b><span>提題目前先做市場研究。<small>市場研究功能存在，但沒有接進提題目的流程。</small></span></li><li class="no"><b>還不行</b><span>AI 能寫入 soulful 文章的所有欄位（ACF、ACPT、Rank Math 全部、分類、精選圖）。<small>WP Bridge 0.25.1 只能在建立文章時寫標題、內文、分類、精選圖和 Rank Math 三個欄位。</small></span></li><li class="yes"><b>可以</b><span>內部連結。<small>soulful 用 Internal Link Juicer；bridge 建文章時已寫入關鍵字。</small></span></li><li class="yes"><b>可以</b><span>外掛更新有備份與自動還原。<small>後台按鈕經主機閘逐一更新：先備份資料庫與外掛、檢查網站、失敗還原（U1＋U2，今晚部署後可用）。</small></span></li></ul></section>
 
 <section id="outcomes"><h2>做完能做到什麼</h2><p class="lead">每一項都列出靠哪幾張卡做到；檢查程式會確認每項都有卡、每張卡都對應到某一項。</p><ul class="yn rules"><li><b>C1、C2、G1</b><span>一次排好一整季或一整年的文章：設定網站、期間、主題、每月幾篇，按一次；系統每月自動挑話題、寫文章、存草稿。<small><b>核對：</b>每月提題、寫文章、存草稿已在既有管線（plan.ts、generate-core.ts）；缺的「多個月」與「每月幾篇」由 C1 補，市場研究由 C2 接上。</small></span></li><li><b>B3、B4、B5、C5</b><span>每篇新文章的欄位都由 AI 填好：標題、摘要、分類、標籤、精選圖、內文圖片、Rank Math 全部欄位、ACF、ACPT、內部連結；換別的網站也能用。<small><b>核對：</b>標題、摘要、分類、標籤、精選圖、內文圖片、Rank Math 三欄、內部連結關鍵字在建立文章時已能寫（PostCreator.php）；其餘欄位由 B4 補，B3 讓任何網站都適用。</small></span></li><li><b>C7</b><span>既有文章也補齊欄位。<small><b>核對：</b>原本沒有卡，核對時補上 C7。</small></span></li><li><b>C3、C4</b><span>發佈前自動把關：SEO 綠燈、AI 搜尋三項都過才能發；標題產生多個、選最好的。<small><b>核對：</b>SEO 綠燈閘已有（review.ts）；GEO 閘由 C4 加；標題評分由 C3 接進管線。</small></span></li><li><b>B1、B2</b><span>AI 對網站的每次修改都能用紀錄編號一鍵還原。<small><b>核對：</b>限經由 Bridge 的修改；B1 先關掉設定寫入沒有允許清單的漏洞。</small></span></li><li><b>U1、U2</b><span>外掛更新不怕弄壞網站：先備份、逐個更新、逐個檢查、壞了自動還原；需要授權的外掛直接告訴你要手動更新。<small><b>核對：</b>做法沿用本機腳本已驗證的流程，搬到主機成為唯一的一支；MainWP 照常看狀態與異地備份，不需要新卡。</small></span></li><li><b>C6</b><span>知道文章有沒有效：哪些字有人搜但排名不夠好、每篇文章的排名變化。<small><b>核對：</b>需要你授權 Google Search Console（待決 4）。</small></span></li></ul></section>
 
@@ -112,55 +112,59 @@ ul.opts li.pick{color:var(--ink)} ul.opts li.pick b{color:var(--done)}
         <p><b>卡片：</b><code>undefined</code></p>
         <p><b>併入於：</b><code>2de02962f</code></p>
       </details>
-    </div></li><li class="grp">可同時進行：<a href="#U1">U1</a>、<a href="#U2">U2</a></li><li class="step doing" id="U1">
+    </div></li><li class="grp">可同時進行：<a href="#U1">U1</a>、<a href="#U2">U2</a></li><li class="step done" id="U1">
     <div class="n">3</div>
     <div class="b">
       <p class="plain">在後台唯一能請主機做事的閘口加一個動作：先備份資料庫與外掛資料夾，更新一個外掛，檢查網站，壞了就自動還原；需要授權的外掛直接拒絕。手建的 soulful 也能登記進來。</p>
-      <p class="meta"><span class="pill st-doing">進行中</span><span class="pill risk-med">風險 Medium</span><span class="who">模型：Opus 5.5</span></p>
+      <p class="meta"><span class="pill st-done">已併入</span><span class="pill risk-med">風險 Medium</span><span class="who">模型：Opus 5.5</span></p>
       <p class="donewhen"><b>完成的樣子：</b>故意讓健康檢查失敗時，資料庫與外掛資料夾都還原成原樣。</p>
       <details><summary>細節：U1 主機閘：安全更新一個外掛</summary>
         <p><b>需先完成：</b>無；待決 1（停用後台按鈕）</p>
         <p><b>卡片：</b><code>briefs/U1.md</code></p>
+        <p><b>併入於：</b><code>65f88febf</code></p>
       </details>
-    </div></li><li class="step todo" id="U2">
+    </div></li><li class="step done" id="U2">
     <div class="n">4</div>
     <div class="b">
       <p class="plain">刪掉後台按鈕自己的 SSH 更新迴圈，改經閘口呼叫 U1；外掛分批清單只留資料庫一份；拿掉今天加的主機金鑰。</p>
-      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">模型：Opus 5.5</span></p>
+      <p class="meta"><span class="pill st-done">已併入</span><span class="pill risk-med">風險 Medium</span><span class="who">模型：Opus 5.5</span></p>
       <p class="donewhen"><b>完成的樣子：</b>後台按鈕與本機指令跑出同一份報告；舊的重複程式刪除。</p>
       <details><summary>細節：U2 後台按鈕與本機腳本都改用 U1</summary>
         <p><b>需先完成：</b><a href="#U1">U1</a>；待決 2（清單只留資料庫）</p>
-        <p><b>卡片：</b><code>undefined</code></p>
+        <p><b>卡片：</b><code>briefs/U2.md</code></p>
+        <p><b>併入於：</b><code>55c80c29a</code></p>
       </details>
-    </div></li><li class="grp">可同時進行：<a href="#B1">B1</a>、<a href="#B2">B2</a>、<a href="#B3">B3</a>、<a href="#B4">B4</a>、<a href="#B5">B5</a></li><li class="step doing" id="B1">
+    </div></li><li class="grp">可同時進行：<a href="#B1">B1</a>、<a href="#B2">B2</a>、<a href="#B3">B3</a>、<a href="#B4">B4</a>、<a href="#B5">B5</a></li><li class="step done" id="B1">
     <div class="n">5</div>
     <div class="b">
       <p class="plain">設定項只准改允許清單內的；改草稿也要過版面驗證；同一請求重送不會建出第二篇。</p>
-      <p class="meta"><span class="pill st-doing">進行中</span><span class="pill risk-med">風險 Medium（資安）</span><span class="who">模型：Opus 5.5</span></p>
+      <p class="meta"><span class="pill st-done">已併入</span><span class="pill risk-med">風險 Medium（資安）</span><span class="who">模型：Opus 5.5</span></p>
       <p class="donewhen"><b>完成的樣子：</b>改清單外的設定被拒；重送回同一篇。</p>
       <details><summary>細節：B1 Bridge 安全補強</summary>
         <p><b>需先完成：</b>無</p>
         <p><b>卡片：</b><code>briefs/B1.md</code></p>
+        <p><b>併入於：</b><code>6d8622219</code></p>
       </details>
-    </div></li><li class="step todo" id="B2">
+    </div></li><li class="step done" id="B2">
     <div class="n">6</div>
     <div class="b">
       <p class="plain">每次寫入都記下誰、改了什麼、原本的值；可以用紀錄編號還原。</p>
-      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">模型：Opus 5.5</span></p>
+      <p class="meta"><span class="pill st-done">已併入</span><span class="pill risk-med">風險 Medium</span><span class="who">模型：Opus 5.5</span> <span class="pill risk-med">人工驗證：phpunit 155 綠（工人 php -d extension=sodium -d extension=mbstring vendor/bin/phpunit）；本機整合區無 vendor/。</span></p>
       <p class="donewhen"><b>完成的樣子：</b>寫入後還原，內容與原本逐字相同。</p>
       <details><summary>細節：B2 Bridge 寫入紀錄與還原</summary>
         <p><b>需先完成：</b><a href="#B1">B1</a></p>
-        <p><b>卡片：</b><code>undefined</code></p>
+        <p><b>卡片：</b><code>briefs/B2.md</code></p>
+        <p><b>併入於：</b><code>69fe3a670</code></p>
       </details>
-    </div></li><li class="step todo" id="B3">
+    </div></li><li class="step doing" id="B3">
     <div class="n">7</div>
     <div class="b">
       <p class="plain">站上有哪些文章類型、分類、ACF 欄位、ACPT 欄位、Rank Math 欄位，由外掛自己回報；任何網站都適用，不寫死 soulful。</p>
-      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">模型：Opus 5.5</span></p>
+      <p class="meta"><span class="pill st-doing">進行中</span><span class="pill risk-low">風險 Low</span><span class="who">模型：Opus 5.5</span></p>
       <p class="donewhen"><b>完成的樣子：</b>在 soulful 回報的欄位與清點結果一致（ACF 11 欄、ACPT 11 欄、14 個分類）。</p>
       <details><summary>細節：B3 Bridge 回報站上有哪些欄位</summary>
         <p><b>需先完成：</b><a href="#B2">B2</a></p>
-        <p><b>卡片：</b><code>undefined</code></p>
+        <p><b>卡片：</b><code>briefs/B3.md</code></p>
       </details>
     </div></li><li class="step todo" id="B4">
     <div class="n">8</div>
@@ -182,45 +186,46 @@ ul.opts li.pick{color:var(--ink)} ul.opts li.pick b{color:var(--done)}
         <p><b>需先完成：</b><a href="#B4">B4</a>；待決 3（裝到 soulful）</p>
         <p><b>卡片：</b><code>undefined</code></p>
       </details>
-    </div></li><li class="grp">可同時進行：<a href="#C1">C1</a>、<a href="#C2">C2</a>、<a href="#C3">C3</a>、<a href="#C4">C4</a>、<a href="#C5">C5</a>、<a href="#C6">C6</a>、<a href="#C7">C7</a></li><li class="step doing" id="C1">
+    </div></li><li class="grp">可同時進行：<a href="#C1">C1</a>、<a href="#C2">C2</a>、<a href="#C3">C3</a>、<a href="#C4">C4</a>、<a href="#C5">C5</a>、<a href="#C6">C6</a>、<a href="#C7">C7</a></li><li class="step done" id="C1">
     <div class="n">10</div>
     <div class="b">
       <p class="plain">設定一次活動（網站、期間、主題、每月幾篇），系統逐月提題目；原本每月的題目表不改。每月題數目前寫死在程式裡，改成活動的設定。</p>
-      <p class="meta"><span class="pill st-doing">進行中</span><span class="pill risk-med">風險 Medium（新增資料表）</span><span class="who">模型：Opus 5.5</span></p>
+      <p class="meta"><span class="pill st-done">已併入</span><span class="pill risk-med">風險 Medium（新增資料表）</span><span class="who">模型：Opus 5.5</span></p>
       <p class="donewhen"><b>完成的樣子：</b>一季活動產出三個月的題目，全部掛在同一個活動下。</p>
       <details><summary>細節：C1 內容活動：一個月、一季或一年</summary>
         <p><b>需先完成：</b>無</p>
         <p><b>卡片：</b><code>briefs/C1.md</code></p>
+        <p><b>併入於：</b><code>c9c2a291a</code></p>
       </details>
-    </div></li><li class="step todo" id="C2">
+    </div></li><li class="step doing" id="C2">
     <div class="n">11</div>
     <div class="b">
       <p class="plain">活動開始時做一次市場研究，結果存起來，每個月提題目時參考。</p>
-      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">模型：Opus 5.5</span></p>
+      <p class="meta"><span class="pill st-doing">進行中</span><span class="pill risk-low">風險 Low</span><span class="who">模型：Opus 5.5</span></p>
       <p class="donewhen"><b>完成的樣子：</b>提題目的提示裡看得到市場研究結果；同一活動只研究一次。</p>
       <details><summary>細節：C2 提題目前先做市場研究</summary>
         <p><b>需先完成：</b><a href="#C1">C1</a></p>
-        <p><b>卡片：</b><code>undefined</code></p>
+        <p><b>卡片：</b><code>briefs/C2-C4.md</code></p>
       </details>
-    </div></li><li class="step todo" id="C3">
+    </div></li><li class="step doing" id="C3">
     <div class="n">12</div>
     <div class="b">
       <p class="plain">每個題目產生幾個標題，評分後選最吸引人的。</p>
-      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">模型：Sonnet 5.5</span></p>
+      <p class="meta"><span class="pill st-doing">進行中</span><span class="pill risk-low">風險 Low</span><span class="who">模型：Sonnet 5.5</span></p>
       <p class="donewhen"><b>完成的樣子：</b>每題留下評分紀錄與選中的標題。</p>
       <details><summary>細節：C3 標題挑最好的一個</summary>
         <p><b>需先完成：</b><a href="#C1">C1</a></p>
-        <p><b>卡片：</b><code>undefined</code></p>
+        <p><b>卡片：</b><code>briefs/C2-C4.md</code></p>
       </details>
-    </div></li><li class="step todo" id="C4">
+    </div></li><li class="step doing" id="C4">
     <div class="n">13</div>
     <div class="b">
       <p class="plain">審核時除了 SEO 綠燈，AI 搜尋的三項檢查也要過，才能發佈。</p>
-      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-low">風險 Low</span><span class="who">模型：Sonnet 5.5</span></p>
+      <p class="meta"><span class="pill st-doing">進行中</span><span class="pill risk-low">風險 Low</span><span class="who">模型：Sonnet 5.5</span></p>
       <p class="donewhen"><b>完成的樣子：</b>GEO 沒過的文章停在審核，不會發佈。</p>
       <details><summary>細節：C4 AI 搜尋（GEO）也要過關</summary>
         <p><b>需先完成：</b>無</p>
-        <p><b>卡片：</b><code>undefined</code></p>
+        <p><b>卡片：</b><code>briefs/C2-C4.md</code></p>
       </details>
     </div></li><li class="step todo" id="C5">
     <div class="n">14</div>
@@ -268,7 +273,7 @@ ul.opts li.pick{color:var(--ink)} ul.opts li.pick b{color:var(--done)}
 
 <section id="open"><h2>到時要你點頭</h2><p class="lead">做到那一步時才問，一次問一件。</p><ol class="open"><li><div class="n">1</div><div class="b"><p class="plain">後台「更新外掛」按鈕目前對 soulful 可以用，但沒有備份與還原。在 U2 完成前先停用它。</p><ul class="opts"><li class="pick"><b>建議 ★</b><span>停用；要更新時用本機腳本（有備份與還原）。</span></li><li class=""><b>另一種</b><span>不停用，但先不要按。</span></li></ul><p class="meta"><a href="#U1" class="who">在 <span data-computed>U1</span> 之前</a><span class="who">出處：DESIGN.md 第 3 節 R1</span></p></div></li><li><div class="n">2</div><div class="b"><p class="plain">外掛分批清單與「需要授權的外掛」清單只留資料庫一份，刪掉 repo 裡的那份。</p><ul class="opts"><li class="pick"><b>建議 ★</b><span>只留資料庫，後台可改。</span></li><li class=""><b>另一種</b><span>只留 repo 檔案，改要經 commit。</span></li></ul><p class="meta"><a href="#U2" class="who">在 <span data-computed>U2</span> 之前</a><span class="who">出處：DESIGN.md 第 5 節 D2</span></p></div></li><li><div class="n">3</div><div class="b"><p class="plain">把新版 WP Bridge 裝到 soulful。</p><ul class="opts"><li class="pick"><b>建議 ★</b><span>先在 aware-wave.com 試過再裝。</span></li><li class=""><b>另一種</b><span>先不裝。</span></li></ul><p class="meta"><a href="#B5" class="who">在 <span data-computed>B5</span> 之前</a><span class="who">出處：DESIGN.md 第 6 節 B5</span></p></div></li><li><div class="n">4</div><div class="b"><p class="plain">授權讀取 soulful 的 Google Search Console 資料。</p><ul class="opts"><li class="pick"><b>建議 ★</b><span>授權，題目與排名追蹤都用得到。</span></li><li class=""><b>另一種</b><span>先不做 C6，其他照做。</span></li></ul><p class="meta"><a href="#C6" class="who">在 <span data-computed>C6</span> 之前</a><span class="who">出處：DESIGN.md 第 6 節 C6</span></p></div></li><li><div class="n">6</div><div class="b"><p class="plain">補齊 soulful 既有文章的欄位（會改到已發佈的正式內容）。</p><ul class="opts"><li class="pick"><b>建議 ★</b><span>看過清單再補，每篇可還原。</span></li><li class=""><b>另一種</b><span>只補草稿，不動已發佈文章。</span></li></ul><p class="meta"><a href="#C7" class="who">在 <span data-computed>C7</span> 之前</a><span class="who">出處：DESIGN.md 第 6 節 C7</span></p></div></li><li><div class="n">5</div><div class="b"><p class="plain">在 soulful 正式站跑一個月活動（全部存草稿）。</p><ul class="opts"><li class="pick"><b>建議 ★</b><span>全部草稿，你看過再發。</span></li><li class=""><b>另一種</b><span>先在測試站跑。</span></li></ul><p class="meta"><a href="#G1" class="who">在 <span data-computed>G1</span> 之前</a><span class="who">出處：DESIGN.md 第 6 節</span></p></div></li></ol></section>
 
-<section id="risks"><h2>風險與處置</h2><p class="lead">每條風險都要有處置：現在處理、實測驗證，或記下不處理的理由。</p><h3 class="sub-h">設計審查（2026-12-05）</h3><ul class="yn rules"><li><b>U1</b><span>後台更新按鈕已對 soulful 開通但沒有備份閘（今天的改動造成）。<small><b>處置：</b>請你決定是否先停用（待決 1）；U1、U2 完成後按鈕才有備份與還原。</small></span></li><li><b>U2</b><span>今天加的主機金鑰讓後台能直接在主機下指令，繞過唯一的閘口（違反「後台不持有主機 shell」）。<small><b>處置：</b>U2 改走閘口後，移除這把金鑰、容器變數與主機上的授權行。</small></span></li><li><b>B1</b><span>Bridge 的設定寫入沒有允許清單，有寫入金鑰就能改網站網址或停用外掛。<small><b>處置：</b>B1 先做，擴充任何寫入能力之前關掉。</small></span></li><li><b>B4</b><span>改到已發佈文章就是改正式內容。<small><b>處置：</b>B2 先記原本的值；G1 只產草稿，不改既有文章。</small></span></li><li><b>U1</b><span>需要授權的外掛用指令更新會靜默失敗。<small><b>處置：</b>U1 直接拒絕並回報，改由你在 WordPress 後台手動更新。</small></span></li><li><b>C6</b><span>排名第一無法保證。<small><b>處置：</b>能保證的是 SEO 與 GEO 檢查全過，加上用 GSC 追蹤排名。</small></span></li></ul></section>
+<section id="risks"><h2>風險與處置</h2><p class="lead">每條風險都要有處置：現在處理、實測驗證，或記下不處理的理由。</p><h3 class="sub-h">設計審查（2026-12-05）</h3><ul class="yn rules"><li><b>U1</b><span>後台更新按鈕已對 soulful 開通但沒有備份閘（今天的改動造成）。<small><b>處置：</b>請你決定是否先停用（待決 1）；U1、U2 完成後按鈕才有備份與還原。</small></span></li><li><b>U2</b><span>今天加的主機金鑰讓後台能直接在主機下指令，繞過唯一的閘口（違反「後台不持有主機 shell」）。<small><b>處置：</b>U2 改走閘口後，移除這把金鑰、容器變數與主機上的授權行。</small></span></li><li><b>B1</b><span>Bridge 的設定寫入沒有允許清單，有寫入金鑰就能改網站網址或停用外掛。<small><b>處置：</b>B1 先做，擴充任何寫入能力之前關掉。</small></span></li><li><b>B4</b><span>改到已發佈文章就是改正式內容。<small><b>處置：</b>B2 先記原本的值；G1 只產草稿，不改既有文章。</small></span></li><li><b>U1</b><span>需要授權的外掛用指令更新會靜默失敗。<small><b>處置：</b>U1 直接拒絕並回報，改由你在 WordPress 後台手動更新。</small></span></li><li><b>C6</b><span>排名第一無法保證。<small><b>處置：</b>能保證的是 SEO 與 GEO 檢查全過，加上用 GSC 追蹤排名。</small></span></li></ul><h3 class="sub-h">批 2 驗收 U2＋B2＋主機步驟（2026-12-05，main a1c6b8c5d）</h3><ul class="yn rules"><li><b>U2</b><span>主機上所有建站與維護動作共用一個總開關；常態開著會連建站、重設密碼一起開。<small><b>處置：</b>主機閘加只放行單一子動詞的設定（797d266d6）；主機只開 plugin-update。</small></span></li><li><b>U2</b><span>任一外掛失敗或還原，整個 wave 停止；wave3 不再一次全更新。<small><b>處置：</b>接受：一次一個、壞了就停，比較安全。</small></span></li><li><b>U2</b><span>寫回結果是「重讀後合併」，仍有毫秒級空窗；長時間更新時 nginx／Cloudflare 會不會斷線未在線上驗證。<small><b>處置：</b>今晚部署後用 soulful 客戶頁實按一次 Wave 1 看完整報告。</small></span></li><li><b>B2</b><span>建文失敗時側載的圖片留在媒體庫；還原時圖片移垃圾桶失敗後無法重試。<small><b>處置：</b>接受：只留下沒被引用的媒體檔，不丟資料（Codex 3a2c1109）。</small></span></li><li><b>B2</b><span>本輪 Codex 額度用完，最後三個小修正（U2 停止鍵、主機閘開關、B2 事件讀取）未經 Codex。<small><b>處置：</b>監工自審＋工人突變驗證各一次；額度恢復後補一次 Codex。</small></span></li></ul><h3 class="sub-h">批 1 驗收 C1（2026-12-05，0190 已套用正式資料庫，main f2c0f2784）</h3><ul class="yn rules"><li><b>C1</b><span>某月已有一般提案時，活動不會覆蓋該月。<small><b>處置：</b>建立活動時明確拒絕已提案的月份並說明原因（268e47242），不動已審資料。</small></span></li><li><b>C1</b><span>同時建立重疊活動沒有鎖；每月 60 題可能超過 100 秒；費用標示固定以 28 題計。<small><b>處置：</b>C2 接手時一併處理費用標示；重疊與逾時列入 C2 驗收。</small></span></li><li><b>C1</b><span>活動面板尚未在瀏覽器實際看過。<small><b>處置：</b>今晚部署後用瀏覽器在 /tools/content 讀回。</small></span></li></ul><h3 class="sub-h">批 1 驗收 U1＋B1（2026-12-05，已推 main b743c7b48）</h3><ul class="yn rules"><li><b>U1</b><span>更新失敗還原資料庫時，備份後到還原前這幾秒的新寫入（表單、留言）會被蓋掉；既有 site-wp plugins 同一取捨。<small><b>處置：</b>接受：更新中的外掛 WordPress 會進維護模式擋訪客，實際窗口只有幾秒；閘口回報寫明還原到備份時間點。</small></span></li><li><b>U1</b><span>更新失敗回 rolled_back 時 exit 0。<small><b>處置：</b>U2 呼叫端把 rolled_back 當失敗處理。</small></span></li><li><b>U1</b><span>閘口改動不會隨每晚部署上主機。<small><b>處置：</b>U2 裝閘口到 ks-aw-01，並登記 soulful（register-existing-site.sh 先試跑再套用）。</small></span></li><li><b>B1</b><span>next-admin 今晚上線；外掛 0.26.0 未發版，舊外掛忽略 request_id，無副作用。<small><b>處置：</b>B5 發版後防重複才在站上生效。</small></span></li><li><b>B1</b><span>圖片轉檔失敗會退回原圖網址，該次與成功那次送出內容不同。<small><b>處置：</b>接受：只在轉檔失敗時發生，重試成功後就穩定。</small></span></li></ul></section>
 
 <section id="paths"><h2>檔案</h2><div class="paths"><div><b>設計與決策</b><code>agency-os/handoffs/2026-12-05-soulful-content-program/DESIGN.md</code></div><div><b>既有內容管線</b><code>agency-os/handoffs/2026-10-24-auto-content-supervisor/（既有內容管線，已全部完成）</code></div><div><b>本頁來源</b><span><code>agency-os/handoffs/2026-12-05-soulful-content-program/</code><br>修改 data.mjs 後，執行 node build.mjs 和 node check.mjs，再重新發布到同一個網址。</span></div></div></section>
 </main>

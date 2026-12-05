@@ -216,37 +216,19 @@ Triggers automatically when asked to add a new client. Handles two paths:
 
 | Path | When to use | Key steps |
 |---|---|---|
-| **§SSH** | Agency manages the server (has SSH credentials) | SQL `INSERT` → SSH key stored on SG as `SSH_KEY_<LABEL>` env var → wave classification via `wp plugin list` |
+| **§Updates** | Site on ks-aw-01 | SQL `INSERT` → `host_slug` + `waves` + `license_gated` in client_config → Wave buttons (host gate) |
 | **§MainWP** | Client manages their own server | SQL `INSERT` → MainWP Dashboard plugin → Client's Child plugin → webhook to `/api/ops/clients/<slug>/wp-report` |
 
 SQL seed templates: `agency-os/reports/sql-seeds/`  
 Owner doc for this subagent: `.claude/agents/client-onboarding.md` (self-contained)
 
-### 10.4 WP Plugin Updates — SSH streaming
+### 10.4 WP Plugin Updates — host gate
 
-Endpoint: `POST /api/ops/clients/[slug]/wp-update?wave=wave1|wave2|wave3`  
-Transport: SSE (`text/event-stream`) — progress streams live to the browser.
-
-Wave-based risk classification:
-
-| Wave | Risk | Plugins | Update behaviour |
-|---|---|---|---|
-| wave1 | High | WooCommerce, auth, payment, security | One-by-one; HTTP health check after each; stop on first failure |
-| wave2 | Medium | Forms, SEO, caching, URL structure | One-by-one |
-| wave3 | Low | Utilities, analytics, widgets | Batch (`--all`) |
-
-SSH key storage on SG:
-```bash
-# Key stored as base64 env var in docker-compose environment section:
-SSH_KEY_HOSTINGER_SOULFUL: ${SSH_KEY_HOSTINGER_SOULFUL:-}
-
-# Key loaded by the API route:
-const keyB64 = process.env[`SSH_KEY_${cfg.ssh_key_name.toUpperCase()}`]
-```
-
-Config fields in `organizations.metadata.client_config`:
-- `ssh_host`, `ssh_port`, `ssh_user`, `ssh_key_name`, `wp_path`
-- `waves.wave1`, `waves.wave2`, `waves.wave3` (arrays of WP plugin slugs)
+Endpoint: `POST /api/ops/clients/[slug]/wp-update?wave=wave1|wave2|wave3` (SSE progress).
+Every wave: one `aw-hosting-gate.sh site-wp <host_slug> plugin-update <plugin> [license-gated]` call per plugin, in
+list order (backup, health check, auto-rollback on the host); `rolled_back` or a gate failure stops the wave.
+next-admin holds no client SSH key (I3). Config: `client_config.host_slug`, `waves.wave1|2|3`, `license_gated`.
+Owner doc: `agency-os/docs/operations/WP_MANAGED_UPDATES.md`.
 
 Results written to `organizations.metadata.wp_update_latest` at run completion.
 

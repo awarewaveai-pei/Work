@@ -1,20 +1,22 @@
-// POST /api/ops/clients/:slug/wp-update
-// SSE-streaming endpoint that connects to the client's server via SSH (ssh2 pure-JS),
-// runs WP-CLI plugin updates wave-by-wave, health-checks between each plugin,
-// and writes the final result to organizations.metadata.wp_update_latest in Supabase.
+// POST /api/ops/clients/:slug/wp-update?wave=wave1|wave2|wave3
+// SSE stream: updates the wave's plugins (client_config.waves, DB = the only list, DESIGN D2 of
+// agency-os/handoffs/2026-12-05-soulful-content-program) one at a time through the host gate
+// `site-wp <host_slug> plugin-update <plugin> [license-gated]` (scripts/aw-hosting-gate.sh). next-admin holds no host
+// shell (I3, lib/site-flow/gate-client.ts): the gate takes the DB export, the plugin-dir snapshot, the health check and
+// the rollback; this route only orders the calls and records the result in organizations.metadata.wp_update_latest.
 //
-// Wave strategy:
-//   wave1 — high risk: update one-by-one; stop immediately on first failure or unhealthy response
-//   wave2 — medium risk: update one-by-one; log failures but continue
-//   wave3 — low risk: batch update all at once; health check at the end
+// Per plugin the gate answers updated | unchanged | refused | rolled_back (exit 0), or fails (exit != 0).
+//   refused      -> status skipped_license (licensed plugin: update it in wp-admin); the wave goes on
+//   rolled_back  -> status failed; the gate restored the site; the wave STOPS (any wave)
+//   gate failure -> status failed; the wave STOPS (any wave): exit 3 may mean the restore itself failed, and a timeout
+//                   leaves the host still working under the site's lock -- a human looks before the next plugin.
+// Plugins in client_config.license_gated are sent with `license-gated` (refused without being attempted).
+// The gate also refuses on its own a new version with no download package.
 //
-// SSH key: stored as base64 in env var SSH_KEY_<cfg.ssh_key_name>.
-// Auth: same dual-path as wp-report — Clerk role (operator+) OR X-Ops-Sync-Key header.
-//
-// Phase 2c — 2026-05-08
+// Target: client_config.host_slug = the site's code on ks-aw-01 (sites.d or sites-adopted.d, render.sh).
+// Auth: Clerk role (operator+) OR X-Ops-Sync-Key header.
 
 import { NextRequest } from "next/server";
-import { Client as SshClient } from "ssh2";
 import { resolveOpsRole, canSyncWpReport } from "../../../../../../lib/ops-role";
 import {
   getSupabaseServerClient,
@@ -24,15 +26,23 @@ import { timingSafeEqual } from "../../../../../../lib/ops-inbox/verifyIngestTok
 import { beginOpsActionRun, finishOpsActionRun } from "../../../../../../lib/ops-actions/record";
 import { checkProductionChangeAllowed } from "../../../../../../lib/system-modes/production-change-gate";
 import { blockedChangeResponse } from "../../../../../../lib/system-modes/blocked-change";
-import type { ClientConfig } from "../../../../../../app/api/ops/clients/route";
-import { wpCommand } from "./wp-command";
+import type { ClientConfig, WpUpdateLatest } from "../../../../../../app/api/ops/clients/route";
+import {
+  createSiteGateClient,
+  isGateTimeout,
+  PLUGIN_UPDATE_TIMEOUT_MS,
+  SITE_SLUG_RE,
+  sshGateTransport,
+  unconfiguredTransport,
+} from "../../../../../../lib/site-flow/gate-client";
 
 export const dynamic = "force-dynamic";
 
-const WP_PATH_RE = /^[A-Za-z0-9_/\-.]+$/;
-const DOCKER_CONTAINER_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
-const PLUGIN_SLUG_RE = /^[a-z0-9-]+$/;
-export const maxDuration = 300;
+const PLUGIN_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/; // = aw-hosting-gate.sh PLUGIN_SLUG_RE
+// An SSE comment line every 20 s while a gate call runs: a plugin-update can take minutes with no log line, and the
+// proxies in front (nginx, Cloudflare ~100 s) close an idle response. WpUpdateButtons reads only `data:` lines.
+const HEARTBEAT_MS = 20_000;
+export const maxDuration = 3600;
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
@@ -43,49 +53,6 @@ function isAuthorized(request: NextRequest): boolean {
   if (canSyncWpReport(role)) return true;
   const syncKey = request.headers.get("x-ops-sync-key") ?? "";
   return !!(SYNC_KEY && timingSafeEqual(syncKey, SYNC_KEY));
-}
-
-// ── SSH helpers ───────────────────────────────────────────────────────────────
-
-function connectSsh(opts: {
-  host: string;
-  port: number;
-  username: string;
-  privateKey: string;
-}): Promise<SshClient> {
-  return new Promise((resolve, reject) => {
-    const conn = new SshClient();
-    conn.on("ready", () => resolve(conn));
-    conn.on("error", reject);
-    conn.connect(opts);
-  });
-}
-
-function sshExec(
-  conn: SshClient,
-  command: string,
-  onLine: (line: string) => void,
-): Promise<{ code: number; stdout: string; stderr: string }> {
-  return new Promise((resolve, reject) => {
-    conn.exec(command, (err, stream) => {
-      if (err) return reject(err);
-      let stdout = "";
-      let stderr = "";
-      stream.on("data", (data: Buffer) => {
-        const s = data.toString();
-        stdout += s;
-        s.split("\n").filter(Boolean).forEach(onLine);
-      });
-      stream.stderr.on("data", (data: Buffer) => {
-        const s = data.toString();
-        stderr += s;
-        s.split("\n")
-          .filter(Boolean)
-          .forEach((l) => onLine(`[stderr] ${l}`));
-      });
-      stream.on("close", (code: number) => resolve({ code, stdout, stderr }));
-    });
-  });
 }
 
 // ── ops_action_runs audit trail (2026-07-03) ─────────────────────────────────
@@ -113,43 +80,9 @@ function beginActionRun(opts: {
   });
 }
 
-const finishActionRun = finishOpsActionRun;
+type PluginResult = NonNullable<WpUpdateLatest["results"]>[number];
 
-// ── Health probe ──────────────────────────────────────────────────────────────
-
-async function checkHealth(url: string): Promise<{ ok: boolean; status: number | null }> {
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 8000);
-    const resp = await fetch(url, { method: "HEAD", signal: ctrl.signal });
-    clearTimeout(timer);
-    return { ok: resp.ok || resp.status < 400, status: resp.status };
-  } catch {
-    return { ok: false, status: null };
-  }
-}
-
-// ── Plugin version query ───────────────────────────────────────────────────────
-
-
-async function getPluginVersion(
-  conn: SshClient,
-  plugin: string,
-  wpPath: string,
-  runtime?: "host" | "docker",
-  container?: string,
-): Promise<string> {
-  try {
-    const { stdout } = await sshExec(
-      conn,
-      `${wpCommand({ wp_path: wpPath, wp_runtime: runtime, docker_container: container }, `plugin get ${plugin} --field=version`)} 2>/dev/null`,
-      () => {},
-    );
-    return stdout.trim() || "?";
-  } catch {
-    return "?";
-  }
-}
+const str = (v: unknown) => (typeof v === "string" && v ? v : "?");
 
 // ── Main route ────────────────────────────────────────────────────────────────
 
@@ -200,8 +133,9 @@ export async function POST(
   }
 
   // Checked once here, before the wave starts -- not re-checked mid-wave (a mode flip during a
-  // running wave does not abort it; the operator's stop button and Wave1's fail-fast are the
-  // in-flight safety net, same as the repair center's tryRemediate does not re-check per step).
+  // running wave does not abort it; the operator's stop button -- the client closing the stream, checked
+  // before each plugin -- and the stop-on-failure rule are the in-flight safety net, same as the repair
+  // center's tryRemediate does not re-check per step).
   const gate = await checkProductionChangeAllowed(getSupabaseWriteClient(), org.id);
   if (!gate.allowed) {
     return blockedChangeResponse(gate.mode);
@@ -210,30 +144,15 @@ export async function POST(
   const meta = (org.metadata as Record<string, unknown>) ?? {};
   const cfg = (meta.client_config as ClientConfig) ?? {};
 
-  if (!cfg.ssh_host || !cfg.ssh_user || !cfg.ssh_key_name || !cfg.wp_path) {
+  const hostSlug = cfg.host_slug ?? "";
+  if (!SITE_SLUG_RE.test(hostSlug)) {
     return new Response(
-      "SSH not configured — set ssh_host, ssh_user, ssh_key_name, wp_path in client_config",
+      "client_config.host_slug is not set -- the site's code on ks-aw-01 (registered in sites.d or, for a hand-built site, sites-adopted.d via register-existing-site.sh)",
       { status: 400 },
     );
   }
-
-  const envKeyName = `SSH_KEY_${cfg.ssh_key_name.toUpperCase().replace(/-/g, "_")}`;
-  const sshKeyB64 = process.env[envKeyName];
-  if (!sshKeyB64) {
-    return new Response(
-      `SSH key env var ${envKeyName} not set on server`,
-      { status: 500 },
-    );
-  }
-  const privateKey = Buffer.from(sshKeyB64, "base64").toString("utf-8");
   const plugins: string[] = cfg.waves?.[wave] ?? [];
-
-  if (!WP_PATH_RE.test(cfg.wp_path!)) {
-    return new Response("Invalid wp_path in client_config", { status: 400 });
-  }
-  if (cfg.wp_runtime === "docker" && !DOCKER_CONTAINER_RE.test(cfg.docker_container ?? "")) {
-    return new Response("wp_runtime=docker needs a valid docker_container in client_config", { status: 400 });
-  }
+  const licenseGated = new Set(cfg.license_gated ?? []);
   if (plugins.some((p) => !PLUGIN_SLUG_RE.test(p))) {
     return new Response("Invalid plugin slug in client_config waves", { status: 400 });
   }
@@ -243,192 +162,130 @@ export async function POST(
   const { role: resolvedRole } = resolveOpsRole(request);
   const actorRole = canSyncWpReport(resolvedRole) ? resolvedRole : "operator";
 
+  const host = createSiteGateClient(
+    { provider: "ks-aw-01-docker", slug: hostSlug, domain: null },
+    sshGateTransport(PLUGIN_UPDATE_TIMEOUT_MS) ?? unconfiguredTransport,
+  );
+
   // ── SSE stream ───────────────────────────────────────────────────────────
 
   const encoder = new TextEncoder();
 
+  // The stop button aborts the browser's fetch (WpUpdateButtons). The plugin already at the gate runs to the end (the
+  // gate holds the site's lock and rolls back on its own); no further plugin is sent.
+  let clientGone = false;
+  request.signal?.addEventListener("abort", () => {
+    clientGone = true;
+  });
+
   const stream = new ReadableStream({
+    cancel() {
+      clientGone = true;
+    },
     async start(controller) {
-      const send = (obj: unknown) => {
+      const enqueue = (s: string) => {
         try {
-          controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+          controller.enqueue(encoder.encode(s));
         } catch {
           /* stream closed */
         }
       };
-
+      const send = (obj: unknown) => enqueue(`data: ${JSON.stringify(obj)}\n\n`);
       const log = (message: string) => send({ type: "log", message });
 
-      let conn: SshClient | null = null;
       let auditRunId: string | null = null;
-
       try {
-        // ── Validate plugin list ────────────────────────────────────────
         if (plugins.length === 0) {
-          log(
-            `⚠️ ${wave} 尚無指派外掛 — 請在 Supabase client_config.waves.${wave} 新增外掛名稱`,
-          );
+          log(`⚠️ ${wave} 尚無指派外掛 — 請在 Supabase client_config.waves.${wave} 新增外掛名稱`);
           send({ type: "done", result: { updated_count: 0, failed_count: 0, ok: true, wave } });
-          controller.close();
           return;
         }
 
-        log(`🚀 開始 ${wave} 更新，共 ${plugins.length} 個外掛`);
+        log(`🚀 開始 ${wave} 更新，共 ${plugins.length} 個外掛（主機閘：先備份，失敗自動還原）`);
         log(`   外掛清單：${plugins.join(", ")}`);
+        auditRunId = await beginActionRun({ organizationId: org.id, clientSlug: org.slug, actorRole, wave, plugins });
 
-        auditRunId = await beginActionRun({
-          organizationId: org.id,
-          clientSlug: org.slug,
-          actorRole,
-          wave,
-          plugins,
-        });
-
-        // ── Connect SSH ─────────────────────────────────────────────────
-        log(`🔗 正在連接 SSH ${cfg.ssh_host}:${cfg.ssh_port ?? 22}...`);
-        conn = await connectSsh({
-          host: cfg.ssh_host!,
-          port: cfg.ssh_port ?? 22,
-          username: cfg.ssh_user!,
-          privateKey,
-        });
-        log(`✅ SSH 連接成功`);
-
-        // ── Wave 3: batch update ────────────────────────────────────────
-        if (wave === "wave3") {
-          log(`📦 批次更新 ${plugins.length} 個外掛...`);
-
-          const batchResult = await sshExec(
-            conn,
-            `${wpCommand(cfg, `plugin update ${plugins.join(" ")}`)} 2>&1`,
-            (line) => log(`  ${line}`),
-          );
-
-          const batchOk = batchResult.code === 0;
-          log(batchOk ? "✅ 批次更新完成" : `❌ 批次更新失敗（exit ${batchResult.code}）`);
-
-          // Health check — folds into the recorded outcome: a CLI-successful
-          // update that leaves the site down must not be recorded as ok.
-          let siteHealthy: boolean | null = null;
-          if (cfg.site_url) {
-            log("🏥 健康檢查...");
-            const h = await checkHealth(cfg.site_url);
-            siteHealthy = h.ok;
-            log(`   HTTP ${h.status ?? "timeout"} — ${h.ok ? "✅ 正常" : "❌ 異常"}`);
-          }
-
-          const wave3Ok = batchOk && siteHealthy !== false;
-          const result = {
-            wave,
-            ran_at: new Date().toISOString(),
-            ok: wave3Ok,
-            updated_count: batchOk ? plugins.length : 0,
-            failed_count: batchOk ? 0 : plugins.length,
-            site_healthy: siteHealthy,
-            client: org.slug,
-            plugins_group: wave,
-            results: plugins.map((p) => ({
-              plugin: p,
-              from: "?",
-              to: "?",
-              status: batchOk ? "updated" : "failed",
-            })),
-          };
-
-          await writeFinalResult(org.id, org.slug, meta, result, supabase);
-          await finishActionRun(auditRunId, wave3Ok, result);
-          send({ type: "done", result });
-          conn.end();
-          controller.close();
-          return;
-        }
-
-        // ── Wave 1 / Wave 2: one-by-one ─────────────────────────────────
-        const results: Array<{
-          plugin: string;
-          from: string;
-          to: string;
-          status: "updated" | "failed";
-        }> = [];
+        const results: PluginResult[] = [];
         let stopped = false;
-        let lastHealthOk: boolean | null = null;
-
-        for (const plugin of plugins) {
-          if (stopped) break;
-
-          log(`\n🔄 [${results.length + 1}/${plugins.length}] 更新外掛：${plugin}`);
-
-          const fromVersion = await getPluginVersion(conn, plugin, cfg.wp_path!, cfg.wp_runtime, cfg.docker_container);
-
-          const { code } = await sshExec(
-            conn,
-            `${wpCommand(cfg, `plugin update ${plugin}`)} 2>&1`,
-            (line) => log(`  ${line}`),
-          );
-
-          if (code !== 0) {
-            results.push({ plugin, from: fromVersion, to: fromVersion, status: "failed" });
-            log(`❌ ${plugin} 更新失敗（exit ${code}）`);
-            if (wave === "wave1") {
-              log("⛔ Wave1 高風險模式：遇到失敗，停止後續更新");
-              stopped = true;
-              break;
-            }
-          } else {
-            const toVersion = await getPluginVersion(conn, plugin, cfg.wp_path!, cfg.wp_runtime, cfg.docker_container);
-            results.push({ plugin, from: fromVersion, to: toVersion, status: "updated" });
-            log(`✅ ${plugin} 已更新 ${fromVersion} → ${toVersion}`);
+        let rolledBack = false;
+        let aborted = false;
+        for (const [i, plugin] of plugins.entries()) {
+          if (clientGone) {
+            aborted = true;
+            stopped = true;
+            break;
           }
-
-          // Health check after each plugin
-          if (cfg.site_url) {
-            log("🏥 健康檢查...");
-            const h = await checkHealth(cfg.site_url);
-            lastHealthOk = h.ok;
-            log(`   HTTP ${h.status ?? "timeout"} — ${h.ok ? "✅ 正常" : "❌ 異常"}`);
-            if (!h.ok && wave === "wave1") {
-              log("🚨 Wave1：網站回應異常，停止更新");
-              stopped = true;
-              break;
-            }
+          const gated = licenseGated.has(plugin);
+          log(`\n🔄 [${i + 1}/${plugins.length}] ${plugin}${gated ? "（需授權）" : ""}`);
+          const heartbeat = setInterval(() => enqueue(": ping\n\n"), HEARTBEAT_MS);
+          let r;
+          try {
+            r = await host.wp("plugin-update", gated ? [plugin, "license-gated"] : [plugin]);
+          } finally {
+            clearInterval(heartbeat);
+          }
+          if (!r.ok) {
+            results.push({ plugin, from: "?", to: "?", status: "failed" });
+            log(isGateTimeout(r)
+              ? `❌ ${plugin}：主機超過 ${PLUGIN_UPDATE_TIMEOUT_MS / 60_000} 分鐘未回覆，主機仍在處理，結果未知`
+              : `❌ ${plugin}：主機閘失敗（${r.error}）${r.detail}`);
+            stopped = true;
+            break;
+          }
+          const { state, from, to, detail } = r.data;
+          if (state === "updated") {
+            results.push({ plugin, from: str(from), to: str(to), status: "updated" });
+            log(`✅ ${plugin} 已更新 ${str(from)} → ${str(to)}`);
+          } else if (state === "unchanged") {
+            results.push({ plugin, from: str(from), to: str(to), status: "unchanged" });
+            log(`➖ ${plugin} 無需更新（${str(detail)}）`);
+          } else if (state === "refused") {
+            results.push({ plugin, from: str(from), to: str(from), status: "skipped_license" });
+            log(`🔑 ${plugin} 需授權，略過：${str(detail)}`);
+          } else {
+            // rolled_back, or a state this route does not know: never counted as success.
+            results.push({ plugin, from: str(from), to: str(to), status: "failed" });
+            rolledBack = state === "rolled_back";
+            log(state === "rolled_back"
+              ? `❌ ${plugin} 更新後網站異常，主機已還原到 ${str(from)}：${str(detail)}`
+              : `❌ ${plugin} 主機回覆未知狀態 ${str(state)}`);
+            stopped = true;
+            break;
           }
         }
+        // A stop pressed while the last plugin was at the gate leaves no next iteration to see it: decide here, once.
+        if (clientGone) aborted = true;
+        if (aborted) log("⛔ 操作者中止，未送出後續外掛");
+        else if (stopped) log("⛔ 遇到失敗，停止此 wave 的後續外掛");
 
-        const updatedCount = results.filter((r) => r.status === "updated").length;
-        const failedCount = results.filter((r) => r.status === "failed").length;
-        // A health-triggered abort (stopped with zero failed commands) is NOT ok —
-        // the site went unhealthy mid-run and the audit trail must say so.
-        const allOk = failedCount === 0 && !stopped;
-
-        log(`\n📊 完成：已更新 ${updatedCount}，失敗 ${failedCount}${stopped ? "（中途停止）" : ""}`);
+        const count = (s: PluginResult["status"]) => results.filter((x) => x.status === s).length;
+        const failedCount = count("failed");
+        const allOk = failedCount === 0 && !stopped && !aborted;
+        log(`\n📊 完成：已更新 ${count("updated")}，無需更新 ${count("unchanged")}，需授權 ${count("skipped_license")}，失敗 ${failedCount}${stopped ? "（中途停止）" : ""}`);
 
         const finalResult = {
           wave,
           ran_at: new Date().toISOString(),
           ok: allOk,
-          updated_count: updatedCount,
+          updated_count: count("updated"),
+          skipped_license_count: count("skipped_license"),
           failed_count: failedCount,
           stopped,
-          site_healthy: lastHealthOk,
+          aborted,
+          rollback: rolledBack,
           client: org.slug,
           plugins_group: wave,
           results,
         };
-
-        await writeFinalResult(org.id, org.slug, meta, finalResult, supabase);
-        await finishActionRun(auditRunId, allOk, finalResult);
+        await writeFinalResult(org.id, org.slug, finalResult);
+        await finishOpsActionRun(auditRunId, allOk, finalResult);
         send({ type: "done", result: finalResult });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         log(`🔴 錯誤：${msg}`);
-        await finishActionRun(auditRunId, false, {}, msg);
+        await finishOpsActionRun(auditRunId, false, {}, msg);
         send({ type: "error", message: msg });
       } finally {
-        try {
-          conn?.end();
-        } catch {
-          /* ignore */
-        }
         try {
           controller.close();
         } catch {
@@ -449,19 +306,25 @@ export async function POST(
 }
 
 // ── Write final result to Supabase ────────────────────────────────────────────
+// A wave can run N x 10 min, and client_config (waves, license_gated, departments) may be edited meanwhile: re-read the
+// metadata just before writing and replace only wp_update_latest, never the copy read when the wave started.
 
-async function writeFinalResult(
-  orgId: string,
-  slug: string,
-  existingMeta: Record<string, unknown>,
-  result: Record<string, unknown>,
-  supabase: ReturnType<typeof getSupabaseServerClient>,
-) {
+async function writeFinalResult(orgId: string, slug: string, result: Record<string, unknown>) {
   const supabaseWrite = getSupabaseWriteClient();
-  if (!supabaseWrite || !supabase) return;
+  if (!supabaseWrite) return;
+
+  const { data: current, error: readError } = await supabaseWrite
+    .from("organizations")
+    .select("metadata")
+    .eq("id", orgId)
+    .maybeSingle();
+  if (readError || !current) {
+    console.error(`wp-update writeFinalResult: metadata re-read failed for ${slug}: ${readError?.message ?? "no row"}`);
+    return;
+  }
 
   const updatedMeta = {
-    ...existingMeta,
+    ...((current.metadata as Record<string, unknown>) ?? {}),
     wp_update_latest: {
       ...result,
       synced_at: new Date().toISOString(),

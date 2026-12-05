@@ -1,7 +1,7 @@
 "use client";
 
 // WpUpdateButtons — SSE-streaming WP plugin update buttons (wave1 / wave2 / wave3).
-// Rendered only when the parent page detects cfg.ssh_host is present.
+// Rendered only when client_config.host_slug is set (the route updates through the host gate, one plugin per call).
 // Phase 2c — 2026-05-08
 
 import { useRef, useState, useCallback } from "react";
@@ -27,11 +27,11 @@ const WAVE_META: Record<Wave, { label: string; desc: string }> = {
   },
   wave2: {
     label: "Wave 2 — Medium Risk",
-    desc: "Forms / SEO / Caching — one-by-one",
+    desc: "Forms / SEO / Caching — one-by-one, stops on failure",
   },
   wave3: {
     label: "Wave 3 — Low Risk",
-    desc: "Utilities / Analytics — batch",
+    desc: "Utilities / Analytics — one-by-one",
   },
 };
 
@@ -129,7 +129,7 @@ export function WpUpdateButtons({ slug, waves }: Props) {
   return (
     <div className="wp-up-panel">
       <div className="wp-up-head">
-        <h2 className="wp-up-title">WP Plugin Updates (SSH)</h2>
+        <h2 className="wp-up-title">WP Plugin Updates (host gate)</h2>
         {running && (
           <button onClick={abort} className="wp-up-abort">
             ⛔ Abort

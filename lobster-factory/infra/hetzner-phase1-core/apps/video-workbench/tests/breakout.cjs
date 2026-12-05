@@ -133,6 +133,37 @@ const breakout = require("../backend/breakout.cjs");
   const later = img(digits(10));
   breakout.lockFrame(later, ref, grid, opened);
   assert.notDeepEqual(later, ref, "an opened cell was locked again (would flicker)");
+  // Card R30: once a cell is open, only the subject shows there. 160x120 white post, text strokes at y 40-45; a thick red
+  // subject comes in from the right edge (shown, its cells open), then leaves -- a thin bar the model drew along the open
+  // cells is put back; a light subject over the text is shown as made (the text is never painted over it).
+  {
+    const w = 160, h = 120, img = (paint) => {
+      const b = Buffer.alloc(w * h * 3, 255);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = paint(x, y); if (c) b.set(c, (y * w + x) * 3); }
+      return b;
+    };
+    const text = (x, y) => (y >= 40 && y < 46 && x >= 20 && x < 150 && x % 6 < 2 ? BLACK : null);
+    const body = (x, y) => (x >= 100 && y >= 30 && y < 100 ? RED : null);
+    const ref = img(text), grid = breakout.lockGrid(new Uint8Array(w * h).fill(1), w, h, 32), open = new Uint8Array(grid.cells.length);
+    const inFrame = img((x, y) => body(x, y) || text(x, y)), shown = Buffer.from(inFrame);
+    breakout.lockFrame(inFrame, ref, grid, open);
+    assert.deepEqual(inFrame, shown, "R30: the thick subject coming in from the edge was painted over");
+    assert(open.some((v) => v), "R30: the subject opened no cell");
+    const bar = (x, y) => (y >= 104 && y < 107 && x >= 100 && x < 156 ? BLACK : null);
+    const left = img((x, y) => bar(x, y) || text(x, y));
+    assert(breakout.lockFrame(left, ref, grid, open) > 0);
+    assert.deepEqual(left, ref, "R30: a bar the model drew in an open cell after the subject left was not put back");
+    // the body drawing back to the edge, a thin dark finger (4 px) still out across the open cells: the subject, not a
+    // redraw (Codex R30 r1)
+    const finger = (x, y) => (y >= 60 && y < 64 && x >= 100 && x < 136 ? BLACK : null);
+    const hand = img((x, y) => (x >= 136 && y >= 30 && y < 100 ? RED : null) || finger(x, y) || text(x, y)), handMade = Buffer.from(hand);
+    breakout.lockFrame(hand, ref, grid, open);
+    assert.deepEqual(hand, handMade, "R30: the thin finger joined to the body was painted over");
+    const CREAM = [240, 236, 228], sweater = (x, y) => (x >= 96 && y >= 20 && y < 110 ? CREAM : null);
+    const light = img((x, y) => sweater(x, y) || text(x, y)), asMade = Buffer.from(light);
+    breakout.lockFrame(light, ref, grid, open);
+    for (let y = 40; y < 46; y++) for (let x = 104; x < 150; x++) assert.deepEqual([...light.subarray((y * w + x) * 3, (y * w + x) * 3 + 3)], [...asMade.subarray((y * w + x) * 3, (y * w + x) * 3 + 3)], `R30: text painted over the light subject at (${x},${y})`);
+  }
   // the lock is checked on the server: a malformed one is refused, none is accepted (an older job), extra keys ignored
   // readMask: only the checks that cost nothing (data URL, 1 MB, PNG header, at most 4096 a side); whether the file
   // decodes is the decoder's call (lockMaskPixels, at submit in api.cjs start -- the stage test below)
@@ -179,7 +210,7 @@ const breakout = require("../backend/breakout.cjs");
   const capped = /— (.*) —/u.exec(rules.prompt("👨‍👩‍👧".repeat(rules.SUBJECT_MAX + 5), {}))[1];
   assert(capped.length > 0 && rules.graphemes(capped).every((g) => g === "👨‍👩‍👧"), "subject cap split a ZWJ emoji");
 }
-console.log("PASS 貼文文字鎖定：飄掉的數字（含壓縮後變灰的）還原、主角進到的格子保留且不再閃回");
+console.log("PASS 貼文文字鎖定：飄掉的數字（含壓縮後變灰的）還原、主角進到的格子保留且不再閃回；打開的格子裡模型畫的細線蓋回範本，淺色主角蓋住文字時照影片顯示（R30）");
 
 // 3. price shown = amount charged (shared/models.js on the page, the server job's origin.costUsd)
 const page = { window: {} };
@@ -463,6 +494,15 @@ const fetchImpl = async (url, init = {}) => {
     // colour: the rgb round trip names BT.709 both ways and tags the file (critic M1: untagged BT.601 shifted colours)
     const tags = spawnSync(require("../backend/media-inspect.cjs").ffprobePath(), ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_space,color_primaries,color_transfer", "-of", "csv=p=0", path.join(dir, "out.mp4")], { encoding: "utf8" }).stdout.trim();
     assert.equal(tags, "bt709,bt709,bt709", "output not tagged BT.709: " + tags);
+    // Codex R30 r1: sound longer than the picture (1 s of video, 3 s of sound) ends with the last frame; every frame kept
+    ff("-f", "lavfi", "-i", drifting(W, H, 8, 40, 100), "-f", "lavfi", "-i", "sine=d=3", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", path.join(dir, "long-sound.mp4"));
+    await breakout.finish({ src: path.join(dir, "long-sound.mp4"), frameFile: path.join(dir, "first.png"), maskFile: path.join(dir, "mask.png"),
+      dst: path.join(dir, "long-sound-out.mp4"), settings: { outputRatio: "4:5" }, ffmpeg });
+    const sound = await require("../backend/media-inspect.cjs").inspectMedia(path.join(dir, "long-sound-out.mp4"));
+    assert(sound.audio && sound.duration < 1.15, "the sound ran past the picture: " + sound.duration + " s");
+    const kept = spawnSync(ffmpeg, ["-v", "error", "-i", path.join(dir, "long-sound-out.mp4"), "-map", "0:v", "-f", "rawvideo", "-pix_fmt", "gray", "-"], { maxBuffer: 1 << 24 }).stdout;
+    assert.equal(kept.length / (W * rules.outputHeight("4:5", W)), 10, "frames lost");
+    assert(!fs.readdirSync(dir).some((f) => f.endsWith(".picture.mp4")), "the picture-only file was left behind");
     // no lock and 9:16: the file is not touched at all (no re-encode)
     const plain = await breakout.finish({ src: path.join(dir, "made.mp4"), dst: path.join(dir, "plain.mp4"), settings: { outputRatio: "9:16" }, ffmpeg });
     assert.equal(plain.untouched, true);
@@ -582,10 +622,11 @@ const fetchImpl = async (url, init = {}) => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
   // A real vendor clip (tests/fixtures/breakout-seedance: job 159f9465, 2026-11-30, the breakout page, Seedance 2.0 Mini,
-  // the first 66 frames re-encoded; post.jpg = the first frame the page sent, mask.png = its lock mask). Seedance zooms the
-  // post 2%, greys the whole interface from frame 1 and redraws it: the avatar letter becomes a face, the heart turns red,
-  // the home icon is filled. None of that is a subject: every frame keeps the tool's avatar, heart and home icon, and the
-  // legs that come down over the action rows (frame 60) are shown as made.
+  // all 121 frames re-encoded at crf 26; post.jpg = the first frame the page sent, mask.png = its lock mask). Seedance zooms
+  // the post 2%, greys the whole interface from frame 1 and redraws it: the avatar letter becomes a face, the heart turns
+  // red, the home icon is filled, the nav's bag becomes a heart after the legs pass (frame 75). None of that is a subject:
+  // every frame keeps the tool's avatar, heart and home icon, the interface off the subject's path is the template at frames
+  // 30/60/119 (card R30), and the legs over the action rows (frame 60) and the close-up at the end are shown as made.
   {
     const os = require("node:os"), { spawnSync } = require("node:child_process"), ffmpeg = require("ffmpeg-static");
     const fx = path.join(__dirname, "fixtures", "breakout-seedance"), dir = fs.mkdtempSync(path.join(os.tmpdir(), "vw-breakout-seedance-"));
@@ -604,16 +645,41 @@ const fetchImpl = async (url, init = {}) => {
     const AVATAR = [57, 44, 10], HEART = [42, 962, 4], HOME = [61, 1244, 4], LEGS = [360, 960, 6];
     // the clip does what the test is about: the model redrew all three, and the legs are over the action row at frame 60
     assert(!red(box(made, 30, ...AVATAR)) && red(box(made, 30, ...HEART)) && dark(box(made, 30, ...HOME)) && dark(box(made, 60, ...LEGS)), "fixture changed");
+    // from frame 106 the sleeve reaches the heart and then the nav (the close-up): those cells show the video. A solid
+    // redraw joined to the subject there (the model's red heart beside the cuff, frames 106-110) counts as the subject.
     for (let n = 0; n < out.length / size; n++) {
       assert(red(box(out, n, ...AVATAR)), `frame ${n}: the avatar is not the tool's letter`);
+      if (n >= 106) continue;
       assert(light(box(out, n, ...HEART)) && !red(box(out, n, ...HEART)), `frame ${n}: the heart is not the tool's outline`);
       assert(light(box(out, n, ...HOME)), `frame ${n}: the home icon is not the tool's outline`);
     }
     assert(dark(box(out, 60, ...LEGS)), "the legs over the action row were held back");
+    assert.equal(out.length / size, 121, "every frame kept (ffmpeg -shortest cut the last 2)");
+    // Card R30: share of a box whose light/dark split (around its own median) agrees with the finished frame 0 (= template)
+    const agree = (buf, n, [x0, y0, w, h]) => {
+      const lum = (k, x, y) => { const i = k * size + (y * W + x) * 3; return (buf[i] * 77 + buf[i + 1] * 150 + buf[i + 2] * 29) >> 8; };
+      const a = [], b = [];
+      for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) a.push(lum(0, x, y)), b.push(lum(n, x, y));
+      const cut = (v) => [...v].sort((p, q) => p - q)[v.length >> 1] - 40, ta = cut(a), tb = cut(b);
+      return a.filter((v, i) => v < ta === b[i] < tb).length / a.length;
+    };
+    const UI = { AVATAR: [37, 24, 40, 40], HEART: [22, 942, 40, 40], HOME: [41, 1224, 40, 40], SEARCH: [193, 1224, 40, 40],
+      BAG: [488, 1224, 40, 40], PROFILE: [634, 1224, 40, 40], BAR: [20, 1188, 300, 14] };
+    const off = { 30: Object.keys(UI), 60: ["AVATAR", "HEART", "HOME", "SEARCH", "PROFILE"], 75: ["BAG"], 119: ["AVATAR"] };
+    for (const [n, names] of Object.entries(off))
+      for (const k of names) assert(agree(out, +n, UI[k]) >= 0.95, `frame ${n}: ${k} is not the template (${agree(out, +n, UI[k]).toFixed(2)})`);
+    // the clip redrew them: the bag after the legs left (75), the profile icon and the avatar throughout
+    assert(agree(made, 75, UI.BAG) < 0.8 && agree(made, 30, UI.AVATAR) < 0.8, "fixture changed: the redraws are gone");
+    // the subject's close-up at the end is shown as made, not covered by the template
+    const CLOSE = [300, 900, 120, 120];
+    let diff = 0;
+    for (let y = CLOSE[1]; y < CLOSE[1] + CLOSE[3]; y++)
+      for (let x = CLOSE[0]; x < CLOSE[0] + CLOSE[2]; x++) for (let c = 0; c < 3; c++) diff += Math.abs(out[120 * size + (y * W + x) * 3 + c] - made[120 * size + (y * W + x) * 3 + c]);
+    assert(diff / (CLOSE[2] * CLOSE[3] * 3) < 8, "the close-up at the last frame is not the video's");
     assert(done.opened > 0, "nothing opened");
     fs.rmSync(dir, { recursive: true, force: true });
   }
-  console.log("PASS 實際 Seedance 影片：模型放大 2%、整層變灰、重畫頭像／愛心／首頁圖示都不算主角，成品每格是工具的版本；越過按讚列的腿照影片顯示");
+  console.log("PASS 實際 Seedance 影片：模型放大 2%、整層變灰、重畫頭像／愛心／首頁圖示／導覽列都不算主角，成品是工具的版本（第 30/60/119 格主角路徑外的介面＝範本）；越過按讚列的腿與最後的近景照影片顯示；121 格一格不少");
   console.log("PASS 鎖定實片：真實編碼的影片裡，飄移在主角到之前還原；主角到哪一列，那一格當格就照影片顯示；沒碰到的格子一直鎖住；照片在動但沒有主角時，一格都不放行、照片也不被還原");
 })().catch((e) => {
   console.error(e);

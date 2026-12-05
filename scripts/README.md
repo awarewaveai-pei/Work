@@ -62,7 +62,6 @@ All scripts live in this flat directory. Paths are hard-coded as `scripts\<name>
 | `ensure-agent-bootstrap-prompts.ps1` | Generate bootstrap prompt packs for other AI agents |
 | `run-llm-mcp.ps1` | Stdio launcher for LLM MCP servers (Claude/GPT/Gemini/Grok) |
 | `run-filesystem-mcp.ps1` | Stdio launcher for filesystem MCP |
-| `run-postgres-mcp.ps1` | Stdio launcher for Postgres MCP |
 | `run-n8n-mcp.mjs` | n8n MCP runner (Node.js) |
 | `start-trigger-mcp.ps1` | Start Trigger.dev MCP server |
 
@@ -142,7 +141,6 @@ All scripts live in this flat directory. Paths are hard-coded as `scripts\<name>
 
 | Script | Purpose |
 |--------|---------|
-| `update-client-wp-plugins.ps1` | Safe one-command plugin updater: backup-first → wave update → health check → auto-rollback. Config per client at `tenants/*/core/wp-update-config.json`. Owner doc: `agency-os/docs/operations/WP_MANAGED_UPDATES.md` |
 | `verify-wp-plugin-stack-sync.mjs` | Drift check: `WP_CLIENT_PLUGIN_STACK.md` (human SSOT) vs `wp-plugin-stack-catalog.ts` (machine mirror). Exit 0 = aligned; exit 1 = drift. Owner doc: `agency-os/docs/operations/WP_CLIENT_PLUGIN_STACK.md` §八.5 |
 
 ## WordPress / Local Dev

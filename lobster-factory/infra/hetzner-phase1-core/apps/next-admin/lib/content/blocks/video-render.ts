@@ -8,7 +8,7 @@
  * /api/video/generate 仍走 video/pipeline 複合積木（內含 submitRender）。
  */
 import { register, type BlockCtx } from "./registry";
-import { submitRender, type RenderBookends, type RenderSound } from "../video/render-client";
+import { submitRender, type RenderBookends, type RenderColorMatch, type RenderSound } from "../video/render-client";
 import { buildVideoOutName } from "./video-pipeline";
 
 register({
@@ -18,7 +18,7 @@ register({
   kind: "video",
   enabled: true,
   run: async (ctx: BlockCtx) => {
-    const scenes = (ctx.scenes as { id: number; narration: string }[] | undefined) ?? [];
+    const scenes = (ctx.scenes as { id: number; narration: string; voiceUrl?: string }[] | undefined) ?? [];
     const assets = (ctx.assets as string[] | undefined) ?? [];
     const formatAssets = ctx.formatAssets as Record<string, string[]> | undefined;
     const formats = ctx.formats as string[] | undefined;
@@ -39,7 +39,7 @@ register({
       return { ok: false, status: 400, error: "video/render 需 scenes 與等長 assets" };
     }
     return submitRender(
-      scenes.map((s) => ({ id: s.id, narration: s.narration })),
+      scenes.map((s) => ({ id: s.id, narration: s.narration, ...(s.voiceUrl ? { voice_url: s.voiceUrl } : {}) })),
       assets,
       // submitRender 第 3 參數 = outName → 決定 R2 目錄 → object_key → 資產身分。
       // 帶租戶前綴+隨機碼（同 video/pipeline 積木），不再直接送標題。勿與後續位置參數對調。
@@ -52,6 +52,8 @@ register({
         introDuration: ctx.introDuration as number | undefined,
         ...(ctx.bookends ? { bookends: ctx.bookends as RenderBookends } : {}),
         ...(ctx.sound ? { sound: ctx.sound as RenderSound } : {}),
+        ...(ctx.colorMatch ? { colorMatch: ctx.colorMatch as RenderColorMatch } : {}),
+        ...(ctx.speechCuts ? { speechCuts: ctx.speechCuts as number[] } : {}),
         ...(useMulti ? { formats, formatAssets } : {}),
       },
     );

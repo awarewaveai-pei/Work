@@ -11,8 +11,10 @@
   // Plan U5.3: intro / outro / autoRun are spine fields too (written only by the top page: spine-set-bookends,
   // spine-set-auto-run), so a child's stale whole-list write can never undo a choice or a run's progress.
   // Card W17: join = the episode's one transition (between shots and to its 片頭／片尾), set with the bookends.
-  const SPINE = ["edit", "steps", "outputs", "intro", "outro", "join", "autoRun"],
+  // Card B4: colorMatch = the episode's 全片色調統一 (step ⑤), set with the bookends too.
+  const SPINE = ["edit", "steps", "outputs", "intro", "outro", "join", "colorMatch", "autoRun"],
     SHOT_SPINE = ["image", "video"];
+  const NEW_COLOR_MATCH = Object.freeze({ ref: null }); // card B4: a new episode's colour matching (colorReference)
   const newId = () => globalThis.crypto.randomUUID();
   // The editor's rows keep their id inside native (shared/project-envelope.js wrap); a Craft engine's row carries
   // its own id outside (scripts/tools-engine-host.js engineSaveProject), and its native is the engine's own document.
@@ -37,7 +39,7 @@
       id, title, type: "single", ratio, style: 8, customStyle: "", createdAt: Date.now(), cover: "", assets,
       settings: { model: "", lockModel: true, videoPrompt: "" }, // "" = the default video model (shared/models.js get)
       ...extra,
-      episodes: [{ name: title, outline: "", shots: [], steps: [], outputs: [], ...episode }],
+      episodes: [{ name: title, outline: "", shots: [], steps: [], outputs: [], colorMatch: { ...NEW_COLOR_MATCH }, ...episode }],
     };
   }
   // Card U3: a shot from a script scene, with a new id. Its picture is never taken from the caller: settle and setShot
@@ -259,10 +261,27 @@
   // { intro, outro, transition, transitionSeconds } } } (backend/quick-render.cjs request). A bookend part is
   // { kind: "title", title, seconds } or { kind: "template", url } (the finished remotion-template video of that ratio).
   const QUICK_RATIOS = ["16:9", "9:16", "4:5"];
-  const quickScenes = (episode) => (episode?.shots || []).map((s) => ({ narration: String(s?.line ?? "").trim(), url: s?.video || s?.image || "" }));
+  // Card E3: with the project, a line already spoken in its speaker's voice (StoryCast.spokenLine) carries voiceUrl; the
+  // render service plays it in place of the narrator. No speaker = the scene exactly as before.
+  const quickScenes = (episode, project) => (episode?.shots || []).map((s) => {
+    const voiceUrl = project ? SC().spokenLine(project, episode, s) : null;
+    return { narration: String(s?.line ?? "").trim(), url: s?.video || s?.image || "", ...(voiceUrl ? { voiceUrl } : {}) };
+  });
   const NATIVE_SOUND = ["keep", "off"]; // card W19: a shot clip's own sound kept under the voice, or dropped
+  // Card B4 全片色調統一: episode.colorMatch = { ref: a shot id, or null = the first shot with a video clip (none: the first
+  // shot) } -> every other shot is colour-matched to that one before the cut. Absent = off: every episode saved before B4
+  // renders as it did; a new episode starts on (NEW_COLOR_MATCH). A ref whose shot is gone or has no picture = the default.
+  // The render gets the shot's index (video-service color_match.reference); null = no grading.
+  function colorReference(episode) {
+    if (!episode?.colorMatch) return null;
+    const shots = episode.shots || [], has = (s) => !!(s?.video || s?.image),
+      chosen = episode.colorMatch.ref ? shots.findIndex((s) => s?.id === episode.colorMatch.ref && has(s)) : -1;
+    if (chosen >= 0) return chosen;
+    const moving = shots.findIndex((s) => s?.video);
+    return moving >= 0 ? moving : 0;
+  }
   function quickRenderJobs(project, episode, choice) {
-    const scenes = quickScenes(episode),
+    const scenes = quickScenes(episode, project),
       from = (episode.shots || []).filter((s) => s?.id && (s.video || s.image)).map((s) => ({ slot: "shot:" + s.id, key: s.video || s.image }));
     return QUICK_RATIOS.filter((ratio) => (choice.ratios || []).includes(ratio)).map((ratio) => {
       const b = choice.bookends?.[ratio],
@@ -276,6 +295,13 @@
           until: choice.until === "drafts" ? "drafts" : "video", ...(choice.until === "drafts" && choice.embedSiteId ? { embedSiteId: choice.embedSiteId } : {}),
           // Card W19: a library music bed and the shot clips' own sound (backend/quick-render.cjs checks both).
           ...(choice.music?.libraryId ? { music: { libraryId: choice.music.libraryId } } : {}), ...(NATIVE_SOUND.includes(choice.nativeSound) ? { nativeSound: choice.nativeSound } : {}),
+          // Card D3: cuts on the music's beats -- the episode's own setting (its run, normalizeAutoRun), so every sender
+          // carries it; only with music (no beat without one).
+          ...(choice.music?.libraryId && episode.autoRun?.beatSync === true ? { beatSync: true } : {}),
+          // Card B4: the episode's own setting (step ⑤), so every sender (快速輸出, 一鍵成片 on the host) carries it.
+          ...(colorReference(episode) !== null ? { colorMatch: { reference: colorReference(episode) } } : {}),
+          // Card D4: the shots' own J/L choices (shot.speech), on every path.
+          ...(renderSpeechCuts(episode) ? { speechCuts: renderSpeechCuts(episode) } : {}),
         },
         link: { projectId: project.id, episodeId: episode.id, tool: "quick-render", step: "export", target: "output", from: [...from, ...ends] },
       };
@@ -318,9 +344,12 @@
   // episodeTransition; a bookend's own transition is a copy kept equal to it. `transition` given = that one; else a
   // bookend written here brings its own (the editor's 片頭 pane and 編輯片頭 send one); else it stays.
   // transitionSeconds (one of TRANSITION_SECONDS) goes with `transition`; absent = 0.5, as before it could be chosen.
-  function setBookends(projects, { projectId, episodeId, intro, outro, transition, transitionSeconds }, templates) {
+  // Card B4: colorMatch undefined = left as it is; null / false = off; { ref: a shot id of this episode | null } = on.
+  function setBookends(projects, { projectId, episodeId, intro, outro, transition, transitionSeconds, colorMatch }, templates) {
     const episode = (projects || []).find((p) => p.id === projectId)?.episodes?.find((e) => e.id === episodeId);
     if (!episode) return false;
+    const ref = colorMatch?.ref ?? null;
+    if (colorMatch && (typeof colorMatch !== "object" || (ref !== null && !(episode.shots || []).some((s) => s?.id === ref)))) return false;
     const next = {};
     for (const [k, v] of [["intro", intro], ["outro", outro]]) {
       if (v === undefined) continue;
@@ -344,6 +373,7 @@
       j = join || episode.join || episodeTransition(episode);
     if (joinProblem(after, j.transition, j.transitionSeconds)) return false;
     for (const [k, b] of Object.entries(next)) b ? (episode[k] = b) : delete episode[k];
+    if (colorMatch !== undefined) colorMatch ? (episode.colorMatch = { ref }) : delete episode.colorMatch;
     if (join) {
       episode.join = join;
       for (const k of ["intro", "outro"]) if (episode[k]) Object.assign(episode[k], join);
@@ -393,6 +423,27 @@
     shot.cut = Transitions.name(cut);
     return true;
   }
+  // Card D4 J-cut／L-cut: shot.speech (a shot after the first) = how its narration meets the picture cut into it -- "J" =
+  // SPEECH_CUT_S before the cut, "L" = that long after it (the shot before's sound running on); absent = 同步 (every
+  // episode saved before D4). video-service shortens one that does not fit the words (pipeline.speech_offsets).
+  const SPEECH_CUT_S = 0.3;
+  const SPEECH_CUTS = [["同步", "和畫面同時換"], ["J", "下一鏡的旁白比畫面早 " + SPEECH_CUT_S + " 秒進來"], ["L", "上一鏡的聲音延到畫面換了 " + SPEECH_CUT_S + " 秒後才換旁白"]];
+  const speechOf = (episode, i) => (i > 0 && ["J", "L"].includes(episode?.shots?.[i]?.speech) ? episode.shots[i].speech : "同步");
+  function setSpeech(episode, index, v) {
+    const shot = episode?.shots?.[index];
+    if (!(index > 0) || !shot || !SPEECH_CUTS.some(([id]) => id === v)) return false;
+    if (v === "同步") delete shot.speech;
+    else shot.speech = v;
+    return true;
+  }
+  // What the render gets: one signed offset per cut (< 0 = J), or null when every cut is 同步 (nothing sent, as before).
+  const renderSpeechCuts = (episode) => {
+    const shots = episode?.shots || [], cuts = shots.slice(1).map((s, i) => ({ J: -SPEECH_CUT_S, L: SPEECH_CUT_S })[speechOf(episode, i + 1)] ?? 0);
+    return cuts.some((x) => x !== 0) ? cuts : null;
+  };
+  // AI 分鏡's choice for its shot i (its prompt lists SPEECH_CUTS); anything else = 同步.
+  const DIRECTOR_SPEECH = SPEECH_CUTS.map(([id, when]) => id + "＝" + when).join("、");
+  const directorSpeech = (s, i) => (i > 0 && ["J", "L"].includes(s?.speech) ? { speech: s.speech } : {});
   // What the render gets: one { transition, transitionSeconds } per cut, or null for an episode saved before D2 (its
   // shots are joined by its episode transition, as before).
   const renderCuts = (episode) => (ownCuts(episode) ? episode.shots.slice(1).map((s, i) => ({ transition: cutOf(episode, i + 1), transitionSeconds: bookendTransitionSeconds(episode) })) : null);
@@ -450,13 +501,13 @@
   // "done", stop: { step, reason, jobId, detail } | null, spentTwd, startedAt, jobIds }. A writer sends the first seven; the rest are the
   // runtime's. jobIds = the jobs this run sent (not a time window: a job's createdAt is the server's clock).
   const UNTIL = ["script", "video", "drafts"], FILL = ["ai", "stock-video", "stock-photo"];
-  const AUTO_RUN_STEP = { fill: "補畫面", motion: "動起來", intro: "片頭", outro: "片尾", render: "輸出", drafts: "草稿" };
+  const AUTO_RUN_STEP = { fill: "補畫面", motion: "動起來", voice: "配台詞", intro: "片頭", outro: "片尾", render: "輸出", drafts: "草稿" };
   // The one stop sentence for a step that failed: what stopped and what to do. Raw output (job.error such as an ffmpeg
   // tail, the server's last_error, a TypeError, a 5xx) is never the sentence: it stays with the job (檢視任務, jobId)
   // and in detail. An Error written for people (our own throw, a 4xx such as 點數不足) is the sentence's middle part.
   function autoRunFailure(step, { ratio, shot } = {}, error, jobId) {
     const label = AUTO_RUN_STEP[step] || "這一步", end = step === "intro" || step === "outro",
-      what = shot ? "第 " + shot + " 個鏡頭的" + (step === "motion" ? "影片" : "畫面") : (ratio ? ratio + " 的" : "") + label,
+      what = shot ? "第 " + shot + " 個鏡頭的" + (step === "motion" ? "影片" : step === "voice" ? "台詞配音" : "畫面") : (ratio ? ratio + " 的" : "") + label,
       retry = end ? "按「重試" + label + "」再做一次，或「不加" + label + "先出片」" : "按「從這裡繼續」再試一次",
       said = typeof error === "object" && error?.name === "Error" && !(error.status >= 500) && String(error.message || "").trim(); // not instanceof: an Error may come from another frame
     jobId = typeof jobId === "string" && jobId ? jobId : null;
@@ -502,6 +553,7 @@
       ...(v.motion === true ? { motion: true } : {}),
       // Card W19: the render's music bed and the shots' own sound, sent with the cut (quickRenderJobs).
       ...(music ? { music } : {}), ...(NATIVE_SOUND.includes(v.nativeSound) ? { nativeSound: v.nativeSound } : {}),
+      ...(music && v.beatSync === true ? { beatSync: true } : {}), // card D3: 剪輯點對齊配樂節拍 (quickRenderJobs)
       embedSiteId: v.until === "drafts" && typeof v.embedSiteId === "string" && v.embedSiteId ? v.embedSiteId : null,
       prices, status: ["running", "stopped", "done"].includes(v.status) ? v.status : "running",
       stop: readStop(v.stop),
@@ -519,6 +571,52 @@
     if (!run) return false;
     episode.autoRun = run;
     return true;
+  }
+  // Card I3: the run's spend as rows (step, shot, model, NT$, why) -- the ONE spend rule: backend/auto-run.cjs runSpent is
+  // its total (what the budget stop reads), the page draws its rows (每集成本表), so a row can never disagree with the total.
+  // Each job of this run counts what it really cost (origin.costUsd x rate), else the price quoted at start. A job that
+  // failed before anything billable ran counts zero, with the reason (api.cjs charges only a run that completed: job.finishing).
+  const LEDGER_FAILED = ["failed", "cancelled", "blocked"];
+  // speech = capabilities speech.models (card E3b): a 配台詞 job not priced yet counts its row's quote (StoryCast.lineVoiceUsd).
+  function runLedger(run, jobs, rate, models = [], episode = null, speech = []) {
+    const seen = new Set(), rows = [], r2 = (n) => Math.round(n * 100) / 100,
+      shotNo = (id) => { const i = (episode?.shots || []).findIndex((s) => s.id === id); return i >= 0 ? i + 1 : null; },
+      why = (j) => String(j.error?.message || j.error || "").trim().slice(0, 120);
+    if (run?.baseSpentTwd > 0) rows.push({ step: "earlier", shot: null, model: "", twd: r2(run.baseSpentTwd), note: "之前幾次執行已花的", jobId: null });
+    for (const j of jobs || []) {
+      if (!run || j?.input?.runId !== run.runId || seen.has(j.id)) continue;
+      seen.add(j.id);
+      // finishing = the vendor run completed (charged) before the job failed; scene-image keeps its cost at the top level.
+      const actual = j.result?.origin?.costUsd ?? j.finishing?.origin?.costUsd ?? j.finishing?.costUsd,
+        real = Number.isFinite(actual) && rate > 0 ? actual * rate : null,
+        failed = LEDGER_FAILED.includes(j.status), unbilled = failed && real === null && !j.finishing, pending = !failed && j.status !== "succeeded",
+        priced = () => (real !== null ? "實際花費" : pending ? "進行中，依報價先算" : "依報價"),
+        reason = () => (why(j) ? "：" + why(j) : ""),
+        row = (step, shotId, model, twd, note) => rows.push({ step, shot: shotNo(shotId), model, twd: r2(twd), note, jobId: j.id });
+      if (j.input.operation === "project-shot") {
+        const model = j.result?.origin?.model || j.input.settings?.imageModel || "工作台畫面模型";
+        if (unbilled) row("fill", j.input.shotId, model, 0, "失敗，未計費" + reason());
+        else row("fill", j.input.shotId, model, real ?? run.prices?.byShotTwd?.[j.input.shotId] ?? run.prices?.perPictureTwd ?? 0, failed ? "失敗，但供應商已執行，照實計" : priced());
+      } else if (j.input.operation === "quick-render") {
+        const model = "輸出 " + (j.input.settings?.ratio || "") + "（配音＋渲染）";
+        if (j.retryOf) row("render", null, model, 0, "沿用前一次已完成的輸出，不再計費");
+        // Refused before the main system took it (no remote job id): no render ran, nothing was billed.
+        else if (failed && !j.quickRenderJobId && !j.quickRenderDone) row("render", null, model, 0, "主系統沒有受理，未計費" + reason());
+        else row("render", null, model, run.prices?.perRatioTwd ?? 0, failed ? "失敗，主系統已開始輸出，依報價計" : priced());
+      } else if (j.type === "video" && String(j.input.link?.target || "").startsWith("shot:")) {
+        const m = models.find((x) => x.id === j.input.settings?.model), model = m?.label || j.input.settings?.model || "影片模型";
+        if (unbilled) row("motion", j.input.link.target.slice(5), model, 0, "失敗，供應商沒有執行，未計費" + reason());
+        else row("motion", j.input.link.target.slice(5), model, real ?? (m ? Number(m.usdPerSec || 0) * Number(j.input.settings?.duration || 0) * rate : 0),
+          (j.input.regen ? "自動重生一次；" : "") + (failed ? "失敗，但供應商已執行，照實計" : priced()));
+      } else if (j.input.operation === "voice" && String(j.input.link?.target || "").startsWith("voice:")) {
+        // Card E3b 配台詞: api.cjs writes a voice job's price on job.costUsd once it is made (no origin); a failed one is not charged.
+        const sr = (speech || []).find((x) => x?.id === j.input.speechModel), model = sr?.label || j.input.speechModel || "配音模型",
+          paid = Number.isFinite(j.costUsd) && rate > 0 ? j.costUsd * rate : null, shotId = j.input.link.target.slice(6);
+        if (failed && paid === null) row("voice", shotId, model, 0, "失敗，未計費" + reason());
+        else row("voice", shotId, model, paid ?? (SC().lineVoiceUsd(sr, j.input.prompt) ?? 0) * rate, paid !== null ? "實際花費" : pending ? "進行中，依報價先算" : "依報價");
+      }
+    }
+    return { rows, totalTwd: r2(rows.reduce((n, x) => n + x.twd, 0)) };
   }
   // The last frame a joined shot's picture must be: its newest step's from key = the video of the shot before.
   const tookFrame = (episode, shot, video) => (episode.steps || []).findLast((s) => s?.target === "shot:" + shot.id && s.output?.url === shot.image)?.from?.[0]?.key === video;
@@ -572,14 +670,48 @@
     return waiting ? { do: "wait" } : null;
   }
   const FAILED_JOB = ["failed", "cancelled", "blocked"];
+  // Card E3b: the run's 配台詞 step -- every line a character speaks (StoryCast.unvoicedLines) voiced once, in that voice.
+  // One job per voice key: a line spoken already (a settled step with today's key) or being spoken (this run, or the shot
+  // card's button) is never sent again, so an unchanged line is never charged twice. Only this attempt's failed job stops
+  // the run (a page job or an earlier attempt that failed is sent again). A line whose voice row cannot run stops the run:
+  // the narrator is not slipped in for a voice the person chose.
+  function voiceNext(project, episode, jobs, mine, ctx) {
+    const todo = [];
+    let waiting = false;
+    for (const { shot, index, job, usd } of SC().unvoicedLines(project, episode, ctx.speech)) {
+      if (!job || usd === null)
+        return { do: "stop", step: "voice", reason: "第 " + (index + 1) + " 個鏡頭的台詞要用「" + SC().speakerOf(project, shot).name + "」的聲線念，但這個配音服務目前無法使用。到角色卡換一個聲線，或把這句改回旁白，再按「從這裡繼續」。" };
+      const same = (jobs || []).filter((j) => j?.input?.link?.target === job.link.target && j.input.settings?.voiceKey === job.settings.voiceKey);
+      if (same.some((j) => !FAILED_JOB.includes(j.status))) { waiting = true; continue; }
+      const failed = mine.filter((j) => same.includes(j)).at(-1);
+      if (failed) return { do: "stop", ...autoRunFailure("voice", { shot: index + 1 }, failed.error || failed.status, failed.id) };
+      todo.push({ shotId: shot.id, job, costTwd: Math.round(usd * (ctx.twdRate || 0) * 100) / 100 });
+    }
+    if (todo.length) return { do: "voice", lines: todo, costTwd: Math.round(todo.reduce((n, t) => n + t.costTwd, 0) * 100) / 100 };
+    return waiting ? { do: "wait" } : null;
+  }
+  // A character line the cut plays goes to the render as an asset id (quick-render.cjs request refuses an unregistered
+  // one): true while the job that voiced it is still being registered on the main system (api.cjs P6.10: result.assetId,
+  // or ledger / ledgerError when it never will be) -- the cut waits, as bookendState waits for a template's.
+  function voiceRegistering(project, episode, jobs) {
+    return (episode.shots || []).some((shot) => {
+      const c = SC().speakerOf(project, shot), line = String(shot?.line ?? "").trim();
+      if (!c || !line) return false;
+      const step = (episode.steps || []).findLast((x) => x?.target === "voice:" + shot.id && x.settings?.voiceKey === SC().voiceKey(c, line) && x.output?.url),
+        made = step && (jobs || []).find((j) => j?.id === step.jobId);
+      return made?.status === "succeeded" && !made.result?.assetId && !made.result?.ledger && !made.ledgerError;
+    });
+  }
   // The runner's next move for a running episode (pure; the projects page does it, then asks again). One of:
   // null (nothing running) | { do: "wait" } | { do: "stop", step, reason } | { do: "done" } |
   // { do: "fill", shotIds, costTwd } | { do: "frame", shotId, fromShotId, video } | { do: "motion", shots, costTwd } |
-  // { do: "bookend", which, ratio, input } | { do: "render", ratios, costTwd, bookends }.
+  // { do: "voice", lines: [{ shotId, job, costTwd }], costTwd } | { do: "bookend", which, ratio, input } |
+  // { do: "render", ratios, costTwd, bookends }.
   // Never a publish: the furthest a run goes is a quick render whose until is "video" or "drafts" (§12: a pressed
   // button ends at drafts; outward publishing is only the topic queue).
   // ctx (card P0-B2) = { models: the video models this host runs at the project's ratio, kind: StoryCast.styleKind of
-  // the project, twdRate, style: the project's style text } -- only read when the run has motion on.
+  // the project, twdRate, style: the project's style text } -- only read when the run has motion on; ctx.speech (card E3b)
+  // = capabilities speech.models, read by the 配台詞 step (none given = that step is skipped, as before E3b).
   function autoRunNext(project, episode, jobs, templates, ctx = {}) {
     const run = episode?.autoRun;
     if (!run || run.status !== "running") return null;
@@ -615,6 +747,13 @@
       const moving = motionNext(project, episode, mine, run, ctx);
       if (moving) return moving.do === "motion" ? over(moving.costTwd, "motion") || moving : moving;
     }
+    // 1c. Card E3b 配台詞: before the cut, so the render plays each character line in its voice (quickScenes voiceUrl).
+    // 快速輸出 (kind "quick") keeps the narrator for lines not voiced yet, as its dialog says (unvoicedNote).
+    if (run.kind !== "quick" && Array.isArray(ctx.speech)) {
+      const voicing = voiceNext(project, episode, jobs, mine, ctx);
+      if (voicing) return voicing.do === "voice" ? over(voicing.costTwd, "voice") || voicing : voicing;
+    }
+    if (voiceRegistering(project, episode, jobs)) return { do: "wait" }; // 快速輸出 too: it plays lines voiced on the shot card
     // 2. Template bookends, one per ratio, each rendered once (reused when one with the same key exists).
     const bookends = {};
     for (const ratio of run.ratios) {
@@ -790,8 +929,8 @@
     return { key: "done", label: "完成", target: "done" };
   }
 
-  const api = { editId, editTitle, newProject, newShot, castOf, castShots, setShots, adopt, keepSpine, findByEdit, TOOL_STEP, settle, setShot, QUICK_RATIOS, quickScenes, quickRenderJobs,
-    TEMPLATE_RATIOS, normalizeBookend, setBookends, episodeTransition, bookendTransition, TRANSITION_SECONDS, bookendTransitionSeconds, ownCuts, cutOf, keepCuts, setCut, renderCuts, DIRECTOR_CUTS, directorCut, joinProblem, bookendJob, bookendKey, bookendState, AUTO_RUN_STEP, autoRunFailure, readStop, normalizeAutoRun, checkLow, checkWhy, setAutoRun, autoRunNext, current, isStale, shotsSwapped, cutOutdated, staleClip, outputStale, lineage, stepStates, nextAction };
+  const api = { NEW_COLOR_MATCH, colorReference, SPEECH_CUT_S, SPEECH_CUTS, speechOf, setSpeech, renderSpeechCuts, DIRECTOR_SPEECH, directorSpeech, editId, editTitle, newProject, newShot, castOf, castShots, setShots, adopt, keepSpine, findByEdit, TOOL_STEP, settle, setShot, QUICK_RATIOS, quickScenes, quickRenderJobs,
+    TEMPLATE_RATIOS, normalizeBookend, setBookends, episodeTransition, bookendTransition, TRANSITION_SECONDS, bookendTransitionSeconds, ownCuts, cutOf, keepCuts, setCut, renderCuts, DIRECTOR_CUTS, directorCut, joinProblem, bookendJob, bookendKey, bookendState, AUTO_RUN_STEP, autoRunFailure, readStop, normalizeAutoRun, runLedger, checkLow, checkWhy, setAutoRun, autoRunNext, current, isStale, shotsSwapped, cutOutdated, staleClip, outputStale, lineage, stepStates, nextAction };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.EpisodeSpine = api;
 })(typeof globalThis === "object" ? globalThis : this);

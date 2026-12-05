@@ -94,7 +94,7 @@ wp --path=/var/www/html db query "SELECT * FROM wp_options WHERE option_name = '
 
 ### Safe update protocol
 - **Always backup first** via WPvivid before any plugin update
-- Updates go through MainWP wave system — check `wp-update-config.json` per client
+- Updates go through the client page Wave buttons (wp-update route → host gate: one plugin at a time, backup + auto-rollback) — check DB `client_config.waves` / `license_gated` per client (`agency-os/docs/operations/WP_MANAGED_UPDATES.md`)
 - Never update Kadence, WooCommerce, or Fluent plugins during peak hours
 
 ## Debugging Workflow

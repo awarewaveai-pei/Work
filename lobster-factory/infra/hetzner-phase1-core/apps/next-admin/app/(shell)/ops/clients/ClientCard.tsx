@@ -174,7 +174,7 @@ export function ClientCard({ org, health }: { org: OrgRow; health: HealthResult 
               </div>
             ) : (
               <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
-                尚無更新紀錄 — 執行 update-client-wp-plugins.ps1 後自動同步
+                尚無更新紀錄 — 在客戶頁維護分頁按 Wave 更新後自動記錄
               </div>
             )}
           </div>

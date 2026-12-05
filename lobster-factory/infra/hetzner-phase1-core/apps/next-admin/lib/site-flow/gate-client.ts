@@ -31,8 +31,16 @@ export const STAGING_ADMIN_USER = "admin"; // = provision-staging STAGING_ADMIN_
 export const BRIDGE_KEY_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,190}$/; // = aw-hosting-gate.sh KEYID_RE
 export const BRIDGE_PUBKEY_RE = /^[A-Za-z0-9+/]{43}=$/; // = aw-hosting-gate.sh PUBKEY_RE (32-byte Ed25519 public key)
 const GATE_TIMEOUT_MS = 90_000; // under Cloudflare's ~100 s; anything longer is a background job
+/**
+ * `site-wp <slug> plugin-update`: one call = 2 health probes (<= 20 s each) + full DB export + plugin-dir snapshot +
+ * `wp plugin update` (download) + 2 probes, and on failure a DB import + probes (aw-hosting-gate.sh plugin-update).
+ * A live shop's DB export alone can pass 90 s. The caller (wp-update route) streams SSE with a heartbeat, so the
+ * Cloudflare limit does not apply to it. 10 min = the step budget with a slow restore; past it the result is unknown
+ * (the gate keeps going under the slug lock) and the caller stops the wave.
+ */
+export const PLUGIN_UPDATE_TIMEOUT_MS = 600_000;
 
-export const WP_SUBVERBS = ["install", "plugins", "open", "close", "set-mainwp-id", "put-bridge-pubkey", "reset-admin-password", "set-oracle-engine-url"] as const;
+export const WP_SUBVERBS = ["install", "plugins", "open", "close", "set-mainwp-id", "put-bridge-pubkey", "reset-admin-password", "set-oracle-engine-url", "plugin-update"] as const;
 export type WpSubverb = (typeof WP_SUBVERBS)[number];
 
 export interface GateTransport {
@@ -54,7 +62,7 @@ export const WP_LOCALE_RE = /^[a-z]{2,3}(_[A-Z]{2})?$/; // = gate LOCALE_RE
 /** aware-wave-oracle "Engine URL (server)": = gate ENGINE_URL_RE (lowercase host, optional port, nothing after). */
 export const ENGINE_URL_RE = /^https?:\/\/[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{2,5})?$/;
 
-/** The call reached the host and outlived GATE_TIMEOUT_MS (sshGateTransport's timer): the host keeps going. Any other
+/** The call reached the host and outlived its sshGateTransport timeout: the host keeps going. Any other
  *  transport failure (connect, auth) means nothing reached the host. */
 export function isGateTimeout(call: GateCall<unknown>): boolean {
   return "error" in call && call.error === "transport" && call.detail.startsWith("gate_timeout_");
@@ -253,8 +261,9 @@ export function createSiteGateClient(target: GateTarget, transport: GateTranspor
   };
 }
 
-/** The production transport: the HOSTING_BRIDGE_SSH_* key (host key pinned), one connection per call. Null = not configured. */
-export function sshGateTransport(): GateTransport | null {
+/** The production transport: the HOSTING_BRIDGE_SSH_* key (host key pinned), one connection per call. Null = not configured.
+ *  timeoutMs: GATE_TIMEOUT_MS, or PLUGIN_UPDATE_TIMEOUT_MS for a caller that keeps its own response alive. */
+export function sshGateTransport(timeoutMs: number = GATE_TIMEOUT_MS): GateTransport | null {
   const target = readSshTargetFromEnv("HOSTING_BRIDGE", { explicit: true });
   if (!target) return null;
   return {
@@ -268,7 +277,7 @@ export function sshGateTransport(): GateTransport | null {
             return sshExec(conn, command, stdin);
           })(),
           new Promise<never>((_, reject) => {
-            timer = setTimeout(() => reject(new Error(`gate_timeout_${GATE_TIMEOUT_MS}ms`)), GATE_TIMEOUT_MS);
+            timer = setTimeout(() => reject(new Error(`gate_timeout_${timeoutMs}ms`)), timeoutMs);
           }),
         ]);
       } finally {

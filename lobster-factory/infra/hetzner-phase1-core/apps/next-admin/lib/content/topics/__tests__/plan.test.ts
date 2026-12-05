@@ -126,6 +126,21 @@ describe("proposeMonth", () => {
     } finally { log.mockRestore(); }
   });
 
+  it("a campaign month asks its count and theme, and every topic carries the campaign id; no campaign = 28, no theme, no id", async () => {
+    m.site = { siteId: "s", organizationId: "org-a", name: "Soulful", defaults: {} };
+    const topics = Array.from({ length: 20 }, (_, i) => ({ day: 1, title: `t${i}`, keyword: `k${i}` }));
+    const ask = vi.fn(async (_p: string) => JSON.stringify({ topics }));
+    await proposeMonth({} as never, { organizationId: "org-a", siteId: "s", month: "2026-12", actor: "x", campaign: { campaignId: "c1", count: 5, theme: "年底身心照顧" } }, ask);
+    expect(ask.mock.calls[0][0]).toContain("共 9 個");
+    expect(ask.mock.calls[0][0]).toContain("內容活動主題（題目都要扣住它，再從下面的熱門話題找切入點）：\n年底身心照顧");
+    expect(m.proposed).toHaveLength(5);
+    expect((m.proposed as Array<{ campaign_id?: string }>).every((r) => r.campaign_id === "c1")).toBe(true);
+    await proposeMonth({} as never, { organizationId: "org-a", siteId: "s", month: "2026-12", actor: "x" }, ask);
+    expect(ask.mock.calls[1][0]).toContain("共 32 個");
+    expect(ask.mock.calls[1][0]).not.toContain("內容活動主題");
+    expect((m.proposed as Array<{ campaign_id?: string }>).some((r) => "campaign_id" in r)).toBe(false);
+  });
+
   it("refuses a site of another organization before any AI call", async () => {
     m.site = { siteId: "s", organizationId: "org-b", name: "B", defaults: {} };
     const ask = vi.fn();
