@@ -1,4 +1,17 @@
 # Worklog
+## 2026-12-05（續11）Soulful 內容工程：設計＋監工台＋批 1 派工
+
+**做了什麼**：
+- 研究（3 Explore agent，結論已 grep 驗真）：內容管線 P1–P9 全 done 但只能逐月（`plan.ts:20,158`、`0121_content_topics.sql:40`）；Bridge 0.25.1 `/option` 無 allowlist（`RestController.php:257-285`）、無 ACF/ACPT/Rank Math 全欄位；外掛更新三條路：MainWP 無更新程式、ps1 有備份還原、wp-update route 無備份（grep backup=0）。
+- 發現：續9 加的 `SSH_KEY_KS_AW_01`（ubuntu＋sudo docker、無 forced command）違反 I3（`gate-client.ts:1-2`）；U2 移除。後台 wp-update 按鈕暫不使用。
+- 設計 `agency-os/handoffs/2026-12-05-soulful-content-program/DESIGN.md`（17 卡）、監工台 data.mjs→supervisor.html（https://claude.ai/artifact/PzS3bBPQVQbcmDjVkA8TyH）、`DISPATCH.md`。
+- 批 1 派工：U1 `sc-u1-gate`、B1 `sc-b1-bridge`、C1 `sc-c1-campaign`（卡 `briefs/*.md`）。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=node agency-os/handoffs/2026-12-05-soulful-content-program/check.mjs | exit=0 | ms=n/a（ok 17 cards, 6 risk rows, 6 open）
+- REVIEW_WAIVED: DOC_ONLY -- 設計與卡片文件，無程式
+- BUGHUNT_WAIVED: DOC_ONLY -- 無程式改動
+- ORACLE_WAIVED: DOC_ONLY -- 無 source 檔
 ## 2026-12-05（續10）host nginx limit_conn 50→256（HTTP/2 stream 計數擋真人）
 
 **觸發**：oracle Kadence 存檔時 WP 編輯器被 429；操作者「你決定」。
