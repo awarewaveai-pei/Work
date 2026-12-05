@@ -397,11 +397,13 @@ export async function generate(catalogPath = catalogFile, targetPath = outputFil
   const specs = buildSpecs(JSON.parse(readFileSync(catalogPath, 'utf8')), copy, prices);
   const missing = linksWithoutNewTab([specs.pages, specs.account]);
   if (missing.length) throw new Error(`Links without new_tab: ${missing.join(', ')}`);
-  // The forms (contact_form / trial_form) are not translated here: FALANG-PLAN.md F4.
+  // The forms (contact_form / trial_form) are not translated here: FALANG-PLAN.md F4. `frame` = what apply-theme.php
+  // writes around the pages (menus, header button, footer line, tagline, WooCommerce page titles).
+  const frame = { ...copy.frame, footer_blurb: copy.site.footer_blurb, tagline: copy.site.tagline };
   specs.translations = {};
   for (const { locale, dictionary } of LANGUAGES) {
     const lacking = new Set();
-    specs.translations[locale] = translateSpecs({ pages: specs.pages, account: specs.account }, JSON.parse(readFileSync(resolve(here, dictionary), 'utf8')), lacking);
+    specs.translations[locale] = translateSpecs({ pages: specs.pages, account: specs.account, frame }, JSON.parse(readFileSync(resolve(here, dictionary), 'utf8')), lacking);
     if (lacking.size) throw new Error(`${dictionary} lacks ${lacking.size} text(s): ${[...lacking].map(s => JSON.stringify(s)).join(', ')}`);
   }
   const result = JSON.stringify(specs, null, 1) + '\n';

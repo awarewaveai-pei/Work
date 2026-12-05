@@ -26,17 +26,19 @@
 |---|---|---|---|---|
 | F1 ✅ 2026-12-05 | `translateSpecs(specs, dict)`：走訪 pages.json 每個字串葉節點，字典精確對應；網址／數字／純符號跳過；回傳缺字清單 | `public-pages/build-specs.mjs`（`generate()` 在 :367）＋`build-specs.test.mjs` | 測試：en.json 套上現 specs 缺字 = 0。現 909 條有 108 條不是 pages.json 的字串（實測），先分類到 F3／F4／目錄來源，不得用部分比對硬套 | Opus |
 | F2 ✅ 2026-12-05 | write-pages 寫每語言：頁面 `_<locale>_post_title/_post_content/_post_excerpt/_published`，帳號頁同（:259-285）；記「上次寫入」option，站上值不同 → 保留＋警告 | `public-pages/write-pages.php`（存檔 :238、帳號頁 :259） | 本機：`/en/` 每頁 0 中文字（排除語言切換）、中文頁 byte 不變；手改一頁英文後重跑不被蓋 | Opus |
-| F3 | apply-theme 改 Falang：WooCommerce 四頁標題（:604，含「我的帳號」：F2 只寫帳號頁內容）與首頁分頁標題（站名＋標語）譯名；語言（zh_TW 預設、en_US、`<lang>`）、`post_type`/`taxonomy` 開啟、選單項譯名寫 nav_menu_item meta、頁首按鈕／頁尾／站名／標語寫 `falang_mo`；`@language` 改 Falang 語言切換器選單項（:583-585；取代 TranslatePress 段 :513-556）；裝各語言 WooCommerce／Fluent Forms／Kadence 語言包 | `public-pages/apply-theme.php` | 本機三語頁首、頁尾、選單、切換器正確；rollback 還原 `falang` option | Opus |
+| F3 ✅ 2026-12-05 | apply-theme 改 Falang：WooCommerce 四頁標題（:604，含「我的帳號」：F2 只寫帳號頁內容）與首頁分頁標題（站名＋標語）譯名；語言（zh_TW 預設、en_US、`<lang>`）、`post_type`/`taxonomy` 開啟、選單項譯名寫 nav_menu_item meta、頁首按鈕／頁尾／站名／標語寫 `falang_mo`；`@language` 改 Falang 語言切換器選單項（:583-585；取代 TranslatePress 段 :513-556）；裝各語言 WooCommerce／Fluent Forms／Kadence 語言包 | `public-pages/apply-theme.php` | 本機三語頁首、頁尾、選單、切換器正確；rollback 還原 `falang` option | Opus |
 | F4 | 表單一語一份：聯絡、試用兩表單各語言各建一份（欄位字、送出後訊息、確認信），各語言頁面內容引用自己那份 form id（F2 寫的是每語言完整內容，天然支援）；FluentCRM 聯絡人加語言標籤 | `apply-theme.php`（表單 :234-392）、`write-pages.php` `$aw_resolve`（:84-99） | 本機 `/en/contact/` 欄位英文、送出存進同一 FluentCRM 名單且帶語言標籤 | Opus |
 | F5 | 商品：點數包標題／描述寫 `_<locale>_post_title` 等（write-pages 已找得到每個 pack，:180-212） | `write-pages.php` | `/en/pricing/`、`/en/cart/` 商品名英文 | Sonnet（卡已寫死） |
 | F6 | 商店外掛字可翻：寫死的中文包 `__( '…', 'aware-wave-store' )`，中文為 msgid；`languages/aware-wave-store-<locale>.po/.mo` 由字典產生；含 MyAccountDoors／CreditsPage／AccountMenu／CheckoutGate；照外掛發版流程升版 | `lobster-factory/packages/aware-wave-store-plugin/` | 本機登入會員 `/en/my-account/` 點數紀錄、按鈕英文；中文不變 | Opus |
 | F7 | 第 3 語字典 `<lang>.json`：GPT 依 en.json 鍵翻（頁面文字由 GPT 寫），逐條抽查；`translate-en.php` 改通用 `translate.php <lang>`（pending/pull 保留，改讀 Falang meta） | `public-pages/` | F1 缺字 = 0；她看過第 3 語首頁 | 卡寫死後 Sonnet；語言她定 |
-| F8 | 正式站切換：DB 備份 → `translate-en.php pull` 先把她在 TranslatePress 改過的英文收回 en.json → 裝 Falang → apply-theme → write-pages → 停 TranslatePress → 全頁巡檢 → 刪 `aw-trp-document-title` mu-plugin（Falang 自己翻標題） | 正式 `lobster-wordpress` | 26 頁 × 三語 200、英文頁 0 中文字、中文頁不變、結帳頁與會員頁三語、rollback 實跑一次 | Opus |
+| F8 | 正式站切換：DB 備份 → `translate-en.php pull` 先把她在 TranslatePress 改過的英文收回 en.json → 停 TranslatePress → 裝並啟用 Falang → **立刻** apply-theme（Falang 一啟用就把預設語言與 WPLANG 改成英文；apply-theme 兩者都同時啟用時會停，`apply-theme.php:35`）→ write-pages publish → apply-theme 再跑一次（頁尾法律頁）→ 全頁巡檢（停 TranslatePress 到 write-pages 跑完約數分鐘 `/en/` 不通） → 刪 `aw-trp-document-title` mu-plugin（Falang 自己翻標題） | 正式 `lobster-wordpress` | 26 頁 × 三語 200、英文頁 0 中文字、中文頁不變、結帳頁與會員頁三語、rollback 實跑一次 | Opus |
 | F9 | 文件：`HOW-TO-RUN.md` §3/§4 改 Falang；`WP_CLIENT_PLUGIN_STACK.md:142,211-215,246` 加「3 語以上 → Falang；不可與 TranslatePress／WPML 同時啟用」；DESIGN.md 多語列 | 文件 | `verify-governance-pointers.mjs` 綠 | Sonnet |
 
 F1 結果：`build-specs.mjs` `LANGUAGES`／`translateSpecs`，`pages.json` 多 `translations.<locale>`（中文部分 byte 不變）；字典鍵 = 頁面上一段文字的全文，HTML 標籤切開逐段查。108 條不在 pages.json 的不是缺口（目錄、頁尾、表單、法律頁字，F3–F5 用）；真正缺的 11 條（首頁 `<title>`、meta description、9 張工具圖 alt：TranslatePress 不翻這三種）已補進 en.json（composed 者機械組合，description 由 Codex inspect-22040de4 譯）。副作用：TranslatePress 還在時 `translate-en.php pending` 會把這 11 條列為未上站，F8 後消失。
 
 F2 結果：`write-pages.php` `aw_public_translate()`；Falang 未啟用時只警告不寫（TranslatePress 期間正式站行為不變，本機實測 0 筆 `_en_US_`）。本機 Falang：25 頁＋帳號頁內文全英文，剩下的中文＝選單／頁首按鈕／頁尾（F3）、表單（F4）、首頁與帳號頁分頁標題（F3）；後台改過的英文重跑保留並警告；rollback 移除帳號頁譯文、新建頁照舊進回收桶。**rollback＝回到第一次執行前，包含丟掉後台改過的譯文**（中文頁一向如此）→ rollback 前先跑 F7 的 `translate.php pull` 收回字典。
+
+F3 結果：`apply-theme.php` Falang 分支（TranslatePress 分支原樣保留，兩者同時啟用 = 錯誤停止）；`copy.json` 新 `frame`（選單、頁首按鈕、WooCommerce 頁名）由 build-specs 一起翻成 `translations.<locale>.frame`。本機：`/en/` 剩「繁體中文」切換字與商品名（F5）；rollback 刪本腳本建的語言、還原字串庫與 WooCommerce 頁譯名（實測預設值回來、原本沒有的刪掉）。**WPLANG 不備份**：rollback 後站語言留 zh_TW（Falang 啟用時自動改英文，那不是站的真實語言；Codex df3f0daa F2 判定 by design）。
 
 ## 3. 不做／延後
 

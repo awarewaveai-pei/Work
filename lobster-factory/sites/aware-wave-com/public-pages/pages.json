@@ -61458,6 +61458,35 @@
       ]
      }
     ]
+   },
+   "frame": {
+    "button": "Apply for a free trial",
+    "nav": {
+     "primary": {
+      "/tools/": "AI tools",
+      "/services/": "Services",
+      "/pricing/": "Credit packs",
+      "/about/": "About",
+      "/contact/": "Contact"
+     },
+     "footer": {
+      "/tools/": "AI tools",
+      "/services/": "Services",
+      "/pricing/": "Credit packs",
+      "/about/": "About",
+      "/contact/": "Contact",
+      "/terms-of-service/": "Terms of Service",
+      "/privacy-policy/": "Privacy Policy"
+     }
+    },
+    "woo_titles": {
+     "shop": "Store",
+     "cart": "Cart",
+     "checkout": "Checkout",
+     "my-account": "My account"
+    },
+    "footer_blurb": "Aware Wave offers AI tools, WordPress website building, and managed ecommerce content service.",
+    "tagline": "Bring content through to publication"
    }
   }
  }

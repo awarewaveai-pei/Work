@@ -104,7 +104,8 @@ test('every configured language covers every page and the account page, with no 
   const specs = JSON.parse(readFileSync(join(here, 'pages.json'), 'utf8'));
   for (const { locale, dictionary } of LANGUAGES) {
     const missing = new Set();
-    const t = translateSpecs({ pages: specs.pages, account: specs.account }, JSON.parse(readFileSync(join(here, dictionary), 'utf8')), missing);
+    const frame = { ...copy.frame, footer_blurb: copy.site.footer_blurb, tagline: copy.site.tagline };
+    const t = translateSpecs({ pages: specs.pages, account: specs.account, frame }, JSON.parse(readFileSync(join(here, dictionary), 'utf8')), missing);
     assert.deepEqual([...missing], [], locale);
     assert.deepEqual(specs.translations[locale], t, `${locale}: pages.json is stale`);
     // Chinese may remain only as these exact names of things that really are Chinese (the verification email's subject

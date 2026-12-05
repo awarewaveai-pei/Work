@@ -4,6 +4,33 @@
   "meta_description": "Aware Wave 提供共用點數的 AI 工具，協助規劃內容、設計商品圖、製作影片與經營社群；也以 WordPress 建置網站，並提供內容代操與工具買斷安裝。從產出到發布，可依團隊需要選擇自己操作或交由專人執行。",
   "footer_blurb": "Aware Wave 提供 AI 工具、WordPress 網站架設與電商內容代操。"
  },
+ "frame": {
+  "button": "申請免費試用",
+  "nav": {
+   "primary": {
+    "/tools/": "AI 工具",
+    "/services/": "服務",
+    "/pricing/": "點數方案",
+    "/about/": "關於",
+    "/contact/": "聯絡"
+   },
+   "footer": {
+    "/tools/": "AI 工具",
+    "/services/": "服務",
+    "/pricing/": "點數方案",
+    "/about/": "關於",
+    "/contact/": "聯絡",
+    "/terms-of-service/": "服務條款",
+    "/privacy-policy/": "隱私權政策"
+   }
+  },
+  "woo_titles": {
+   "shop": "商店",
+   "cart": "購物車",
+   "checkout": "結帳",
+   "my-account": "我的帳號"
+  }
+ },
  "home": {
   "hero": {
    "eyebrow": "Aware Wave",

@@ -1,4 +1,12 @@
 # Worklog
+## 2026-12-05（續21）aware-wave.com Falang F3：apply-theme 設三語、選單、頁首頁尾字串、切換器、WooCommerce 頁名
+
+- [步驟] `copy.json` 新 `frame`（選單、頁首按鈕、WooCommerce 四頁名）→ `build-specs.mjs` 一起翻成 `pages.json` `translations.<locale>.frame`（en.json +`結帳`）。`apply-theme.php` 新 Falang 分支（TranslatePress 分支保留；兩者同時啟用 → 錯誤停止）：加 zh_TW（預設）／en_US／ja、post/page/nav_menu_item/product/product_variation/product_cat 開翻譯、各外掛語言包一外掛一指令、頁首按鈕／頁尾／標語寫 `falang_mo`、選單項 `_<locale>_post_title`、`#falang_switcher` 切換器、WooCommerce 頁名。rollback：刪本腳本建的語言、還原字串庫與 WooCommerce 頁譯名 meta。
+- [發現] F1 Codex 162d25ee：語言包指令把多外掛塞同一行（語法錯）、rollback 不還原字串 → 已修。F2 Codex 7be011e3：rollback 留下 WooCommerce 頁譯名 → 加 `post_meta` 備份／還原（原無值則刪）。F3 Codex df3f0daa M1：F8 原順序「先裝 Falang 再停 TranslatePress」會被兩者並存檢查擋住 → 改 FALANG-PLAN F8 順序（先停 TranslatePress、啟 Falang 後立刻 apply-theme），不放寬檢查；M2：rollback 後 WPLANG 留 zh_TW → by design（Falang 啟用時改成英文不是站的真實語言），計畫已註明。
+- [驗證] 本機 Falang：`/en/` 剩「繁體中文」切換字與商品名（F5）；字串庫 en_US 4 條，rollback 後清空、zh_TW 語言刪除；預設 `Old Cart` 譯名 → apply 變 `Cart` → rollback 回 `Old Cart`，結帳頁原無值 → 刪除。TranslatePress 路徑重跑 Success、`/en/` 英文標題。本機已還原 TranslatePress。
+- REALTEST_EVIDENCE: tool=Bash | cmd=docker compose exec cli wp eval-file apply-theme.php (+rollback) under Falang, woo-title.php set/show, node --test build-specs.test.mjs (10/10) | exit=0 | ms=180000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/5m/0n -- 3 修（語言包語法、字串還原、Woo 頁譯名還原）、1 改計畫順序、1 by design
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=woo_titles|falang_strings | hits=1 -- 只在 apply-theme.php；frame 消費者只有 apply-theme.php
 ## 2026-12-05（續19）紫微固定格子報告＋訂閱寫字通道上線（Z4＋外掛 0.5.8）
 
 - [決策] 操作者本 session 明示「上線」。範圍：引擎 Z2b–Z4（42dd4656f）＋外掛報告格子積木（fb0640679）合進 main；部署 oracle-web 與 next-admin；兩邊設 ORACLE_SUB_TEXT_TOKEN；外掛發版並裝到 oracle 站。

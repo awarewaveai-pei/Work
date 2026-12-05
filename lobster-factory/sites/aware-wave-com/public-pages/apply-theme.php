@@ -24,8 +24,16 @@ if ( get_template() !== 'kadence' ) {
 }
 $aw_copy = json_decode( (string) file_get_contents( __DIR__ . '/copy.json' ), true );
 $aw_spec = json_decode( (string) file_get_contents( __DIR__ . '/pages.json' ), true );
-if ( ! is_array( $aw_copy ) || ! is_array( $aw_spec ) ) {
+if ( ! is_array( $aw_copy ) || ! is_array( $aw_spec ) || ! is_array( $aw_copy['frame'] ?? null ) ) {
 	WP_CLI::error( 'copy.json / pages.json missing or invalid; nothing changed.' );
+}
+// Menu labels, header button, WooCommerce page titles: copy.json `frame` (build-specs.mjs translates it with the pages).
+$aw_frame = $aw_copy['frame'];
+// Other languages: Falang (FALANG-PLAN.md) or, until the switch, TranslatePress. Never both (each rewrites the URLs).
+$aw_falang = class_exists( '\Falang\Model\Falang_Model' );
+$aw_tr     = (array) ( $aw_spec['translations'] ?? array() );
+if ( $aw_falang && class_exists( 'TRP_Translate_Press' ) ) {
+	WP_CLI::error( 'Falang and TranslatePress are both active: deactivate one; nothing changed.' );
 }
 
 // Palette roles (Kadence's own): 1 accent, 2 accent hover, 3 headings, 4 body, 5 caption, 6 dim / fine lines,
@@ -61,12 +69,12 @@ $aw_mods = array(
 	'primary_navigation_color'        => array( 'color' => 'palette4', 'hover' => 'palette1', 'active' => 'palette1' ),
 	'primary_navigation_typography'   => array( 'size' => array( 'desktop' => 16 ), 'weight' => '500', 'variant' => '500' ),
 	'primary_navigation_spacing'      => array( 'size' => 2.2, 'unit' => 'em' ),
-	'header_button_label'             => '申請免費試用',
+	'header_button_label'             => (string) $aw_frame['button'],
 	'header_button_link'              => home_url( '/trial/' ),
 	'header_button_target'            => true,
 	'header_button_style'             => 'filled',
 	'header_button_size'              => 'medium',
-	'mobile_button_label'      => '申請免費試用',
+	'mobile_button_label'      => (string) $aw_frame['button'],
 	'mobile_button_link'       => home_url( '/trial/' ),
 	'mobile_button_target'     => true,
 	'mobile_trigger_color'            => array( 'color' => 'palette3', 'hover' => 'palette1' ),
@@ -89,7 +97,7 @@ $aw_mods = array(
 	'footer_bottom_top_border'        => array( 'desktop' => array( 'width' => 1, 'unit' => 'px', 'style' => 'solid', 'color' => 'palette7' ) ),
 	'footer_bottom_top_spacing'       => array( 'size' => array( 'mobile' => '', 'tablet' => '', 'desktop' => 48 ), 'unit' => array( 'mobile' => 'px', 'tablet' => 'px', 'desktop' => 'px' ) ),
 	'footer_bottom_bottom_spacing'    => array( 'size' => array( 'mobile' => '', 'tablet' => '', 'desktop' => 48 ), 'unit' => array( 'mobile' => 'px', 'tablet' => 'px', 'desktop' => 'px' ) ),
-	'footer_html_content'             => '<strong>Aware Wave</strong><br>' . esc_html( (string) ( $aw_copy['site']['footer_blurb'] ?? '' ) ) . '<br>{copyright} {year} {site-title}',
+	'footer_html_content'             => aw_brand_footer_html( (string) ( $aw_copy['site']['footer_blurb'] ?? '' ) ),
 	'footer_html_typography'          => array( 'color' => 'palette5', 'size' => array( 'desktop' => 14 ), 'lineHeight' => array( 'desktop' => 1.8 ) ),
 	'footer_html_link_color'          => array( 'color' => 'palette4', 'hover' => 'palette1' ),
 	'footer_navigation_color'         => array( 'color' => 'palette4', 'hover' => 'palette1', 'active' => 'palette1' ),
@@ -103,13 +111,16 @@ $aw_options = array(
 	'blogdescription' => (string) ( $aw_copy['site']['tagline'] ?? '' ),
 );
 $aw_nav = array(
-	'primary' => array( '/tools/' => 'AI 工具', '/services/' => '服務', '/pricing/' => '點數方案', '/about/' => '關於', '/contact/' => '聯絡', '@language' => 'English' ),
-	'footer'  => array( '/tools/' => 'AI 工具', '/services/' => '服務', '/pricing/' => '點數方案', '/about/' => '關於', '/contact/' => '聯絡', '/terms-of-service/' => '服務條款', '/privacy-policy/' => '隱私權政策', '@language' => 'English' ),
+	'primary' => (array) $aw_frame['nav']['primary'] + array( '@language' => '' ),
+	'footer'  => (array) $aw_frame['nav']['footer'] + array( '@language' => '' ),
 );
 $aw_test_posts = array( 1 => 'draft', 62 => 'draft', 69 => 'draft' ); // old test articles; the sample page (2) is drafted too
 $aw_test_pages = array( 2 => 'draft' );
-$aw_titles     = array( 'shop' => '商店', 'cart' => '購物車', 'checkout' => '結帳', 'my-account' => '我的帳號' ); // WooCommerce pages still carried the English install titles
+$aw_titles     = (array) $aw_frame['woo_titles']; // WooCommerce pages still carried the English install titles
 
+function aw_brand_footer_html( string $blurb ): string {
+	return '<strong>Aware Wave</strong><br>' . esc_html( $blurb ) . '<br>{copyright} {year} {site-title}';
+}
 function aw_brand_merge( $base, $over ) {
 	if ( ! is_array( $base ) || ! is_array( $over ) ) {
 		return $over;
@@ -151,6 +162,11 @@ if ( in_array( 'rollback', $aw_args, true ) ) {
 	foreach ( (array) ( $bk['post_title'] ?? array() ) as $id => $title ) {
 		wp_update_post( array( 'ID' => (int) $id, 'post_title' => $title ) );
 	}
+	foreach ( (array) ( $bk['post_meta'] ?? array() ) as $id => $metas ) { // Falang translations this script wrote on pages it does not own
+		foreach ( (array) $metas as $key => $v ) {
+			null === $v ? delete_post_meta( (int) $id, $key ) : update_post_meta( (int) $id, $key, wp_slash( $v ) );
+		}
+	}
 	foreach ( array( 'form_created', 'trial_form_created' ) as $made ) {
 		if ( ! empty( $bk[ $made ] ) ) {
 			global $wpdb;
@@ -160,6 +176,26 @@ if ( in_array( 'rollback', $aw_args, true ) ) {
 	foreach ( (array) ( $bk['funnels_created'] ?? array() ) as $fid ) {
 		global $wpdb;
 		$wpdb->update( $wpdb->prefix . 'fc_funnels', array( 'status' => 'draft' ), array( 'id' => (int) $fid ) );
+	}
+	if ( ! empty( $bk['falang_languages_created'] ) && class_exists( '\Falang\Model\Falang_Model' ) ) {
+		$fm = new \Falang\Model\Falang_Model();
+		$_GET['_wpnonce'] = wp_create_nonce( 'falang_action' ); // Falang's own delete-language handler checks it
+		foreach ( (array) $bk['falang_languages_created'] as $locale ) {
+			$lang = $fm->get_language_by_locale( $locale );
+			if ( $lang ) {
+				$fm->delete_language( $lang->term_id );
+			}
+		}
+		unset( $_GET['_wpnonce'] );
+	}
+	if ( ! empty( $bk['falang_strings'] ) && class_exists( '\Falang\Model\Falang_Model' ) ) {
+		$fm = new \Falang\Model\Falang_Model();
+		foreach ( (array) $bk['falang_strings'] as $locale => $strings ) {
+			$lang = in_array( $locale, (array) ( $bk['falang_languages_created'] ?? array() ), true ) ? null : $fm->get_language_by_locale( $locale );
+			if ( $lang && ! empty( $lang->mo_id ) ) {
+				null === $strings || '' === $strings ? delete_post_meta( $lang->mo_id, '_falang_strings_translations' ) : update_post_meta( $lang->mo_id, '_falang_strings_translations', wp_slash( $strings ) );
+			}
+		}
 	}
 	delete_option( AW_BRAND_BACKUP );
 	WP_CLI::success( 'Site frame rolled back (the contact and trial forms are kept, unpublished; the email automations are kept as drafts).' );
@@ -515,7 +551,79 @@ if ( function_exists( 'FluentCrmApi' ) ) {
 // sets only the languages, the URL slugs and the switcher: no floating dropdown, the menus carry one plain link to
 // the other language ('@language' in $aw_nav).
 $aw_lang_item = 0;
-if ( class_exists( 'TRP_Translate_Press' ) ) {
+// ---- other languages through Falang (FALANG-PLAN.md F3): Chinese is the default; one language per pages.json
+// `translations` key. Pages are written by write-pages.php; this sets the languages, what Falang may translate, the
+// WordPress language packs (WooCommerce, Fluent Forms, Kadence speak the visitor's language through them) and the
+// string translations of the header button, the footer line and the tagline. Menus and WooCommerce titles: below.
+$aw_languages = array( 'zh_TW' => array( '繁體中文', 'zh', 'tw' ), 'en_US' => array( 'English', 'en', 'us' ), 'ja' => array( '日本語', 'ja', 'jp' ) );
+if ( $aw_falang ) {
+	// WPLANG is not backed up: activating Falang already set it to English before this runs, and the site's language
+	// is Chinese in every state; update_default_lang() below sets it back to zh_TW.
+	if ( ! array_key_exists( 'falang', $bk['options'] ) ) {
+		$bk['options']['falang'] = get_option( 'falang', null );
+		update_option( AW_BRAND_BACKUP, $bk, false );
+	}
+	$fm = new \Falang\Model\Falang_Model();
+	foreach ( array_merge( array( 'zh_TW' ), array_keys( $aw_tr ) ) as $order => $locale ) {
+		if ( ! isset( $aw_languages[ $locale ] ) ) {
+			WP_CLI::error( "No Falang name and code for $locale: add it to \$aw_languages." );
+		}
+		if ( $fm->get_language_by_locale( $locale ) ) {
+			continue;
+		}
+		list( $name, $slug, $flag ) = $aw_languages[ $locale ];
+		// Falang's own add-language form handler (it checks this nonce and reads $_POST['locale'] for the language pack)
+		$_POST = array( 'name' => $name, 'slug' => $slug, 'locale' => $locale, 'flag' => $flag, 'order' => $order, 'rtl' => 0, '_wpnonce' => wp_create_nonce( 'falang_action' ) );
+		$added = $fm->add_language( $_POST );
+		$_POST = array();
+		if ( ! $added ) {
+			WP_CLI::error( "Falang could not add $locale: " . wp_json_encode( get_settings_errors() ) );
+		}
+		$bk['falang_languages_created'][] = $locale;
+		update_option( AW_BRAND_BACKUP, $bk, false );
+		$fm = new \Falang\Model\Falang_Model();
+	}
+	$fm->update_default_lang( 'zh_TW' );
+	$fo = (array) get_option( 'falang', array() );
+	foreach ( array( 'post', 'page', 'nav_menu_item', 'product', 'product_variation' ) as $type ) {
+		$fo['post_type'][ $type ] = array_merge( is_array( $fo['post_type'][ $type ] ?? null ) ? $fo['post_type'][ $type ] : array(), array( 'translatable' => true ) ); // `1` is ignored, tested
+	}
+	$fo['taxonomy']['product_cat'] = array_merge( is_array( $fo['taxonomy']['product_cat'] ?? null ) ? $fo['taxonomy']['product_cat'] : array(), array( 'translatable' => true ) );
+	update_option( 'falang', $fo );
+	foreach ( array_keys( $aw_tr ) as $locale ) {
+		// `wp language plugin install` takes ONE plugin, then languages. English is WordPress's own; it has no pack.
+		$cmds = 'en_US' === $locale ? array() : array( "language core install $locale", "language plugin install woocommerce $locale", "language plugin install fluentform $locale", "language plugin install fluent-crm $locale", "language theme install kadence $locale" );
+		foreach ( $cmds as $cmd ) {
+			$r = WP_CLI::runcommand( $cmd, array( 'return' => 'all', 'exit_error' => false, 'launch' => false ) );
+			if ( $r->return_code ) {
+				WP_CLI::warning( "$cmd: " . trim( $r->stderr ) );
+			}
+		}
+		$f = (array) ( $aw_tr[ $locale ]['frame'] ?? array() );
+		$pairs = array(
+			(string) $aw_frame['button']                          => $f['button'] ?? null,
+			$aw_mods['footer_html_content']                       => isset( $f['footer_blurb'] ) ? aw_brand_footer_html( (string) $f['footer_blurb'] ) : null,
+			(string) $aw_options['blogdescription']               => $f['tagline'] ?? null,
+		);
+		$lang = $fm->get_language_by_locale( $locale );
+		// rollback puts back this language's string translations as they were before the first run (a language this
+		// script added is deleted instead, strings included)
+		if ( ! array_key_exists( $locale, (array) ( $bk['falang_strings'] ?? array() ) ) ) {
+			$bk['falang_strings'][ $locale ] = empty( $lang->mo_id ) ? null : get_post_meta( $lang->mo_id, '_falang_strings_translations', true );
+			update_option( AW_BRAND_BACKUP, $bk, false );
+		}
+		$mo   = new \Falang\Core\Falang_Mo();
+		$mo->import_from_db( $lang );
+		foreach ( $pairs as $original => $translation ) {
+			if ( ! is_string( $translation ) || '' === trim( $translation ) ) {
+				WP_CLI::error( "pages.json translations.$locale.frame is incomplete: rebuild it with build-specs.mjs." );
+			}
+			$mo->add_entry( $mo->make_entry( $original, $translation ) );
+		}
+		$mo->export_to_db( $lang );
+	}
+	flush_rewrite_rules( false );
+} elseif ( class_exists( 'TRP_Translate_Press' ) ) {
 	if ( ! array_key_exists( 'trp_settings', $bk['options'] ) ) {
 		$bk['options']['trp_settings'] = get_option( 'trp_settings', null );
 		update_option( AW_BRAND_BACKUP, $bk, false );
@@ -552,7 +660,7 @@ if ( class_exists( 'TRP_Translate_Press' ) ) {
 		}
 	}
 } else {
-	WP_CLI::warning( 'TranslatePress is not active: no English pages, and the menus get no language link.' );
+	WP_CLI::warning( 'Neither Falang nor TranslatePress is active: no other languages, and the menus get no language link.' );
 }
 
 // ---- menus: this script's own two menus; every item opens in a new tab (WordPress' own menu-item switch)
@@ -580,8 +688,14 @@ foreach ( array( 'primary' => AW_BRAND_MENU, 'footer' => AW_BRAND_FOOTER_MENU ) 
 	}
 	$pos = 0;
 	foreach ( $aw_nav[ $slot ] as $path => $label ) {
-		if ( '@language' === $path ) { // TranslatePress' "opposite language" item: it writes the other language's name itself
-			if ( $aw_lang_item ) {
+		if ( '@language' === $path ) {
+			if ( $aw_falang ) { // Falang's switcher item: the other languages as plain links (names, no flags, no dropdown)
+				$iid = wp_update_nav_menu_item( $mid, 0, array( 'menu-item-title' => 'Languages', 'menu-item-url' => '#falang_switcher', 'menu-item-type' => 'custom', 'menu-item-status' => 'publish', 'menu-item-position' => ++$pos ) );
+				if ( is_wp_error( $iid ) ) {
+					WP_CLI::error( 'Menu language switcher: ' . $iid->get_error_message() );
+				}
+				update_post_meta( $iid, '_falang_menu_item', array( 'hide_current' => 1, 'display_flags' => 0, 'display_name' => 1, 'dropdown' => 0 ) );
+			} elseif ( $aw_lang_item ) { // TranslatePress' "opposite language" item: it writes the other language's name itself
 				wp_update_nav_menu_item( $mid, 0, array( 'menu-item-title' => get_the_title( $aw_lang_item ), 'menu-item-object' => 'language_switcher', 'menu-item-object-id' => $aw_lang_item, 'menu-item-type' => 'post_type', 'menu-item-status' => 'publish', 'menu-item-position' => ++$pos ) );
 			}
 			continue;
@@ -591,7 +705,17 @@ foreach ( array( 'primary' => AW_BRAND_MENU, 'footer' => AW_BRAND_FOOTER_MENU ) 
 			WP_CLI::warning( "Menu $slot: $path is not published yet; skipped (run again after write-pages.php publish)." );
 			continue;
 		}
-		wp_update_nav_menu_item( $mid, 0, array( 'menu-item-title' => $label, 'menu-item-object' => 'page', 'menu-item-object-id' => $page->ID, 'menu-item-type' => 'post_type', 'menu-item-status' => 'publish', 'menu-item-position' => ++$pos, 'menu-item-target' => '_blank' ) );
+		$iid = wp_update_nav_menu_item( $mid, 0, array( 'menu-item-title' => $label, 'menu-item-object' => 'page', 'menu-item-object-id' => $page->ID, 'menu-item-type' => 'post_type', 'menu-item-status' => 'publish', 'menu-item-position' => ++$pos, 'menu-item-target' => '_blank' ) );
+		if ( $aw_falang && ! is_wp_error( $iid ) ) {
+			foreach ( $aw_tr as $locale => $t ) {
+				$label_tr = $t['frame']['nav'][ $slot ][ $path ] ?? null;
+				if ( ! is_string( $label_tr ) || '' === $label_tr ) {
+					WP_CLI::error( "pages.json translations.$locale.frame.nav.$slot lacks $path: rebuild it with build-specs.mjs." );
+				}
+				update_post_meta( $iid, '_' . $locale . '_post_title', $label_tr );
+				update_post_meta( $iid, '_' . $locale . '_published', '1' );
+			}
+		}
 	}
 	$menu_ids[ $slot ] = $mid;
 }
@@ -610,6 +734,22 @@ foreach ( $aw_titles as $slug => $title ) {
 			update_option( AW_BRAND_BACKUP, $bk, false );
 		}
 		wp_update_post( array( 'ID' => $p->ID, 'post_title' => $title ) );
+	}
+	if ( $p && $aw_falang ) { // the title only; an empty translated content falls back to the page's own (Falang Core/Post.php)
+		foreach ( $aw_tr as $locale => $t ) {
+			$title_tr = $t['frame']['woo_titles'][ $slug ] ?? null;
+			if ( ! is_string( $title_tr ) || '' === $title_tr ) {
+				WP_CLI::error( "pages.json translations.$locale.frame.woo_titles lacks $slug: rebuild it with build-specs.mjs." );
+			}
+			foreach ( array( '_post_title' => $title_tr, '_published' => '1' ) as $field => $value ) {
+				$key = '_' . $locale . $field;
+				if ( ! isset( $bk['post_meta'][ $p->ID ] ) || ! array_key_exists( $key, $bk['post_meta'][ $p->ID ] ) ) {
+					$bk['post_meta'][ $p->ID ][ $key ] = metadata_exists( 'post', $p->ID, $key ) ? get_post_meta( $p->ID, $key, true ) : null;
+					update_option( AW_BRAND_BACKUP, $bk, false );
+				}
+				update_post_meta( $p->ID, $key, $value );
+			}
+		}
 	}
 }
 
