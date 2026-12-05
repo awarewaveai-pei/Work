@@ -56,3 +56,4 @@ bash scripts/release-wp-bridge.sh [--plugin store|oracle]              # 真發�
 - 腳本：`scripts/release-wp-bridge.sh`（發版，`--plugin bridge|store|oracle`）、`scripts/rollout-wp-bridge.ps1`（裝到網站，`-Plugin bridge|store|oracle`）
 - oracle 發版後：next-admin `lib/wp-plugin-stack-catalog.ts` 的 `releaseVersion` 改新版（新網站裝這版）；已裝的站 `rollout-wp-bridge.ps1 -Plugin oracle -DryRun` 再實跑（High）。分類見 `agency-os/docs/operations/WP_CLIENT_PLUGIN_STACK.md` §一之二
 - 端點現況：`POST /post` `/option/{name}` `/product`（v0.7.0+）、`GET /health` `/blocks`
+- 0.26.0 起：`/option/{name}` 預設拒絕（允許清單＝外掛常數 `blogname`/`blogdescription`＋後台「Options the AI may change」；`awbridge_*` 永不可改，清單外 403 `option_not_allowed`）；`/draft/update` 跑 KadenceValidator（壞 Kadence 422）；`/post` 收 `request_id`（同金鑰同 id 重送回第一次結果，表 `awbridge_requests` 保留 7 天、每次 claim 順手清）。新表由 `Activation::maybeUpgrade`（`plugins_loaded`）在檔案升版後自動建，`/health` `schema.requests_pk` 應為 true。
