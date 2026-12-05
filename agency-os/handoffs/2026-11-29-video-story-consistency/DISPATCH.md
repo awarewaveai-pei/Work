@@ -244,8 +244,10 @@
 | 線 | session | 卡（順序） | 狀態 |
 |---|---|---|---|
 | L1 輸出 | vw-p1-render | B4 → D4 | B4 派出 12-05 |
-| L2 生成 | vw-p1-gen | E3b → R35 | E3b 派出 12-05 |
-| L3 審片 | vw-p1-qc | I3 → R30 | I3 派出 12-05 |
+| L2 生成 | vw-p1-gen | E3b → R35 | E3b 240ebf5ab 審過但要返工：I3 把 runSpent 換成 runLedger，配音花費改寫成 runLedger 一列（step voice）再合併 |
+| L3 審片 | vw-p1-qc | I3 → R30 | I3 併入 main bc5b374ed（gate 綠，未部署）；R30 派出 |
+
+下一批（操作者 12-05 提，排在批 14 後，卡片待寫）：W1 換裝送進鏡頭（角色頁 wardrobe 已存但專案沒讀：`scripts/characters-0.js:506`）；S1 場景定裝圖多角度；S2 3D 場景原型（Z-Image 畫家具 → `backend/sf3d-local.cjs` 轉 3D → `backend/blender/render.py` 擺房間渲染三角度，NT$0；重畫成畫風約 NT$5 待決 3）；L9d 鏡頭卡筆電 Klein 送角色圖、Qwen 出現（`next-admin/public/editor-shared/image-models.js:98`）＋正式站實畫（local-video 監工台 L9c）。
 
 ## RISKS 紀錄
 ### 批 13 第一波（2026-12-05）

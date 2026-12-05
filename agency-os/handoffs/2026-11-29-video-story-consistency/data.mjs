@@ -79,19 +79,25 @@ export const STEPS = [
   // 批 14：免費、純程式（路線圖 P2 三項＋三條掛著的風險）
   { n: 24, code: 'B4', group: 'G16', title: '全片色調統一', plain: '成片前每個鏡頭對一個參考鏡頭做色彩匹配，切鏡頭時顏色不跳。用程式做，不花錢。', gate: '兩段色調不同的測試片，第二段輸出顏色接近第一段；關掉時輸出和今天一樣。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: [], card: 'briefs/P2.md' },
   { n: 25, code: 'D4', group: 'G16', title: '聲音先進或延後（J-cut／L-cut）', plain: '下一鏡的台詞可以比畫面早一點進來，或上一鏡的聲音延到下一鏡；每個接點各自設，預設 0.3 秒。', gate: '測試量到聲音起點和畫面切點差在一格內；字幕跟聲音走；拍點對齊不受影響。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: ['D2'], card: 'briefs/P2.md' },
-  { n: 26, code: 'E3b', group: 'G16', title: '一鍵成片自動配台詞', plain: '一鍵成片自己幫角色台詞配音，算進報價和花費上限；台詞沒改就不會再收一次錢。', gate: '測試：兩句台詞各配一次；重跑不再配；上限不夠就停在這一步並寫原因。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['E3'], card: 'briefs/P2.md' },
+  { n: 26, code: 'E3b', group: 'G16', title: '一鍵成片自動配台詞', plain: '一鍵成片自己幫角色台詞配音，算進報價和花費上限；台詞沒改就不會再收一次錢。', gate: '測試：兩句台詞各配一次；重跑不再配；上限不夠就停在這一步並寫原因；配音那一列出現在每集成本表。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['E3'], card: 'briefs/P2.md' },
   { n: 27, code: 'R35', group: 'G16', title: '素材補位改在主機跑', plain: '一鍵成片的素材補位與草稿檢查改在主機跑，關掉頁面也會完成；做不到就寫明原因。', gate: '測試：頁面關著，含素材補位的一鍵成片跑完；同一步只有一邊在送。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'briefs/P2.md' },
-  { n: 28, code: 'I3', group: 'G16', title: '每集成本表', plain: '每一集一張表：花了多少、花在哪一步、哪個鏡頭、哪個模型，對照花費上限。', gate: '固定的任務資料算出的每列與合計正確；失敗或退款的寫 NT$0 和原因。', risk: 'Low', model: 'Opus 5.5', status: 'in_progress', depends: [], card: 'briefs/P2.md' },
-  { n: 29, code: 'R30', group: 'G16', title: '破框 Seedance 介面蓋回', plain: '破框工具用 Seedance 時，模型改掉的頭像、愛心、導覽列都蓋回原樣；主角衝出來的部分照樣看得到。', gate: '用已存的影格離線測：介面區和原樣板一致，主角衝出仍在；不再付費重跑。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: ['批6'], card: 'briefs/P2.md' },
+  { n: 28, code: 'I3', group: 'G16', title: '每集成本表', plain: '每一集一張表：花了多少、花在哪一步、哪個鏡頭、哪個模型，對照花費上限。', gate: '固定的任務資料算出的每列與合計正確；失敗或退款的寫 NT$0 和原因。', risk: 'Low', model: 'Opus 5.5', status: 'done', depends: [], card: 'briefs/P2.md', commit: 'bc5b374ed', verify: { cmd: `${VW}i3-cost-table.cjs` } },
+  { n: 29, code: 'R30', group: 'G16', title: '破框 Seedance 介面蓋回', plain: '破框工具用 Seedance 時，模型改掉的頭像、愛心、導覽列都蓋回原樣；主角衝出來的部分照樣看得到。', gate: '用已存的影格離線測：介面區和原樣板一致，主角衝出仍在；不再付費重跑。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['批6'], card: 'briefs/P2.md' },
+  // 下一批（12-05 你提的，排在批 14 之後；都不花錢，除了標明的實測）
+  { n: 30, code: 'W1', group: 'G17', title: '換裝送進鏡頭', plain: '角色頁「服裝與配件」存的衣服送進專案：每套衣服各出一張三視圖，每個鏡頭可選這個角色穿哪一套，就把那套的圖送出去；裝備當道具鎖定外觀。', gate: '測試：選了第二套衣服的鏡頭，送出的參考圖是那套的三視圖；沒選的照主圖。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md' },
+  { n: 31, code: 'S1', group: 'G17', title: '場景定裝圖（多角度）', plain: '每個場景出一張多角度圖（正、背、左、右加俯視配置），每一鏡依鏡頭方向送對應那一面，家具位置比較不會跑。', gate: '測試：不同景別與方向的鏡頭送出對應的那一面；舊場景沒有定裝圖時照舊。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md' },
+  { n: 32, code: 'S2', group: 'G17', title: '3D 場景原型', plain: '用塔羅牌專案的房間試做：每件家具用筆電 Z-Image 免費畫一張剪紙風的圖，筆電轉成 3D 模型，在 Blender 房間裡照配置圖擺好，渲染三個角度給你看。全程 NT$0。', gate: '你看過三個角度的渲染，家具位置、大小三張一致。', risk: 'Low', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md', before: '待決 3' },
+  { n: 33, code: 'L9d', group: 'G17', title: '筆電模型帶角色圖', plain: '鏡頭卡用筆電 Klein 時送角色圖（引擎收得下兩張），Qwen 改圖也出現在鏡頭卡；再在正式站工作台用筆電模型實畫一張分鏡圖驗收（另一個監工台的 L9c）。', gate: '測試：Klein 送出角色圖、Qwen 沒參考圖時不給按鈕；正式站畫出一張，帳本 NT$0。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md' },
   // 第二波
-  { n: 30, code: 'A3', group: 'G15', title: '同場景一次生成 30 秒', plain: '同場景三到六鏡打包成一段有時間點的描述，一次生 30 秒，再照時間切回各鏡；單鏡仍可重生。', gate: '付費實測一支，人物、光線一致，切點對。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: C, before: '待決 1', waitFor: '等你批准付費實測' },
-  { n: 31, code: 'I2', group: 'G15', title: '第二家供應商', plain: '同一個模型接第二家供應商，Replicate 沒錢時自動走便宜又有餘額的。', gate: '關掉 Replicate 時同一顆按鈕照樣出片，價錢照實記。', risk: 'High', model: 'Opus 5.5', status: 'not_started', depends: [], card: C, before: '待決 2', waitFor: '等你開帳號' },
+  { n: 34, code: 'A3', group: 'G15', title: '同場景一次生成 30 秒', plain: '同場景三到六鏡打包成一段有時間點的描述，一次生 30 秒，再照時間切回各鏡；單鏡仍可重生。', gate: '付費實測一支，人物、光線一致，切點對。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: C, before: '待決 1', waitFor: '等你批准付費實測' },
+  { n: 35, code: 'I2', group: 'G15', title: '第二家供應商', plain: '同一個模型接第二家供應商，Replicate 沒錢時自動走便宜又有餘額的。', gate: '關掉 Replicate 時同一顆按鈕照樣出片，價錢照實記。', risk: 'High', model: 'Opus 5.5', status: 'not_started', depends: [], card: C, before: '待決 2', waitFor: '等你開帳號' },
 ];
 
 const ASK = (yes, no) => [{ k: '同意', t: yes, pick: true }, { k: '先不要', t: no }];
 export const OPEN = [
   { n: 1, what: '要不要付費實測 A3（同場景一次生 30 秒）？', before: 'A3', src: 'ROADMAP.md A3', options: ASK('實測一支約 NT$150，看人物與切點；開發約 NT$500。', '先不做，維持一鏡一鏡生。') },
   { n: 2, what: '開第二家供應商帳號（BytePlus 或 fal）。', before: 'I2', src: 'ROADMAP.md I2', options: ASK('你開好帳號、把金鑰放進設定，監工接手。', '先只用 Replicate；沒錢時生成會停。') },
+  { n: 3, what: '3D 場景原型看完後：要不要把渲染重畫成專案畫風做一次付費實測？', before: 'S2', src: '12-05 對話', options: ASK('約 NT$5，幾張，看家具位置能不能保住。', '不重畫，只用 3D 渲染當構圖參考。') },
 ];
 
 export const SAFE = [

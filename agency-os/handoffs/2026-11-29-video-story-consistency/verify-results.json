@@ -48,5 +48,10 @@
     "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/c2b-two-tab-save.cjs",
     "ranAt": "2026-12-05T08:26:40.731Z",
     "exit": 0
+  },
+  "I3": {
+    "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/i3-cost-table.cjs",
+    "ranAt": "2026-12-05T10:32:16.772Z",
+    "exit": 0
   }
 }
