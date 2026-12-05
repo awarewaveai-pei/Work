@@ -1,4 +1,17 @@
 # Worklog
+## 2026-12-05（續19）紫微固定格子報告＋訂閱寫字通道上線（Z4＋外掛 0.5.8）
+
+- [決策] 操作者本 session 明示「上線」。範圍：引擎 Z2b–Z4（42dd4656f）＋外掛報告格子積木（fb0640679）合進 main；部署 oracle-web 與 next-admin；兩邊設 ORACLE_SUB_TEXT_TOKEN；外掛發版並裝到 oracle 站。
+- [步驟] 合併推 main e514b5a2b（無衝突）；外掛升 0.5.8、catalog releaseVersion 0.5.5→0.5.8、repo compose next-admin 加 `ORACLE_SUB_TEXT_TOKEN`（36caeccc0）。
+- [步驟] 主機：token 在主機 `openssl rand -hex 32` 產生，寫入 `/root/lobster-phase1/.env` 與 `apps/oracle-web/.env.production`，不印出；備份後綴 `bak-oracle-sub-20261205-103254`。oracle-web 另加 `ORACLE_SUB_TEXT_URL=http://next-admin:3000/api/internal/oracle-text`、`ORACLE_TEXT_CHANNEL=codex+api`、`ORACLE_ENGINE_SHA=40775d8f9`（部署的 commit）。主機 compose 走 safe-infra-patch（備份 `docker-compose.yml.bak.safe-patch-20261205-103304`）。
+- [步驟] `sg-deploy.sh next-admin oracle-web` → deployed 40775d8f9，兩容器 healthy，smoke 10/10 = 200。
+- [發現] 外掛第一次發版 CI 紅 16 個測試：`release-wp-bridge.sh` 的 MIRROR_DIRS 是手寫清單，沒有新加的 `data/`，zip 會缺格子清單。修法關掉整類：發版前檢查外掛每個頂層資料夾都在清單裡，不在就停（ac08c66f6，突變：拿掉 data → 拒發）。重發 v0.5.8 CI 綠，zip 已鏡像到主機（sha256 84c3060c…）。
+- [步驟] `rollout-wp-bridge.ps1 -Plugin oracle`：oracle-aware-wave-com-wp 0.5.7→0.5.8，health 200，備份 `/root/backups/wordpress/oracle-aware-wave-com-wp-pre-aworacle-0.5.8-20261205T104227Z.sql`＋0.5.7 tgz。
+- [剩餘] 三個報告頁目前仍是寫死的樣本字，還沒放「報告格子」積木（換積木另做）。頁面載入 3–7 秒（首頁也 4 秒，非本次改動造成，未查）。Z5「報告設定」卡在 side-session-notes `Z5-report-settings.md`，未開工。
+- REALTEST_EVIDENCE: tool=SSH | cmd=docker exec oracle-web node fetch POST $ORACLE_SUB_TEXT_URL (bearer, model sub-codex-luna) -> 200 ok:true 正文一句；錯 token -> 401；printenv 兩容器 token 存在且相等、URL/CHANNEL/SHA 正確；curl /ziwei-report-free|paid|pricing/ -> 200 無 PHP 錯；wp plugin get aware-wave-oracle -> 0.5.8；aw-oracle/report-slot registered | exit=0 | ms=5658
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n -- 合併無衝突；引擎 670、next-admin 全套 6498、外掛 PHPUnit 68、catalog 66 全綠；格子清單兩檔 cmp 相同；程式碼已在各自分支 critic 過
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=MIRROR_DIRS | hits=5 -- 全在 release-wp-bridge.sh（預設、oracle 清單、新檢查兩行、迴圈），bridge／store 頂層資料夾都在清單內（dry-run 通過檢查）
+- ORACLE_WAIVED: 本批是合併、版本號、compose 一行與 10 行發版檢查；功能碼已在 Z4／外掛分支審過
 ## 2026-12-05（續17）aware-wave.com Falang F1：產生器一次產出各語言頁面（字典套用）
 
 - [決策] 操作者定第 3 種語言＝日文（`FALANG-PLAN.md` 開頭）。
