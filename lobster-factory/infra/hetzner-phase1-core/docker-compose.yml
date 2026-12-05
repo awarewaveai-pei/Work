@@ -318,6 +318,8 @@ services:
       PAYMENTS_LOCAL_SECRET: ${PAYMENTS_LOCAL_SECRET:-}
       PAYMENTS_WOO_SECRET: ${PAYMENTS_WOO_SECRET:-}
       AUTH_WP_HANDOFF_SECRET: ${AUTH_WP_HANDOFF_SECRET:-}
+      # oracle-web -> next-admin /api/internal/oracle-text (engine readings on the GPT subscription); own bearer, not shared.
+      ORACLE_SUB_TEXT_TOKEN: ${ORACLE_SUB_TEXT_TOKEN:-}
       # ADR 017 permits (lib/entitlements/runtime.ts): Ed25519 PKCS8/SPKI base64 bodies; PUBLIC_KEYS = "kid:spki;kid2:spki".
       # Empty in shadow mode = every paid call is logged as infra_error and allowed; enforce mode refuses.
       ENTITLEMENT_SIGNING_KEY: ${ENTITLEMENT_SIGNING_KEY:-}

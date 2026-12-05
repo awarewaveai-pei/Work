@@ -112,54 +112,141 @@
     const v = await adapter.request("/state", "GET");
     if (!v || !Number.isInteger(v.revision) || v.revision <= (db.revision ?? 0)) return false;
     adapter.cache?.(v);
+    base = structuredClone(v);
     adopt(structuredClone(v));
     broadcast();
     document.dispatchEvent(new CustomEvent("vw:changed"));
     return true;
   }
   const CONFLICT = "vw.conflict-reload";
+  // Card C2b: three-way merge of this tab's change (base -> mine) onto the newer server state (theirs). Rows with an id
+  // merge by id, objects by key; a place both sides changed differently keeps theirs and is listed in lost (named paths).
+  const plain = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+  const same = (a, b) =>
+    a === b ||
+    (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i]))) ||
+    (plain(a) && plain(b) && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((k) => k in b && same(a[k], b[k])));
+  const byId = (v) =>
+    Array.isArray(v) && v.every((x) => plain(x) && typeof x.id === "string") && new Set(v.map((x) => x.id)).size === v.length;
+  // Words in the 沒存到 list for the fields a person edits; collection names are left out (the row's title says it).
+  const SKIP_KEYS = new Set(["projects", "episodes", "shots", "preferences"]),
+    KEY_NAMES = { endFrame: "尾幀", url: "圖", image: "分鏡圖", prompt: "提示詞", text: "內容", line: "台詞", cut: "接法", title: "名稱", motion: "動作" };
+  // Not a person's edit: the view (selection) and job copies the server holds and reconcileJobs asks for again.
+  const QUIET_KEYS = new Set(["selection", "jobs"]);
+  const where = (at) => at.filter((k) => !SKIP_KEYS.has(k)).map((k) => KEY_NAMES[k] || k).join(" › ");
+  const label = (x) => (plain(x) && (x.title || x.name)) || (plain(x) && x.id) || "";
+  function merge3(base, mine, theirs, at, lost) {
+    if (same(mine, base) || same(mine, theirs)) return theirs;
+    if (same(theirs, base)) return mine;
+    if (plain(base) && plain(mine) && plain(theirs)) {
+      const out = {};
+      for (const k of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
+        const v = merge3(base[k], mine[k], theirs[k], [...at, k], lost);
+        if (v !== undefined) out[k] = v;
+      }
+      return out;
+    }
+    if (byId(base) && byId(mine) && byId(theirs)) {
+      const find = (list, id) => list.find((x) => x.id === id),
+        order = (list, other) => list.map((x) => x.id).filter((id) => find(other, id)).join(" "),
+        mineMoved = order(mine, base) !== order(base, mine),
+        theirsMoved = order(theirs, base) !== order(base, theirs);
+      // A reorder is a change too: this tab's order wins unless the other tab reordered the same rows differently.
+      if (mineMoved && theirsMoved && order(mine, theirs) !== order(theirs, mine)) lost.push(where([...at, "順序"]));
+      const first = mineMoved && !theirsMoved ? mine : theirs,
+        ids = [...first.map((x) => x.id), ...[...theirs, ...mine].map((x) => x.id).filter((id) => !find(first, id) && (find(theirs, id) || !find(base, id)))];
+      const name = (id) =>
+        at[at.length - 1] === "shots"
+          ? "鏡頭 " + String(ids.indexOf(id) + 1).padStart(2, "0")
+          : label(find(theirs, id) || find(mine, id)) || id;
+      return ids
+        .map((id) => merge3(find(base, id), find(mine, id), find(theirs, id), [...at, name(id)], lost))
+        .filter((v) => v !== undefined);
+    }
+    if (!QUIET_KEYS.has(at[0])) lost.push(where(at));
+    return theirs;
+  }
+  // The state this tab last had from the server (load, refresh, its own saved write): the base of a merge after a 409.
+  let base = null;
+  async function saveDb() {
+    const sent = structuredClone(db),
+      saved = await adapter.save(sent);
+    if (Number.isInteger(saved?.revision)) sent.revision = db.revision = saved.revision;
+    base = sent;
+  }
+  // A 409 (another tab or the server's 一鍵成片 run saved first). Nothing is dropped in silence: this tab's change is merged
+  // onto theirs and saved; what both changed keeps theirs and is named to the user as 沒存到，請重做.
+  async function saveMerged(e) {
+    const lost = [];
+    let theirs = e.state;
+    if (!base) throw Object.assign(new Error("另一個分頁已更新，這次的修改沒存到，請重做"), { lostAll: true, state: theirs });
+    for (let round = 0; round < 3; round++) {
+      const mine = structuredClone(db),
+        { revision, ...rest } = merge3(base, mine, theirs, [], lost),
+        merged = { ...rest, revision: theirs.revision };
+      try {
+        const saved = await adapter.save(structuredClone(merged));
+        merged.revision = saved?.revision ?? merged.revision + 1;
+        // Edits made to db while the merged copy was on its way are kept: they are mine against that snapshot.
+        const now = merge3(mine, db, merged, [], lost);
+        const normalized = adopt(structuredClone(now));
+        base = merged;
+        if (normalized || !same(now, merged)) persist();
+        return lost;
+      } catch (again) {
+        if (again.status !== 409 || !again.state) throw again;
+        base = theirs;
+        db = merge3(mine, db, merged, [], lost);
+        theirs = again.state;
+      }
+    }
+    throw Object.assign(new Error("另一個分頁一直在更新，這次的修改沒存到，請重做"), { lostAll: true, state: theirs });
+  }
+  // The reload waits for every save queued before it (an edit made while the merged copy was on its way): a reload aborts them.
+  function reloadWhenSaved() {
+    const q = queue;
+    q.catch(() => {}).then(() => (q === queue ? location.reload() : reloadWhenSaved()));
+  }
+  const lostText = (lost) =>
+    "另一個分頁同時改了同一處，這些修改沒存到，請重做：" + lost.slice(0, 5).join("；") + (lost.length > 5 ? ` 等 ${lost.length} 處` : "");
   function persist() {
     queue = queue
       .catch(() => {})
       .then(async () => {
         try {
-          const saved = await adapter.save(structuredClone(db));
-          if (Number.isInteger(saved?.revision)) db.revision = saved.revision;
+          await saveDb();
         } catch (e) {
-          // Another tab saved first: its state wins, ours is dropped rather than overwriting it. Pages keep
-          // private copies (the editor's ed.projects), so reload everything from the server copy instead of
-          // patching db: a stale copy saved later would overwrite the other tab (Codex 2026-11-02).
           if (e.status !== 409 || !e.state) throw e;
-          adapter.cache?.(e.state);
-          // A page whose work lives outside db (the full-page engine tab, scripts/tools-engine-host.js) must not reload:
-          // it takes the other tab's state and rejects this write with .conflict; the caller redoes it on the new state.
+          let lost, failed = null;
+          try {
+            lost = await saveMerged(e);
+          } catch (m) {
+            if (!m.lostAll) throw m;
+            failed = m;
+            adopt(structuredClone(m.state));
+            base = structuredClone(m.state);
+          }
+          const text = failed ? failed.message : lost.length ? lostText(lost) : "";
+          adapter.cache?.(structuredClone(db));
+          // A page whose work lives outside db (the full-page engine tab, scripts/tools-engine-host.js) must not reload: it
+          // keeps db; on a loss it rejects with .conflict (already reported below). The merge holds every change that did not
+          // collide, so nothing is redone here: redoing a whole row would overwrite the other tab's saved value (Codex C2b).
           if (window.VW_KEEP_PAGE_ON_CONFLICT) {
-            adopt(structuredClone(e.state));
             broadcast();
             document.dispatchEvent(new CustomEvent("vw:changed"));
-            throw Object.assign(new Error("另一個分頁已更新，已改用最新資料"), { conflict: true });
+            if (text) throw Object.assign(new Error(text), { conflict: true });
+            return;
           }
+          // Pages keep private copies (the editor's ed.projects): reload so none of them saves a copy older than the merge.
           try {
-            sessionStorage.setItem(CONFLICT, "1");
+            sessionStorage.setItem(CONFLICT, text || "另一個分頁同時改了資料，兩邊的修改都已保存");
           } catch {}
-          setTimeout(() => location.reload(), 0);
-          throw new Error("另一個分頁已更新，已載入最新資料");
+          setTimeout(reloadWhenSaved, 0);
+          if (text) throw new Error(text);
         }
       });
     queue.catch(reportError);
     return queue;
-  }
-  // Saves a change already made to db that can be made again (an upsert or removal by id, a settle). On a page that keeps
-  // itself on a conflict (VW_KEEP_PAGE_ON_CONFLICT) db is then the other tab's state: the change is made on it and saved
-  // once more instead of being dropped. A whole-value write (preferences) is redone by its caller (read-modify-write).
-  async function persistRedo(redo) {
-    try {
-      await persist();
-    } catch (e) {
-      if (!e.conflict) throw e;
-      redo();
-      await persist();
-    }
   }
   function read(key) {
     if (key === "vw.characters")
@@ -245,7 +332,7 @@
     // Card PJ.2: a finished job back to its episode (shared/episode-spine.js settle; the same job twice = no change).
     if (action === "spine-settle") {
       if (Spine?.settle(db.projects, payload)) {
-        await persistRedo(() => Spine.settle(db.projects, payload));
+        await persist();
         broadcast();
         document.dispatchEvent(new CustomEvent("vw:changed"));
       }
@@ -254,7 +341,7 @@
     // Card U4: a picture from the library or the stock search onto one shot; children never write a shot's picture.
     if (action === "spine-set-shot") {
       if (!Spine?.setShot(db.projects, payload)) throw new Error("找不到這個鏡頭");
-      await persistRedo(() => Spine.setShot(db.projects, payload));
+      await persist();
       broadcast();
       document.dispatchEvent(new CustomEvent("vw:changed"));
       return true;
@@ -276,7 +363,7 @@
           return action === "spine-set-bookends" ? Spine?.setBookends(db.projects, payload, templates) : Spine?.setAutoRun(db.projects, payload);
         };
       if (!change()) throw new Error(action === "spine-set-bookends" ? "片頭或片尾設定無效" : "一鍵成片設定無效");
-      await persistRedo(change);
+      await persist();
       broadcast();
       document.dispatchEvent(new CustomEvent("vw:changed"));
       return true;
@@ -465,11 +552,14 @@
         db = v;
       })
     : adapter.load().then((v) => {
+        base = v ? structuredClone(v) : null;
         if (v && adopt(v)) persist().catch(() => {});
         try {
-          if (sessionStorage.getItem(CONFLICT)) {
+          // Card C2b: the reload after a 409 says what happened to this tab's change (both saved, or what to redo).
+          const said = sessionStorage.getItem(CONFLICT);
+          if (said) {
             sessionStorage.removeItem(CONFLICT);
-            reportError(new Error("另一個分頁已更新，已載入最新資料"));
+            reportError(new Error(said === "1" ? "另一個分頁已更新，已載入最新資料" : said));
           }
         } catch {}
       });
@@ -614,7 +704,7 @@
       if (child) return rpc("entity-remove", { name, id });
       const drop = () => (db[name] = db[name].filter((x) => x.id !== id));
       drop();
-      await persistRedo(drop);
+      await persist();
       broadcast();
     },
     list: async () => {
@@ -643,7 +733,7 @@
         i < 0 ? items.push(v) : items.splice(i, 1, v);
       };
       put();
-      await persistRedo(put);
+      await persist();
       broadcast();
       return v;
     },

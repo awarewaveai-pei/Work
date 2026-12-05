@@ -30,6 +30,7 @@ hostpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else e
 docker exec "$C" mkdir -p /g
 docker cp "$(hostpath "$SCRIPTS/templates")" "$C:/g/templates" >/dev/null || { echo "copy failed"; exit 2; }
 docker cp "$(hostpath "$GATE")" "$C:/g/aw-hosting-gate.sh" >/dev/null || { echo "copy failed"; exit 2; }
+docker cp "$(hostpath "$SCRIPTS/register-existing-site.sh")" "$C:/g/register-existing-site.sh" >/dev/null || { echo "copy failed"; exit 2; }
 docker exec -i "$C" bash -c 'cat > /setup.sh && chmod +x /setup.sh' <<'SETUP'
 #!/bin/bash
 # /setup.sh: fresh host state (no site, switch on, a live cert for the test domains), empty logs, shims installed.
@@ -59,6 +60,8 @@ SH
 cat > /usr/local/bin/curl <<'SH'
 #!/bin/bash
 echo "curl $*" >> /t/calls.log
+# http.after: the answer once a plugin-update replaced a plugin (updated.* marker) and before its restore removed it
+if [ -f /t/state/http.after ] && ls /t/state/updated.* >/dev/null 2>&1; then cat /t/state/http.after; exit 0; fi
 cat /t/state/http 2>/dev/null || printf 302
 SH
 # nginx -T: the live config as nginx prints it -- every file it loads after a "# configuration file <path>:" line.
@@ -86,6 +89,7 @@ case "$1" in
   volume) v="${@: -1}"; [ -f "$S/vol.$v" ] || { echo; exit 1; }; cat "$S/vol.$v"; exit 0 ;;   # docker 29: empty line on stdout when missing
   inspect)
     c="${@: -1}"; [ -f "$S/ct.$c" ] || { echo; exit 1; }
+    case "$*" in *working_dir*) cat "$S/wd.$c" 2>/dev/null; exit 0 ;; esac
     case "$*" in *State.Running*) [ "$(cut -d'|' -f1 "$S/ct.$c")" = running ] && echo true || echo false ;; *) cat "$S/ct.$c" ;; esac
     exit 0 ;;
   exec) ;;
@@ -98,15 +102,20 @@ c="$1"; shift
 [ "$1" = rm ] && { rm -f "$S/copied.$c.$(basename "$3")"; exit 0; }   # the gate removing its mirror copy
 if [ "$1" = sh ]; then
   case "$3" in   # <slug>-db: the pre-plugins export / its restore (SF-E2 #5)
+    *"SHOW DATABASES"*) cat "$S/dbs.$c" 2>/dev/null; exit 0 ;;   # register-existing-site.sh
     *mariadb-dump*) [ -f $S/fail.dump ] && exit 1; printf -- '-- MariaDB dump
 CREATE TABLE t (id int);
 -- Dump completed on 2026-11-22
 '; exit 0 ;;
     *"exec mariadb -uroot"*) cat > "$S/restored.$c"; exit 0 ;;
     *'cat >"/tmp/$1"'*) cat > "$S/copied.$c.$5"; exit 0 ;;   # a host mirror file arriving in the container
+    *md5sum*) cat "$S/plugin.$c.$6"; exit 0 ;;   # plugin-update file fingerprint: changes with the installed version
+    *"tar -xzf -"*) read -r _ p v < <(zcat); echo "$v" > "$S/plugin.$c.$p"; rm -f "$S/updated.$c.$p"; echo "$p" > "$S/dir-restored.$c"; exit 0 ;;   # plugin-update rollback
   esac
   [ $in = 1 ] && cat > $S/stdin.uc; exit 0   # mu-plugin write
 fi
+# plugin-update snapshot: tar -C <plugins dir> -czf - <plugin> -> "plugin <slug> <version>", gzipped
+[ "$1" = tar ] && { printf 'plugin %s %s\n' "$6" "$(cat "$S/plugin.$c.$6")" | gzip; exit 0; }
 [ $in = 1 ] && cat > $S/stdin.last                 # wp-cli stdin = a secret the gate made
 while [[ $# -gt 0 && "$1" != --path=* ]]; do shift; done; shift   # php -d ... /usr/local/bin/wp --path=...
 w="$*"
@@ -130,6 +139,11 @@ d[k]=v; json.dump(d,open(f,"w"))' "$S/json.$c.$4" "$3" "$5" "$6" ;;
   "user get"*)         cat "$S/wp.$c.admin" ;;
   "plugin is-installed "*|"plugin is-active "*) [ -f "$S/plugin.$c.$3" ] ;;   # shim: installed = active
   "plugin get "*)      cat "$S/plugin.$c.$3" ;;
+  "plugin list --name="*)   # --fields=update_version,update_package --format=json; nopkg.<ct>.<p> = a new version without a package
+                       p="${3#--name=}"; v=""; pk=""; [ -f "$S/update.$c.$p" ] && v="$(cat "$S/update.$c.$p")" && pk="https://downloads.wordpress.org/plugin/$p.$v.zip"
+                       [ -f "$S/nopkg.$c.$p" ] && pk=""
+                       printf '[{"update_version":"%s","update_package":"%s"}]\n' "$v" "$pk" ;;
+  "plugin update "*)   [ -f "$S/update.$c.$3" ] && cp "$S/update.$c.$3" "$S/plugin.$c.$3" && touch "$S/updated.$c.$3" ;;
   "plugin install /tmp/"*)   # a file from the host mirror: only if it was copied in; its content = "<slug> <version>"
                        f="$S/copied.$c.$(basename "$3")"; [ -f "$f" ] || { echo "wp: no such file $3" >&2; exit 1; }
                        read -r p v < "$f"; echo "$v" > "$S/plugin.$c.$p" ;;
@@ -529,6 +543,52 @@ done
 check "#6 ...and none of them exec'd anything" no_docker_exec
 gate "site-preflight s1 $D"; check "#6 site-preflight is not blocked by the lock" test "$rc" = 0
 gate "site-create s1 $D"; check "#6 site-create on the locked slug refused at once (3)" test "$rc" = 3
+
+# ── site-wp plugin-update (soulful content program U1 / DESIGN D1) on an adopted (hand-built) site ──────────────────
+ADOPTED=/etc/awarewave/sites-adopted.d
+adopted() {  # soulful as on ks-aw-01: hand-built, compose in /root/soulful, DB soulful, port 8081; plugin akismet 5.0 -> 5.1
+  setup
+  in_c 'mkdir -p /root/soulful && touch /root/soulful/docker-compose.yml && S=/t/state &&
+    echo "running|healthy" > $S/ct.soulful-wp && echo "running|healthy" > $S/ct.soulful-db && echo /root/soulful > $S/wd.soulful-wp &&
+    printf "information_schema\nsoulful\n" > $S/dbs.soulful-db && echo 5.0 > $S/plugin.soulful-wp.akismet && echo 5.1 > $S/update.soulful-wp.akismet'
+  in_c 'bash /g/register-existing-site.sh --slug soulful --domain soulfulexpression.org --compose-dir /root/soulful --db-name soulful --port 8081 --apply' >/dev/null
+  in_c ': > /t/calls.log'
+}
+adopted
+check "register-existing-site: record written in sites-adopted.d (not sites.d)" \
+  bash -c "docker exec $C test -f $ADOPTED/soulful.json && docker exec $C test ! -e $REG/soulful.json"
+gate "site-wp soulful plugin-update akismet"
+check "plugin-update on an adopted site: updated 5.0 -> 5.1, JSON last line" \
+  bash -c "[[ $rc == 0 && '$(jget "$out" state)' == updated && '$(jget "$out" from)' == 5.0 && '$(jget "$out" to)' == 5.1 ]] && docker exec $C sh -c 'test \"\$(cat /t/state/plugin.soulful-wp.akismet)\" = 5.1'"
+check "plugin-update: export of the registry's db_name into compose_dir before the update; health on its port" \
+  bash -c "l=\$(docker exec $C cat /t/calls.log) && grep -q 'mariadb-dump .* _ soulful\$' <<<\"\$l\" \
+    && docker exec $C sh -c 'test \"\$(stat -c %a /root/soulful/pre-plugin-update.sql.gz)\" = 600' \
+    && grep -q 'curl .*Host: soulfulexpression.org.*http://127.0.0.1:8081/wp-json/' <<<\"\$l\" \
+    && d=\$(grep -n 'mariadb-dump' <<<\"\$l\" | head -1 | cut -d: -f1) && u=\$(grep -n ' plugin update akismet' <<<\"\$l\" | head -1 | cut -d: -f1) && [[ \$d -lt \$u ]]"
+adopted; in_c 'echo 500 > /t/state/http.after'
+gate "site-wp soulful plugin-update akismet"
+check "plugin-update: health failing after the update -> rolled_back, plugin dir and DB restored" \
+  bash -c "[[ $rc == 0 && '$(jget "$out" state)' == rolled_back && '$(jget "$out" to)' == 5.0 ]] \
+    && docker exec $C sh -c 'test \"\$(cat /t/state/plugin.soulful-wp.akismet)\" = 5.0 && test \"\$(cat /t/state/dir-restored.soulful-wp)\" = akismet && zcat /root/soulful/pre-plugin-update.sql.gz | cmp - /t/state/restored.soulful-db' \
+    && docker exec $C grep -q ' cache flush' /t/calls.log"
+adopted; in_c 'echo "plugin update" > /t/state/fail.wp'
+gate "site-wp soulful plugin-update akismet"
+check "plugin-update: update failing without touching the files -> exit 3, database not restored" \
+  bash -c "[[ $rc == 3 ]] && grep -q 'database not restored (plugin files unchanged' <<<'$err' && docker exec $C test ! -e /t/state/restored.soulful-db"
+adopted; in_c 'echo "plugin list" > /t/state/fail.wp'
+gate "site-wp soulful plugin-update akismet"
+check "plugin-update: update lookup failing -> exit 3, not unchanged, nothing exported" \
+  bash -c "[[ $rc == 3 ]] && grep -q 'update lookup for akismet failed' <<<'$err' && [[ '$(jget "$out" state)' != unchanged ]] && ! docker exec $C grep -q mariadb-dump /t/calls.log"
+adopted; in_c 'touch /t/state/nopkg.soulful-wp.akismet'
+gate "site-wp soulful plugin-update akismet"
+check "plugin-update: new version without a download package, no flag -> refused, nothing exported or updated" \
+  bash -c "[[ $rc == 0 && '$(jget "$out" state)' == refused ]] && ! docker exec $C grep -qE 'mariadb-dump| plugin update ' /t/calls.log && docker exec $C sh -c 'test \"\$(cat /t/state/plugin.soulful-wp.akismet)\" = 5.0'"
+adopted; gate "site-wp soulful plugin-update akismet license-gated"
+check "plugin-update: license-gated plugin -> refused, nothing exported or updated" \
+  bash -c "[[ $rc == 0 && '$(jget "$out" state)' == refused ]] && ! docker exec $C grep -qE 'mariadb-dump| plugin update ' /t/calls.log && docker exec $C sh -c 'test \"\$(cat /t/state/plugin.soulful-wp.akismet)\" = 5.0'"
+adopted; gate "site-wp nosuch plugin-update akismet"
+check "plugin-update: unregistered slug -> refused (3), nothing exec'd" bash -c "[[ $rc == 3 ]] && grep -q 'no valid registry' <<<'$err'" 
+check "...and nothing exec'd" no_docker_exec
 
 echo "---"
 echo "hosting-gate site verbs: $pass passed, $failed failed"

@@ -5,6 +5,7 @@
 #   client_wp_render_vhost    <slug> <domain> <port> <cert_dir>                 -> nginx vhost on stdout
 #   client_wp_render_registry <slug> <domain> <port> <ingress> <vhost_live 0|1> [created_at] -> sites.d/<slug>.json
 #   client_wp_write_registry  (same args)  writes it atomically   |   client_wp_read_registry <slug>  validated key=value
+#   client_wp_write_adopted <slug> <domain> <compose_dir> <db_name> <port>  |  client_wp_read_adopted <slug>  (adopted sites)
 # A bad parameter prints the reason on stderr, nothing on stdout, and returns 1. Container names, volumes, file paths
 # are derived from the slug here (client_wp_* helpers below), never taken from a caller.
 # Output goes to `safe-infra-patch.sh compose-new` / `host-nginx-new` on stdin; nothing here touches the host.
@@ -49,6 +50,20 @@
 #     `deprovision-site.sh --slug <slug> --apply --confirm <slug> --purge-volumes --confirm-purge <slug>`.
 #  5. Write the registry atomically (temp file in sites.d + mv) after compose-new exits 0 with vhost_live=0; rewrite
 #     it with vhost_live=1 only after host-nginx-new for this domain exits 0.
+#
+# Adopted sites /etc/awarewave/sites-adopted.d/<slug>.json: a site built by hand before this flow (e.g. soulful), whose
+# compose dir and DB name differ from what is derived here. Written only by scripts/register-existing-site.sh (host-only,
+# never through the gate). A separate directory, not extra keys in sites.d: backup-ks-aw-01.sh 4b, verify-backup,
+# backup-coverage-check.py and deprovision-site.sh act on every sites.d file (back it up as a created site, tear it
+# down), and an adopted site has its own backup and must never be torn down by them. The gate reads it for
+# `site-wp <slug> plugin-update` only. Keys, exactly:
+#   slug, domain                 as in sites.d
+#   container / db_container     <slug>-wp / <slug>-db (still derived: the record cannot point the gate at another container)
+#   compose_dir                  absolute dir holding the site's compose file, outside CLIENT_WP_SITES_ROOT
+#   db_name                      the WordPress database inside <slug>-db
+#   port                         127.0.0.1 port of <slug>-wp, 1024-65535 (hand-built sites predate the 81xx range)
+#   adopted_at                   UTC
+# A slug is either created (sites.d) or adopted, never both: readers refuse a slug with both files.
 
 CLIENT_WP_TEMPLATE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CLIENT_WP_IMAGE="awarewave-client-wp:php8.2.35-wpcli2.12.0-r1"   # = Dockerfile in this directory
@@ -62,11 +77,13 @@ CLIENT_WP_PORT_MAX=8199
 if [[ "${CLIENT_WP_TEST_PATHS-}" == 1 ]]; then
   CLIENT_WP_SITES_ROOT="${CLIENT_WP_SITES_ROOT:-/root/sites}"
   CLIENT_WP_REGISTRY_DIR="${CLIENT_WP_REGISTRY_DIR:-/etc/awarewave/sites.d}"
+  CLIENT_WP_ADOPTED_DIR="${CLIENT_WP_ADOPTED_DIR:-/etc/awarewave/sites-adopted.d}"
   CLIENT_WP_NGINX_DIR="${CLIENT_WP_NGINX_DIR:-/etc/nginx}"
   CLIENT_WP_LOCK_DIR="${CLIENT_WP_LOCK_DIR:-/run/awarewave/site-locks}"
 else
   CLIENT_WP_SITES_ROOT=/root/sites
   CLIENT_WP_REGISTRY_DIR=/etc/awarewave/sites.d
+  CLIENT_WP_ADOPTED_DIR=/etc/awarewave/sites-adopted.d
   CLIENT_WP_NGINX_DIR=/etc/nginx
   # Under /run (root 0755), not /run/lock (1777): nobody but root can create or replace it (SF-E2 #1).
   CLIENT_WP_LOCK_DIR=/run/awarewave/site-locks
@@ -97,6 +114,17 @@ client_wp_registry_file()  { echo "$CLIENT_WP_REGISTRY_DIR/$1.json"; }
 client_wp_vhost_file()     { echo "$CLIENT_WP_NGINX_DIR/sites-available/$1.conf"; }   # $1 = domain
 client_wp_lock_file()      { echo "$CLIENT_WP_LOCK_DIR/$1.lock"; }
 client_wp_db_export_file() { echo "$CLIENT_WP_SITES_ROOT/$1/pre-plugins.sql.gz"; }   # site-wp plugins, 0600, latest only
+client_wp_adopted_file()   { echo "$CLIENT_WP_ADOPTED_DIR/$1.json"; }
+CLIENT_WP_DB_NAME_RE='^[A-Za-z0-9_]{1,64}$'
+client_wp_valid_db_name() { [[ "$1" =~ $CLIENT_WP_DB_NAME_RE ]] || client_wp__err "bad db name: '$1'"; }
+client_wp_valid_adopted_port() {
+  [[ "$1" =~ ^[0-9]{4,5}$ ]] && (( 10#$1 >= 1024 && 10#$1 <= 65535 )) || client_wp__err "bad port: '$1' (1024-65535)"
+}
+client_wp_valid_compose_dir() {  # <dir> <slug>: a valid path outside the created-site root (the two kinds never share a dir)
+  client_wp_valid_path "$1" || return 1
+  [[ "${1%/}" != "$CLIENT_WP_SITES_ROOT" && "${1%/}/" != "$CLIENT_WP_SITES_ROOT/"* && "${1%/}" != / ]] \
+    || client_wp__err "compose dir '$1' is under $CLIENT_WP_SITES_ROOT (created sites) -- not an adopted site"
+}
 # Lock dir (slug locks + port lock): created root-only when missing; one that exists must be a real directory owned by
 # root and not group/world-writable, and so must its parent -- else return 1 and the caller refuses (never reuses it).
 client_wp_lock_dir_ready() {
@@ -186,6 +214,8 @@ client_wp_read_registry() {
   client_wp_valid_slug "$1" || return 1
   local f; f="$(client_wp_registry_file "$1")"
   [[ -f "$f" && ! -L "$f" ]] || client_wp__err "no registry $f" || return 1
+  [[ ! -e "$(client_wp_adopted_file "$1")" ]] \
+    || client_wp__err "$1 is in both $f and $(client_wp_adopted_file "$1") -- refusing both" || return 1
   python3 - "$f" "$1" "$CLIENT_WP_DOMAIN_RE" "$(client_wp_container "$1")" "$(client_wp_db_container "$1")" \
     "$(client_wp_volumes "$1")" "$(client_wp_compose_file "$1")" "$CLIENT_WP_NGINX_DIR" \
     "$CLIENT_WP_PORT_MIN" "$CLIENT_WP_PORT_MAX" <<'PY'
@@ -217,4 +247,71 @@ if not isinstance(r["created_at"], str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T
     bad("created_at invalid")
 print(f"domain={d}\ningress={r['ingress']}\nport={r['port']}\nvhost_file={v or ''}\ncreated_at={r['created_at']}")
 PY
+}
+
+# ── adopted sites (header "Adopted sites") ──
+# <slug> <domain> <compose_dir> <db_name> <port> [adopted_at] -> sites-adopted.d/<slug>.json on stdout
+client_wp_render_adopted() {
+  [[ $# -eq 5 || $# -eq 6 ]] \
+    || client_wp__err "usage: client_wp_render_adopted <slug> <domain> <compose_dir> <db_name> <port> [adopted_at]" || return 1
+  local slug="$1" domain="$2" dir="${3%/}" db="$4" port="$5" at="${6:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+  client_wp_valid_slug "$slug" && client_wp_valid_domain "$domain" && client_wp_valid_compose_dir "$dir" "$slug" \
+    && client_wp_valid_db_name "$db" && client_wp_valid_adopted_port "$port" || return 1
+  [[ "$at" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || client_wp__err "bad adopted_at: '$at'" || return 1
+  printf '{\n  "slug": "%s",\n  "domain": "%s",\n  "container": "%s",\n  "db_container": "%s",\n  "compose_dir": "%s",\n  "db_name": "%s",\n  "port": %d,\n  "adopted_at": "%s"\n}\n' \
+    "$slug" "$domain" "$(client_wp_container "$slug")" "$(client_wp_db_container "$slug")" "$dir" "$db" "$((10#$port))" "$at"
+}
+
+# Same arguments: writes sites-adopted.d/<slug>.json atomically (temp file starts with `.`, never *.json).
+client_wp_write_adopted() {
+  local f tmp out
+  out="$(client_wp_render_adopted "$@")" || return 1
+  f="$(client_wp_adopted_file "$1")"
+  mkdir -p -m 0755 "$CLIENT_WP_ADOPTED_DIR" || return 1
+  tmp="$(mktemp "$CLIENT_WP_ADOPTED_DIR/.$1.json.XXXXXX")" || return 1
+  if printf '%s\n' "$out" >"$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$f"; then return 0; fi
+  rm -f "$tmp"; client_wp__err "cannot write $f"
+}
+
+# <slug>: prints domain= port= compose_dir= db_name= adopted_at= from sites-adopted.d/<slug>.json, or returns 1 with
+# the reason on stderr (missing, malformed, a name differing from the derivation, or the slug also in sites.d).
+client_wp_read_adopted() {
+  client_wp_valid_slug "$1" || return 1
+  local f; f="$(client_wp_adopted_file "$1")"
+  [[ -f "$f" && ! -L "$f" ]] || client_wp__err "no adopted record $f" || return 1
+  [[ ! -e "$(client_wp_registry_file "$1")" ]] \
+    || client_wp__err "$1 is in both $(client_wp_registry_file "$1") and $f -- refusing both" || return 1
+  local out dir
+  out="$(python3 - "$f" "$1" "$CLIENT_WP_DOMAIN_RE" "$(client_wp_container "$1")" "$(client_wp_db_container "$1")" \
+    "$CLIENT_WP_DB_NAME_RE" <<'PY'
+import json, re, sys
+path, slug, domain_re, wp, db, dbname_re = sys.argv[1:7]
+def bad(why):
+    sys.exit(f"client-wp: adopted record {path}: {why}")
+try:
+    with open(path, encoding="utf-8") as f:
+        r = json.load(f)
+except (OSError, ValueError) as e:
+    bad(f"unreadable: {e}")
+keys = {"slug", "domain", "container", "db_container", "compose_dir", "db_name", "port", "adopted_at"}
+if not isinstance(r, dict) or set(r) != keys:
+    bad("keys differ from the template")
+d = r["domain"]
+if r["slug"] != slug or not isinstance(d, str) or len(d) > 253 or not re.fullmatch(domain_re.strip("^$"), d):
+    bad("slug or domain invalid")
+if r["container"] != wp or r["db_container"] != db:
+    bad("container names differ from what render.sh derives for this slug")
+if not isinstance(r["db_name"], str) or not re.fullmatch(dbname_re.strip("^$"), r["db_name"]):
+    bad("db_name invalid")
+if type(r["port"]) is not int or not 1024 <= r["port"] <= 65535:
+    bad("port invalid")
+if not isinstance(r["compose_dir"], str) or not isinstance(r["adopted_at"], str) \
+        or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", r["adopted_at"]):
+    bad("compose_dir or adopted_at invalid")
+print(f"domain={d}\nport={r['port']}\ncompose_dir={r['compose_dir']}\ndb_name={r['db_name']}\nadopted_at={r['adopted_at']}")
+PY
+  )" || return 1
+  dir="$(sed -n 's/^compose_dir=//p' <<<"$out")"
+  client_wp_valid_compose_dir "$dir" "$1" || return 1
+  printf '%s\n' "$out"
 }

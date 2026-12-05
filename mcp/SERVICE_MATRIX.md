@@ -7,7 +7,7 @@ This matrix describes how the shared MCP setup reaches each AwareWave service.
 ## Direct or official MCP
 
 - `GitHub`: official GitHub MCP server
-- `AwareWave Supabase Postgres`: `scripts/run-postgres-mcp.ps1` → `mcp-local-wrappers/postgres-full-access-mcp.mjs` (full SQL; optional `POSTGRES_MCP_READ_ONLY=true`; `npm install` in `mcp-local-wrappers/`; SSH tunnel required)
+- `AwareWave Supabase Postgres`: no MCP -- `scripts/apply-db-migration.mjs` (ssh -> `docker exec supabase-db psql`; `--status` reads back)
 - `Soulful Expression Supabase`: use Cursor Supabase plugin (not shared registry MCP)
 - `Trigger.dev`: local wrapper around `scripts/start-trigger-mcp.ps1`
 - `n8n`: remote HTTP MCP
@@ -37,7 +37,7 @@ These services are exposed through the local `awarewave-ops` wrapper so any MCP-
 
 ## Notes
 
-- `AwareWave Supabase` is self-hosted. Standard access is `awarewave-ops -> supabase_awarewave` for REST and `supabase-awarewave-postgres` for SQL after `scripts/open-supabase-ssh-tunnel.ps1 -Background`.
+- `AwareWave Supabase` is self-hosted. Standard access is `awarewave-ops -> supabase_awarewave` for REST and `scripts/apply-db-migration.mjs` for SQL (no tunnel).
   Preferred env vars: `SUPABASE_AWAREWAVE_URL`, `SUPABASE_AWAREWAVE_SERVICE_ROLE_KEY`, `SUPABASE_AWAREWAVE_POSTGRES_DSN`.
 - Do not route `AwareWave Supabase` through `mcp.supabase.com`; that hosted MCP is only for Supabase Cloud projects.
 - `Slack` has an official MCP offering, but this repo currently standardizes on `awarewave-ops` for machine-to-machine API control.

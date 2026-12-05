@@ -140,3 +140,107 @@ describe('紫微深度計算 Z1:閏月與跨日', () => {
     expect(byId(d, 'stack:祿:命宮').detail.layers).toEqual(['本命', '大限']);
   });
 });
+
+describe('紫微深度計算 Z2b:宮干四化、身宮、逐宮斷語(盤 A)', () => {
+  const d = deep(A, '2026-11-29');
+
+  it('宮干四化:命宮丑,庚年五虎遁寅起戊 → 丑為己;己干武曲祿、貪狼權、天梁科、文曲忌', () => {
+    // 手算落點:武曲、文曲在亥(夫妻),貪狼在卯(福德),天梁在午(僕役)
+    const f = byId(d, 'flying:命宮');
+    expect(f.detail.stem).toBe('己');
+    expect(f.detail.targets).toEqual(['夫妻', '福德', '僕役', '夫妻']);
+    expect(d.facts.filter((x) => x.category === 'flying')).toHaveLength(12);
+  });
+
+  it('身宮:未時出生 → 安身宮訣「丑未身在福德」→ 福德宮(卯);身主星文昌', () => {
+    const f = byId(d, 'body:身宮');
+    expect(f.palaces).toEqual(['福德']);
+    expect(f.detail.bodyStar).toBe('文昌');
+  });
+
+  it('逐宮斷語:財帛宮(酉)無主星 → 借對宮(卯)紫微、貪狼論', () => {
+    expect(byId(d, 'reading:財帛').stars).toEqual(['紫微', '貪狼']);
+    expect(d.facts.filter((x) => x.category === 'reading')).toHaveLength(12);
+  });
+});
+
+describe('紫微深度計算 Z2b 補充:主軸判定(盤 A,目標 2026-11-29)', () => {
+  const d = deep(A, '2026-11-29');
+
+  it('主戰場:以僕役(午)為中心的三方四正得分最高', () => {
+    // 手算:僕役 天梁 1;兄弟 太陽 1+生年化祿 2;子女 天同 1+生年化忌 2;父母 天機、太陰 2+生年化科 2 → 11
+    //   大限丁:太陰祿(父母)、天同權(子女)、天機科(父母) +3;流年丙:天同祿(子女)、天機權(父母) +2 → 16
+    const f = byId(d, 'axis:主戰場');
+    expect(f.detail.center).toBe('僕役');
+    expect(f.detail.score).toBe(16);
+    expect(f.palaces).toEqual(['僕役', '兄弟', '子女', '父母']);
+  });
+
+  it('衝突來源:內在(命、福德;身宮在福德)0 分,外在 5 分 → 外在', () => {
+    // 手算外在:官祿 鈴星 1;遷移 陀羅 1+流年廉貞化忌 1;財帛 擎羊、火星 2 → 5
+    const f = byId(d, 'axis:衝突來源');
+    expect(f.detail).toMatchObject({ dominant: '外在', innerScore: 0, outerScore: 5 });
+  });
+
+  it('化忌流向:大限巨門化忌入田宅(辰),落在生年化忌(子女,戌)的對宮 → 沖', () => {
+    expect(String(byId(d, 'axis:化忌流向').text)).toContain('巨門化忌入田宅宮（落在生年化忌的對宮，沖）');
+  });
+
+  it('煞忌密集區:財帛(擎羊、火星)固定存在;遷移(陀羅)與田宅(地空)被運限化忌引動', () => {
+    expect(byId(d, 'sha_cluster:財帛').detail).toMatchObject({ fixed: true, triggered: false, kind: '事件型', origin: '原生命題' });
+    expect(byId(d, 'sha_cluster:遷移').detail).toMatchObject({ fixed: false, triggered: true, origin: '運限引動' });
+    expect(byId(d, 'sha_cluster:田宅').detail).toMatchObject({ triggered: true });
+    expect(d.facts.filter((f) => f.category === 'sha_cluster')).toHaveLength(3);
+  });
+});
+
+describe('紫微深度計算 Z2b 補充:煞星與化忌的低階／高階素材(盤 A)', () => {
+  const d = deep(A, '2026-11-29');
+  it('盤上每顆煞星、每個化忌、每顆落陷主星各一條,帶知識表的低階與高階', () => {
+    // 手算:財帛 擎羊、火星;遷移 陀羅;僕役 地劫;官祿 鈴星;田宅 地空;生年化忌天同(子女)、大限化忌巨門(田宅)、流年化忌廉貞(遷移)
+    const ids = d.facts.filter((f) => f.category === 'shadow').map((f) => f.id);
+    for (const id of ['shadow:擎羊', 'shadow:火星', 'shadow:陀羅', 'shadow:地劫', 'shadow:鈴星', 'shadow:地空', 'shadow:化忌:生年', 'shadow:化忌:大限', 'shadow:化忌:流年']) {
+      expect(ids).toContain(id);
+    }
+    expect(byId(d, 'shadow:擎羊').palaces).toEqual(['財帛']);
+    expect(byId(d, 'shadow:擎羊').text).toMatch(/低階表現：.+高階運用：/);
+    // 落陷:太陽在兄弟(子)陷、巨門在田宅(辰)陷
+    expect(ids).toContain('shadow:陷:太陽');
+    expect(ids).toContain('shadow:陷:巨門');
+  });
+});
+
+describe('紫微深度計算 Z2c:十二宮連動(盤 A)', () => {
+  const d = deep(A, '2026-11-29');
+
+  it('六條對宮軸線各一條,每條兩端', () => {
+    expect(d.facts.filter((f) => f.category === 'line').map((f) => f.id)).toEqual([
+      'line:命遷', 'line:兄友', 'line:夫官', 'line:子田', 'line:財福', 'line:父疾',
+    ]);
+    expect(byId(d, 'line:夫官').palaces).toEqual(['夫妻', '官祿']);
+  });
+
+  it('立太極:以夫妻宮(亥)為命宮順排 → 遷移(未)是配偶的財帛、福德(卯)是配偶的官祿、命宮(丑)是配偶的福德', () => {
+    // 手算:亥=配偶命、戌兄、酉夫、申子、未財、午疾、巳遷、辰友、卯官、寅田、丑福、子父
+    expect(byId(d, 'taiji:夫妻:財帛').detail.target).toBe('遷移');
+    expect(byId(d, 'taiji:夫妻:官祿').detail.target).toBe('福德');
+    expect(byId(d, 'taiji:夫妻:福德').detail.target).toBe('命宮');
+    expect(byId(d, 'taiji:夫妻:財帛').school).toBe('飛星派');
+  });
+
+  it('忌沖與轉忌一跳:命宮(己干)文曲化忌入夫妻,沖官祿;夫妻(丁干)巨門化忌再入田宅', () => {
+    expect(byId(d, 'ji_chong:命宮').detail).toMatchObject({ into: '夫妻', chong: '官祿' });
+    expect(byId(d, 'zhuanji:命宮').detail).toMatchObject({ first: '夫妻', second: '田宅' });
+    // 田宅(壬→天同?依宮干)化忌入子女=田宅的對宮,寫成回頭沖本宮
+    expect(byId(d, 'ji_chong:田宅').text).toContain('回頭沖本宮');
+  });
+
+  it('祿忌同宮:夫妻宮同時收到福德、遷移、命宮送出的化祿與福德、僕役、命宮送出的化忌', () => {
+    expect(byId(d, 'luji_same:夫妻').detail).toMatchObject({ lu: ['福德', '遷移', '命宮'], ji: ['福德', '僕役', '命宮'] });
+  });
+
+  it('流月命宮附上它在流年的宮職;三合派事實的流派欄位是三合派(全書)', () => {
+    expect(byId(d, 'monthly:2026-1').text).toContain('遷移宮（未，即流年父母宮）');
+    expect(byId(d, 'surround:命宮').school).toBe('三合派（全書）');
+  });
+});

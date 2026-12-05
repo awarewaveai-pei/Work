@@ -15,10 +15,11 @@ import { trendGeosFor, type TrendingGeo } from "@/lib/content/geos";
 import { isSafePublicHttps } from "@/lib/content/public-https";
 import { buildDbSearchBlocks, runBlocks } from "@/lib/content/trending-sources";
 import { norm, recentTrends } from "./trends";
+import { PLAN_TOPICS, type CampaignPlan } from "./campaigns";
 import { listTopics, monthKey, normalizeFormats, proposeTopics, RECENT_TOPIC_DAYS, recentTopics, type NewTopic, type Topic, type TopicFormat } from "./store";
 
-export const PLAN_TOPICS = 28;
-/** Extra topics asked for so a few covered ones (N9) can be dropped and the month still gets PLAN_TOPICS. */
+export { PLAN_TOPICS };   // lives in campaigns.ts (browser-safe: the campaign form reads it); callers keep this path
+/** Extra topics asked for so a few covered ones (N9) can be dropped and the month still gets its count. */
 const PLAN_SPARE = 4;
 /** Most covered lines put in the prompt (newest first); the filter after the answer still sees all of them. */
 const COVERED_IN_PROMPT = 80;
@@ -64,13 +65,17 @@ export interface PlanContext {
   folders: string[];
   taken: string[];             // keywords this organization already planned this month (unique per org+month+keyword, 0121)
   covered?: string[];          // titles and keywords of the last 90 days (N9); the AI is asked not to repeat them
+  theme?: string | null;       // the campaign's theme (campaigns.ts); none = the month is planned from trends and the brand alone
 }
 
 export function buildPlanPrompt(c: PlanContext, n = PLAN_TOPICS): string {
   const list = (xs: string[]) => (xs.length ? xs.map((x) => `- ${x}`).join("\n") : "（無）");
   return `為品牌「${c.siteName}」規劃 ${c.month.slice(0, 7)} 一整個月的內容題目，共 ${n} 個，分散在 1 到 ${c.daysInMonth} 日。
 每個題目要能寫成一篇 SEO 文章，並改寫成社群貼文；適合拍成短影片的題目，formats 加上 "video"。
-${c.voice ? `\n品牌語氣與行銷簡報（題目要符合；不得違反禁用聲明）：\n${c.voice}\n` : ""}
+${c.theme ? `
+這段期間的內容活動主題（題目都要扣住它，再從下面的熱門話題找切入點）：
+${c.theme}
+` : ""}${c.voice ? `\n品牌語氣與行銷簡報（題目要符合；不得違反禁用聲明）：\n${c.voice}\n` : ""}
 ${c.events.length ? `
 本月在行銷窗口內的節日與活動（可提前佈局的題目）：
 ${list(c.events)}
@@ -133,7 +138,8 @@ export function planAsker(grant: Grant, route: string, actorRole?: string): (pro
     if (!apiKey) throw new Error("content_plan:no_anthropic_key");
     const Anthropic = await loadAnthropic(grant);
     const msg = await new Anthropic({ apiKey }).beta.messages.create({
-      ...claudeParams(CLAUDE_DEFAULT_MODEL, 6000, "low"),
+      // a cap, not a charge: a campaign month asks up to 64 topics (MAX_TOPICS_PER_MONTH + spares), ~110 tokens each
+      ...claudeParams(CLAUDE_DEFAULT_MODEL, 12000, "low"),
       ...claudeFallback(CLAUDE_DEFAULT_MODEL),
       messages: [{ role: "user", content: prompt }],
     });
@@ -149,6 +155,8 @@ export interface ProposeMonthInput {
   siteId: string;
   month: string;
   actor: string;
+  /** The month's campaign (campaigns.ts planOf): its count and theme, and its id on every topic. None = PLAN_TOPICS, no theme. */
+  campaign?: CampaignPlan | null;
 }
 
 /**
@@ -171,18 +179,22 @@ export async function proposeMonth(sb: SupabaseClient, input: ProposeMonthInput,
     listTopics(sb, input.organizationId, month),
     recentTopics(sb, input.organizationId, input.siteId),
   ]);
+  const campaign = input.campaign ?? null;
+  const want = campaign?.count ?? PLAN_TOPICS;
   const ctx: PlanContext = {
     siteName: site.name, language: siteLanguage(site.defaults), voice: renderSiteVoice(site.defaults), month, daysInMonth, events, industry,
     trends: trends.map((t) => `${t.title}（${t.source}）`), folders: folders.slice(0, 30).map((f) => f.name),
     taken: planned.map((t) => t.keyword),
     covered: [...new Set(recent.flatMap((t) => [t.title, t.keyword]))].slice(0, COVERED_IN_PROMPT),
+    theme: campaign?.theme ?? null,
   };
   // Not again within 90 days (the unique key only stops the same month): read extra candidates, drop the covered ones,
-  // keep the first PLAN_TOPICS that are new. Same norm() as trends, so case, width and spacing do not hide a repeat.
+  // keep the first `want` that are new. Same norm() as trends, so case, width and spacing do not hide a repeat.
   const covered = new Set(recent.flatMap((t) => [norm(t.title), norm(t.keyword)]));
-  const candidates = parsePlan(await ask(buildPlanPrompt(ctx, PLAN_TOPICS + PLAN_SPARE)), ctx, PLAN_TOPICS * 2);
+  const candidates = parsePlan(await ask(buildPlanPrompt(ctx, want + PLAN_SPARE)), ctx, want * 2);
   const fresh = candidates.filter((r) => !covered.has(norm(r.title)) && !covered.has(norm(r.keyword)));
-  const rows = fresh.slice(0, PLAN_TOPICS);
+  const rows = fresh.slice(0, want);
   if (fresh.length < candidates.length) console.info(`[content/topics] plan ${month.slice(0, 7)} site ${input.siteId}: skipped ${candidates.length - fresh.length} topic(s) already covered in the last ${RECENT_TOPIC_DAYS} days`);
-  return proposeTopics(sb, rows.map((r) => ({ ...r, organization_id: input.organizationId, site_id: input.siteId, created_by: input.actor })));
+  return proposeTopics(sb, rows.map((r) => ({ ...r, organization_id: input.organizationId, site_id: input.siteId, created_by: input.actor,
+    ...(campaign ? { campaign_id: campaign.campaignId } : {}) })));
 }

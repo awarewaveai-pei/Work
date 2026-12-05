@@ -20,6 +20,7 @@
 - R3：寫入既有已發佈文章＝正式內容變更；需 before 值與一鍵還原。
 - R4：license-gated 外掛（`wp-update-config.json:52-59`）wp-cli 更新會靜默失敗。
 - R5：排名第一無法保證；只能保證 SEO/GEO 檢查與追蹤。
+- R6（接受）：plugin-update 失敗還原 DB 會丟掉 export 後幾秒的寫入（`aw-hosting-gate.sh` plugin-update `db_restore`，與 `site-wp plugins` 同取捨）；更新中 `.maintenance` 擋訪客，窗口僅秒級。Codex review-ef11f771。
 
 ## 4 方案
 - A 最小：route 補備份；bridge 加幾個 Rank Math 欄位；提案迴圈跑 3/12 個月。rollback＝git revert。缺點：更新引擎仍兩份、欄位寫死 soulful、無稽核。

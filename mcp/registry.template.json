@@ -231,25 +231,6 @@
                                                 "TRIGGER_API_URL":  "${env:TRIGGER_API_URL}"
                                             }
                                 },
-                    "supabase-awarewave-postgres":  {
-                                                        "enabled":  true,
-                                                        "transport":  "stdio",
-                                                        "command":  "powershell",
-                                                        "args":  [
-                                                                     "-NoProfile",
-                                                                     "-ExecutionPolicy",
-                                                                     "Bypass",
-                                                                     "-File",
-                                                                     "${workspaceRoot}\\scripts\\run-postgres-mcp.ps1"
-                                                                 ],
-                                                        "optional_env":  [
-                                                                             "POSTGRES_MCP_READ_ONLY"
-                                                                         ],
-                                                        "env":  {
-                                                                    "SUPABASE_AWAREWAVE_POSTGRES_DSN":  "${env:SUPABASE_AWAREWAVE_POSTGRES_DSN}"
-                                                                },
-                                                        "note":  "DSN via env; `run-postgres-mcp.ps1` runs `mcp-local-wrappers/postgres-full-access-mcp.mjs` (SELECT/DDL/DML; not upstream read-only). Set `POSTGRES_MCP_READ_ONLY=true` to lock read-only. Requires `npm install` in `mcp-local-wrappers/`. SSH tunnel: scripts/open-supabase-ssh-tunnel.ps1 -Background; smoke: npm run smoke:supabase-tunnel (after npm ci in repo root)"
-                                                    },
                     "supabase":  {
                                      "enabled":  false,
                                      "transport":  "http",
@@ -257,7 +238,7 @@
                                      "headers":  {
                                                      "Authorization":  "Bearer ${env:SUPABASE_AUTH_BEARER_TOKEN}"
                                                  },
-                                     "note":  "DISABLED: self-hosted Supabase Kong has no /mcp endpoint (returns 403). Use awarewave-ops for REST API and supabase-awarewave-postgres (requires SSH tunnel) for SQL. Re-enable only if Supabase officially adds self-hosted /mcp support."
+                                     "note":  "DISABLED: self-hosted Supabase Kong has no /mcp endpoint (returns 403). Use awarewave-ops for REST API; production SQL goes only through scripts/apply-db-migration.mjs (ssh -> docker exec supabase-db psql; --status to read back). Re-enable only if Supabase officially adds self-hosted /mcp support."
                                  },
                     "cloudflare":  {
                                        "enabled":  true,

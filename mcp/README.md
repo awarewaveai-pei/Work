@@ -122,7 +122,7 @@ The shared setup now covers:
 
 - `n8n`
 - `AwareWave Supabase REST` via `awarewave-ops -> supabase_awarewave`
-- `AwareWave Supabase Postgres` via `supabase-awarewave-postgres`
+- `AwareWave Supabase Postgres` via `scripts/apply-db-migration.mjs` (not an MCP; ssh -> docker exec psql)
 - `Soulful Expression Supabase`
 - `Trigger.dev`
 - `Cloudflare`
@@ -143,7 +143,7 @@ See [`SERVICE_MATRIX.md`](SERVICE_MATRIX.md) for how each one is connected.
 For `AwareWave Supabase` specifically, the standard paths are:
 
 - REST: `awarewave-ops -> supabase_awarewave`
-- SQL: `supabase-awarewave-postgres` after `.\scripts\open-supabase-ssh-tunnel.ps1 -Background` (uses `mcp-local-wrappers/postgres-full-access-mcp.mjs` — **SELECT/DDL/DML**; not the upstream read-only `server-postgres`. Run `npm install` in `mcp-local-wrappers/` once. Set `POSTGRES_MCP_READ_ONLY=true` to lock read-only.)
+- SQL: `scripts/apply-db-migration.mjs` only (ssh -> `docker exec supabase-db psql`; apply by filename, read back with `--status`). No SQL MCP: `supabase-awarewave-postgres` removed 2026-12-05 (tunnel-bound, no query timeout, ungated DDL/DML).
 - Preferred env vars: `SUPABASE_AWAREWAVE_URL`, `SUPABASE_AWAREWAVE_SERVICE_ROLE_KEY`, `SUPABASE_AWAREWAVE_POSTGRES_DSN`
 
 For `Soulful Expression Supabase`, prefer:

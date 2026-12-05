@@ -3,7 +3,7 @@
  * Plugin Name:       AwareWave Oracle
  * Plugin URI:        https://aware-wave.com
  * Description:       Embeds the AwareWave divination engine (Zi Wei, BaZi, I Ching, Tarot …) in this site's pages with a shortcode or block. Engine address, site key and languages are site settings.
- * Version:           0.5.7
+ * Version:           0.5.8
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Author:            AwareWave
@@ -12,7 +12,7 @@
  * Domain Path:       /languages
  *
  * Entry point only: wiring. Logic lives under includes/ — the WP-free pieces (Crypto, Embed\EmbedUrl,
- * Embed\LocaleMap, Settings\Normalize, Engine\ToolList, Crypto\Vault, Members\Record, Members\Reading, Daily\Schedule, Daily\Letter, Daily\Svix) are unit-tested
+ * Embed\LocaleMap, Settings\Normalize, Engine\ToolList, Crypto\Vault, Members\Record, Members\Reading, Report\Slots, Report\DeepReport, Report\View, Daily\Schedule, Daily\Letter, Daily\Svix) are unit-tested
  * without WordPress.
  * Nothing here is specific to one site: every address, key and mapping is an option on the site.
  *
@@ -25,7 +25,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit; // No direct access.
 }
 
-define( 'AWORACLE_VERSION', '0.5.7' );
+define( 'AWORACLE_VERSION', '0.5.8' );
 define( 'AWORACLE_DIR', plugin_dir_path( __FILE__ ) );
 define( 'AWORACLE_URL', plugin_dir_url( __FILE__ ) );
 define( 'AWORACLE_FILE', __FILE__ );
@@ -90,6 +90,9 @@ add_action( 'plugins_loaded', array( Seo\TranslatedTitles::class, 'register' ), 
 ( new Members\Me() )->register();
 // "My readings": readings a member saved from a tool (and, later, paid deep reports): REST aworacle/v1/readings.
 ( new Members\ReadingsRest() )->register();
+// Zi Wei deep report slots: block aw-oracle/report-slot / [aw_oracle_report_slot slot="..."], one slot's text of the
+// member's own report (?report=<id>) or of the demo report; styling is the page's (Kadence).
+( new Report\SlotBlock() )->register();
 
 // Daily fortune letter (mailer = fluentcrm): signup [aw_oracle_daily] / block, REST daily/subscribe, Resend
 // bounce/complaint webhook, own confirmation link for already-subscribed contacts, hourly run, FluentCRM events.

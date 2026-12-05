@@ -11,6 +11,71 @@
 - 上次完整 npm test：773 檔通過、3 檔失敗（repair-center autorepair gate、video one-click drafts 等），37 個失敗；未將全套宣稱通過。紀錄於本機 TEMP/sidebar-full-vitest-20261205.log。此次不推送／不部署。
 - 瀏覽器：Chrome 連線不可用，IAB attach timeout；native browser URL 無法確認而工具停止，未宣稱畫面驗收通過。
 - BOM audit：201 個 memory md 中 61 個既有缺 BOM，本次只改 repo 文件，不改外部記憶。Rollback：還原本次八個 UI 改檔。
+## 2026-12-05（續19）紫微固定格子報告＋訂閱寫字通道上線（Z4＋外掛 0.5.8）
+
+- [決策] 操作者本 session 明示「上線」。範圍：引擎 Z2b–Z4（42dd4656f）＋外掛報告格子積木（fb0640679）合進 main；部署 oracle-web 與 next-admin；兩邊設 ORACLE_SUB_TEXT_TOKEN；外掛發版並裝到 oracle 站。
+- [步驟] 合併推 main e514b5a2b（無衝突）；外掛升 0.5.8、catalog releaseVersion 0.5.5→0.5.8、repo compose next-admin 加 `ORACLE_SUB_TEXT_TOKEN`（36caeccc0）。
+- [步驟] 主機：token 在主機 `openssl rand -hex 32` 產生，寫入 `/root/lobster-phase1/.env` 與 `apps/oracle-web/.env.production`，不印出；備份後綴 `bak-oracle-sub-20261205-103254`。oracle-web 另加 `ORACLE_SUB_TEXT_URL=http://next-admin:3000/api/internal/oracle-text`、`ORACLE_TEXT_CHANNEL=codex+api`、`ORACLE_ENGINE_SHA=40775d8f9`（部署的 commit）。主機 compose 走 safe-infra-patch（備份 `docker-compose.yml.bak.safe-patch-20261205-103304`）。
+- [步驟] `sg-deploy.sh next-admin oracle-web` → deployed 40775d8f9，兩容器 healthy，smoke 10/10 = 200。
+- [發現] 外掛第一次發版 CI 紅 16 個測試：`release-wp-bridge.sh` 的 MIRROR_DIRS 是手寫清單，沒有新加的 `data/`，zip 會缺格子清單。修法關掉整類：發版前檢查外掛每個頂層資料夾都在清單裡，不在就停（ac08c66f6，突變：拿掉 data → 拒發）。重發 v0.5.8 CI 綠，zip 已鏡像到主機（sha256 84c3060c…）。
+- [步驟] `rollout-wp-bridge.ps1 -Plugin oracle`：oracle-aware-wave-com-wp 0.5.7→0.5.8，health 200，備份 `/root/backups/wordpress/oracle-aware-wave-com-wp-pre-aworacle-0.5.8-20261205T104227Z.sql`＋0.5.7 tgz。
+- [剩餘] 三個報告頁目前仍是寫死的樣本字，還沒放「報告格子」積木（換積木另做）。頁面載入 3–7 秒（首頁也 4 秒，非本次改動造成，未查）。Z5「報告設定」卡在 side-session-notes `Z5-report-settings.md`，未開工。
+- REALTEST_EVIDENCE: tool=SSH | cmd=docker exec oracle-web node fetch POST $ORACLE_SUB_TEXT_URL (bearer, model sub-codex-luna) -> 200 ok:true 正文一句；錯 token -> 401；printenv 兩容器 token 存在且相等、URL/CHANNEL/SHA 正確；curl /ziwei-report-free|paid|pricing/ -> 200 無 PHP 錯；wp plugin get aware-wave-oracle -> 0.5.8；aw-oracle/report-slot registered | exit=0 | ms=5658
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n -- 合併無衝突；引擎 670、next-admin 全套 6498、外掛 PHPUnit 68、catalog 66 全綠；格子清單兩檔 cmp 相同；程式碼已在各自分支 critic 過
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=MIRROR_DIRS | hits=5 -- 全在 release-wp-bridge.sh（預設、oracle 清單、新檢查兩行、迴圈），bridge／store 頂層資料夾都在清單內（dry-run 通過檢查）
+- ORACLE_WAIVED: 本批是合併、版本號、compose 一行與 10 行發版檢查；功能碼已在 Z4／外掛分支審過
+## 2026-12-05（續18）Soulful 內容工程 C1 內容活動：0190 套用正式資料庫＋推 main
+
+**做了什麼**：操作者同意後以 `node scripts/apply-db-migration.mjs 0190_content_campaigns.sql` 套用自架 supabase-db（APPLY_OK 1/1；`--status` 0190 applied，共 190）；前置唯讀確認 `wp_sites (id, organization_id)` UNIQUE 存在、ledger 停在 0189。C1（c9c2a291a＋268e47242）推 main `a2ada6564..f2c0f2784`。
+- Codex e110fc9c 兩點 → 268e47242：已提案月份不被活動覆蓋（建立時拒絕並說明）、切站取消舊讀取。Codex ecd0573d（C1+B2 合審）C1 無 finding；B2 兩點退回工人。
+- postgres MCP 驗證時卡住（DSN 127.0.0.1:5432 經 SSH 通道、無逾時）→ 卡片移除該 MCP，正式資料庫只走 apply-db-migration.mjs。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=SSH | cmd=node scripts/apply-db-migration.mjs --status | exit=0 | ms=n/a（0190 applied）
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit && npm test (next-admin, sc-integ C1+B2) | exit=0 | ms=n/a（783 檔 6509 過）
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/2m/0n
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=content_campaigns | hits=7
+- ORACLE: agency-os/reports/oracle/2026-12-05-review-ecd0573d.md
+## 2026-12-05（續20）aware-wave.com Falang F2：write-pages 把各語言頁面寫進 Falang 欄位
+
+- [步驟] `public-pages/write-pages.php`：`translations.<locale>` 與中文頁同一階段組頁＋KadenceValidator 檢查（語言不在 Falang、頁面清單不同、帳號頁缺 `[woocommerce_my_account]` → 一律不寫）；存檔後 `aw_public_translate()` 寫 `_<locale>_post_title/_post_excerpt/_post_content/_published`，option `aw_brand_site_pages_translations_applied` 記上次寫入 md5，站上值不同 → 保留＋警告；rollback 還原備份值並刪該 option。Falang 未啟用 → 警告、不寫。
+- [發現] F1 rollback 原本 `update_post_meta($id,$mk,$mv)` 未 `wp_slash`，區塊 JSON 的 `\u0022` 會被吃掉（Codex partialreview-0ec68c63 M1；本機 probe：不 slash 不相等、slash 後相等）→ 已改。F2 帳號頁與首頁分頁標題仍中文 → 併入 F3（WooCommerce 頁標題由 apply-theme.php 管）。F3 Codex partialreview-1caaef83：rollback 會蓋掉後台改過的譯文 → 不改：rollback 合約＝回到第一次執行前（中文頁同），計畫註明先跑 pull。
+- [驗證] 本機 TranslatePress→Falang：`write-pages.php publish` 25 頁＋帳號頁；`/en/` 6 頁內文 0 中文段（剩選單／頁尾／表單）；改 `_en_US_post_title` 後重跑 → Warning＋值保留；rollback → 帳號頁 `_en_US_` 0 筆、新建頁 trash；TranslatePress 下重跑 → Warning、`_en_US_` 0 筆。本機已還原 TranslatePress。
+- REALTEST_EVIDENCE: tool=Bash | cmd=docker compose exec cli wp eval-file write-pages.php publish (Falang) + curl /en/* + rollback | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/3m/0n -- 1 修（rollback wp_slash）、1 併 F3、1 依合約不改
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=aw_brand_site_pages_backup | hits=1 -- 只在 write-pages.php；新 option 名無其他讀者
+## 2026-12-05（續17）aware-wave.com Falang F1：產生器一次產出各語言頁面（字典套用）
+
+- [決策] 操作者定第 3 種語言＝日文（`FALANG-PLAN.md` 開頭）。
+- [步驟] `public-pages/build-specs.mjs` 加 `LANGUAGES`／`translateSpecs()`：每個文字葉節點以 HTML 標籤切段、解 entity 後整段查字典；缺字 → `generate()` 丟錯不寫檔；譯文含 `& < >` → 丟錯。`pages.json` 多 `translations.en_US`（中文 pages／account／forms 與前版 JSON 相同，實比）。
+- [發現] F1 現 en.json 909 條套上頁面只缺 11 條：首頁 `<title>`、meta description、9 張工具圖 alt（TranslatePress 免費版不翻）。組合字串機械拼出、description 由 Codex 譯（`reports/oracle/2026-12-05-inspect-22040de4.md`），en.json 920 條。F2 另 108 條 en.json 不在 pages.json＝目錄、頁尾、表單、法律頁字，F3–F5 用，不是缺口。
+- [剩餘] `translate-en.php pending` 在 TranslatePress 仍啟用期間會把這 11 條列為未上站（F8 切換後消失）。write-pages.php 尚未讀 `translations`（F2），正式站行為不變。
+- REALTEST_EVIDENCE: tool=Bash | cmd=node --test build-specs.test.mjs (10/10) + mutation: drop en.json key -> 8/10 + build throws "en.json lacks 1"; dict value with quoted 中文 -> 9/10 | exit=0 | ms=4000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/0n -- Codex partialreview-c22255c2 M1（引號內中文全放行）已修為精確白名單並突變驗紅；partialreview-f12fba02 M1（reduce 永遠回空字串）實測為誤報：`KEEP.reduce(fn, JSON.stringify(t))` 第二參數是初值，`node -e` 輸出仍含「中文」
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=pages\.json | hits=11 -- 消費者只有 write-pages.php（不讀 translations，行為不變）與文件
+## 2026-12-05（續15）aware-wave.com 第 3 種語言：Falang／WP Multilang 本機實測 → Falang 改裝計畫
+
+- [根因] 操作者要第 3 種語言且不付費；TranslatePress 免費版只到 2 語、Business 約 €199/年、WPML CMS 約 €99/年。
+- [步驟] `D:\tmp\awlocal` 備份 DB（`pre-i18n-test.sql`）→ 停 TranslatePress → Falang 1.4.9 加 zh_TW/en_US/ja、樣本翻譯（頁、商品、選單、頁首按鈕、頁尾、標語）→ 還原 → WP Multilang 2.4.36 同測 → 還原、刪兩外掛。
+- [發現] F1 Falang 可行：三語網址、slug、標題、選單、字串、商品可翻；WooCommerce／Kadence 介面字靠免費語言包。F2 Falang 免費版翻不到 Fluent Forms 欄位與 WooCommerce 寄信（Pro）。F3 `aware-wave-store` 中文寫死（`includes/CreditsPage.php:43-55`、`includes/AccountMenu.php:24`），非 TranslatePress 的外掛都翻不到。F4 WP Multilang 把各語言塞同一欄 `[:zh]…[:ja]…[:]`，排除。F5 `falang` option 的 post_type 寫 `1` 不生效，要 `['translatable'=>true]`。
+- [產出] 計畫 `agency-os/handoffs/2026-12-04-aware-wave-site-redesign/FALANG-PLAN.md`（F1–F9，第 3 語未定）。
+- [驗證] 還原後本機 `/`、`/en/`、`/about/`、`/en/about/`、`/my-account/` 全 200、英文標題回來。
+- REALTEST_EVIDENCE: tool=Bash | cmd=curl -s http://localhost:8791/ja/cart/ (Falang) + /en/about/ (restored) | exit=0 | ms=900
+- REVIEW_WAIVED: DOC_ONLY -- plan document only, no code changed
+- BUGHUNT_WAIVED: DOC_ONLY -- plan document only, no code changed
+- ORACLE_WAIVED: plan document only, no source files
+## 2026-12-05（續14）Soulful 內容工程批 1：U1 主機閘外掛更新＋B1 Bridge 安全 驗收推 main
+
+**做了什麼**：U1（65f88febf＋73ecedf75）、B1（6d8622219＋038f69fd8＋b743c7b48）於整合工作區 rebase 至 origin，推 main `065b1fb66..b743c7b48`。
+- Codex 三輪：r1 partialreview 無效重跑；r2（680e80e3）U1 三點 → 73ecedf75 修（查詢失敗不再當無更新、無下載包拒絕、訊息照實）；r3（318708fa）B1 一點：含 designs/ 圖時 request_id 每次不同（`r2.ts:125` randomUUID）→ b743c7b48 WebP 衍生檔改內容定址 `web/<sha256>.webp`；r4（ef11f771）U1 還原 DB 丟秒級寫入 → 接受，DESIGN R6。
+- 監工台 U1、B1 done；RISKS 新增批 1 驗收 5 列。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit && npm test (next-admin, sc-integ) | exit=0 | ms=n/a（779 檔 6495 過）
+- REALTEST_EVIDENCE: tool=Bash | cmd=bash tests/host-scripts/hosting-gate-site.test.sh | exit=0 | ms=n/a（170/170）
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/0n
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=buildWebImageKey | hits=5
+- ORACLE: agency-os/reports/oracle/2026-12-05-review-ef11f771.md
 ## 2026-12-05（續13）wp-update route 匯出違規修正（route-exports 測試紅）
 
 **根因**：續7 的 `wpCommand` 從 `app/api/ops/clients/[slug]/wp-update/route.ts` export；Next.js route 檔只准 handler／config（`app/__tests__/route-exports.test.ts:43`）。搬到同資料夾 `wp-command.ts`，U2 會整段刪除。
@@ -34,6 +99,15 @@
 - REVIEW_WAIVED: DOC_ONLY -- 設計與卡片文件，無程式
 - BUGHUNT_WAIVED: DOC_ONLY -- 無程式改動
 - ORACLE_WAIVED: DOC_ONLY -- 無 source 檔
+## 2026-12-05（續12）影片工作台 C2b：兩分頁同時存檔不再默默丟掉修改；尾幀列說明何時改用溶解
+
+- 根因（R90）：`shared/runtime.js` persist() 遇 409 丟掉本分頁 db 並重載，尾幀消失且訊息沒說。修法（L2 d991a0aa1，我審）：三方合併（base＝上次從伺服器拿到的狀態），撞同一處保留先存者並點名「沒存到，請重做」；persistRedo 刪除（整列重做會蓋掉別分頁）。
+- 上線：main `57f1a915b`，VW sg-deploy EXIT=0 08:06Z，smoke all OK；D3、E3 路線圖改已上線（artifact LX2zpbvUVWB7wDX5QFEkEe v1796458219）。
+- REALTEST_EVIDENCE: tool=Bash | cmd=node tests/gate.cjs (video-workbench, 含 c2b-two-tab-save) | exit=0 | ms=180000
+- REALTEST_EVIDENCE: tool=curl | cmd=Chrome 兩分頁 video.aware-wave.com 同時按鏡頭 02／03「用下一鏡的分鏡圖當尾幀」→ 409 重載後兩個尾幀都在、提示「兩邊的修改都已保存」；測完拿掉 | exit=0 | ms=10000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/0n
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory/infra/hetzner-phase1-core/apps/video-workbench | grep=persistRedo | hits=0
+- ORACLE_WAIVED: L2 已跑 Codex 兩輪（agency-os/reports/oracle/2026-12-05-partialreview-f8187aaa.md、-038b9682.md），3 個 finding 已修
 ## 2026-12-05（續10）host nginx limit_conn 50→256（HTTP/2 stream 計數擋真人）
 
 **觸發**：oracle Kadence 存檔時 WP 編輯器被 429；操作者「你決定」。
@@ -61,6 +135,22 @@
 - REALTEST_EVIDENCE: tool=SSH | cmd=`psql` 讀回 client_config | exit=0 | ms=n/a（欄位齊全）
 
 **剩餘**：程式碼（594a9ee32，wp_runtime 分支）需 03:00 自動部署上線後，才能在後台實際跑一次 wp-update 驗證。
+## 2026-12-05（續8）影片工作台批 13 第一波上線（C2／H2／I1／D2／H1／G1b／B3）＋主線兩個紅燈修好
+
+- 上線：main `a1e2e2702`（工作）→ VS 05:19Z、next-admin 05:50Z（`f86172921`）、VW 05:55Z，三個 sg-deploy 全 healthy＋smoke OK。操作者 12-05 同意部署。
+- 卡與 commit：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md` 批 13 表；G2 免改（P0 已涵蓋）。合併衝突 `projects-0.js`（B3 rerunButton＋I1 草稿並存）由監工解。
+- RISKS：同檔 R81–R87 已逐條處理；R82／R83 付費實測（尾幀約 NT$25、草稿約 NT$6）待操作者。
+- 主線紅燈 1：0189 少 `scripts/*_down.sql`（389f46422）→ `1a12f4cda` 補檔。
+- 主線紅燈 2：`c50d6f8f1` 從 route.ts 匯出 `wpCommand`（`app/__tests__/route-exports.test.ts:43` 擋）→ CI 紅、sg-deploy CI 閘拒部署 → `f86172921` 搬到 `wp-update/wp-command.ts`。
+- Codex（整批未審段 c2dd11f37..d69612426）：2 項；F1 `window.rerunButton` 不成立（classic script 全域函式，`shared/runtime.js:667` loadScripts）；F2 成立 → `b9b75e60c` 字幕出界改量畫面本身不是下半部目標。
+- 線上兩條路（操作者要求 API 與本機都順）：容器 `generationPolicy.videoModels` 擁有者看到 Gemini Omni（尾幀、360p/720p）、Seedance（尾幀、480p/720p）、Kling、筆電 i2v／flf；非擁有者看不到筆電列。筆電工人 05:56Z 起每 26 秒 claim 新版回 204（nginx access log）。Replicate／Gemini 免費 GET 皆 200。VS /health `cut_joins: true`。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-service / next-admin / video-workbench；curl 127.0.0.1:8732/health；docker exec printenv LAPTOP_VIDEO_SECRET REPLICATE_API_TOKEN GEMINI_API_KEY | exit=0 | ms=1800000
+- REALTEST_EVIDENCE: tool=Bash | cmd=NA vitest 775 files 6480 pass；VW node tests/gate.cjs gate ok；Docker VS pytest 100 pass／3 skip；突變（字幕條件改回 max_h）→ 新測試紅 | exit=0 | ms=900000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/2m/0n
+  - external oracle = Codex CLI，`agency-os/reports/oracle/2026-12-05-partialreview-34919e63.md`；F1 誤報、F2 已修
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=wpCommand | hits=3
 ## 2026-12-05（續7）wp-update 支援 Docker 容器執行（soulful on ks-aw-01）
 
 **觸發**：操作者要求讓 soulful 的 WP 更新經 ks-aw-01 容器執行。

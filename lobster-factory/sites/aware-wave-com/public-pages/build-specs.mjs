@@ -354,6 +354,32 @@ export function buildSpecs(catalog, copy, prices = []) {
   return { contact_form: { options: c.contact.options, after: c.contact.after }, trial_form, pages, account: { blocks: account(c) } };
 }
 
+// ---- other languages (FALANG-PLAN.md F1). Chinese is the only source; a language is a dictionary file whose keys are
+// the exact Chinese text a visitor reads (a text node: entity-decoded, trimmed -- what TranslatePress stored, so the
+// en.json written for it keeps working). Every text leaf of the built pages is split at HTML tags and each Chinese
+// piece is looked up whole; a piece with no translation stops the build, so no page goes out half Chinese.
+export const LANGUAGES = [{ locale: 'en_US', dictionary: 'en.json' }];
+const HAN = /[一-鿿]/;
+const unesc = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+/** A copy of `node` in the dictionary's language; `missing` collects Chinese pieces the dictionary lacks. */
+export function translateSpecs(node, dict, missing = new Set()) {
+  const piece = s => {
+    const [, lead, text, tail] = s.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    const key = unesc(text);
+    if (!HAN.test(key)) return s;
+    const t = Object.hasOwn(dict, key) ? dict[key] : undefined;
+    if (typeof t !== 'string' || t.trim() === '') { missing.add(key); return s; }
+    // Leaves are escaped by some bricks and not by others; a translation needing & < > would be escaped wrongly in one of them.
+    if (/[&<>]/.test(t)) throw new Error(`Translation of "${key}" contains & < or >: write it without them.`);
+    return lead + t + tail;
+  };
+  const walk = n => Array.isArray(n) ? n.map(walk)
+    : n && typeof n === 'object' ? Object.fromEntries(Object.entries(n).map(([k, v]) => [k, walk(v)]))
+      : typeof n === 'string' && HAN.test(n) ? n.split(/(<[^>]*>)/).map(p => (p.startsWith('<') ? p : piece(p))).join('')
+        : n;
+  return walk(node);
+}
+
 /** Every link in the specs (a visitor can click it) must ask for a new tab. Returns the offenders. */
 export function linksWithoutNewTab(node, out = []) {
   if (Array.isArray(node)) node.forEach(n => linksWithoutNewTab(n, out));
@@ -371,6 +397,13 @@ export async function generate(catalogPath = catalogFile, targetPath = outputFil
   const specs = buildSpecs(JSON.parse(readFileSync(catalogPath, 'utf8')), copy, prices);
   const missing = linksWithoutNewTab([specs.pages, specs.account]);
   if (missing.length) throw new Error(`Links without new_tab: ${missing.join(', ')}`);
+  // The forms (contact_form / trial_form) are not translated here: FALANG-PLAN.md F4.
+  specs.translations = {};
+  for (const { locale, dictionary } of LANGUAGES) {
+    const lacking = new Set();
+    specs.translations[locale] = translateSpecs({ pages: specs.pages, account: specs.account }, JSON.parse(readFileSync(resolve(here, dictionary), 'utf8')), lacking);
+    if (lacking.size) throw new Error(`${dictionary} lacks ${lacking.size} text(s): ${[...lacking].map(s => JSON.stringify(s)).join(', ')}`);
+  }
   const result = JSON.stringify(specs, null, 1) + '\n';
   writeFileSync(targetPath, result, 'utf8');
   return result;

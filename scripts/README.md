@@ -62,7 +62,6 @@ All scripts live in this flat directory. Paths are hard-coded as `scripts\<name>
 | `ensure-agent-bootstrap-prompts.ps1` | Generate bootstrap prompt packs for other AI agents |
 | `run-llm-mcp.ps1` | Stdio launcher for LLM MCP servers (Claude/GPT/Gemini/Grok) |
 | `run-filesystem-mcp.ps1` | Stdio launcher for filesystem MCP |
-| `run-postgres-mcp.ps1` | Stdio launcher for Postgres MCP |
 | `run-n8n-mcp.mjs` | n8n MCP runner (Node.js) |
 | `start-trigger-mcp.ps1` | Start Trigger.dev MCP server |
 

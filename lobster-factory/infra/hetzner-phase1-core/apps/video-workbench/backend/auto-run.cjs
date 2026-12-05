@@ -21,26 +21,9 @@ const TICK_MS = 10000;
 const FAILED = ["failed", "cancelled", "blocked"];
 const OWNER_KEYS = ["userId", "orgId", "billingOrgId", "userKind", "role"];
 
-// The run's spend: what each of its jobs really cost (origin.costUsd x rate), else the price quoted at start. One rule for
-// the page (scripts/projects-0.js) and this loop.
-function runSpent(run, jobs, rate, models = []) {
-  const seen = new Set();
-  let spent = run.baseSpentTwd || 0;
-  for (const j of jobs || []) {
-    if (j?.input?.runId !== run.runId || seen.has(j.id)) continue;
-    seen.add(j.id);
-    const actual = j.result?.origin?.costUsd ?? j.finishing?.origin?.costUsd,
-      real = Number.isFinite(actual) && rate > 0 ? actual * rate : null;
-    if (j.input.operation === "project-shot") spent += real ?? run.prices.byShotTwd?.[j.input.shotId] ?? run.prices.perPictureTwd;
-    else if (j.input.operation === "quick-render") spent += j.retryOf ? 0 : run.prices.perRatioTwd;
-    else if (j.type === "video" && String(j.input.link?.target || "").startsWith("shot:")) {
-      if (FAILED.includes(j.status) && !Number.isFinite(actual)) continue; // refused or failed before the vendor ran: no charge
-      const m = models.find((x) => x.id === j.input.settings?.model);
-      spent += real ?? (m ? Number(m.usdPerSec || 0) * Number(j.input.settings?.duration || 0) * rate : 0);
-    }
-  }
-  return Math.round(spent * 100) / 100;
-}
+// The run's spend = the total of its ledger (shared/episode-spine.js runLedger, card I3): the one rule the budget stop reads
+// and the page's 每集成本表 draws row by row.
+const runSpent = (run, jobs, rate, models = []) => Spine.runLedger(run, jobs, rate, models).totalTwd;
 const submission = (r, step) => ({ runId: r.runId, runAttempt: r.attempt, idempotencyKey: r.runId + ":" + step + ":" + r.attempt });
 
 // deps = { dataDir, getState, commit(fn) -> bool, jobs() -> [], refresh(job) -> job (asks the vendor once, api.cjs refresh),
@@ -88,7 +71,10 @@ function createAutoRun(deps) {
 
   async function step(p, e, next, jobs, identity) {
     const run = e.autoRun,
-      stop = ({ step, reason, jobId, detail }) => patchRun(p, e, { status: "stopped", stop: { step, reason, jobId: jobId ?? null, detail: detail ?? "" } });
+      // A step adds its quote to spentTwd before it sends; a stopped run is no longer re-counted by tick, so the stop sets
+      // spentTwd back to the ledger (what its jobs really cost): an unsent step's quote never stays as spend (card I3).
+      stop = ({ step, reason, jobId, detail }) => patchRun(p, e, { status: "stopped", stop: { step, reason, jobId: jobId ?? null, detail: detail ?? "" },
+        spentTwd: runSpent(run, deps.jobs(), deps.twdRate, deps.models(p.ratio)) });
     if (next.do === "stop") return stop(next);
     if (next.do === "done") return patchRun(p, e, { status: "done", stop: null });
     const style = deps.styleText(p);

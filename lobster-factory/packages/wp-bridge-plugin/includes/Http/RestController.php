@@ -30,7 +30,9 @@ use AwareWave\WpBridge\Product\ProductCreator;
 use AwareWave\WpBridge\Newsletter\NewsletterCreator;
 use AwareWave\WpBridge\Crm\ContactUpserter;
 use AwareWave\WpBridge\Woo\ShippingProfileManager;
-use AwareWave\WpBridge\Validation\KadenceValidator;
+use AwareWave\WpBridge\Validation\ContentGate;
+use AwareWave\WpBridge\Idempotency\IdempotentWrite;
+use AwareWave\WpBridge\Idempotency\WpdbRequestLedger;
 use AwareWave\WpBridge\Transaction\Impl\HttpRenderer;
 use AwareWave\WpBridge\Transaction\Impl\NullCachePurger;
 use AwareWave\WpBridge\Transaction\Impl\OptionSnapshotter;
@@ -228,6 +230,7 @@ final class RestController {
 				'schema'           => array(
 					'keys_ok'   => $keyStore->hasExpectedColumns(),
 					'nonces_pk' => $nonceStore->hasPrimaryKeyOnNonce(),
+					'requests_pk' => ( new WpdbRequestLedger( $wpdb ) )->hasPrimaryKey(),
 				),
 			),
 			200
@@ -261,7 +264,11 @@ final class RestController {
 			return new \WP_REST_Response( array( 'ok' => false, 'error' => $auth->reason() ), $auth->httpStatus() );
 		}
 
-		$name    = (string) $request->get_param( 'name' );
+		$name = (string) $request->get_param( 'name' );
+		if ( ! OptionAllowlist::fromStored( get_option( OptionAllowlist::ADMIN_OPTION, array() ) )->allows( $name ) ) {
+			$this->audit( 'option_denied', array( 'key' => $auth->keyId(), 'option' => $name ) );
+			return new \WP_REST_Response( array( 'ok' => false, 'error' => 'option_not_allowed', 'reason' => 'option_not_allowed', 'option' => $name ), 403 );
+		}
 		$payload = json_decode( (string) $request->get_body(), true );
 		if ( ! is_array( $payload ) || ! array_key_exists( 'value', $payload ) ) {
 			return new \WP_REST_Response( array( 'ok' => false, 'error' => 'invalid_payload' ), 400 );
@@ -298,6 +305,20 @@ final class RestController {
 			return new \WP_REST_Response( array( 'ok' => false, 'error' => 'invalid_payload' ), 400 );
 		}
 
+		// request_id: a retry of the same write returns the first answer instead of creating a second post. Claimed
+		// before the image sideload, so a retry does not upload the pictures twice either.
+		$out = $this->idempotent( $request, $auth->keyId(), $spec, function () use ( $spec, $auth ) {
+			return $this->createPostOnce( $spec, $auth->keyId() );
+		} );
+		return new \WP_REST_Response( $out['body'], $out['status'] );
+	}
+
+	/**
+	 * @param array<string,mixed> $spec
+	 * @return array{status:int,body:array}
+	 */
+	private function createPostOnce( array $spec, string $keyId ): array {
+		unset( $spec['request_id'] );
 		// Free composition: if the AI sent a "blocks" list, the BlockLibrary assembles valid Kadence
 		// markup from it (no fixed template — the block order/mix is whatever the content needs).
 		if ( isset( $spec['blocks'] ) && is_array( $spec['blocks'] ) ) {
@@ -307,38 +328,62 @@ final class RestController {
 			$composed        = ( new BlockLibrary( $theme ) )->compose( $spec['blocks'] );
 			$spec['content'] = $composed['content'];
 			if ( $composed['unknown'] !== array() ) {
-				return new \WP_REST_Response(
-					array( 'ok' => false, 'error' => 'unsupported_block_types', 'unknown' => array_values( array_unique( $composed['unknown'] ) ) ),
-					422
+				return array(
+					'status' => 422,
+					'body'   => array( 'ok' => false, 'error' => 'unsupported_block_types', 'unknown' => array_values( array_unique( $composed['unknown'] ) ) ),
 				);
 			}
 		}
 
 		if ( empty( $spec['title'] ) || empty( $spec['content'] ) ) {
-			return new \WP_REST_Response( array( 'ok' => false, 'error' => 'title_and_content_required' ), 400 );
+			return array( 'status' => 400, 'body' => array( 'ok' => false, 'error' => 'title_and_content_required' ) );
 		}
 
-		// If the content is Gutenberg block markup, validate Kadence blocks BEFORE creating the post,
-		// so a broken block (missing kbVersion / uniqueID) is rejected with hints, not saved unstyled.
-		$content = (string) $spec['content'];
-		if ( strpos( $content, '<!-- wp:' ) !== false ) {
-			$blocks     = parse_blocks( $content );
-			$validation = ( new KadenceValidator() )->validate( $blocks );
-			if ( ! $validation->isValid() ) {
-				return new \WP_REST_Response(
-					array( 'ok' => false, 'error' => 'invalid_kadence_blocks', 'violations' => $validation->toArray() ),
-					422
-				);
-			}
+		// Broken Kadence markup (missing kbVersion / uniqueID) is rejected with hints, not saved unstyled.
+		$refusal = $this->contentGate()->refusal( (string) $spec['content'] );
+		if ( $refusal !== null ) {
+			return array( 'status' => 422, 'body' => $refusal );
 		}
 
 		$result = ( new PostCreator() )->create( $spec );
 
-		$this->audit( 'post_create', array( 'key' => $auth->keyId(), 'status' => $result['status'], 'post_id' => $result['post_id'] ?? null ) );
+		$this->audit( 'post_create', array( 'key' => $keyId, 'status' => $result['status'], 'post_id' => $result['post_id'] ?? null ) );
 
-		$status = ( $result['status'] === 'committed' ) ? 201 : 409;
 		$result['ok'] = ( $result['status'] === 'committed' );
-		return new \WP_REST_Response( $result, $status );
+		return array( 'status' => $result['ok'] ? 201 : 409, 'body' => $result );
+	}
+
+	/** The Kadence check every content-saving route runs (see ContentGate). */
+	private function contentGate(): ContentGate {
+		return new ContentGate(
+			static function ( string $content ): array {
+				return parse_blocks( $content );
+			}
+		);
+	}
+
+	/**
+	 * Run a write route's work at most once per (key, request_id) -- see IdempotentWrite. Every write route goes
+	 * through here.
+	 *
+	 * @param mixed                                  $payload decoded body.
+	 * @param callable():array{status:int,body:array} $work
+	 * @return array{status:int,body:array}
+	 */
+	private function idempotent( $request, string $keyId, $payload, callable $work ): array {
+		global $wpdb;
+		$out = ( new IdempotentWrite( new WpdbRequestLedger( $wpdb ) ) )->run(
+			$payload,
+			$keyId,
+			(string) $request->get_route(),
+			(string) $request->get_body(),
+			$work,
+			time()
+		);
+		if ( ! empty( $out['body']['idempotent_replay'] ) || in_array( $out['body']['error'] ?? '', array( 'request_in_progress', 'request_id_reused', 'idempotency_store_unavailable' ), true ) ) {
+			$this->audit( 'idempotency', array( 'key' => $keyId, 'route' => (string) $request->get_route(), 'status' => $out['status'], 'error' => $out['body']['error'] ?? null ) );
+		}
+		return $out;
 	}
 
 	/** The site's newest not-live posts (draft, pending). Signed read. */
@@ -381,6 +426,14 @@ final class RestController {
 		$postId  = DraftPostEditor::postId( $payload );
 		if ( $postId === null ) {
 			return new \WP_REST_Response( array( 'ok' => false, 'error' => 'invalid_payload' ), 400 );
+		}
+		// Same Kadence check as /post: the save below runs with kses off, so nothing else would catch broken markup.
+		if ( is_string( $payload['content'] ?? null ) ) {
+			$refusal = $this->contentGate()->refusal( $payload['content'] );
+			if ( $refusal !== null ) {
+				$this->audit( 'draft_update', array( 'key' => $auth->keyId(), 'post_id' => $postId, 'status' => 'refused', 'reason' => ContentGate::ERROR ) );
+				return new \WP_REST_Response( $refusal, 422 );
+			}
 		}
 		$result = $this->draftEditor()->update( $postId, $payload['content'] ?? null, $payload['expect_sha256'] ?? null );
 		$this->audit( 'draft_update', array( 'key' => $auth->keyId(), 'post_id' => $postId, 'status' => $result['status'], 'reason' => $result['reason'] ) );

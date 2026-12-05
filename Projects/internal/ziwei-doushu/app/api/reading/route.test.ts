@@ -2,10 +2,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generateKeyPairSync } from 'node:crypto';
 
 // 只測深度報告的擁有權守衛:模型呼叫換成假的,記錄有沒有走到
-const llmMock = vi.fn(async (req: { system: string }) => {
-  const title = /本章標題:「## (.+?)」/.exec(req.system)?.[1] ?? '';
-  return { text: `## ${title}\n內容。`, usage: { model: 'gpt-6.2-sol', input: 1, cachedInput: 0, output: 1 } };
-});
+const { fakeSlotLlm } = await import('@/lib/ai/twoStage/fakeLlm.testing');
+const llmMock = vi.fn(fakeSlotLlm());
 vi.mock('@/lib/ai/providers/openai', () => ({ openaiComplete: llmMock }));
 
 const { POST } = await import('./route');
@@ -95,12 +93,14 @@ describe('/api/reading 深度報告的購買票', () => {
     expect(llmMock).not.toHaveBeenCalled();
   });
 
-  it('這張盤的票 → 產生深度報告(每章一次模型呼叫)', async () => {
+  it('這張盤的票 → 產生深度報告(固定格子 JSON,每組一次模型呼叫)', async () => {
     const r = await POST(deep(ticketFor()));
     expect(r.status).toBe(200);
     const body = await r.json();
     expect(body.chartKey).toBe(keyOf(MINE));
-    expect(body.text).toContain('## 格局');
-    expect(llmMock.mock.calls.length).toBeGreaterThanOrEqual(4);
+    expect(body.report.schema).toBe('ziwei-deep/1');
+    expect(body.report.slots['palace.ming.conclusion']).toBeTruthy();
+    expect(body.report.slots['letter']).toBeTruthy(); // 清單與信在其他組之後產生
+    expect(llmMock).toHaveBeenCalledTimes(17);
   });
 });

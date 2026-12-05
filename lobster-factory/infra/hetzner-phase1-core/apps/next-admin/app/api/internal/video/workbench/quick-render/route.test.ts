@@ -17,6 +17,7 @@ const mine = "123e4567-e89b-42d3-a456-426614174002", theirs = "123e4567-e89b-42d
 const project = "123e4567-e89b-42d3-a456-426614174004";
 const myIntro = "123e4567-e89b-42d3-a456-426614174006", theirIntro = "123e4567-e89b-42d3-a456-426614174007";
 const site = "123e4567-e89b-42d3-a456-426614174008", myMusic = "123e4567-e89b-42d3-a456-426614174010";
+const myVoice = "123e4567-e89b-42d3-a456-426614174011", theirVoice = "123e4567-e89b-42d3-a456-426614174012";
 const rights = [{ kind: "ai_generated", model: "gpt-image-2", provider: "OpenAI", url: "/generated/a.png" }];
 const tables = () => ({
   media_assets: [
@@ -25,6 +26,8 @@ const tables = () => ({
     { id: myIntro, organization_id: org, object_url: "https://v.example.com/video/workbench/intro.mp4", mime_type: "video/mp4", metadata: {} },
     { id: theirIntro, organization_id: other, object_url: "https://v.example.com/video/workbench/x.mp4", mime_type: "video/mp4", metadata: {} },
     { id: myMusic, organization_id: org, object_url: "https://v.example.com/video/workbench/m.mp3", mime_type: "audio/mpeg", metadata: {} },
+    { id: myVoice, organization_id: org, object_url: "https://v.example.com/video/workbench/voice.mp3", mime_type: "audio/mpeg", metadata: {} },
+    { id: theirVoice, organization_id: other, object_url: "https://v.example.com/video/workbench/x.mp3", mime_type: "audio/mpeg", metadata: {} },
   ],
   media_production_projects: [{ id: project, organization_id: org, updated_at: "2026-11-18T00:00:00.000Z", autonomy: "guided", brief_json: { autoDrafts: { count: 1 } } as Record<string, unknown> }],
   wp_sites: [{ id: site, organization_id: org }],
@@ -106,6 +109,22 @@ describe("POST /api/internal/video/workbench/quick-render", () => {
     expect(submitDraftRender).not.toHaveBeenCalled();
   });
 
+  // Card E3: a scene's spoken line is an audio asset of this org; its url (from the row) is that scene's voice. Another
+  // org's file or a picture refuses the whole request (400), never skipped (mutation: drop the voice check -> red).
+  it("scene voice: this org's audio is sent as the scene's voiceUrl; another org's or a non-audio asset refuses the request", async () => {
+    const two = (voiceAssetId: string) => ({ scenes: [{ narration: "旁白", assetId: mine }, { narration: "角色說的", assetId: mine, voiceAssetId }] });
+    expect((await call(mine, two(myVoice))).status).toBe(202);
+    expect(submitDraftRender.mock.calls[0][0].scenes).toEqual([{ id: 1, narration: "旁白" }, { id: 2, narration: "角色說的", voiceUrl: "https://v.example.com/video/workbench/voice.mp3" }]);
+    submitDraftRender.mockClear();
+    for (const bad of [theirVoice, mine]) {
+      const r = await call(mine, two(bad));
+      expect(r.status).toBe(400);
+      expect((await r.json()).error).toBe("a scene voice must be an audio asset of this organization");
+    }
+    expect((await call(mine, two("not-a-uuid"))).status).toBe(400);
+    expect(submitDraftRender).not.toHaveBeenCalled();
+  });
+
   it("shotLength longer: sent as sound.shotLength; anything else refused; missing = not sent", async () => {
     expect((await call(mine, { shotLength: "longer" })).status).toBe(202);
     expect(submitDraftRender).toHaveBeenCalledWith(expect.objectContaining({ sound: { nativeSound: "off", shotLength: "longer" } }));
@@ -113,6 +132,33 @@ describe("POST /api/internal/video/workbench/quick-render", () => {
     expect((await call(mine, { shotLength: "clip" })).status).toBe(400);
     expect((await call(mine, { shotLength: "voice" })).status).toBe(202);
     for (const [arg] of submitDraftRender.mock.calls) expect(arg).not.toHaveProperty("sound");
+  });
+
+  // Card B4: colorMatch names a scene by its index; anything else is refused, absent sends nothing.
+  it("colorMatch: sent as colorMatch with a scene index; refused out of range or not an integer", async () => {
+    const two = { scenes: [{ narration: "一", assetId: mine }, { narration: "二", assetId: mine }] };
+    expect((await call(mine, { ...two, colorMatch: { reference: 1 } })).status).toBe(202);
+    expect(submitDraftRender).toHaveBeenCalledWith(expect.objectContaining({ colorMatch: { reference: 1 } }));
+    submitDraftRender.mockClear();
+    for (const bad of [{ reference: 2 }, { reference: -1 }, { reference: 0.5 }, { reference: "0" }, {}, true])
+      expect((await call(mine, { ...two, colorMatch: bad })).status).toBe(400);
+    expect(submitDraftRender).not.toHaveBeenCalled();
+    expect((await call(mine)).status).toBe(202);
+    expect(submitDraftRender.mock.calls[0][0]).not.toHaveProperty("colorMatch");
+  });
+
+  // Card D3: beatSync rides with the music only; anything but a boolean, or without music, is refused.
+  it("beatSync: sent as sound.beatSync with music; refused without music or when not a boolean", async () => {
+    expect((await call(mine, { music: { assetId: myMusic }, beatSync: true })).status).toBe(202);
+    expect(submitDraftRender).toHaveBeenCalledWith(expect.objectContaining({
+      sound: { musicUrl: "https://v.example.com/video/workbench/m.mp3", nativeSound: "off", beatSync: true },
+    }));
+    submitDraftRender.mockClear();
+    expect((await call(mine, { beatSync: true })).status).toBe(400);
+    expect((await call(mine, { music: { assetId: myMusic }, beatSync: "yes" })).status).toBe(400);
+    expect(submitDraftRender).not.toHaveBeenCalled();
+    expect((await call(mine, { music: { assetId: myMusic }, beatSync: false })).status).toBe(202);
+    expect(submitDraftRender.mock.calls[0][0].sound).not.toHaveProperty("beatSync");
   });
 
   it("no music and no nativeSound (or off): no sound sent", async () => {
