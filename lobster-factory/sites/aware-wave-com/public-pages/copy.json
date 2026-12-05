@@ -205,7 +205,8 @@
    "sales": "匯入或尋找名單，審核開發信並追蹤回覆。",
    "insight": "用具體方法拆解問題，留下能討論的分析成果。",
    "meeting": "即將推出：會中理解與查詢，會後整理逐字稿與簡報。"
-  }
+  },
+  "all_tools": "查看所有工具"
  },
  "tool_pages": {
   "content": {
@@ -1214,7 +1215,8 @@
     "使用 Fluent 的表單功能。",
     "使用 Fluent CRM 的客戶管理功能。",
     "供授權 AI 助手使用的 WP Bridge 外掛。"
-   ]
+   ],
+   "deliverables_title": "網站交付內容"
   },
   "commerce": {
    "eyebrow": "電商內容",
@@ -1282,48 +1284,76 @@
    ]
   },
   "process": {
-   "title": "從需求到網站交接",
+   "title": "從需求到交接",
    "steps": [
     {
-     "title": "需求訪談",
-     "text": "釐清網站用途、內容與所需功能。"
+     "title": "說明需求",
+     "text": "你提供網站用途、現有內容與想要的功能；我們整理建置方向。"
     },
     {
-     "title": "規劃與設計",
-     "text": "安排網站架構與版面方向。"
+     "title": "確認規劃",
+     "text": "你確認網站架構與版面方向，再提供建置所需資料。"
     },
     {
-     "title": "建置與內容",
-     "text": "建立網站並準備頁面與商品內容。"
+     "title": "檢視成果",
+     "text": "我們建立網站與約定的內容，供你檢視並提出修改意見。"
     },
     {
-     "title": "上線與交接",
-     "text": "完成網站上線，交接後台使用方式。"
+     "title": "上線交接",
+     "text": "網站完成後，我們交接後台使用方式，讓你能自行更新。"
     }
-   ]
+   ],
+   "sub": "每一步都先確認你要完成的工作，再進行下一步。"
   },
   "faq": [
    {
-    "q": "可以只做官方網站嗎？",
-    "a": "可以洽談以 WordPress 建置官方網站。"
+    "q": "開始架站前，我需要準備什麼？",
+    "a": "請先說明網站用途、需要的頁面與功能。若已有網站、品牌資料或商品內容，也請一併提供。"
    },
    {
-    "q": "可以建購物網站嗎？",
-    "a": "可以，購物網站使用 WooCommerce。"
+    "q": "交接後，網站和內容由誰管理？",
+    "a": "交接後，你可以在 WordPress 後台管理網站內容。若選擇買斷安裝，工具會裝在你自己的主機。"
    },
    {
-    "q": "之後能自己改內容嗎？",
-    "a": "可以，網站內容與顏色跟著 WordPress 設定走，可在後台修改。"
+    "q": "我可以自己修改網站嗎？",
+    "a": "可以。網站內容與顏色可從 WordPress 後台調整。"
    },
    {
-    "q": "可以請 Aware Wave 持續製作內容嗎？",
-    "a": "可以洽談電商行銷與內容代操。"
+    "q": "AI 助手可以操作我的網站嗎？",
+    "a": "可以透過 WP Bridge 執行指定工作。每個 AI 使用獨立金鑰，請求會經過簽章驗證；文章先存為草稿供人審核。"
+   },
+   {
+    "q": "買斷安裝與內容代操有什麼不同？",
+    "a": "買斷安裝是把工具裝在你自己的主機。內容代操則由 Aware Wave 團隊替你製作內容，並可發布到網站與社群。"
+   },
+   {
+    "q": "可以只委託製作電商內容嗎？",
+    "a": "可以來信說明需要的商品圖片、文案、文章或短影片，再討論工作範圍。"
    }
   ],
   "final": {
-   "title": "談談你的網站與內容需求",
-   "sub": "來信說明想建的網站或需要代操的工作。",
+   "title": "說說你需要的網站或內容",
+   "sub": "留下目前的需求，我們會依你想完成的工作回覆。",
    "cta": "聯絡我們"
+  },
+  "overview": {
+   "eyebrow": "合作方式",
+   "title": "從網站到內容，選你需要的服務",
+   "sub": "你可以委託我們架站、製作電商素材，或持續執行內容工作。",
+   "items": [
+    {
+     "title": "網站架設",
+     "text": "適合需要品牌網站或購物網站，並希望日後自行更新內容的你。"
+    },
+    {
+     "title": "電商內容",
+     "text": "適合需要商品圖片、文案、文章或短影片的你。"
+    },
+    {
+     "title": "內容代操",
+     "text": "適合希望由團隊持續製作並發布內容的你。"
+    }
+   ]
   }
  },
  "pricing": {
@@ -1382,56 +1412,81 @@
     "q": "要從哪裡開啟工具？",
     "a": "使用 aware-wave.com 帳號登入後，從「我的帳號」開啟。"
    }
-  ]
+  ],
+  "examples": {
+   "eyebrow": "圖片點數範例",
+   "title": "300 點可以做什麼？",
+   "sub": "選擇不同圖片模型，每張扣點不同。下表依目前價格估算可製作的張數。",
+   "columns": [
+    "圖片用途",
+    "每張扣點",
+    "300 點可做"
+   ],
+   "unit_each": "點／張",
+   "unit_count": "張",
+   "note": "文字、影片與語音依實際用量扣點；圖片數字依工具目前的價格計算。",
+   "rows": {
+    "flux-schnell": "畫面草稿",
+    "ideogram-v4-turbo": "快速生圖",
+    "flux-kontext-pro": "參考圖合成",
+    "nano-banana-pro": "高畫質圖片"
+   }
+  }
  },
  "about": {
   "hero": {
    "eyebrow": "關於 Aware Wave",
-   "title": "讓工具接上實際工作",
-   "sub": "Aware Wave 提供 AI 工具、WordPress 網站架設，以及電商行銷與內容代操。"
+   "title": "讓內容走到發布",
+   "sub": "從製作內容、建立網站到日常更新，你可以自己使用工具，也可以交給團隊執行。"
   },
   "story": {
-   "title": "從製作內容到管理網站",
+   "title": "讓製作與發布接在一起",
    "paragraphs": [
-    "品牌需要持續製作文章、圖片、影片與社群內容。Aware Wave 把這些工作放進同一個帳號，讓使用者依需求選擇工具。",
-    "網站以 WordPress 建置，內容與顏色可從後台修改。透過 WP Bridge，經授權的 AI 助手也能處理文章草稿、圖片、商品與客戶資料等工作。",
-    "想自行操作的團隊可購買點數使用工具。需要人手的客戶可委託代操；希望資料留在自己主機上的客戶，則可洽談買斷安裝。"
-   ]
+    "一篇文章、一張商品圖或一支短影片，完成製作後，還需要有地方發布與持續更新。",
+    "Aware Wave 提供製作內容的工具，也以 WordPress 建置品牌網站與購物網站。網站內容可從後台修改，授權的 AI 助手可透過 WP Bridge 處理指定工作。",
+    "你可以購買點數自行使用工具，委託團隊代操，或洽談將工具買斷安裝在自己的主機。"
+   ],
+   "eyebrow": "我們在做的事"
   },
   "principles": {
    "title": "服務如何運作",
    "items": [
     {
-     "title": "用量清楚",
-     "text": "自行使用工具時，每次依實際用量扣點。"
+     "title": "依用量扣點",
+     "text": "自行使用工具時，每次依實際用量從點數錢包扣點。"
     },
     {
-     "title": "資料可留在自有主機",
-     "text": "買斷安裝可將工具部署到客戶自己的主機。"
+     "title": "網站可自行更新",
+     "text": "WordPress 網站的內容與顏色可從後台修改。"
     },
     {
-     "title": "文章由人審核",
+     "title": "文章先由人審核",
      "text": "AI 助手寫入網站的文章先存為草稿。"
     },
     {
-     "title": "權限逐一控管",
-     "text": "每個 AI 使用獨立金鑰，請求經過簽章驗證。"
+     "title": "工具可裝在自有主機",
+     "text": "買斷安裝可將工具部署到你自己的主機。"
     }
    ]
   },
   "final": {
-   "title": "選擇適合你的合作方式",
-   "sub": "自行使用工具，或來信討論網站、代操與買斷安裝。",
+   "title": "從你眼前的工作開始",
+   "sub": "想談網站、內容代操或買斷安裝，可以留下需求。",
    "cta": "聯絡我們"
+  },
+  "ways": {
+   "eyebrow": "合作方式",
+   "title": "選擇適合你的工作方式",
+   "sub": "依照想自行操作的程度，從工具、網站架設與內容代操中選擇。"
   }
  },
  "contact": {
   "hero": {
    "eyebrow": "聯絡 Aware Wave",
-   "title": "說明你現在需要完成的事",
-   "sub": "無論是網站、內容代操或買斷安裝，都可以來信說明需求。"
+   "title": "告訴我們你想完成什麼",
+   "sub": "想架網站、製作內容，或把工具裝在自己的主機？請說說你的需求。"
   },
-  "form_intro": "請留下聯絡方式，並描述想完成的工作與目前使用的網站或工具。",
+  "form_intro": "留下電子郵件，說明你想完成的工作。已有網站的話，也可以附上網址。",
   "options": [
    "官方網站架設",
    "購物網站架設",
@@ -1439,107 +1494,28 @@
    "工具買斷安裝",
    "其他合作需求"
   ],
-  "after": "送出後，Aware Wave 將依你提供的需求與聯絡方式回覆。"
- },
- "en": {
-  "hero": {
-   "eyebrow": "Aware Wave",
-   "title": "Create content. Put it to work.",
-   "sub": "Use one account and a shared credit wallet across eight AI tools for content, design, video, outreach, and research. Get WordPress site building or managed content services when you need a team.",
-   "cta_primary": "Explore Tools",
-   "cta_secondary": "View Services"
-  },
-  "pillars": [
-   {
-    "title": "AI Tools",
-    "text": "Plan, create, and publish with eight tools that share one account and credit wallet."
-   },
-   {
-    "title": "WordPress Sites",
-    "text": "Build a company or commerce site with WordPress, WooCommerce, and an authorized AI workflow through WP Bridge."
-   },
-   {
-    "title": "Managed Marketing",
-    "text": "Have the Aware Wave team create SEO articles, product assets, social posts, short videos, and outreach emails."
-   }
-  ],
-  "tools": {
-   "title": "Tools for each stage of the work",
-   "sub": "Open every tool from My Account and use credits according to actual usage.",
+  "after": "已收到你的需求說明。Aware Wave 會依你留下的電子郵件回覆。",
+  "receive": {
+   "title": "送出後會怎麼進行",
    "items": [
     {
-     "key": "content",
-     "name": "Content Marketing",
-     "text": "Plan topics, write SEO articles, and send drafts to WordPress."
+     "title": "閱讀你的需求",
+     "text": "Aware Wave 團隊會查看你選的項目與需求說明。"
     },
     {
-     "key": "design",
-     "name": "Design Editor",
-     "text": "Edit canvas and vector designs, export banners, and preview product mockups."
+     "title": "回覆可行方向",
+     "text": "回信會說明可以討論的服務，以及還需要釐清的地方。"
     },
     {
-     "key": "studio",
-     "name": "Product Design Studio",
-     "text": "Create product images, edit details, and write product copy."
-    },
-    {
-     "key": "video",
-     "name": "Video Production",
-     "text": "Develop scripts, scenes, motion, voiceovers, and subtitles."
-    },
-    {
-     "key": "social",
-     "name": "Social Publishing",
-     "text": "Adapt posts for different platforms, schedule them, and send them out."
-    },
-    {
-     "key": "outreach",
-     "name": "Outreach Emails",
-     "text": "Research prospects, write emails, verify addresses, and classify replies."
-    },
-    {
-     "key": "tarot",
-     "name": "Tarot Image Maker",
-     "text": "Generate tarot card images and prompts for cards and related products."
-    },
-    {
-     "key": "cognitive",
-     "name": "AI LEGO Cognitive Engineering OS",
-     "text": "Combine research and decision methods into workflows, charts, and briefs."
+     "title": "補充必要資訊",
+     "text": "如果需要進一步了解網站或內容，我們會請你補充相關資料。"
     }
    ]
   },
-  "bridge": {
-   "title": "Connect AI work to your website",
-   "sub": "WP Bridge lets authorized AI assistants carry out selected WordPress tasks.",
-   "points": [
-    "Create article drafts for human review.",
-    "Upload images, create products, send newsletters, and update customer lists.",
-    "Give each AI its own key and verify signed requests.",
-    "Validate page formatting before writing to the site."
-   ]
-  },
-  "modes": {
-   "title": "Work the way you prefer",
-   "items": [
-    {
-     "title": "Use the tools",
-     "text": "Buy credits and pay according to actual usage across all eight tools."
-    },
-    {
-     "title": "Let us run it",
-     "text": "Ask the Aware Wave team to create and publish your marketing content."
-    },
-    {
-     "title": "Install on your server",
-     "text": "Discuss a buyout installation that keeps the data on your own server."
-    }
-   ]
-  },
-  "final": {
-   "title": "Start with the work in front of you",
-   "sub": "Try the tools with 50 credits as a new member, or contact us about a site, managed services, or installation.",
-   "cta": "Get Started"
+  "alt": {
+   "title": "只想先試工具？",
+   "text": "你可以申請免費試用。建立帳號並驗證電子郵件後，就能領取 50 點試用點數。",
+   "cta": "申請免費試用"
   }
  },
  "extra_tools": [
@@ -1678,5 +1654,31 @@
   "subject": "點數快用完了，看看接下來的選擇",
   "preheader": "你的點數錢包已低於 20 點。",
   "body_html": "<p>{{contact.first_name|朋友}}，你好：</p><p>你的點數錢包已低於 20 點。若你還想繼續使用工具，可以先<a href=\"https://aware-wave.com/pricing/\">查看點數方案</a>。</p><p>Aware Wave</p>"
+ },
+ "account": {
+  "guest": {
+   "eyebrow": "我的帳號",
+   "title": "登入或建立帳號",
+   "sub": "登入後，你可以查看點數錢包，並從我的工作台開啟工具。",
+   "points": [
+    {
+     "title": "試用點數",
+     "text": "建立帳號並確認電子郵件後，同一信箱可領取一次 50 點試用點數。"
+    },
+    {
+     "title": "共用錢包",
+     "text": "你使用的工具共用同一個點數錢包。"
+    },
+    {
+     "title": "開啟工具",
+     "text": "你可以從我的工作台開啟工具。"
+    }
+   ],
+   "first_time": "第一次來？請在「註冊」欄填入申請時的電子郵件，設定密碼的連結會寄到你的信箱。你也可以選擇使用 Google 繼續。"
+  },
+  "member": {
+   "eyebrow": "我的帳號",
+   "title": "歡迎回來"
+  }
  }
 }

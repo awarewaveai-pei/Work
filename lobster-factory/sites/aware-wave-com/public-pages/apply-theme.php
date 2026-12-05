@@ -94,14 +94,17 @@ $aw_mods = array(
 	'footer_html_link_color'          => array( 'color' => 'palette4', 'hover' => 'palette1' ),
 	'footer_navigation_color'         => array( 'color' => 'palette4', 'hover' => 'palette1', 'active' => 'palette1' ),
 	'footer_navigation_typography'    => array( 'size' => array( 'desktop' => 14 ) ),
+	// 我的帳號: the account menu as a row of tabs above the content (Kadence's own setting), no avatar
+	'woo_account_navigation_layout'   => 'above',
+	'woo_account_navigation_avatar'   => false,
 );
 $aw_options = array(
 	'blogname'        => 'Aware Wave',
 	'blogdescription' => (string) ( $aw_copy['site']['tagline'] ?? '' ),
 );
 $aw_nav = array(
-	'primary' => array( '/tools/' => 'AI 工具', '/services/' => '服務', '/pricing/' => '點數方案', '/about/' => '關於', '/contact/' => '聯絡', '/en/' => 'English' ),
-	'footer'  => array( '/tools/' => 'AI 工具', '/services/' => '服務', '/pricing/' => '點數方案', '/about/' => '關於', '/contact/' => '聯絡', '/terms-of-service/' => '服務條款', '/privacy-policy/' => '隱私權政策', '/en/' => 'English' ),
+	'primary' => array( '/tools/' => 'AI 工具', '/services/' => '服務', '/pricing/' => '點數方案', '/about/' => '關於', '/contact/' => '聯絡', '@language' => 'English' ),
+	'footer'  => array( '/tools/' => 'AI 工具', '/services/' => '服務', '/pricing/' => '點數方案', '/about/' => '關於', '/contact/' => '聯絡', '/terms-of-service/' => '服務條款', '/privacy-policy/' => '隱私權政策', '@language' => 'English' ),
 );
 $aw_test_posts = array( 1 => 'draft', 62 => 'draft', 69 => 'draft' ); // old test articles; the sample page (2) is drafted too
 $aw_test_pages = array( 2 => 'draft' );
@@ -210,7 +213,10 @@ foreach ( $aw_options as $k => $v ) {
 // button with no space between them and has no setting for it; this block is replaced on every run.
 $aw_css = "/* aw-brand:start */
 .add_to_cart_inline{display:flex;align-items:center;justify-content:flex-end;gap:20px;margin:0;font-size:20px;color:var(--global-palette3)}
-@media (max-width:767px){.add_to_cart_inline{justify-content:space-between}}
+.add_to_cart_inline .amount,.add_to_cart_inline .button{white-space:nowrap}
+.add_to_cart_inline del{opacity:.55;font-size:.8em}
+@media (max-width:767px){.add_to_cart_inline{justify-content:space-between;flex-wrap:wrap;gap:10px 14px;font-size:18px}}
+@media (max-width:767px){.woocommerce-account .account-navigation-wrap ul{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:4px;margin:0 0 24px;padding:0;border:0}.woocommerce-account .account-navigation-wrap li{flex:none;margin:0}.woocommerce-account .account-navigation-wrap li a{white-space:nowrap;padding:8px 14px}}
 /* aw-brand:end */";
 wp_update_custom_css_post( trim( preg_replace( '~/\* aw-brand:start \*/.*?/\* aw-brand:end \*/~s', '', (string) wp_get_custom_css() ) . "
 " . $aw_css ) );
@@ -504,6 +510,51 @@ if ( function_exists( 'FluentCrmApi' ) ) {
 	WP_CLI::warning( 'FluentCRM is not active: the forms save entries but add no contact.' );
 }
 
+// ---- English through TranslatePress (operator 2026-12-04: why not a translation plugin -- 「你處理就好」). Chinese is
+// the default; every page gets an English copy under /en/ whose strings come from en.json (translate-en.php). This
+// sets only the languages, the URL slugs and the switcher: no floating dropdown, the menus carry one plain link to
+// the other language ('@language' in $aw_nav).
+$aw_lang_item = 0;
+if ( class_exists( 'TRP_Translate_Press' ) ) {
+	if ( ! array_key_exists( 'trp_settings', $bk['options'] ) ) {
+		$bk['options']['trp_settings'] = get_option( 'trp_settings', null );
+		update_option( AW_BRAND_BACKUP, $bk, false );
+	}
+	$trp_settings = (array) get_option( 'trp_settings', array() );
+	$trp_settings = array_merge( $trp_settings, array(
+		'default-language'                      => 'zh_TW',
+		'translation-languages'                 => array( 'zh_TW', 'en_US' ),
+		'publish-languages'                     => array( 'zh_TW', 'en_US' ),
+		'url-slugs'                             => array( 'zh_TW' => 'zh', 'en_US' => 'en' ),
+		'add-subdirectory-to-default-language'  => 'no',
+		'native_or_english_name'                => 'native_name',
+		'trp-ls-floater'                        => 'no',
+	) );
+	update_option( 'trp_settings', $trp_settings );
+	// The switcher (v2) keeps its own settings: its floating dropdown off, the menu link as text only (no flag)
+	if ( ! array_key_exists( 'trp_language_switcher_settings', $bk['options'] ) ) {
+		$bk['options']['trp_language_switcher_settings'] = get_option( 'trp_language_switcher_settings', null );
+		update_option( AW_BRAND_BACKUP, $bk, false );
+	}
+	$trp_ls = (array) get_option( 'trp_language_switcher_settings', array() );
+	$trp_ls['floater']['enabled'] = false;
+	foreach ( array( 'desktop', 'mobile' ) as $view ) {
+		$trp_ls['menu']['layoutCustomizer'][ $view ]['flagIconPosition'] = 'hide';
+		$trp_ls['menu']['layoutCustomizer'][ $view ]['languageNames']    = 'full';
+	}
+	update_option( 'trp_language_switcher_settings', $trp_ls );
+	$trp = TRP_Translate_Press::get_trp_instance();
+	$trp->get_component( 'query' )->check_table( 'zh_TW', 'en_US' );
+	$trp->get_component( 'settings' )->create_menu_entries( array( 'zh_TW', 'en_US' ) ); // its own menu items; two languages add 'opposite_language'
+	foreach ( get_posts( array( 'post_type' => 'language_switcher', 'post_status' => 'publish', 'numberposts' => -1 ) ) as $ls ) {
+		if ( $ls->post_content === 'opposite_language' ) {
+			$aw_lang_item = (int) $ls->ID;
+		}
+	}
+} else {
+	WP_CLI::warning( 'TranslatePress is not active: no English pages, and the menus get no language link.' );
+}
+
 // ---- menus: this script's own two menus; every item opens in a new tab (WordPress' own menu-item switch)
 $menu_ids = array();
 foreach ( array( 'primary' => AW_BRAND_MENU, 'footer' => AW_BRAND_FOOTER_MENU ) as $slot => $name ) {
@@ -529,6 +580,12 @@ foreach ( array( 'primary' => AW_BRAND_MENU, 'footer' => AW_BRAND_FOOTER_MENU ) 
 	}
 	$pos = 0;
 	foreach ( $aw_nav[ $slot ] as $path => $label ) {
+		if ( '@language' === $path ) { // TranslatePress' "opposite language" item: it writes the other language's name itself
+			if ( $aw_lang_item ) {
+				wp_update_nav_menu_item( $mid, 0, array( 'menu-item-title' => get_the_title( $aw_lang_item ), 'menu-item-object' => 'language_switcher', 'menu-item-object-id' => $aw_lang_item, 'menu-item-type' => 'post_type', 'menu-item-status' => 'publish', 'menu-item-position' => ++$pos ) );
+			}
+			continue;
+		}
 		$page = get_page_by_path( trim( $path, '/' ), OBJECT, 'page' );
 		if ( ! $page || $page->post_status !== 'publish' ) {
 			WP_CLI::warning( "Menu $slot: $path is not published yet; skipped (run again after write-pages.php publish)." );

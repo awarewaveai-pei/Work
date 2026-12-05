@@ -44,8 +44,8 @@
 | 點數方案 | /pricing/ | 首圖 → 5 個點數包（WooCommerce `[products category="credits"]`，每張有購買鈕，後台改價即變）→「300 點可以做什麼」表 → 怎麼用 3 步 → 代操／買斷 → FAQ |
 | 關於 | /about/ | 大圖首圖 → 故事（窄欄）→ 原則 → 結尾 |
 | 聯絡 | /contact/ | 左：Fluent Form；右：會收到什麼、回覆時間 |
-| 英文 | /en/ | 首頁精簡版 |
-| 我的帳號 | /my-account/* | Kadence 自訂的帳號版面；控制台內容 = Kadence Pro「Hooked Elements」一塊（後台可編），內放外掛兩個短碼：點數餘額、我的產品。外掛只輸出資料與主題 class；刪 `MyAccountDoors::CSS` 的 `.awbridge` 整段 |
+| 英文 | /en/<每頁> | TranslatePress 整站翻譯，字串 `public-pages/en.json`，步驟 HOW-TO-RUN §3 |
+| 我的帳號 | /my-account/* | 頁本身由 `write-pages.php` 管（`build-specs.mjs` `account()`）：未登入看說明帶（`show_to: guests`），登入看標題帶，下面是 `[woocommerce_my_account]`；選單 = Kadence `woo_account_navigation_layout=above`，手機橫向捲動（`apply-theme.php`）。控制台內容仍是 store 外掛輸出，未改外掛 |
 | 商店頁 | /shop/ /product/* /cart/ /checkout/ | WooCommerce 原生區塊＋主題樣式；不寫程式 |
 
 ### 3.3 必要的自寫（其餘皆外掛）
@@ -55,12 +55,12 @@
 
 ## 4. 步驟
 
-1. `apply-theme.php`：按鈕、字、頁首頁尾（§3.1）；開 Kadence Pro Hooked Elements。
+1. `apply-theme.php`：按鈕、字、頁首頁尾（§3.1）。
 2. 截工具實際畫面（app.aware-wave.com 八個工具）→ `brand-assets/`。
 3. `build-specs.mjs` 改 10 版型；文案缺的交 GPT 寫進 `copy.json`。
 4. 預覽：寫成未連結的 `/v2/…` 頁，Playwright 桌機＋手機截圖給操作者。
 5. 操作者點頭 → 換上正式頁；之後以後台為準，產生器停用。
-6. 我的帳號：store 外掛 1.7.0（短碼＋刪 CSS）。
+6. 我的帳號：已做（2026-12-05，不改外掛、不開 Hooked Elements；見 §3 表）。
 
 ## 5. 待操作者決定
 
@@ -76,7 +76,7 @@
 - 已改、未 commit：`public-pages/build-specs.mjs`（首頁／點數方案／工具總覽／工具頁版型、PACKS 改 SKU）、`pages.json`、`copy.json`（`home.stats`，暫由 Claude 寫，待 GPT 潤）、`apply-theme.php`（襯線標題、圓角 999、頁首鈕「免費試用」、Additional CSS 一段 `aw-brand`）、`write-pages.php`（外框鈕金框）、`wp-bridge-plugin/includes/Content/BlockLibrary.php`（buttons 磚加 `radius`；上線需 bridge 發版）。
 - 點數包用 `[add_to_cart sku="aw-credits-N"]`：上線前正式站 382/162–165 要設 SKU `aw-credits-300…3000`。
 - 捨棄：工具實際畫面（app 是淺色空白工作台，放上去比現在差）；改為需要操作者提供成品範例。
-- 未做：服務／關於／聯絡／英文／分類頁只吃到全站字體與按鈕；我的帳號（本機沒有 app，無法預覽）；「300 點可以做什麼」表（沒有查證過的扣點數字）。
+- 未做：我的帳號（本機沒有 app，無法預覽）。服務／關於／聯絡／分類頁／「300 點可以做什麼」已於 2026-12-05 續1 改版上線（表格由 app 價目表 `image-models.js` 算出，只收每張固定價的模型）。
 - 截圖：`D:\tmp\awaudit\v2\`。
 
 ## 8. 進度（2026-12-04 深夜）
