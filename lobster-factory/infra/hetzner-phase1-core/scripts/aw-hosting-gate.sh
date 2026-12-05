@@ -769,8 +769,19 @@ site_wp() {
       if [[ "${rest[1]-}" == license-gated ]]; then   # R4: wp-cli cannot fetch a licensed zip and may not say so
         pu_done refused "$from" "license-gated plugin: update it in wp-admin with its licence; not attempted"; return
       fi
-      upd="$(wpc plugin list --name="$p" --field=update_version 2>/dev/null)"
+      # One lookup gives both: a failed lookup is not "no update", and a new version without a package wp-cli could
+      # download (typically a licensed plugin whose own updater needs the licence) is refused without the caller's flag.
+      local info pkg
+      info="$(wpc plugin list --name="$p" --fields=update_version,update_package --format=json 2>/dev/null)" \
+        && info="$(python3 -c '
+import json, sys
+l = json.loads(sys.argv[1])
+if not isinstance(l, list) or len(l) != 1 or not isinstance(l[0], dict): sys.exit(1)
+print((l[0].get("update_version") or "").strip()); print((l[0].get("update_package") or "").strip())' "$info")" \
+        || die 3 "update lookup for $p failed -- nothing changed"
+      { read -r upd; read -r pkg; } <<<"$info"
       [[ -n "$upd" ]] || { pu_done unchanged "$from" "no update available"; return; }
+      [[ -n "$pkg" ]] || { pu_done refused "$from" "version $upd is available but has no download package (licence needed?): update it in wp-admin; not attempted"; return; }
       wpc plugin is-active "$p" >/dev/null 2>&1 && was_active=1
       pre_home="$(site_http /)"; api="$(site_http /wp-json/)"
       # 503 on / = this flow's under-construction page (site-wp close); /wp-json/ is never behind it.
@@ -793,7 +804,7 @@ site_wp() {
       to="$(wpc plugin get "$p" --field=version 2>/dev/null)"
       if [[ -n "$why" && "$to" == "$from" && -n "$fp0" && "$(pfp)" == "$fp0" ]]; then
         clear_maint
-        die 3 "wp plugin update $p failed and changed nothing (version $from, files identical) -- database not touched, export kept at $exp"
+        die 3 "wp plugin update $p failed and changed nothing (version $from, files identical) -- database not restored (plugin files unchanged, new code never ran), export kept at $exp"
       fi
       if [[ -z "$why" ]]; then
         home="$(site_http /)"; api="$(site_http /wp-json/)"

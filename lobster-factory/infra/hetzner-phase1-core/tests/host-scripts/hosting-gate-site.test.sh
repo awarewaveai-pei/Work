@@ -139,7 +139,10 @@ d[k]=v; json.dump(d,open(f,"w"))' "$S/json.$c.$4" "$3" "$5" "$6" ;;
   "user get"*)         cat "$S/wp.$c.admin" ;;
   "plugin is-installed "*|"plugin is-active "*) [ -f "$S/plugin.$c.$3" ] ;;   # shim: installed = active
   "plugin get "*)      cat "$S/plugin.$c.$3" ;;
-  "plugin list --name="*) p="${3#--name=}"; [ -f "$S/update.$c.$p" ] && cat "$S/update.$c.$p" ;;   # update_version
+  "plugin list --name="*)   # --fields=update_version,update_package --format=json; nopkg.<ct>.<p> = a new version without a package
+                       p="${3#--name=}"; v=""; pk=""; [ -f "$S/update.$c.$p" ] && v="$(cat "$S/update.$c.$p")" && pk="https://downloads.wordpress.org/plugin/$p.$v.zip"
+                       [ -f "$S/nopkg.$c.$p" ] && pk=""
+                       printf '[{"update_version":"%s","update_package":"%s"}]\n' "$v" "$pk" ;;
   "plugin update "*)   [ -f "$S/update.$c.$3" ] && cp "$S/update.$c.$3" "$S/plugin.$c.$3" && touch "$S/updated.$c.$3" ;;
   "plugin install /tmp/"*)   # a file from the host mirror: only if it was copied in; its content = "<slug> <version>"
                        f="$S/copied.$c.$(basename "$3")"; [ -f "$f" ] || { echo "wp: no such file $3" >&2; exit 1; }
@@ -571,7 +574,15 @@ check "plugin-update: health failing after the update -> rolled_back, plugin dir
 adopted; in_c 'echo "plugin update" > /t/state/fail.wp'
 gate "site-wp soulful plugin-update akismet"
 check "plugin-update: update failing without touching the files -> exit 3, database not restored" \
-  bash -c "[[ $rc == 3 ]] && grep -q 'database not touched' <<<'$err' && docker exec $C test ! -e /t/state/restored.soulful-db"
+  bash -c "[[ $rc == 3 ]] && grep -q 'database not restored (plugin files unchanged' <<<'$err' && docker exec $C test ! -e /t/state/restored.soulful-db"
+adopted; in_c 'echo "plugin list" > /t/state/fail.wp'
+gate "site-wp soulful plugin-update akismet"
+check "plugin-update: update lookup failing -> exit 3, not unchanged, nothing exported" \
+  bash -c "[[ $rc == 3 ]] && grep -q 'update lookup for akismet failed' <<<'$err' && [[ '$(jget "$out" state)' != unchanged ]] && ! docker exec $C grep -q mariadb-dump /t/calls.log"
+adopted; in_c 'touch /t/state/nopkg.soulful-wp.akismet'
+gate "site-wp soulful plugin-update akismet"
+check "plugin-update: new version without a download package, no flag -> refused, nothing exported or updated" \
+  bash -c "[[ $rc == 0 && '$(jget "$out" state)' == refused ]] && ! docker exec $C grep -qE 'mariadb-dump| plugin update ' /t/calls.log && docker exec $C sh -c 'test \"\$(cat /t/state/plugin.soulful-wp.akismet)\" = 5.0'"
 adopted; gate "site-wp soulful plugin-update akismet license-gated"
 check "plugin-update: license-gated plugin -> refused, nothing exported or updated" \
   bash -c "[[ $rc == 0 && '$(jget "$out" state)' == refused ]] && ! docker exec $C grep -qE 'mariadb-dump| plugin update ' /t/calls.log && docker exec $C sh -c 'test \"\$(cat /t/state/plugin.soulful-wp.akismet)\" = 5.0'"
