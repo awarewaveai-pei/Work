@@ -228,6 +228,20 @@ describe("POST /api/ops/clients/[slug]/wp-update -- host gate plugin-update (U2)
     expect(finishOpsActionRun).toHaveBeenCalledWith("run-1", false, expect.anything());
   });
 
+  it("stop pressed while the LAST plugin is at the gate: recorded aborted, not ok", async () => {
+    const ctrl = new AbortController();
+    onExec = (plugin) => {
+      if (plugin === "some-plugin") ctrl.abort();
+    };
+    const res = await post("wave1", ctrl.signal);
+    await res.body?.getReader().read().catch(() => undefined);
+    await vi.waitFor(() => expect(finishOpsActionRun).toHaveBeenCalled());
+    expect(gateCommands).toHaveLength(1);
+    const latest = writeFake.updates.at(-1)?.metadata as { wp_update_latest: Record<string, unknown> };
+    expect(latest.wp_update_latest).toMatchObject({ ok: false, aborted: true, updated_count: 1 });
+    expect(finishOpsActionRun).toHaveBeenCalledWith("run-1", false, expect.anything());
+  });
+
   it("the result is merged into the metadata re-read at the end, not the copy read when the wave started", async () => {
     const editedMeanwhile = { ...ORG_ROW, metadata: { ...ORG_ROW.metadata, departments: ["seo"] } };
     writeFake = fakeSupabase([editedMeanwhile]);

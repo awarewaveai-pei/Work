@@ -253,12 +253,14 @@ export async function POST(
             break;
           }
         }
+        // A stop pressed while the last plugin was at the gate leaves no next iteration to see it: decide here, once.
+        if (clientGone) aborted = true;
         if (aborted) log("⛔ 操作者中止，未送出後續外掛");
         else if (stopped) log("⛔ 遇到失敗，停止此 wave 的後續外掛");
 
         const count = (s: PluginResult["status"]) => results.filter((x) => x.status === s).length;
         const failedCount = count("failed");
-        const allOk = failedCount === 0 && !stopped;
+        const allOk = failedCount === 0 && !stopped && !aborted;
         log(`\n📊 完成：已更新 ${count("updated")}，無需更新 ${count("unchanged")}，需授權 ${count("skipped_license")}，失敗 ${failedCount}${stopped ? "（中途停止）" : ""}`);
 
         const finalResult = {
