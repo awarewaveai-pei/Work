@@ -45,7 +45,7 @@ export const NOW = [
   { what: '生圖、批次生成、一致性比對花錢前標價並在頁內確認。', state: 'yes', ev: '線上看過：四張總價約 NT$2.55，按取消沒扣錢。' },
   { what: '側欄「使用教學」兩支教學片，按章節直接跳。', state: 'yes', ev: '線上兩支都能播、章節跳對時間。' },
   { what: '同場景幾個鏡頭一次生成 30 秒。', state: 'no', ev: '還沒做：要先付費實測（見「要你做的事」）。' },
-  { what: 'Replicate 沒錢時改走第二家供應商。', state: 'no', ev: '還沒做：第二家用 fal.ai（已有帳號），等你看餘額（見「要你做的事」）。' },
+  { what: 'Replicate 沒錢時改走第二家供應商。', state: 'no', ev: '還沒接：fal.ai 帳號餘額 US$5.05、同模型 12-05 實測可用；以後以筆電本地端為主，這張排在本地端工作之後。' },
   { what: '環繞、升降。', state: 'no', ev: '沒有模型實測做得到，按鈕標「需實測」；你 12-03 決定不花錢測。' },
 ];
 
@@ -77,12 +77,12 @@ export const STEPS = [
   { n: 22, code: 'E3', group: 'G14', title: '角色固定聲線', plain: '每個角色固定一個聲音，台詞用那個聲音唸。', gate: '程式測試通過；12-05 上線，影片服務回報支援。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: [], card: P1, commit: '2ee1c28e2', verify: { cmd: `${VW}e3-character-voice.cjs` } },
   { n: 23, code: 'C2b', group: 'G14', title: '兩分頁存檔不丟修改', plain: '另一個分頁先存檔時，把這邊的修改合進去再存，不再整份丟掉；撞到同一處才說「沒存到，請重做」。尾幀列加何時改用溶解的說明。', gate: '12-05 正式站兩分頁同時設尾幀：兩個都留住。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: ['C2'], card: C, commit: '57f1a915b', verify: { cmd: `${VW}c2b-two-tab-save.cjs` } },
   // 批 14：免費、純程式（路線圖 P2 三項＋三條掛著的風險）
-  { n: 24, code: 'B4', group: 'G16', title: '全片色調統一', plain: '成片前每個鏡頭對一個參考鏡頭做色彩匹配，切鏡頭時顏色不跳。用程式做，不花錢。', gate: '兩段色調不同的測試片，第二段輸出顏色接近第一段；關掉時輸出和今天一樣。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: [], card: 'briefs/P2.md' },
-  { n: 25, code: 'D4', group: 'G16', title: '聲音先進或延後（J-cut／L-cut）', plain: '下一鏡的台詞可以比畫面早一點進來，或上一鏡的聲音延到下一鏡；每個接點各自設，預設 0.3 秒。', gate: '測試量到聲音起點和畫面切點差在一格內；字幕跟聲音走；拍點對齊不受影響。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: ['D2'], card: 'briefs/P2.md' },
-  { n: 26, code: 'E3b', group: 'G16', title: '一鍵成片自動配台詞', plain: '一鍵成片自己幫角色台詞配音，算進報價和花費上限；台詞沒改就不會再收一次錢。', gate: '測試：兩句台詞各配一次；重跑不再配；上限不夠就停在這一步並寫原因；配音那一列出現在每集成本表。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['E3'], card: 'briefs/P2.md' },
-  { n: 27, code: 'R35', group: 'G16', title: '素材補位改在主機跑', plain: '一鍵成片的素材補位與草稿檢查改在主機跑，關掉頁面也會完成；做不到就寫明原因。', gate: '測試：頁面關著，含素材補位的一鍵成片跑完；同一步只有一邊在送。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'briefs/P2.md' },
+  { n: 24, code: 'B4', group: 'G16', title: '全片色調統一', plain: '成片前每個鏡頭對一個參考鏡頭做色彩匹配，切鏡頭時顏色不跳。用程式做，不花錢。', gate: '兩段色調不同的測試片，第二段輸出顏色接近第一段；關掉時輸出和今天一樣。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: [], card: 'briefs/P2.md', commit: '88f3fff65', verify: { cmd: `${VW}b4-color-match.cjs` } },
+  { n: 25, code: 'D4', group: 'G16', title: '聲音先進或延後（J-cut／L-cut）', plain: '下一鏡的台詞可以比畫面早一點進來，或上一鏡的聲音延到下一鏡；每個接點各自設，預設 0.3 秒。', gate: '測試量到聲音起點和畫面切點差在一格內；字幕跟聲音走；拍點對齊不受影響。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['D2'], card: 'briefs/P2.md' },
+  { n: 26, code: 'E3b', group: 'G16', title: '一鍵成片自動配台詞', plain: '一鍵成片自己幫角色台詞配音，算進報價和花費上限；台詞沒改就不會再收一次錢。', gate: '測試：兩句台詞各配一次；重跑不再配；上限不夠就停在這一步並寫原因；配音那一列出現在每集成本表。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: ['E3'], card: 'briefs/P2.md', commit: '375cfc6b0', verify: { cmd: `${VW}p0-auto-run.cjs` } },
+  { n: 27, code: 'R35', group: 'G16', title: '素材補位改在主機跑', plain: '一鍵成片的素材補位與草稿檢查改在主機跑，關掉頁面也會完成；做不到就寫明原因。', gate: '測試：頁面關著，含素材補位的一鍵成片跑完；同一步只有一邊在送。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: [], card: 'briefs/P2.md', commit: '73d260185', verify: { cmd: `${VW}p0-auto-run.cjs` } },
   { n: 28, code: 'I3', group: 'G16', title: '每集成本表', plain: '每一集一張表：花了多少、花在哪一步、哪個鏡頭、哪個模型，對照花費上限。', gate: '固定的任務資料算出的每列與合計正確；失敗或退款的寫 NT$0 和原因。', risk: 'Low', model: 'Opus 5.5', status: 'done', depends: [], card: 'briefs/P2.md', commit: 'bc5b374ed', verify: { cmd: `${VW}i3-cost-table.cjs` } },
-  { n: 29, code: 'R30', group: 'G16', title: '破框 Seedance 介面蓋回', plain: '破框工具用 Seedance 時，模型改掉的頭像、愛心、導覽列都蓋回原樣；主角衝出來的部分照樣看得到。', gate: '用已存的影格離線測：介面區和原樣板一致，主角衝出仍在；不再付費重跑。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['批6'], card: 'briefs/P2.md' },
+  { n: 29, code: 'R30', group: 'G16', title: '破框 Seedance 介面蓋回', plain: '破框工具用 Seedance 時，模型改掉的頭像、愛心、導覽列都蓋回原樣；主角衝出來的部分照樣看得到。', gate: '用已存的影格離線測：介面區和原樣板一致，主角衝出仍在；不再付費重跑。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: ['批6'], card: 'briefs/P2.md', commit: 'db7174eee', verify: { cmd: `${VW}breakout.cjs` } },
   // 下一批（12-05 你提的，排在批 14 之後；都不花錢，除了標明的實測）
   { n: 30, code: 'W1', group: 'G17', title: '換裝送進鏡頭', plain: '角色頁「服裝與配件」存的衣服送進專案：每套衣服各出一張三視圖，每個鏡頭可選這個角色穿哪一套，就把那套的圖送出去；裝備當道具鎖定外觀。', gate: '測試：選了第二套衣服的鏡頭，送出的參考圖是那套的三視圖；沒選的照主圖。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md' },
   { n: 31, code: 'S1', group: 'G17', title: '場景定裝圖（多角度）', plain: '每個場景出一張多角度圖（正、背、左、右加俯視配置），每一鏡依鏡頭方向送對應那一面，家具位置比較不會跑。', gate: '測試：不同景別與方向的鏡頭送出對應的那一面；舊場景沒有定裝圖時照舊。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md' },
@@ -90,13 +90,12 @@ export const STEPS = [
   { n: 33, code: 'L9d', group: 'G17', title: '筆電模型帶角色圖', plain: '鏡頭卡用筆電 Klein 時送角色圖（引擎收得下兩張），Qwen 改圖也出現在鏡頭卡；再在正式站工作台用筆電模型實畫一張分鏡圖驗收（另一個監工台的 L9c）。', gate: '測試：Klein 送出角色圖、Qwen 沒參考圖時不給按鈕；正式站畫出一張，帳本 NT$0。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md' },
   // 第二波
   { n: 34, code: 'A3', group: 'G15', title: '同場景一次生成 30 秒', plain: '同場景三到六鏡打包成一段有時間點的描述，一次生 30 秒，再照時間切回各鏡；單鏡仍可重生。', gate: '付費實測一支，人物、光線一致，切點對。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: C, before: '待決 1', waitFor: '等你批准付費實測' },
-  { n: 35, code: 'I2', group: 'G15', title: '第二家供應商', plain: '同一個模型接第二家供應商（fal.ai：已有帳號、金鑰在筆電設定裡，12-03 用它跑過 Kling 30 秒），Replicate 沒錢時自動走便宜又有餘額的。', gate: '關掉 Replicate 時同一顆按鈕照樣出片，價錢照實記。', risk: 'High', model: 'Opus 5.5', status: 'not_started', depends: [], card: C, before: '待決 2', waitFor: '等你看 fal 餘額' },
+  { n: 35, code: 'I2', group: 'G15', title: '第二家供應商', plain: '以筆電本地端為主；付費時 Replicate 沒錢就自動改走 fal.ai。fal 上有同一個 Seedance 2.0 Mini，12-05 實測一支 480p 4 秒：131 秒、有聲、剪紙畫風保住，約 NT$9（720p 約 NT$19，比 Replicate 的 NT$11.5 貴）。', gate: '關掉 Replicate 時同一顆按鈕照樣出片，價錢照實記。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: C },
 ];
 
 const ASK = (yes, no) => [{ k: '同意', t: yes, pick: true }, { k: '先不要', t: no }];
 export const OPEN = [
   { n: 1, what: '要不要付費實測 A3（同場景一次生 30 秒）？', before: 'A3', src: 'ROADMAP.md A3', options: ASK('實測一支約 NT$150，看人物與切點；開發約 NT$500。', '先不做，維持一鏡一鏡生。') },
-  { n: 2, what: '第二家供應商用 fal.ai（你買過約 US$10，12-03 跑 Kling 30 秒用掉約 US$4.7）：到 fal.ai 後台看一下餘額，告訴監工。', before: 'I2', src: '12-05 對話', options: ASK('用 fal 當第二家；餘額不夠再儲值。', '先只用 Replicate；沒錢時生成會停。') },
 ];
 
 export const SAFE = [
@@ -108,16 +107,23 @@ export const SAFE = [
 
 export const RISKS = [
   { batch: '還開著', rows: [
-    { card: '批6', risk: '破框用 Seedance 時，工具沒把模型改掉的介面蓋回去（頭像、愛心、導覽列會變）。', act: '還沒開卡；要修時開一張卡。' },
     { card: 'B3', risk: '自動檢查人物有沒有走樣，沒用真片驗過準不準；低分重生靠它。', act: '你決定不花錢驗；重生有上限、只一次，卡片寫原因與價錢；看到誤報再調。' },
-    { card: 'E3', risk: '一鍵成片還不會自動幫角色台詞配音，要在鏡頭卡自己按。', act: '接受，列下一輪。' },
     { card: 'C2', risk: 'Gemini 尾幀沒付費實測；鏡頭卡沒有 Gemini 首尾幀，要到生成器頁。', act: '接受：兩鏡差很多時任何模型都補不出自然動作，改用溶解；同場景連續動作用 Seedance 尾幀即可。' },
     { card: '批7', risk: '環繞、升降沒有模型實測做得到。', act: '按鈕標「需實測」，不建議模型。' },
     { card: '批7', risk: '鏡頭文字裡自己寫的外觀（例：鏡頭 3「米白毛衣」）仍會送進影片。', act: '保留：可能是刻意換裝；下一輪再看要不要提示。' },
     { card: '批7', risk: '後製運鏡最多放大 15%，畫面略軟。', act: '接受；模型做得到的運鏡不走後製。' },
-    { card: '批7', risk: '一鍵成片的「素材補位」步驟，頁面還要開著。', act: '其他步驟都在主機跑；列下一輪。' },
     { card: '批8', risk: '生圖新價錢只對目前這個生圖模型實測過；沒參考圖那格是推算。', act: '換模型時自動退回官方價（偏高、安全）。' },
     { card: '批8', risk: '影片長於 15 秒的鏡頭，快速輸出只取前 15 秒。', act: '頁面已寫「最多 15 秒」。' },
+    { card: 'R30', risk: '模型畫的東西貼著主角（貼得很近）會被當成主角留下，例：袖口旁的紅愛心。', act: '接受：寧可多留一點也不切到主角；看到再調。' },
+    { card: 'R30', risk: 'Gemini、Seedance Fast 沒有存下的片可以離線驗。', act: '下次有人用這兩個模型做破框時順便看。' },
+    { card: 'R35', risk: '主機跑的圖庫補畫面沒接真的 Pexels 試過，只有測試。', act: '部署後實機跑一次一鍵成片（圖庫補位），免費。' },
+    { card: 'R35', risk: '主機做不出浮動通知，停下或完成只看得到狀態條和成本表。', act: '接受。' },
+    { card: 'E3b', risk: '配音報價用按分鐘計價的模型時偏高估。', act: '接受：只會提早停，不會超支；預設旁白是免費的 Edge。' },
+  ] },
+  { batch: '批 14（12-05 已處理）', rows: [
+    { card: 'R30', risk: '破框用 Seedance 時，模型改掉的頭像、愛心、導覽列沒蓋回。', act: '已修：主角經過以外的格子一律蓋回範本，實片第三十、六十、一一九格驗過。' },
+    { card: 'E3b', risk: '一鍵成片不會自動配角色台詞。', act: '已修：配台詞成為一鍵成片的一步，算進成本表與上限，同句不重收。' },
+    { card: 'R35', risk: '一鍵成片的素材補位與草稿檢查要頁面開著。', act: '已修：改在主機跑；部署時主系統與工作台要一起上。' },
   ] },
   { batch: '批 13（12-05 已處理）', rows: [
     { card: 'D2', risk: '新版主系統送接法給舊版影片服務會被拒。', act: '已處理：照順序部署影片服務 → 主系統 → 工作台，三個都健康。' },
@@ -140,4 +146,5 @@ export const SPEND = [
   { when: '12-05', what: 'Seedance 尾幀 720p', ntd: 11.5 },
   { when: '12-05', what: 'Seedance 草稿 480p', ntd: 5.12 },
   { when: '12-05', what: '筆電免費首尾幀', ntd: 0 },
+  { when: '12-05', what: 'fal.ai Seedance 2.0 Mini 480p 4 秒：只驗證 fal 接得通，對人物一致沒有幫助（估算，fal 帳上還沒扣）', ntd: 9 },
 ];

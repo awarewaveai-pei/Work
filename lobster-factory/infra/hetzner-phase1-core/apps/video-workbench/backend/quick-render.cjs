@@ -51,7 +51,9 @@ function problems(scenes, main, sizeOf, toBeMade = false) {
 
 // settings { ratio, title, scenes: [{ narration, url, voiceUrl? }], tts?: { provider, voice }, bookends?: { intro?, outro?,
 // transition, transitionSeconds, cuts?: [{ transition, transitionSeconds }] one per cut between scenes (card D2) }, until?: "video" | "drafts", embedSiteId?, music?: null | { libraryId },
-// nativeSound?: "keep" | "off", beatSync?: true (card D3, with music only) } (EpisodeSpine.quickRenderJobs) + input.link
+// nativeSound?: "keep" | "off", beatSync?: true (card D3, with music only), colorMatch?: { reference: a scene index } (card B4),
+// speechCuts?: [seconds per cut between scenes, < 0 = J, > 0 = L] (card D4) }
+// (EpisodeSpine.quickRenderJobs) + input.link
 // (the episode it belongs to) -> the route's body. A shot's url and a template bookend's url must be files this workbench
 // registered (main.assetOf): the route takes asset ids only. Checked before the job is accepted; main = null refuses.
 function bookendPart(v, main, name) {
@@ -126,10 +128,16 @@ function request(input, main, sizeOf) {
   if (!NATIVE_SOUND.includes(nativeSound)) throw fail("鏡頭原生音只能保留或關閉", 400);
   if (s.beatSync !== undefined && typeof s.beatSync !== "boolean") throw fail("對齊節拍只能開或關", 400);
   if (s.beatSync && !music) throw fail("剪輯點對齊節拍要先選配樂", 400);
+  const colorRef = s.colorMatch?.reference;
+  if (s.speechCuts != null && !(Array.isArray(s.speechCuts) && s.speechCuts.length === scenes.length - 1 && s.speechCuts.every((x) => Number.isFinite(x) && Math.abs(x) <= 1)))
+    throw fail("旁白接點要每兩個鏡頭之間一個（最多提早或延後 1 秒）", 400);
+  if (s.colorMatch != null && !(Number.isInteger(colorRef) && colorRef >= 0 && colorRef < scenes.length)) throw fail("全片色調要對齊本集的一個鏡頭", 400);
   const autoBudget = s.autoBudget;
   if (until === "drafts" && (!autoBudget || typeof autoBudget.runId !== "string" || !Number.isFinite(autoBudget.budgetTwd) || !Number.isFinite(autoBudget.spentTwd))) throw fail("一鍵到草稿缺少執行預算", 400);
   return { sourceRef, title, ratio, scenes, tts, ...ends, autonomy: AUTONOMY[until], ...(autoBudget ? { autoBudget } : {}), ...(s.embedSiteId != null ? { embedSiteId: String(s.embedSiteId) } : {}),
-    ...(music ? { music } : {}), ...(s.nativeSound !== undefined ? { nativeSound } : {}), ...(s.beatSync ? { beatSync: true } : {}), shotLength: "longer" };
+    ...(music ? { music } : {}), ...(s.nativeSound !== undefined ? { nativeSound } : {}), ...(s.beatSync ? { beatSync: true } : {}),
+    ...(s.colorMatch != null ? { colorMatch: { reference: colorRef } } : {}),
+    ...(s.speechCuts != null ? { speechCuts: s.speechCuts } : {}), shotLength: "longer" };
 }
 
 // The dialog's numbers: { problems, voiced (lines in a character voice, E3), voices, lines, perRatioUsd, perRatioTwd, fill, totalUsd, totalTwd, sites }, priced by

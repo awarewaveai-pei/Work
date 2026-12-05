@@ -66,6 +66,8 @@ const tests = [
   "w18-transition-seconds",
   "d2-cut-joins",
   "d3-beat-sync",
+  "b4-color-match",
+  "d4-speech-cuts",
   "w19-quick-render-sound",
   "w20-character-sheets",
   "w4-image-price",

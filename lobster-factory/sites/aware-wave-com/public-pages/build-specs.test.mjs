@@ -4,7 +4,7 @@ import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ACCOUNT_SHORTCODE, LANGUAGES, buildSpecs, generate, imageExamples, linksWithoutNewTab, translateSpecs } from './build-specs.mjs';
+import { ACCOUNT_SHORTCODE, LANGUAGES, buildSpecs, generate, imageExamples, linksWithoutNewTab, packPlaceholderErrors, translateSpecs } from './build-specs.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const catalog = JSON.parse(readFileSync(resolve(here, '../../../infra/hetzner-phase1-core/apps/next-admin/lib/portal/catalog.json'), 'utf8'));
@@ -100,11 +100,19 @@ test('a language is the dictionary applied to every text piece; a missing piece 
   assert.throws(() => translateSpecs({ t: '關於' }, { '關於': 'Q&A' }), /contains & < or >/);
 });
 
-test('every configured language covers every page and the account page, with no Chinese left', () => {
+test('packPlaceholderErrors: the discount may be spelled {zhe} or {off}; a lost or unknown placeholder is an error', () => {
+  const zh = { title: '{units} 點', excerpt: '{units} 點 NT${price}', excerpt_sale: '原價 {regular}，{zhe} 折 {sale}' };
+  assert.deepEqual(packPlaceholderErrors(zh, { title: '{units} credits', excerpt: '{units} for NT${price}', excerpt_sale: '{regular} now {sale} ({off}% off)' }), []);
+  assert.equal(packPlaceholderErrors(zh, { title: '{units} credits', excerpt: '{units} credits', excerpt_sale: '{regular} now {Sale} ({off}% off)' }).length, 2);
+});
+
+test('every configured language covers every page, the account page, the frame, both forms, the trial emails and the pack products, with no Chinese left', () => {
   const specs = JSON.parse(readFileSync(join(here, 'pages.json'), 'utf8'));
   for (const { locale, dictionary } of LANGUAGES) {
     const missing = new Set();
-    const t = translateSpecs({ pages: specs.pages, account: specs.account }, JSON.parse(readFileSync(join(here, dictionary), 'utf8')), missing);
+    const frame = { ...copy.frame, footer_blurb: copy.site.footer_blurb, tagline: copy.site.tagline };
+    const { low_points_email, ...trial_form } = specs.trial_form; // its trigger is a tag, not a form: stays Chinese (FALANG-PLAN §3)
+    const t = translateSpecs({ pages: specs.pages, account: specs.account, frame, contact_form: specs.contact_form, trial_form, pack_product: specs.pack_product }, JSON.parse(readFileSync(join(here, dictionary), 'utf8')), missing);
     assert.deepEqual([...missing], [], locale);
     assert.deepEqual(specs.translations[locale], t, `${locale}: pages.json is stale`);
     // Chinese may remain only as these exact names of things that really are Chinese (the verification email's subject
@@ -112,5 +120,8 @@ test('every configured language covers every page and the account page, with no 
     const KEEP = ['請確認你的 AwareWave 帳號信箱', '信箱已確認'];
     assert.doesNotMatch(KEEP.reduce((s, k) => s.split(`“${k}`).join('“'), JSON.stringify(t)), /[一-鿿]/, locale);
     assert.deepEqual(t.pages.map(p => p.path), specs.pages.map(p => p.path));
+    assert.equal(t.trial_form.emails.length, specs.trial_form.emails.length, `${locale}: trial emails`);
+    assert.deepEqual(packPlaceholderErrors(specs.pack_product, t.pack_product), [], `${locale}: pack placeholders`);
+    assert.equal(t.contact_form.fields.name === specs.contact_form.fields.name, false, `${locale}: contact form labels`);
   }
 });

@@ -490,11 +490,29 @@
     const key = voiceKey(c, line);
     return (Array.isArray(episode?.steps) ? episode.steps : []).findLast((s) => s?.target === "voice:" + shot.id && s.settings?.voiceKey === key && s.output?.url)?.output.url ?? null;
   }
+  // Card E3b: what voicing a line is expected to cost (US$) from its row's button price (capabilities speech.models[].price =
+  // provider-cost.cjs speechPrice): per 1000 characters, or per audio minute with the line read at 3 characters a second
+  // (slow speech, so the estimate errs high). null = the row has no price (the server refuses such a job too).
+  const LINE_CHARS_PER_MIN = 180;
+  function lineVoiceUsd(row, line) {
+    const price = row?.price, n = String(line ?? "").trim().length, usd = Number(price?.usd);
+    if (!price || !Number.isFinite(usd) || usd < 0) return null;
+    return usd * (price.unit === "千字" ? n / 1000 : Math.max(n, 1) / LINE_CHARS_PER_MIN);
+  }
+  // Card E3b: the episode's lines a character speaks that are not spoken in that voice yet, in shot order:
+  // [{ shot, index, job: lineVoiceJob | null (row not live / not available), usd: lineVoiceUsd | null }].
+  function unvoicedLines(p, episode, rows) {
+    return (Array.isArray(episode?.shots) ? episode.shots : []).flatMap((shot, index) => {
+      if (!speakerOf(p, shot) || !spokenText(shot) || spokenLine(p, episode, shot)) return [];
+      const job = lineVoiceJob(p, episode, shot, rows);
+      return [{ shot, index, job, usd: job ? lineVoiceUsd(rows.find((r) => r?.id === job.speechModel), job.prompt) : null }];
+    });
+  }
 
   // Card G5: the chips of 時間 and 光線 (buttons, never a dropdown); free text is allowed beside them.
   const TIMES = Object.freeze(["清晨", "上午", "正午", "黃昏", "夜晚", "深夜", "室內"]);
   const LIGHTS = Object.freeze(["自然光", "窗外自然光", "陰天柔光", "檯燈暖光", "霓虹燈光", "燭光"]);
-  const api = { TIMES, LIGHTS, timeLight, SHOT_SIZES, MAX_REFS, CAMERA, POST_CAMERA, DEPTH_CAMERA, cameraSupport, cameraPlan, CONTINUITY, joinsPrev, directorPicks, shotImageJob, styleKind, recommendedMotion, autoMotion, resendRow, motionJob, motionDraft, shotDrafts, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, sceneReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource, speakerOf, voiceKey, lineVoiceJob, spokenLine };
+  const api = { TIMES, LIGHTS, timeLight, SHOT_SIZES, MAX_REFS, CAMERA, POST_CAMERA, DEPTH_CAMERA, cameraSupport, cameraPlan, CONTINUITY, joinsPrev, directorPicks, shotImageJob, styleKind, recommendedMotion, autoMotion, resendRow, motionJob, motionDraft, shotDrafts, namedIn, bindShots, shotPrompt, castPreamble, motionPrompt, shotReferences, sceneReferences, ownCharacters, fromCharacter, motionSeconds, frameMotion, castMotion, shotJobs, prevFrame, nextFrame, frameSource, speakerOf, voiceKey, lineVoiceJob, spokenLine, lineVoiceUsd, unvoicedLines };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.StoryCast = api;
 })(typeof self === "undefined" ? globalThis : self);

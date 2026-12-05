@@ -7,7 +7,15 @@
    "工具買斷安裝",
    "其他合作需求"
   ],
-  "after": "已收到你的需求說明。Aware Wave 會依你留下的電子郵件回覆。"
+  "after": "已收到你的需求說明。Aware Wave 會依你留下的電子郵件回覆。",
+  "fields": {
+   "name": "姓名",
+   "email": "Email",
+   "website": "公司或網站（選填）",
+   "topics": "想了解的項目",
+   "message": "需求說明"
+  },
+  "submit": "送出"
  },
  "trial_form": {
   "options": [
@@ -60,6 +68,11 @@
    "preheader": "你的點數錢包已低於 20 點。",
    "body_html": "<p>{{contact.first_name|朋友}}，你好：</p><p>你的點數錢包已低於 20 點。若你還想繼續使用工具，可以先<a href=\"https://aware-wave.com/pricing/\">查看點數方案</a>。</p><p>Aware Wave</p>"
   }
+ },
+ "pack_product": {
+  "title": "{units} 點",
+  "excerpt": "{units} 點 NT${price}。可用在所有 AwareWave 產品，每次依實際用量扣點。",
+  "excerpt_sale": "{units} 點，原價 NT${regular}，{zhe} 折只要 NT${sale}。可用在所有 AwareWave 產品，每次依實際用量扣點。"
  },
  "pages": [
   {
@@ -61458,6 +61471,106 @@
       ]
      }
     ]
+   },
+   "frame": {
+    "button": "Apply for a free trial",
+    "nav": {
+     "primary": {
+      "/tools/": "AI tools",
+      "/services/": "Services",
+      "/pricing/": "Credit packs",
+      "/about/": "About",
+      "/contact/": "Contact"
+     },
+     "footer": {
+      "/tools/": "AI tools",
+      "/services/": "Services",
+      "/pricing/": "Credit packs",
+      "/about/": "About",
+      "/contact/": "Contact",
+      "/terms-of-service/": "Terms of Service",
+      "/privacy-policy/": "Privacy Policy"
+     }
+    },
+    "woo_titles": {
+     "shop": "Store",
+     "cart": "Cart",
+     "checkout": "Checkout",
+     "my-account": "My account"
+    },
+    "form_required": "Please enter {label}",
+    "footer_blurb": "Aware Wave offers AI tools, WordPress website building, and managed ecommerce content service.",
+    "tagline": "Bring content through to publication"
+   },
+   "contact_form": {
+    "options": [
+     "Company website development",
+     "Ecommerce website development",
+     "Ecommerce marketing and managed content service",
+     "One-time purchase installation",
+     "Other partnership needs"
+    ],
+    "after": "We received your request. Aware Wave will reply to the email address you provided.",
+    "fields": {
+     "name": "Name",
+     "email": "Email",
+     "website": "Company or website (optional)",
+     "topics": "I'm interested in",
+     "message": "Tell us what you need"
+    },
+    "submit": "Submit"
+   },
+   "trial_form": {
+    "options": [
+     "Content marketing",
+     "Design editor",
+     "Product design studio",
+     "Video production",
+     "Social posting",
+     "Outreach email",
+     "Tarot art",
+     "AI LEGO Cognitive Engineering OS",
+     "Live meeting translation (coming soon)"
+    ],
+    "fields": {
+     "name": "Your name",
+     "email": "Email",
+     "brand": "Brand or company (optional)",
+     "tools": "Tools you'd like to try (select all that apply)",
+     "goal": "What would you like to do first? (optional)",
+     "consent": "Email updates"
+    },
+    "consent_option": "I agree to receive trial updates, tutorials, and news about new features. I can unsubscribe at any time.",
+    "submit": "Apply for free",
+    "after": "Your request has been sent. Create an account with the same email and verify it to claim 50 trial credits.",
+    "after_cta": "Create an account",
+    "after_link": "/my-account/",
+    "redirect": "/get-started/",
+    "emails": [
+     {
+      "subject": "We received your request. Next, create an account.",
+      "preheader": "You’re on the Getting started page. Next, verify your email.",
+      "body_html": "<p>Hi {{contact.first_name|there}},</p><p>We received your trial request. You can now follow the steps in <a href=\"https://aware-wave.com/get-started/\">Getting started</a> to create an account.</p><p>Use the email from your request to sign up in <a href=\"https://aware-wave.com/my-account/\">My account</a>. When the verification email arrives, click the link inside.</p><p>Once your email is verified, you can claim 50 trial credits once for that email.</p><p>Aware Wave</p>",
+      "wait_days": 0
+     },
+     {
+      "subject": "Pick a task and start using your credits",
+      "preheader": "Choose a tool for something you need to do now.",
+      "body_html": "<p>Hi {{contact.first_name|there}},</p><p>If you’ve verified your email, try a small task first:</p><ul><li><a href=\"https://aware-wave.com/tools/content/\">Content marketing</a>: Outline your next article.</li><li><a href=\"https://aware-wave.com/tools/design/\">Design editor</a>: Remove the background from a product photo.</li><li><a href=\"https://aware-wave.com/tools/studio/\">Product design studio</a>: Create an image that matches your product’s style.</li><li><a href=\"https://aware-wave.com/tools/video/\">Video production</a>: Try making a video from a scene description.</li><li><a href=\"https://aware-wave.com/tools/social/\">Social posting</a>: Turn an article into a draft social post.</li><li><a href=\"https://aware-wave.com/tools/outreach/\">Outreach email</a>: Use search filters to organize leads for review.</li><li><a href=\"https://aware-wave.com/tools/tarot/\">Tarot art</a>: Create a preview board from a style description.</li><li><a href=\"https://aware-wave.com/tools/cognitive/\">AI LEGO Cognitive Engineering OS</a>: List two options and the criteria for comparing them.</li></ul><p>As you work, you can return to <a href=\"https://aware-wave.com/get-started/\">Getting started</a> to check the steps.</p><p>Aware Wave</p>",
+      "wait_days": 2
+     },
+     {
+      "subject": "One more step to start your trial",
+      "preheader": "Create an account with the email from your request and verify it.",
+      "body_html": "<p>Hi {{contact.first_name|there}},</p><p>Your trial request has been sent. Use the email from your request to sign up in <a href=\"https://aware-wave.com/my-account/\">My account</a>, then click the link in the verification email.</p><p>If you can’t find the verification email, sign in, go to My account, and click Resend verification email.</p><p>For step by step instructions, see <a href=\"https://aware-wave.com/get-started/\">Getting started</a>。</p><p>Aware Wave</p>",
+      "wait_days": 3
+     }
+    ]
+   },
+   "pack_product": {
+    "title": "{units} credits",
+    "excerpt": "{units} credits for NT${price}. Use them across every AwareWave product; credits are deducted based on actual usage.",
+    "excerpt_sale": "{units} credits, regularly NT${regular}, now NT${sale} ({off}% off). Use them across every AwareWave product; credits are deducted based on actual usage."
    }
   }
  }

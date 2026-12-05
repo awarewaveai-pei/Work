@@ -1,4 +1,30 @@
 # Worklog
+## 2026-12-05（續24）aware-wave.com Falang F5：點數包名稱與短說明多語（含購物車）
+
+- [步驟] `copy.json` `pricing.pack_product`：點數包中文樣板（`{units} 點`、含價格兩種說明，字樣＝正式站 2026-12-05 讀出）→ build-specs 一起翻（en.json +3）；`packPlaceholderErrors()` 擋譯文漏／多佔位符。`write-pages.php`：寫入前驗三個樣板；以 WooCommerce 價格代入，站上中文＝樣板才寫 `_<locale>_post_title/_post_excerpt`，否則警告且刪掉本腳本先前寫的譯文（人改的保留）；非管理頁的 post 譯文備份在 backup `meta`，rollback 還原。新 mu-plugin `lobster-factory/infra/hetzner-phase1-core/apps/wordpress/mu-plugins/aw-falang-wc-short-description.php`：免費 Falang 短說明翻譯要全域 `$post`，區塊購物車／結帳走 Store API → 掛 `woocommerce_product_get_short_description`（只在 `Falang_Public`、view 情境）。
+- [發現] F1 正式站點數包 5 個（300–3000），4 個有特價；說明含價格與「N 折」。F2 critic（Codex 額度用完）：M1 改價後英文說明留舊價 → 已改為刪除本腳本寫的過期譯文並實測；m1 樣板檢查太晚且只查用到的一半 → 移到寫入前、三欄全查；m2 佔位符未驗 → build-specs `packPlaceholderErrors` ＋ write-pages 寫入前驗。
+- [驗證] 本機 Falang（商品照正式站字樣與特價）：5 個英文名、4 個英文說明（店內手改的 2000 只譯名＋警告）；`/en/pricing/` 加入購物車按鈕 aria「3000 credits」、`/en/cart/`、`/en/checkout/` 0 中文字，中文購物車不變；3000 改特價 2300 → 重跑刪舊英文說明，500 人改英文＋改價 → 保留；rollback 後商品 `_en_US_*` 0 筆。本機已還原 TranslatePress、移除 mu-plugin。
+- REALTEST_EVIDENCE: tool=Bash | cmd=docker compose exec cli wp eval-file write-pages.php (Falang) + packs-setup/packs-change/pshow + browser /en/cart/ /en/checkout/ + node --test build-specs.test.mjs (11/11) | exit=0 | ms=400000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/2n -- 3 條全修並實測
+- ORACLE_WAIVED: Codex usage limit (oracle-quota set until 20:24); critic subagent independent review + real price-change test + placeholder unit test with failing case
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=pack_product|aw-falang-wc-short-description | hits=4 -- build-specs.mjs／build-specs.test.mjs／write-pages.php 為產生器、測試與消費者；FALANG-PLAN.md 記 F8 部署
+## 2026-12-05（續23）aware-wave.com Falang F4：聯絡、試用表單一語一份＋語言標籤＋試用信一語一份
+
+- [步驟] `apply-theme.php` 兩段幾乎相同的建表單程式合併為 `$aw_form()`；Falang 啟用時每語言各建聯絡／試用表單（option `aw_brand_{contact,trial}_form_<locale>`）、FluentCRM feed 同名單＋標籤 `語言 <locale>`、試用後信件自動化一語一份（草稿，信中 `https://aware-wave.com/` 連結改 `/<slug>/`）。`write-pages.php` `$aw_resolve($node,$locale)` 各語言頁引用自己的表單。`copy.json` 聯絡表單欄位字、`frame.form_required`「請填寫{label}」從程式移進文案；`build-specs.mjs` 一起翻表單與試用信（點數快用完信不翻：觸發是標籤，FALANG-PLAN §3）；en.json +30 條（Codex inspect-d58af049 譯），951 條。
+- [發現] F1 既有中文試用信第一封連 `/start/`（舊頁；腳本不覆蓋既有自動化）→ 列入 F8 正式站核對（草稿未寄）。F2 critic：rollback 後重跑只重新發布表單、沒記回 backup → 第二次 rollback 漏取消發布 → 已修並實測；翻譯缺 `form_required` 會建出空錯誤訊息 → 已改為錯誤停止；CRM 標籤／feed 不回收 → rollback 訊息寫明保留。
+- [驗證] 新程式建的中文表單 form_fields 與舊表單 byte 相同（formSettings 只差後來改的文案）；本機 Falang `/en/contact/`、`/en/trial/` 英文欄位與按鈕，瀏覽器實送英文試用表單 → 轉 `/en/get-started/`，聯絡人標籤 潛在客戶／試用申請／語言 en_US，英文信 0 中文字、連結 `/en/`；apply→rollback→apply→rollback 表單皆取消發布；TranslatePress 路徑不建翻譯表單。本機已還原 TranslatePress。
+- REALTEST_EVIDENCE: tool=Bash | cmd=docker compose exec cli wp eval-file apply-theme.php / write-pages.php publish (Falang) + browser submit /en/trial/ + crm.php + formcmp.php + node --test build-specs.test.mjs (10/10; mutation drop email key -> 8/10) | exit=0 | ms=300000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/3n -- critic subagent（Codex 額度用完至 20:35）；3 條全處理
+- ORACLE_WAIVED: Codex usage limit until 20:35 (oracle-quota set); critic subagent independent review + mutation evidence (dictionary key removed -> test red) + byte comparison of the refactored forms
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=aw_brand_contact_form|aw_brand_trial_form | hits=4 -- apply-theme.php、write-pages.php（選項名兩邊一致）、FALANG-PLAN.md、DESIGN.md（中文表單選項名不變，仍正確）
+## 2026-12-05（續21）aware-wave.com Falang F3：apply-theme 設三語、選單、頁首頁尾字串、切換器、WooCommerce 頁名
+
+- [步驟] `copy.json` 新 `frame`（選單、頁首按鈕、WooCommerce 四頁名）→ `build-specs.mjs` 一起翻成 `pages.json` `translations.<locale>.frame`（en.json +`結帳`）。`apply-theme.php` 新 Falang 分支（TranslatePress 分支保留；兩者同時啟用 → 錯誤停止）：加 zh_TW（預設）／en_US／ja、post/page/nav_menu_item/product/product_variation/product_cat 開翻譯、各外掛語言包一外掛一指令、頁首按鈕／頁尾／標語寫 `falang_mo`、選單項 `_<locale>_post_title`、`#falang_switcher` 切換器、WooCommerce 頁名。rollback：刪本腳本建的語言、還原字串庫與 WooCommerce 頁譯名 meta。
+- [發現] F1 Codex 162d25ee：語言包指令把多外掛塞同一行（語法錯）、rollback 不還原字串 → 已修。F2 Codex 7be011e3：rollback 留下 WooCommerce 頁譯名 → 加 `post_meta` 備份／還原（原無值則刪）。F3 Codex df3f0daa M1：F8 原順序「先裝 Falang 再停 TranslatePress」會被兩者並存檢查擋住 → 改 FALANG-PLAN F8 順序（先停 TranslatePress、啟 Falang 後立刻 apply-theme），不放寬檢查；M2：rollback 後 WPLANG 留 zh_TW → by design（Falang 啟用時改成英文不是站的真實語言），計畫已註明。
+- [驗證] 本機 Falang：`/en/` 剩「繁體中文」切換字與商品名（F5）；字串庫 en_US 4 條，rollback 後清空、zh_TW 語言刪除；預設 `Old Cart` 譯名 → apply 變 `Cart` → rollback 回 `Old Cart`，結帳頁原無值 → 刪除。TranslatePress 路徑重跑 Success、`/en/` 英文標題。本機已還原 TranslatePress。
+- REALTEST_EVIDENCE: tool=Bash | cmd=docker compose exec cli wp eval-file apply-theme.php (+rollback) under Falang, woo-title.php set/show, node --test build-specs.test.mjs (10/10) | exit=0 | ms=180000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/5m/0n -- 3 修（語言包語法、字串還原、Woo 頁譯名還原）、1 改計畫順序、1 by design
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=woo_titles|falang_strings | hits=1 -- 只在 apply-theme.php；frame 消費者只有 apply-theme.php
 ## 2026-12-05（續19）紫微固定格子報告＋訂閱寫字通道上線（Z4＋外掛 0.5.8）
 
 - [決策] 操作者本 session 明示「上線」。範圍：引擎 Z2b–Z4（42dd4656f）＋外掛報告格子積木（fb0640679）合進 main；部署 oracle-web 與 next-admin；兩邊設 ORACLE_SUB_TEXT_TOKEN；外掛發版並裝到 oracle 站。
@@ -24,6 +50,14 @@
 - REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/2m/0n
 - BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=content_campaigns | hits=7
 - ORACLE: agency-os/reports/oracle/2026-12-05-review-ecd0573d.md
+## 2026-12-05（續20）aware-wave.com Falang F2：write-pages 把各語言頁面寫進 Falang 欄位
+
+- [步驟] `public-pages/write-pages.php`：`translations.<locale>` 與中文頁同一階段組頁＋KadenceValidator 檢查（語言不在 Falang、頁面清單不同、帳號頁缺 `[woocommerce_my_account]` → 一律不寫）；存檔後 `aw_public_translate()` 寫 `_<locale>_post_title/_post_excerpt/_post_content/_published`，option `aw_brand_site_pages_translations_applied` 記上次寫入 md5，站上值不同 → 保留＋警告；rollback 還原備份值並刪該 option。Falang 未啟用 → 警告、不寫。
+- [發現] F1 rollback 原本 `update_post_meta($id,$mk,$mv)` 未 `wp_slash`，區塊 JSON 的 `\u0022` 會被吃掉（Codex partialreview-0ec68c63 M1；本機 probe：不 slash 不相等、slash 後相等）→ 已改。F2 帳號頁與首頁分頁標題仍中文 → 併入 F3（WooCommerce 頁標題由 apply-theme.php 管）。F3 Codex partialreview-1caaef83：rollback 會蓋掉後台改過的譯文 → 不改：rollback 合約＝回到第一次執行前（中文頁同），計畫註明先跑 pull。
+- [驗證] 本機 TranslatePress→Falang：`write-pages.php publish` 25 頁＋帳號頁；`/en/` 6 頁內文 0 中文段（剩選單／頁尾／表單）；改 `_en_US_post_title` 後重跑 → Warning＋值保留；rollback → 帳號頁 `_en_US_` 0 筆、新建頁 trash；TranslatePress 下重跑 → Warning、`_en_US_` 0 筆。本機已還原 TranslatePress。
+- REALTEST_EVIDENCE: tool=Bash | cmd=docker compose exec cli wp eval-file write-pages.php publish (Falang) + curl /en/* + rollback | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/3m/0n -- 1 修（rollback wp_slash）、1 併 F3、1 依合約不改
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=aw_brand_site_pages_backup | hits=1 -- 只在 write-pages.php；新 option 名無其他讀者
 ## 2026-12-05（續17）aware-wave.com Falang F1：產生器一次產出各語言頁面（字典套用）
 
 - [決策] 操作者定第 3 種語言＝日文（`FALANG-PLAN.md` 開頭）。

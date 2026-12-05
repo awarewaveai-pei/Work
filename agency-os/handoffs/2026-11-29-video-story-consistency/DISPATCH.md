@@ -223,7 +223,7 @@
 | L1 輸出 | vw-p1-render | D2 → D3 → E3 | VW `shared/episode-spine.js`、`backend/quick-render.cjs`、⑤ 接法 UI、AI 分鏡接法欄；VS `pipeline.py`、`server.py` `_validate_*`；NA quick-render route | Opus |
 | L2 生成 | vw-p1-gen | C2 → H2 → I1 | VW `backend/generation-policy.cjs`、`backend/replicate-video.cjs`、`scripts/projects-0.js` 動起來區；NA `lib/ai/video-motion-models.ts` | Opus（H2 Sonnet） |
 | L3 審片 | vw-p1-qc | H1 → B3 | VS `server.py` 審片函式（`:263-291` 一帶）；VW `scripts/projects-bible.js`、`backend/auto-run.cjs` | Opus |
-第二波（第一波部署後）：A3、G2（動 `auto-run.cjs`＋`projects-0.js`，等 L2/L3 合併）、I2（第二家用 fal.ai，已有帳號與金鑰，等操作者看餘額）。
+第二波（第一波部署後）：A3、G2（動 `auto-run.cjs`＋`projects-0.js`，等 L2/L3 合併）、I2（第二家用 fal.ai：餘額 US$5.05，12-05 實測 Seedance 2.0 Mini 480p 4 秒可用；操作者：以後以本地端為主，I2 排在本地端工作後）。
 
 | 卡 | 狀態 |
 |---|---|
@@ -243,7 +243,7 @@
 
 | 線 | session | 卡（順序） | 狀態 |
 |---|---|---|---|
-| L1 輸出 | vw-p1-render | B4 → D4 | B4 派出 12-05 |
+| L1 輸出 | vw-p1-render | B4 → D4 | B4 併入 main 88f3fff65（VS 128 OK、VW gate、NA tsc；未部署）；D4 派出 |
 | L2 生成 | vw-p1-gen | E3b → R35 | E3b 240ebf5ab 審過但要返工：I3 把 runSpent 換成 runLedger，配音花費改寫成 runLedger 一列（step voice）再合併 |
 | L3 審片 | vw-p1-qc | I3 → R30 | I3 併入 main bc5b374ed（gate 綠，未部署）；R30 派出 |
 

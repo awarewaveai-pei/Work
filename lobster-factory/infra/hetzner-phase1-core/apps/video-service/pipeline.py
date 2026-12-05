@@ -678,13 +678,75 @@ def _mix_music(video_path: str, music_path: str, out_path: str, start_s: float, 
     return out_path
 
 
+# ── Card B4 全片色調統一 ──
+# Each shot's picture is moved onto a reference shot's colour before the cut: per Y', Cb, Cr plane its mean and spread
+# (Reinhard-style transfer in the video's own BT.709 TV-range YCbCr, one lutyuv, no RGB round trip). A spread is scaled
+# at most COLOR_SPREAD_LIMIT either way, so a near-flat shot (a dark room, a sky) is never blown into noise.
+COLOR_SPREAD_LIMIT = 1.5
+_STATS_W = 160  # the picture is measured this wide (its rendered framing, scaled down): enough for a mean and a spread
+
+
+def picture_stats(path: str, w: int, h: int, seconds: float = SHOT_CLIP_MAX_S) -> "tuple | None":
+    """((mean, sd) of Y', (mean, sd) of Cb, (mean, sd) of Cr) of a shot's picture as the render frames it (cover-fit to
+    w:h; a clip through _fit_bt709, at 2 frames a second over its first `seconds` = what the shot shows of it: a clip
+    plays from its start and is cut at the shot's end, never sped up), 8-bit codes; None = no frame read."""
+    import numpy as np
+    sw = _STATS_W
+    sh = max(2, round(_STATS_W * h / w / 2) * 2)
+    if os.path.splitext(path)[1].lower() in _VIDEO_EXTS:
+        cmd = ["ffmpeg", "-v", "error", "-t", f"{max(0.5, min(seconds, SHOT_CLIP_MAX_S)):.3f}", "-i", path, "-vf", f"{_fit_bt709(path, sw, sh, 2)},format=yuv420p"]
+    else:  # a still: as _render_scene_ffmpeg frames it before its zoompan
+        cmd = ["ffmpeg", "-v", "error", "-i", path, "-frames:v", "1",
+               "-vf", f"scale={sw}:{sh}:force_original_aspect_ratio=increase,crop={sw}:{sh},format=yuv420p"]
+    res = subprocess.run(cmd + ["-an", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-"], capture_output=True, timeout=300)
+    if res.returncode != 0:
+        raise RuntimeError(f"color stats failed ({os.path.basename(path)}): {res.stderr.decode('utf-8', 'ignore')[-300:]}")
+    luma, chroma = sw * sh, (sw // 2) * (sh // 2)
+    n = len(res.stdout) // (luma + 2 * chroma)
+    if n == 0:
+        return None
+    frames = np.frombuffer(res.stdout[: n * (luma + 2 * chroma)], dtype=np.uint8).reshape(n, luma + 2 * chroma).astype(np.float64)
+    planes = (frames[:, :luma], frames[:, luma:luma + chroma], frames[:, luma + chroma:])
+    return tuple((float(p.mean()), float(p.std())) for p in planes)
+
+
+def color_grade(src: tuple, ref: tuple) -> "str | None":
+    """The filter moving a picture of stats src onto ref (picture_stats), or None when it is already there (within half
+    a code and 1 % spread: a graph with nothing to do is left out)."""
+    exprs, moved = [], False
+    for name, (ms, ss), (mr, sr), top in zip("yuv", src, ref, (235, 240, 240)):
+        k = 1.0 if ss < 1.0 else min(COLOR_SPREAD_LIMIT, max(1 / COLOR_SPREAD_LIMIT, sr / ss))
+        moved |= abs(k - 1) > 0.01 or abs(mr - ms) > 0.5
+        exprs.append(f"{name}='clip((val-{ms:.3f})*{k:.4f}+{mr:.3f},16,{top})'")
+    # 8-bit first: lutyuv's codes are 8-bit ones (a 10-bit clip would read 4x); the BT.709 tags set again after it
+    return f"format=yuv420p,lutyuv={':'.join(exprs)},{_BT709_TAG}" if moved else None
+
+
+def color_grades(visual_files: list, reference: int, w: int, h: int, shot_s: list) -> list:
+    """Card B4: one entry per shot -- the grade onto shot `reference`'s colour (color_grade), None for the reference itself,
+    a shot already on it, or a picture with no readable frame (left as it is). Per ratio: each framing is measured, each
+    clip over the part its shot shows (shot_s = the shots' lengths; Codex 2026-12-05: a long clip's unseen tail skewed it)."""
+    ref = picture_stats(visual_files[reference], w, h, shot_s[reference])
+    if ref is None:
+        print("   色調統一：參考鏡頭讀不到畫面，全片不調色")
+        return [None] * len(visual_files)
+    out = []
+    for i, path in enumerate(visual_files):
+        src = None if i == reference else picture_stats(path, w, h, shot_s[i])
+        out.append(color_grade(src, ref) if src is not None else None)
+    return out
+
+
 def _render_scene_ffmpeg(asset_path, narration, audio_path, duration, out_path, w, h, fps, scene_id=0, burn_captions=True,
-                         native_sound=False, voice_s=None):
+                         native_sound=False, voice_s=None, grade=None, mute_voice=False):
     """單場景 → 統一參數 mp4。字幕改用 drawtext+textfile（timed per segment，取代 PIL PNG overlay）。
     native_sound=True: a video clip's own sound track is mixed under the narration (NATIVE_SOUND_LU), slowed with the
     picture (atempo = the setpts factor) so sound and picture stay together; False = the narration only (as before).
     voice_s = the voice's own length when the shot is longer (a clip longer than its voice, _shot_seconds): captions
-    follow the voice, the picture plays on to its end; None = the shot is the voice's length."""
+    follow the voice, the picture plays on to its end; None = the shot is the voice's length.
+    grade = card B4's colour grade (color_grades) put on the picture before its fades and captions; None = as before.
+    mute_voice = card D4: the narration is laid over the joined film instead (_lay_voice), so the scene keeps only its
+    clip's own sound (still pitched against the voice, _native_gain_db); False = as before."""
     # Split narration into timed segments
     segments = _split_narration(narration)
     n = len(segments)
@@ -726,14 +788,14 @@ def _render_scene_ffmpeg(asset_path, narration, audio_path, duration, out_path, 
         slow = min(_MAX_SLOW, duration / clip_s) if 0 < clip_s < duration else 1.0
         native_gain = _native_gain_db(asset_path, audio_path) if native_sound and clip_audio else None
         inputs = ["-i", asset_path, "-i", audio_path]
-        vchain = (f"[0:v]setpts={slow:.6f}*PTS,{_fit_bt709(asset_path, w, h, fps)},"
+        vchain = (f"[0:v]setpts={slow:.6f}*PTS,{_fit_bt709(asset_path, w, h, fps)},{grade + ',' if grade else ''}"
                   f"tpad=stop_mode=clone:stop_duration={duration:.3f}[bg0]")
     else:
         native_gain = None
         inputs = ["-loop", "1", "-i", asset_path, "-i", audio_path]
         vchain = (f"[0:v]scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,crop={w * 2}:{h * 2},"
                   f"zoompan=z='{kb_z}':d={frames}:"
-                  f"x='{kb_x}':y='{kb_y}':s={w}x{h}:fps={fps},format=yuv420p,{_BT709_TAG},"
+                  f"x='{kb_x}':y='{kb_y}':s={w}x{h}:fps={fps},format=yuv420p,{_BT709_TAG},{grade + ',' if grade else ''}"
                   f"fade=t=in:st=0:d={fade_dur:.3f},"
                   f"fade=t=out:st={fade_out_st:.3f}:d={fade_dur:.3f}[bg0]")
 
@@ -744,11 +806,12 @@ def _render_scene_ffmpeg(asset_path, narration, audio_path, duration, out_path, 
     # Every sound chain ends at the shot's length (apad whole_dur), never an endless pad cut by -t: an endless pad under
     # amix stalled ffmpeg at 99% CPU at random (live 2026-12-03, 3 of 9 runs of the same shot; finite 13 of 13 fine).
     pad = f"apad=whole_dur={_ffmpeg_t(duration)}"
-    achain = f"[1:a]{pad}[aud]"
+    mute = "volume=0," if mute_voice else ""
+    achain = f"[1:a]{mute}{pad}[aud]"
     if native_gain is not None:
         # the clip's sound past its (slowed) end is silence, as the held last frame is still; -t cuts both at the shot
         stereo = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"
-        achain = (f"[0:a]atempo={1 / slow:.6f},volume={native_gain:.2f}dB,{stereo}[nat];[1:a]{stereo}[voi];"
+        achain = (f"[0:a]atempo={1 / slow:.6f},volume={native_gain:.2f}dB,{stereo}[nat];[1:a]{mute}{stereo}[voi];"
                   f"[voi][nat]amix=inputs=2:duration=longest:normalize=0,{pad}[aud]")
     if burn_captions:
         final_v_tag = f"[bg{n}]"
@@ -794,9 +857,9 @@ def compose_base_video(scenes: list, visual_files: list, audio_files: list, out_
                        w: "int | None" = None, h: "int | None" = None, fps: "int | None" = None,
                        intro_title: str = "", intro_duration: float = 3.0, burn_captions: bool = True,
                        bookends: "dict | None" = None, native_sound: bool = False,
-                       shot_seconds: "list | None" = None) -> str:
+                       shot_seconds: "list | None" = None, grades: "list | None" = None, mute_voice: bool = False) -> str:
     """shot_seconds = each shot's length (_shot_seconds over every ratio, so all ratios share one timeline); None = each
-    shot's voice (as before).
+    shot's voice (as before). grades = card B4's colour grade per shot (color_grades); None = no grading (as before).
     純 ffmpeg 合成：每場景獨立 render 成統一參數 mp4，再 concat demuxer (-c copy) 秒級合併。
     靜圖走 zoompan Ken Burns、實拍走 cover-fit；混合由 _render_scene_ffmpeg 依副檔名派發。
     w/h/fps 省略 → config 預設（BASE_WIDTH/HEIGHT/FPS）= 舊單格式行為；多格式入口傳各格式尺寸，
@@ -819,7 +882,8 @@ def compose_base_video(scenes: list, visual_files: list, audio_files: list, out_
         duration = shot_seconds[i] if shot_seconds is not None else _scene_seconds(audio_path, fps)
         sp = str(config.TEMP_DIR / f"scene_{i:03d}.mp4")
         _render_scene_ffmpeg(asset_path, scene["narration"], audio_path, duration, sp, w, h, fps, scene_id=i, burn_captions=burn_captions,
-                             native_sound=native_sound, voice_s=_scene_seconds(audio_path, fps))
+                             native_sound=native_sound, voice_s=_scene_seconds(audio_path, fps),
+                             grade=grades[i] if grades else None, mute_voice=mute_voice)
         scene_paths.append(sp)
         scene_s.append(duration)
         print(f"   scene {scene.get('id', i)} ({duration:.1f}s)")
@@ -1368,6 +1432,52 @@ def _beat_sync(shot_s: list, music: str, audio_files: list, visuals: list, booke
     return aligned, ({**bookends, "beat_s": grid[0]} if bookends is not None else None)
 
 
+# ── Card D4 J-cut／L-cut ──
+# The picture cuts stay where they are (their lengths, D3's beats); only the narration moves: at each cut between shots
+# the next shot's voice starts `o` seconds off the picture cut -- o < 0 = before it (J-cut), o > 0 = after it, the
+# previous shot's sound running on under the new picture (L-cut). A shot's voice then spans [cut_k + o_k, cut_k+1 + o_k+1].
+SPEECH_CUT_MAX_S = 1.0
+
+
+def speech_offsets(shot_s: list, words_s: list, wanted: list, fps: int) -> list:
+    """Each cut's offset as it can be made: [0, o_1 .. o_n-1, 0]. A J-cut only eats into the shot before's tail (its
+    words, words_s, always whole), an L-cut only into its own shot's, leaving room for the next cut's J; an offset that
+    does not fit is shortened (never turned the other way), on the frame grid toward 0 (the onset lands on a frame)."""
+    n, o = len(shot_s), [0.0] * (len(shot_s) + 1)
+    for k in range(1, n):
+        want = float(wanted[k - 1])
+        if want < 0:  # span k-1 = shot_s[k-1] - o[k-1] + o[k] keeps its words
+            v = max(want, words_s[k - 1] - shot_s[k - 1] + o[k - 1])
+        else:  # span k = shot_s[k] - o[k] + o[k+1] keeps its words even when the next cut is the J it asks for
+            nxt = min(0.0, float(wanted[k])) if k < n - 1 else 0.0
+            v = min(want, max(0.0, shot_s[k] + nxt - words_s[k]))
+        o[k] = math.trunc(round(v * fps, 6)) / fps
+    return o
+
+
+def speech_track(audio_files: list, spans: list, out_path: str) -> str:
+    """The narration of the main video as one PCM track: each shot's voice from its span's start, padded or cut to it."""
+    stereo = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"
+    graph = ";".join(f"[{i}:a]{stereo},apad=whole_dur={_ffmpeg_t(d)},atrim=end={d:.6f},asetpts=PTS-STARTPTS[a{i}]"
+                     for i, d in enumerate(spans))
+    graph += ";" + "".join(f"[a{i}]" for i in range(len(spans))) + f"concat=n={len(spans)}:v=0:a=1[a]"
+    _run_ffmpeg(["ffmpeg", "-y", *sum((["-i", p] for p in audio_files), []), "-filter_complex", graph, "-map", "[a]",
+                 "-c:a", "pcm_s16le", "-ar", "44100", "-ac", "2", out_path], "speech track failed")
+    return out_path
+
+
+def _lay_voice(video_path: str, voice_path: str, start_s: float, out_path: str) -> str:
+    """The narration track (speech_track) laid over a joined video from start_s, summed with its own sound as each scene
+    summed them before D4 (amix normalize=0); picture copied, metadata (stills tag) kept, the video's length kept."""
+    stereo = "aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo"
+    graph = (f"[1:a]{stereo},adelay={round(start_s * 1000)}:all=1[v];[0:a]{stereo}[b];"
+             "[b][v]amix=inputs=2:duration=first:normalize=0[a]")
+    _run_ffmpeg(["ffmpeg", "-y", "-i", video_path, "-i", voice_path, "-filter_complex", graph, "-map", "0:v", "-map", "[a]",
+                 "-map_metadata", "0", "-c:v", "copy", "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", out_path],
+                "narration lay failed")
+    return out_path
+
+
 def render_video(scenes: list, visual_files: list, out_name: str,
                  tts_provider: str = "edge", tts_voice: str = "",
                  intro_title: str = "", intro_duration: float = 3.0, caption_sink: "dict | None" = None):
@@ -1399,7 +1509,8 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
                              intro_title: str = "", intro_duration: float = 3.0, caption_sink: "dict | None" = None,
                              clean_sink: "dict | None" = None, bookends: "dict | None" = None,
                              main_sink: "dict | None" = None, music: "str | None" = None, native_sound: bool = False,
-                             shot_length: str = "voice", beat_sync: bool = False):
+                             shot_length: str = "voice", beat_sync: bool = False, color_match: "int | None" = None,
+                             speech_cuts: "list | None" = None):
     """多格式「原生」輸出：每個比例用『自己那組視覺素材』+『自己的目標尺寸』各跑一次 compose
     （per-scene cover-fit/zoompan 直接填滿目標比例）→ 無 export_all_formats 的 pad letterbox、無黑邊。
 
@@ -1410,7 +1521,10 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
     W19: music = a local audio file laid under the main video (_mix_music); native_sound = keep shot clips' own sound
     (_render_scene_ffmpeg). Both off = the sound exactly as before. shot_length "longer" = a shot lasts the longer of its
     voice and its clip (_shot_seconds); "voice" = as before. beat_sync (card D3, needs music) = cuts on the music's beats
-    (_beat_sync); False = the timeline exactly as before."""
+    (_beat_sync); False = the timeline exactly as before. color_match (card B4) = the index of the shot every other shot
+    is colour-matched to, measured per ratio (color_grades); None = no grading, the graph exactly as before.
+    speech_cuts (card D4) = one offset per cut between shots (speech_offsets: < 0 J-cut, > 0 L-cut): the narration is laid
+    over the joined video on those times and the captions follow it; None / all 0 = the sound exactly as before."""
     import shutil
     formats = list(format_assets.keys())
     if not formats:
@@ -1421,6 +1535,10 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
         if not isinstance(files, list) or len(files) != len(scenes):
             n = len(files) if isinstance(files, list) else "N/A"
             raise ValueError(f"format_assets[{fmt}] 長度（{n}）須等於 scenes（{len(scenes)}）")
+    if color_match is not None and not (isinstance(color_match, int) and 0 <= color_match < len(scenes)):
+        raise ValueError(f"color_match 須是 0–{len(scenes) - 1} 的鏡頭序號")
+    if speech_cuts is not None and len(speech_cuts) != len(scenes) - 1:
+        raise ValueError(f"speech_cuts 須是 {len(scenes) - 1} 個（每兩個鏡頭之間一個）")
     safe_name = re.sub(r"[^\w一-鿿]", "_", out_name)[:40] or "video"
     out_dir = config.OUTPUT_DIR / safe_name
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1433,12 +1551,23 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
     shot_s = [_shot_seconds(a, [format_assets[f][i] for f in formats], config.FPS, shot_length) for i, a in enumerate(audio_files)]
     if beat_sync and music:
         shot_s, bookends = _beat_sync(shot_s, music, audio_files, [[format_assets[f][i] for f in formats] for i in range(len(scenes))], bookends)
+    # Card D4: after the cuts are final (D3 included): the voice spans; none moved = the old path (speech = None).
+    spans, speech = shot_s, None
+    if speech_cuts and any(speech_cuts):
+        o = speech_offsets(shot_s, [_scene_seconds(a, config.FPS) - caption_utils.SCENE_TAIL_S for a in audio_files], speech_cuts, config.FPS)
+        if any(o):
+            spans = [d - o[i] + o[i + 1] for i, d in enumerate(shot_s)]
+            speech = speech_track(audio_files, spans, str(config.TEMP_DIR / f"{safe_name}_speech.wav"))
+            caption_sink = caption_sink if caption_sink is not None else {}  # captions follow the voice: burned after the join
+            print(f"   旁白接點（J/L）：{', '.join(f'{x:+.2f}s' for x in o[1:-1])}")
     _caption_result(caption_sink, scene_cues, audio_files, intro_title, intro_duration,
-                    lead_s=bookend_lead_s(bookends) if bookends is not None else None, shot_seconds=shot_s)
+                    lead_s=bookend_lead_s(bookends) if bookends is not None else None, shot_seconds=spans)
 
     # V4.8: with script captions and a clean_sink, keep the caption-less video per ratio ({fmt}.clean.mp4) and burn the
     # cues onto a copy, so an edited caption can be burned again (burn_script_captions) without re-rendering.
     keep_clean = clean_sink is not None and bool(caption_sink and caption_sink.get("cues"))
+    # D4: a scene's own burned captions would follow its picture, not its moved voice -- burned onto the join instead
+    late_burn = speech is not None and not keep_clean and bool(caption_sink.get("cues"))
     # W19: the music lies under the main video only (its shots, on the finished timeline), not under 片頭／片尾: a
     # template bookend brings its own sound, and two musics over each other clash; the bed fades out where the shots end.
     main_lead = bookend_lead_s(bookends) if bookends is not None else (float(intro_duration) if intro_title else 0.0)
@@ -1451,9 +1580,12 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
         # 產出並搬出）；out_name 帶 fmt 後綴使各格式 base 檔名互不衝突。並行化會 silently 損毀輸出。
         base_video = compose_base_video(
             scenes, format_assets[fmt], audio_files, f"{safe_name}_{fmt}", w, h, config.FPS,
-            intro_title=intro_title, intro_duration=intro_duration, burn_captions=not keep_clean,
-            bookends=bookends, native_sound=native_sound, shot_seconds=shot_s,
+            intro_title=intro_title, intro_duration=intro_duration, burn_captions=not (keep_clean or late_burn),
+            bookends=bookends, native_sound=native_sound, shot_seconds=shot_s, mute_voice=speech is not None,
+            grades=color_grades(format_assets[fmt], color_match, w, h, shot_s) if color_match is not None else None,
         )
+        if speech:  # D4: before the music, whose bed ducks under the narration
+            base_video = _lay_voice(base_video, speech, main_lead, base_video[:-4] + ".voice.mp4")
         if music:  # before the clean / captioned split, so both copies carry the same sound
             base_video = _mix_music(base_video, music, base_video[:-4] + ".music.mp4", main_lead, main_s)
         master_audio(base_video, clean_shot_spans(shot_s, main_lead, bookends))  # card H1: before the split too
@@ -1462,10 +1594,12 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
             main_path = str(out_dir / f"{fmt}.main.mp4")
             raw_main = str(config.TEMP_DIR / f"{safe_name}_{fmt}_main.mp4")
             _concat_uniform([str(config.TEMP_DIR / f"scene_{i:03d}.mp4") for i in range(len(scenes))], "main_concat.txt", raw_main)
+            if speech:
+                raw_main = _lay_voice(raw_main, speech, 0.0, raw_main[:-4] + ".voice.mp4")
             if music:
                 raw_main = _mix_music(raw_main, music, raw_main[:-4] + ".music.mp4", 0.0, main_s)
             master_audio(raw_main, clean_shot_spans(shot_s, 0.0, None))
-            if keep_clean:
+            if keep_clean or late_burn:
                 lead = bookend_lead_s(bookends) if bookends is not None else intro_duration if intro_title else 0
                 cues = [{**c, "startMs": max(0, c["startMs"] - round(lead * 1000)),
                          "endMs": max(0, c["endMs"] - round(lead * 1000))} for c in caption_sink["cues"]]
@@ -1480,6 +1614,8 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
             shutil.move(base_video, clean_path)
             burn_script_captions(clean_path, caption_sink["cues"], out_path)
             clean_sink[fmt] = clean_path
+        elif late_burn:
+            burn_script_captions(base_video, caption_sink["cues"], out_path)
         else:
             # base_video 已是目標尺寸 + 統一編碼（per-scene 已 crf 21 / yuv420p）→ 直接搬，免二次轉碼。
             shutil.move(base_video, out_path)

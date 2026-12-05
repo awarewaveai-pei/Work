@@ -11,6 +11,7 @@ const os = require("node:os"), path = require("node:path");
 
 const RATE = 32;
 const models = [{ id: "seedance-2-0-mini", label: "Seedance 2.0 Mini", usdPerSec: 0.045 }];
+const speech = [{ id: "eleven_multilingual_v2", label: "ElevenLabs 語音", available: true, price: { usd: 0.1, unit: "千字" } }];
 const run = { runId: "r1", budgetTwd: 200, spentTwd: 0, baseSpentTwd: 3, prices: { perPictureTwd: 2, perRatioTwd: 10, byShotTwd: { s2: 4 } } };
 const e = { id: "e1", shots: [{ id: "s1" }, { id: "s2" }, { id: "s3" }] };
 const shot = (id, shotId, status, extra = {}) => ({ id, type: "image", status, input: { runId: "r1", operation: "project-shot", shotId, settings: {} }, ...extra });
@@ -70,7 +71,7 @@ const jobs = [
   const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   const ctx = vm.createContext({
     EpisodeSpine: Spine, esc, runJobsNow: jobs, VideoWorkbench: { capabilities: { twdRate: RATE } },
-    VideoWorkbenchVideoModels: { list: () => models }, VideoWorkbenchTwd: (n) => "NT$" + n, VideoWorkbenchMoneyText: (t) => t,
+    VideoWorkbenchVideoModels: { list: () => models }, VideoWorkbenchProviders: { rows: () => speech }, VideoWorkbenchTwd: (n) => "NT$" + n, VideoWorkbenchMoneyText: (t) => t,
   });
   vm.runInContext("let costOpen = false;\n" + page.match(/const COST_STEP = [^\n]+/)[0] + "\n" + fn("costTable") + "\nthis.costTable = costTable;", ctx);
   const total = Spine.runLedger(run, jobs, RATE, models, e).totalTwd;
@@ -86,6 +87,28 @@ const jobs = [
   assert.equal(ctx.costTable({ ...e }), "", "no run: no table");
   assert.match(page, /\$\{autoRunBanner\(e\)\}\$\{costTable\(e\)\}/, "drawn under the run's banner on the episode page");
   console.log("PASS the page draws the same rows; total = 已用; no hex, no dropdown");
+}
+
+// 5. Card E3b 配台詞: the run's voice jobs are rows of the same table (step "voice", shot, voice model): what api.cjs wrote
+// on job.costUsd, else the row's quote; a failed one NT$0 with the reason. The page's total still equals 已用.
+{
+  const voice = (id, shotId, status, extra = {}) => ({ id, type: "audio", status, input: { runId: "r1", operation: "voice", speechModel: "eleven_multilingual_v2", prompt: "牌亮了", link: { target: "voice:" + shotId } }, ...extra });
+  const vjobs = [voice("v1", "s1", "succeeded", { costUsd: 0.004 }), voice("v2", "s3", "running"), voice("v3", "s2", "failed", { error: "額度用完" })];
+  const l = Spine.runLedger({ ...run, baseSpentTwd: 0 }, vjobs, RATE, models, e, speech);
+  assert.deepEqual(l.rows.map((r) => [r.step, r.shot, r.model, r.twd]), [["voice", 1, "ElevenLabs 語音", 0.13], ["voice", 3, "ElevenLabs 語音", 0.01], ["voice", 2, "ElevenLabs 語音", 0]]);
+  assert.deepEqual(l.rows.map((r) => r.note), ["實際花費", "進行中，依報價先算", "失敗，未計費：額度用完"]);
+  assert.equal(runSpent({ ...run, baseSpentTwd: 0 }, vjobs, RATE, models, speech), l.totalTwd, "the budget stop reads the same total");
+  const page = fs.readFileSync(require.resolve("../scripts/projects-0.js"), "utf8");
+  const fn = page.match(/function costTable\([^)]*\) \{[\s\S]*?\n\}/)[0];
+  const ctx = vm.createContext({ EpisodeSpine: Spine, esc: (x) => String(x ?? ""), runJobsNow: vjobs, VideoWorkbench: { capabilities: { twdRate: RATE } },
+    VideoWorkbenchVideoModels: { list: () => models }, VideoWorkbenchProviders: { rows: () => speech }, VideoWorkbenchTwd: (n) => "NT$" + n, VideoWorkbenchMoneyText: (t) => t });
+  vm.runInContext("let costOpen = false;\n" + page.match(/const COST_STEP = [^\n]+/)[0] + "\n" + fn + "\nthis.costTable = costTable;", ctx);
+  const html = ctx.costTable({ ...e, autoRun: { ...run, baseSpentTwd: 0, spentTwd: l.totalTwd } });
+  assert.equal((html.match(/data-cost-row="voice"/g) || []).length, 3, "the voice lines are in the table");
+  assert.match(html, /<td>配台詞<\/td>/, "named 配台詞");
+  assert.match(html, new RegExp(`data-cost-total>NT\\$${l.totalTwd}<`), "the table's total = 已用");
+  assert.ok(!/data-cost-row="other"/.test(html), "no 其他 row: the voices are the spend");
+  console.log("PASS E3b voice lines are ledger rows; total = 已用");
 }
 
 // 4. Codex I3 r1: a step adds its quote to spentTwd before sending; when the send fails the run stops, and a stopped run is

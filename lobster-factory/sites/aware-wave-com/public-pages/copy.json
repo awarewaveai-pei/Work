@@ -4,6 +4,34 @@
   "meta_description": "Aware Wave 提供共用點數的 AI 工具，協助規劃內容、設計商品圖、製作影片與經營社群；也以 WordPress 建置網站，並提供內容代操與工具買斷安裝。從產出到發布，可依團隊需要選擇自己操作或交由專人執行。",
   "footer_blurb": "Aware Wave 提供 AI 工具、WordPress 網站架設與電商內容代操。"
  },
+ "frame": {
+  "button": "申請免費試用",
+  "nav": {
+   "primary": {
+    "/tools/": "AI 工具",
+    "/services/": "服務",
+    "/pricing/": "點數方案",
+    "/about/": "關於",
+    "/contact/": "聯絡"
+   },
+   "footer": {
+    "/tools/": "AI 工具",
+    "/services/": "服務",
+    "/pricing/": "點數方案",
+    "/about/": "關於",
+    "/contact/": "聯絡",
+    "/terms-of-service/": "服務條款",
+    "/privacy-policy/": "隱私權政策"
+   }
+  },
+  "woo_titles": {
+   "shop": "商店",
+   "cart": "購物車",
+   "checkout": "結帳",
+   "my-account": "我的帳號"
+  },
+  "form_required": "請填寫{label}"
+ },
  "home": {
   "hero": {
    "eyebrow": "Aware Wave",
@@ -1363,6 +1391,11 @@
    "sub": "八個工具共用點數錢包；1 點約等於新台幣 1 元。新會員有 50 點試用。"
   },
   "packs_note": "500 點 NT$475（95 折）、1,000 點 NT$900（9 折）、2,000 點 NT$1,700（85 折）、3,000 點 NT$2,400（8 折）。",
+  "pack_product": {
+   "title": "{units} 點",
+   "excerpt": "{units} 點 NT${price}。可用在所有 AwareWave 產品，每次依實際用量扣點。",
+   "excerpt_sale": "{units} 點，原價 NT${regular}，{zhe} 折只要 NT${sale}。可用在所有 AwareWave 產品，每次依實際用量扣點。"
+  },
   "how": {
    "title": "點數怎麼使用",
    "items": [
@@ -1495,6 +1528,14 @@
    "其他合作需求"
   ],
   "after": "已收到你的需求說明。Aware Wave 會依你留下的電子郵件回覆。",
+  "fields": {
+   "name": "姓名",
+   "email": "Email",
+   "website": "公司或網站（選填）",
+   "topics": "想了解的項目",
+   "message": "需求說明"
+  },
+  "submit": "送出",
   "receive": {
    "title": "送出後會怎麼進行",
    "items": [

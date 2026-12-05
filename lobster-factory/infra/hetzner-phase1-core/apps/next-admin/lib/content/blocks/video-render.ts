@@ -8,7 +8,7 @@
  * /api/video/generate 仍走 video/pipeline 複合積木（內含 submitRender）。
  */
 import { register, type BlockCtx } from "./registry";
-import { submitRender, type RenderBookends, type RenderSound } from "../video/render-client";
+import { submitRender, type RenderBookends, type RenderColorMatch, type RenderSound } from "../video/render-client";
 import { buildVideoOutName } from "./video-pipeline";
 
 register({
@@ -52,6 +52,8 @@ register({
         introDuration: ctx.introDuration as number | undefined,
         ...(ctx.bookends ? { bookends: ctx.bookends as RenderBookends } : {}),
         ...(ctx.sound ? { sound: ctx.sound as RenderSound } : {}),
+        ...(ctx.colorMatch ? { colorMatch: ctx.colorMatch as RenderColorMatch } : {}),
+        ...(ctx.speechCuts ? { speechCuts: ctx.speechCuts as number[] } : {}),
         ...(useMulti ? { formats, formatAssets } : {}),
       },
     );
