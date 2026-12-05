@@ -128,7 +128,7 @@ final class SlotBlock {
 		foreach ( Slots::all() as $slot ) {
 			$slots[] = array(
 				'key'   => $slot['key'],
-				'title' => $slot['title'],
+				'title' => $slot['label'],
 			);
 		}
 		$data = array(

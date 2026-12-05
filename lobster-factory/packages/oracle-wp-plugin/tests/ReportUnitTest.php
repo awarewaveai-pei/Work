@@ -59,16 +59,27 @@ final class ReportUnitTest extends TestCase {
 		$this->assertSame( array( 'month.leap' ), $optional );
 	}
 
-	public function testSlotListEqualsTheEngineCopyWhenPresent(): void {
-		$engine = dirname( __DIR__, 4 ) . '/Projects/internal/ziwei-doushu/lib/ziwei/report-slots.json';
+	/**
+	 * The engine file at its repo-relative place; AWORACLE_ENGINE_SLOTS (a path) overrides it, to compare against an
+	 * engine branch that is not on main yet.
+	 */
+	public function testSlotListIsAByteCopyOfTheEngineFileWhenPresent(): void {
+		$engine = getenv( 'AWORACLE_ENGINE_SLOTS' ) ?: dirname( __DIR__, 4 ) . '/Projects/internal/ziwei-doushu/lib/ziwei/report-slots.json';
 		if ( ! is_file( $engine ) ) {
 			$this->markTestSkipped( 'engine SSOT not in this checkout yet: ' . $engine );
 		}
 		$this->assertSame(
-			json_decode( (string) file_get_contents( $engine ), true ),
-			json_decode( (string) file_get_contents( Slots::file() ), true ),
-			'data/ziwei-report-slots.json must equal the engine report-slots.json'
+			hash_file( 'sha256', $engine ),
+			hash_file( 'sha256', Slots::file() ),
+			'data/ziwei-report-slots.json must be a byte copy of ' . $engine
 		);
+	}
+
+	public function testPalaceSlotsAreLabelledWithThePalace(): void {
+		$all = Slots::all();
+		$this->assertSame( '先說結論', $all['palace.ming.conclusion']['title'] );
+		$this->assertSame( '命宮｜先說結論', $all['palace.ming.conclusion']['label'] );
+		$this->assertSame( '給你的一封信', $all['letter']['label'] );
 	}
 
 	// --- clean -----------------------------------------------------------------------------------------------
