@@ -12,6 +12,7 @@ use AwareWave\WpBridge\Auth\KeyRecord;
 use AwareWave\WpBridge\Auth\NonceCache;
 use AwareWave\WpBridge\Auth\SignatureVerifier;
 use AwareWave\WpBridge\Events\ArrayEventLog;
+use AwareWave\WpBridge\Events\EventView;
 use AwareWave\WpBridge\Events\ObjectStore;
 use AwareWave\WpBridge\Events\RecordedWrite;
 use AwareWave\WpBridge\Events\Reverter;
@@ -24,9 +25,15 @@ use PHPUnit\Framework\TestCase;
 final class MemoryObjectStore implements ObjectStore {
 	/** @var array<string,array<string,mixed>> */
 	public $objects = array();
+	/** @var array<string,string[]> "type:id" => ids of posts using it */
+	public $users = array();
 
 	public function supports( string $objectType ): bool {
-		return $objectType === 'post';
+		return in_array( $objectType, array( 'post', 'option', 'attachment' ), true );
+	}
+
+	public function usedBy( string $objectType, string $objectId ): ?array {
+		return $this->users[ $objectType . ':' . $objectId ] ?? array();
 	}
 
 	public function read( string $objectType, string $objectId ): ?array {
@@ -167,6 +174,69 @@ final class RevertTest extends TestCase {
 		$this->assertSame( 409, $out['status'] );
 		$this->assertArrayNotHasKey( 'event_id', $out['body'] );
 		$this->assertSame( array(), $this->log->rows );
+	}
+
+	/** Reverting a create trashes the post and the images it sideloaded, but keeps an image another post now uses. */
+	public function test_revert_of_a_create_removes_its_new_attachments_except_ones_in_use(): void {
+		$this->store->objects['attachment:21'] = array( 'post_type' => 'attachment' );
+		$this->store->objects['attachment:22'] = array( 'post_type' => 'attachment' );
+		$out = ( new RecordedWrite( $this->log, $this->store ) )->record(
+			'k-write',
+			'/aware-wave-bridge/v1/post',
+			null,
+			'post',
+			null,
+			function () {
+				$this->store->write( 'post', '30', $this->post( '<p>created</p>' ) );
+				return array( 'status' => 201, 'body' => array( 'ok' => true, 'post_id' => 30 ), 'created' => array( 'attachment:21', 'attachment:22' ) );
+			},
+			static function ( array $body ): ?string {
+				return (string) $body['post_id'];
+			},
+			1000
+		);
+		$this->assertArrayNotHasKey( 'created', $out, 'created objects stay on the event, not in the answer' );
+		$this->assertSame( array( 'attachment:21', 'attachment:22' ), $this->log->get( (int) $out['body']['event_id'] )['created'] );
+		$this->store->users['attachment:22'] = array( '99' );
+
+		$revert = $this->revert( (int) $out['body']['event_id'] );
+
+		$this->assertSame( 200, $revert['status'] );
+		$this->assertArrayNotHasKey( 'post:30', $this->store->objects );
+		$this->assertArrayNotHasKey( 'attachment:21', $this->store->objects );
+		$this->assertArrayHasKey( 'attachment:22', $this->store->objects );
+		$this->assertSame( array( 'attachment:21' ), $revert['body']['created']['removed'] );
+		$this->assertSame( array( array( 'object' => 'attachment:22', 'used_by' => array( '99' ) ) ), $revert['body']['created']['kept'] );
+	}
+
+	/** GET /events: a read key never gets an option's values; a write key does. */
+	public function test_read_key_does_not_get_option_values(): void {
+		$this->store->objects['option:secret_opt'] = array( 'value' => 'old-secret' );
+		$out = ( new RecordedWrite( $this->log, $this->store ) )->record(
+			'k-write',
+			'/aware-wave-bridge/v1/option/secret_opt',
+			null,
+			'option',
+			'secret_opt',
+			function () {
+				$this->store->write( 'option', 'secret_opt', array( 'value' => 'new-secret' ) );
+				return array( 'status' => 200, 'body' => array( 'ok' => true ) );
+			},
+			null,
+			1000
+		);
+		$this->assertSame( 200, $out['status'] );
+		$events = $this->log->forObject( 'option', 'secret_opt', 50 );
+
+		$read = EventView::forScope( $events, KeyRecord::SCOPE_READ );
+		$this->assertCount( 1, $read );
+		$this->assertTrue( $read[0]['values_hidden'] );
+		$this->assertStringNotContainsString( 'secret', (string) json_encode( array( $read[0]['before'] ?? null, $read[0]['after'] ?? null ) ) );
+		$this->assertArrayNotHasKey( 'before', $read[0] );
+		$this->assertArrayNotHasKey( 'after', $read[0] );
+
+		$write = EventView::forScope( $events, KeyRecord::SCOPE_WRITE );
+		$this->assertSame( 'old-secret', $write[0]['before']['value'] );
 	}
 
 	public function test_unsigned_revert_is_refused_and_nothing_changes(): void {

@@ -25,4 +25,12 @@ interface ObjectStore {
 	 * @param array<string,mixed>|null $state
 	 */
 	public function write( string $objectType, string $objectId, ?array $state ): void;
+
+	/**
+	 * Ids of live posts that still use this object (an image in their content or as their thumbnail), so a revert does not
+	 * remove what another post shows. null = could not tell (the caller keeps the object).
+	 *
+	 * @return string[]|null
+	 */
+	public function usedBy( string $objectType, string $objectId ): ?array;
 }

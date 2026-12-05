@@ -6,6 +6,9 @@
  * event's after state, else 409 changed_since_event and nothing is written -- a later edit (by anyone, including a
  * second revert of the same event) is never overwritten. The revert is itself a write: it is recorded through
  * RecordedWrite (reverts = the event id), and read back; a restore that did not land is undone and answered 500.
+ * Objects the event created (event['created'], e.g. sideloaded images) go too: trashed, unless a live post other than
+ * the event's own still uses one -- that one is kept and named in the answer. One that cannot be trashed makes the
+ * answer 500 revert_partial (the main object is restored; the event keeps the record).
  * Residual: the compare and the write are two steps (WordPress has no conditional post/option write); an edit landing
  * between them inside the same instant is not excluded -- the same window DraftPostEditor documents.
  *
@@ -82,15 +85,51 @@ final class Reverter {
 					}
 					return self::fail( 500, 'revert_failed', $eventId );
 				}
+				$created = $this->removeCreated( (array) ( $event['created'] ?? array() ) );
+				if ( $created['failed'] !== array() ) {
+					$out                     = self::fail( 500, 'revert_partial', $eventId );
+					$out['body']['object']   = $type . ':' . $id;
+					$out['body']['created']  = $created;
+					return $out;
+				}
 				return array(
 					'status' => 200,
-					'body'   => array( 'ok' => true, 'status' => 'reverted', 'reverted_event' => $eventId, 'object' => $type . ':' . $id ),
+					'body'   => array( 'ok' => true, 'status' => 'reverted', 'reverted_event' => $eventId, 'object' => $type . ':' . $id, 'created' => $created ),
 				);
 			},
 			null,
 			$now,
 			$eventId
 		);
+	}
+
+	/**
+	 * Trash what the event created, except what a live post still uses.
+	 *
+	 * @param string[] $refs "type:id"
+	 * @return array{removed:string[],kept:array<int,array{object:string,used_by:?array}>,failed:string[]}
+	 */
+	private function removeCreated( array $refs ): array {
+		$out = array( 'removed' => array(), 'kept' => array(), 'failed' => array() );
+		foreach ( $refs as $ref ) {
+			$parts = explode( ':', (string) $ref, 2 );
+			if ( count( $parts ) !== 2 || ! $this->store->supports( $parts[0] ) ) {
+				$out['failed'][] = (string) $ref;
+				continue;
+			}
+			$users = $this->store->usedBy( $parts[0], $parts[1] );
+			if ( $users === null || $users !== array() ) {
+				$out['kept'][] = array( 'object' => (string) $ref, 'used_by' => $users );
+				continue;
+			}
+			try {
+				$this->store->write( $parts[0], $parts[1], null );
+				$out['removed'][] = (string) $ref;
+			} catch ( \Throwable $e ) {
+				$out['failed'][] = (string) $ref;
+			}
+		}
+		return $out;
 	}
 
 	/** @return array{status:int,body:array} */

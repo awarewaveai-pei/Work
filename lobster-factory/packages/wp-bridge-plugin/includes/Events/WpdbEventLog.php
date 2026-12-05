@@ -50,9 +50,10 @@ final class WpdbEventLog implements EventLog {
 		return $id;
 	}
 
-	public function complete( int $id, string $objectId, $after, bool $revertible, string $state = self::STATE_DONE ): void {
+	public function complete( int $id, string $objectId, $after, bool $revertible, string $state = self::STATE_DONE, array $created = array() ): void {
 		$data = array(
 			'state'       => $state,
+			'created_objects' => $created === array() ? null : EventState::encode( array_values( $created ) ),
 			'object_id'   => $objectId,
 			'revertible'  => $revertible ? 1 : 0,
 			'after_state' => $revertible ? EventState::encode( $after ) : null,
@@ -118,6 +119,7 @@ final class WpdbEventLog implements EventLog {
 			'request_id'  => $row['request_id'] === null ? null : (string) $row['request_id'],
 			'before'      => $row['before_state'] === null ? null : EventState::decode( (string) $row['before_state'] ),
 			'after'       => $row['after_state'] === null ? null : EventState::decode( (string) $row['after_state'] ),
+			'created'     => empty( $row['created_objects'] ) ? array() : (array) EventState::decode( (string) $row['created_objects'] ),
 		);
 	}
 
@@ -137,6 +139,7 @@ final class WpdbEventLog implements EventLog {
 			. '  request_id VARBINARY(' . WpdbRequestLedger::REQUEST_ID_BYTES . ") NULL,\n"
 			. "  before_state LONGTEXT NULL,\n"
 			. "  after_state LONGTEXT NULL,\n"
+			. "  created_objects LONGTEXT NULL,\n"
 			. "  PRIMARY KEY  (id),\n"
 			. "  KEY object (object_type,object_id),\n"
 			. "  KEY created_at (created_at)\n"

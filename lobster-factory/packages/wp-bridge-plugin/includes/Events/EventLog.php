@@ -10,7 +10,8 @@
  *
  * Event array shape (get / forObject):
  *   id:int, created_at:int, key_id:string, route:string, object_type:string, object_id:string, state:string,
- *   revertible:bool, reverts:?int, request_id:?string, before:mixed, after:mixed
+ *   revertible:bool, reverts:?int, request_id:?string, before:mixed, after:mixed,
+ *   created:string[] (other objects the write created, e.g. "attachment:12" for a sideloaded image; a revert removes them)
  * before/after are the ObjectStore state (null = the object did not exist); meaningful only when revertible.
  *
  * @package AwareWave\WpBridge\Events
@@ -35,10 +36,11 @@ interface EventLog {
 	/**
 	 * Mark a pending event done (or failed) with the object id (known only now for a create) and the after state.
 	 *
-	 * @param mixed $after
+	 * @param mixed    $after
+	 * @param string[] $created
 	 * @throws EventLogUnavailable
 	 */
-	public function complete( int $id, string $objectId, $after, bool $revertible, string $state = self::STATE_DONE ): void;
+	public function complete( int $id, string $objectId, $after, bool $revertible, string $state = self::STATE_DONE, array $created = array() ): void;
 
 	/** Drop the pending row of a write that did not commit. */
 	public function abort( int $id ): void;

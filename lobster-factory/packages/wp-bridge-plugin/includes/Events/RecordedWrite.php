@@ -14,6 +14,9 @@
  * that moved mid-write). Its row is dropped only when the object provably equals its before state; otherwise it is kept
  * as failed with after = the state left behind (revertible when that state is known), and the answer carries event_id.
  *
+ * The work may return 'created' => ["attachment:12", ...] next to status/body: other objects this write made (images it
+ * sideloaded). They are stored on the event (never in the answer) so a revert removes them too.
+ *
  * Objects the ObjectStore does not support (product, newsletter, shipping profile, CRM contact) are recorded with
  * revertible:false and no before/after: who wrote what and when, nothing restorable is claimed.
  *
@@ -67,10 +70,12 @@ final class RecordedWrite {
 			$this->settleFailed( $id, $revertible, $objectType, $objectId, $before );
 			throw $e;
 		}
+		$created = isset( $result['created'] ) && is_array( $result['created'] ) ? array_values( $result['created'] ) : array();
+		unset( $result['created'] );
 		$status = (int) $result['status'];
 		if ( $status < 200 || $status >= 300 ) {
 			$failedId = $objectId ?? ( $idFromResult ? $idFromResult( $result['body'] ) : null );
-			if ( $this->settleFailed( $id, $revertible, $objectType, $failedId, $before ) ) {
+			if ( $this->settleFailed( $id, $revertible, $objectType, $failedId, $before, $created ) ) {
 				$result['body']['event_id']    = $id;
 				$result['body']['event_state'] = EventLog::STATE_FAILED;
 			}
@@ -81,7 +86,7 @@ final class RecordedWrite {
 		try {
 			$after = ( $revertible && $finalId !== null ) ? $this->store->read( $objectType, $finalId ) : null;
 			$ok    = $revertible && $finalId !== null && EventState::roundTrips( $before ) && EventState::roundTrips( $after );
-			$this->log->complete( $id, (string) $finalId, $after, $ok );
+			$this->log->complete( $id, (string) $finalId, $after, $ok, EventLog::STATE_DONE, $created );
 			$result['body']['event_id'] = $id;
 		} catch ( \Throwable $e ) {
 			$result['body']['event_id']       = $id;
@@ -94,20 +99,21 @@ final class RecordedWrite {
 	 * Settle the pending row of a write that did not succeed. Dropped only when the object is known and equals $before;
 	 * else kept as failed (a row left pending when even that fails). Returns whether the row was kept.
 	 *
-	 * @param mixed $before
+	 * @param mixed    $before
+	 * @param string[] $created
 	 */
-	private function settleFailed( int $id, bool $revertible, string $objectType, ?string $objectId, $before ): bool {
+	private function settleFailed( int $id, bool $revertible, string $objectType, ?string $objectId, $before, array $created = array() ): bool {
 		try {
 			if ( $revertible && $objectId !== null ) {
 				$current = $this->store->read( $objectType, $objectId );
-				if ( EventState::same( $current, $before ) ) {
+				if ( $created === array() && EventState::same( $current, $before ) ) {
 					$this->log->abort( $id );
 					return false;
 				}
-				$this->log->complete( $id, $objectId, $current, EventState::roundTrips( $before ) && EventState::roundTrips( $current ), EventLog::STATE_FAILED );
+				$this->log->complete( $id, $objectId, $current, EventState::roundTrips( $before ) && EventState::roundTrips( $current ), EventLog::STATE_FAILED, $created );
 				return true;
 			}
-			$this->log->complete( $id, (string) $objectId, null, false, EventLog::STATE_FAILED );
+			$this->log->complete( $id, (string) $objectId, null, false, EventLog::STATE_FAILED, $created );
 		} catch ( \Throwable $e ) {
 			// The row stays pending: still a record that this write was attempted.
 		}

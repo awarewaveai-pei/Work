@@ -31,6 +31,7 @@ use AwareWave\WpBridge\Newsletter\NewsletterCreator;
 use AwareWave\WpBridge\Crm\ContactUpserter;
 use AwareWave\WpBridge\Woo\ShippingProfileManager;
 use AwareWave\WpBridge\Validation\ContentGate;
+use AwareWave\WpBridge\Events\EventView;
 use AwareWave\WpBridge\Events\RecordedWrite;
 use AwareWave\WpBridge\Events\Reverter;
 use AwareWave\WpBridge\Events\WpdbEventLog;
@@ -164,7 +165,7 @@ final class RestController {
 		);
 
 		// B2: one object's write history, newest first (signed read). ?object=post:123 | option:<name>. The query string
-		// is not covered by the signature: it only filters what a read key may read anyway.
+		// is not covered by the signature: it only filters. before/after only for a write key (EventView).
 		register_rest_route(
 			AWBRIDGE_REST_NAMESPACE,
 			'/events',
@@ -340,7 +341,19 @@ final class RestController {
 		// before the image sideload, so a retry does not upload the pictures twice either.
 		$out = $this->idempotent( $request, $auth->keyId(), $spec, function () use ( $request, $spec, $auth ) {
 			return $this->recorded( $request, $auth->keyId(), $spec, 'post', null, function () use ( $spec, $auth ) {
-				return $this->createPostOnce( $spec, $auth->keyId() );
+				// Every attachment this request adds (block images, featured image) goes on the event, so a revert removes it.
+				$created = array();
+				$collect = static function ( $attachmentId ) use ( &$created ) {
+					$created[] = 'attachment:' . (int) $attachmentId;
+				};
+				add_action( 'add_attachment', $collect );
+				try {
+					$out = $this->createPostOnce( $spec, $auth->keyId() );
+				} finally {
+					remove_action( 'add_attachment', $collect );
+				}
+				$out['created'] = $created;
+				return $out;
 			}, self::idFrom( 'post_id' ) );
 		} );
 		return new \WP_REST_Response( $out['body'], $out['status'] );
@@ -506,7 +519,7 @@ final class RestController {
 		} catch ( \AwareWave\WpBridge\Events\EventLogUnavailable $e ) {
 			return new \WP_REST_Response( array( 'ok' => false, 'error' => 'event_log_unavailable' ), 503 );
 		}
-		return new \WP_REST_Response( array( 'ok' => true, 'object' => $object, 'events' => $events ), 200 );
+		return new \WP_REST_Response( array( 'ok' => true, 'object' => $object, 'events' => EventView::forScope( $events, (string) $auth->scope() ) ), 200 );
 	}
 
 	/** The site's newest not-live posts (draft, pending). Signed read. */

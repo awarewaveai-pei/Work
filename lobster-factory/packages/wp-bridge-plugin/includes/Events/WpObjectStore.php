@@ -4,6 +4,7 @@
  *
  *   option:<name>  state {value}                                          ; null = option not set
  *   post:<id>      state {post_type, post_status, post_title, post_excerpt, post_content} ; null = gone or in the trash
+ *   attachment:<id> same as post (an image a write sideloaded; a revert trashes it unless usedBy() names a live post)
  *
  * Every write is read back: a write that did not land throws (update_option() also returns false for an unchanged value,
  * so its return value is not the test). Writes go in unfiltered and unslashed (kses off, like DraftPostEditor), so a restored post_content is the stored bytes
@@ -21,7 +22,7 @@ final class WpObjectStore implements ObjectStore {
 	private const POST_FIELDS = array( 'post_type', 'post_status', 'post_title', 'post_excerpt', 'post_content' );
 
 	public function supports( string $objectType ): bool {
-		return $objectType === 'option' || $objectType === 'post';
+		return $objectType === 'option' || $objectType === 'post' || $objectType === 'attachment';
 	}
 
 	public function read( string $objectType, string $objectId ): ?array {
@@ -57,6 +58,9 @@ final class WpObjectStore implements ObjectStore {
 			throw new \RuntimeException( 'post ' . $id . ' no longer exists' );
 		}
 		if ( $state === null ) {
+			if ( (string) $post->post_status === 'trash' ) {
+				return;
+			}
 			if ( ! wp_trash_post( $id ) ) {
 				throw new \RuntimeException( 'trash failed' );
 			}
@@ -90,6 +94,43 @@ final class WpObjectStore implements ObjectStore {
 			throw new \RuntimeException( 'update failed' );
 		}
 		$this->assertLanded( $objectType, $objectId, $state );
+	}
+
+	public function usedBy( string $objectType, string $objectId ): ?array {
+		if ( $objectType !== 'attachment' ) {
+			return array();
+		}
+		global $wpdb;
+		$id  = self::postId( $objectId );
+		$url = wp_get_attachment_url( $id );
+		// Content/meta that holds the file URL or the wp-image-<id> class (Kadence and core image blocks), in any live post.
+		$needles = array( 'wp-image-' . $id );
+		if ( is_string( $url ) && $url !== '' ) {
+			$needles[] = $url;
+		}
+		$found = ( new \AwareWave\WpBridge\Content\AssetReferenceFinder( $wpdb ) )->find( $needles );
+		if ( ! $found['ok'] ) {
+			return null;
+		}
+		$users = array();
+		foreach ( $found['references'] as $ref ) {
+			if ( (int) $ref['id'] !== $id ) {
+				$users[] = (string) $ref['id'];
+			}
+		}
+		$thumbs = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT m.post_id FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID = m.post_id WHERE m.meta_key = '_thumbnail_id' AND m.meta_value = %s AND p.post_status NOT IN ('trash','auto-draft')",
+				(string) $id
+			)
+		);
+		if ( ! is_array( $thumbs ) ) {
+			return null;
+		}
+		foreach ( $thumbs as $t ) {
+			$users[] = (string) $t;
+		}
+		return array_values( array_unique( $users ) );
 	}
 
 	/** @param array<string,mixed>|null $state */
