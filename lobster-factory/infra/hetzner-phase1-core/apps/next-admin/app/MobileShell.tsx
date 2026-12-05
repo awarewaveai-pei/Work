@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { BottomItem } from "./bottom-items";
 import { useCarry } from "./NavRail";
+import "./sidebar-collapse.css";
 
 const MENU = ".sidebar, .door-side";
 /** What 「更多」 shows (and the bar); everything else in the frame is covered by them. */
@@ -16,10 +17,11 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabi
 const covered = (el: Element): Element[] =>
   el.matches(SHOWN) ? [] : el.querySelector(SHOWN) ? [...el.children].flatMap(covered) : [el];
 
-export function MobileShell({ items, children }: { items: BottomItem[]; children: ReactNode }) {
+export function MobileShell({ items, children, collapsibleSidebar = false }: { items: BottomItem[]; children: ReactNode; collapsibleSidebar?: boolean }) {
   const pathname = usePathname() ?? "/";
   const carry = useCarry();
   const [open, setOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
   const shell = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -51,7 +53,17 @@ export function MobileShell({ items, children }: { items: BottomItem[]; children
   return (
     // a followed link closes 「更多」 even when it leads to the page already open
     <div ref={shell} className="shell" data-more={open ? "open" : undefined}
+      data-sidebar-collapsed={collapsibleSidebar && collapsed ? "true" : undefined}
       onClick={(e) => { if (open && (e.target as Element).closest("a")) setOpen(false); }}>
+      {collapsibleSidebar && (
+        <button type="button" className="sidebar-collapse-toggle"
+          aria-controls="staff-sidebar" aria-expanded={!collapsed}
+          aria-label={collapsed ? "展開側邊欄" : "收起側邊欄"}
+          title={collapsed ? "展開側邊欄" : "收起側邊欄"}
+          onClick={() => setCollapsed((value) => !value)}>
+          <span aria-hidden="true">{collapsed ? "❯" : "❮"}</span>
+        </button>
+      )}
       {children}
       <nav ref={bar} className="bottom-bar" aria-label="底列">
         {items.map((i) => (

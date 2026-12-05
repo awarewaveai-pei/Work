@@ -1,0 +1,58 @@
+.sidebar-collapse-toggle { display: none; }
+.client-sidebar-toggle { display: none; }
+.client-sidebar-content { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+
+@media (min-width: 641px) {
+  .client-sidebar-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-shrink: 0;
+    min-height: 44px;
+    width: 100%;
+    padding: 8px 12px;
+    border: 0;
+    border-bottom: 1px solid var(--card-border);
+    background: var(--bg-card);
+    color: var(--text-primary);
+    font: inherit;
+    cursor: pointer;
+  }
+  .client-sidebar-toggle:hover { background: var(--accent-light); }
+  .client-sidebar-toggle:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+  .client-sidebar[data-client-collapsed="true"] { width: 36px; }
+  .client-sidebar[data-client-collapsed="true"] > .client-sidebar-content { display: none; }
+  .client-sidebar[data-client-collapsed="true"] > .client-sidebar-toggle { justify-content: center; padding: 8px 0; }
+  .client-sidebar[data-client-collapsed="true"] .client-sidebar-toggle-label { display: none; }
+  .sidebar-collapse-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: fixed;
+    top: 16px;
+    left: calc(var(--sidebar-w) - 44px);
+    z-index: 42;
+    width: 32px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--sidebar-border);
+    border-radius: 8px;
+    background: var(--sidebar-bg);
+    color: var(--sidebar-text-active);
+    cursor: pointer;
+  }
+  .sidebar-collapse-toggle:hover { background: var(--sidebar-hover); }
+  .sidebar-collapse-toggle:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+  .shell[data-sidebar-collapsed="true"] > .sidebar-collapse-toggle { left: 0; }
+  .shell[data-sidebar-collapsed="true"] > .sidebar {
+    transform: translateX(-100%);
+    visibility: hidden;
+  }
+  .shell[data-sidebar-collapsed="true"] > .main { margin-left: 36px; }
+  @media (prefers-reduced-motion: no-preference) {
+    .shell:has(> .sidebar-collapse-toggle) > .sidebar { transition: transform 180ms ease; }
+    .shell:has(> .sidebar-collapse-toggle) > .main { transition: margin-left 180ms ease; }
+    .sidebar-collapse-toggle { transition: left 180ms ease; }
+  }
+}

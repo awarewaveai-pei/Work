@@ -6,6 +6,7 @@
 // internalOrgId，門上沒有 prop 也畫得出）。TEST 單位只在「測試」類別出現。
 // 客戶帳號：沒有客戶清單；本頁登記 site 層時只顯示自己的網站按鈕。只用 theme token，零色碼。
 import Link from "next/link";
+import { ClientSidebar } from "./ClientSidebar";
 import { useEffect, useState, type CSSProperties } from "react";
 import { OrgPicker } from "@/app/(shell)/ops/clients/OrgPicker";
 import { NAV_FIRST, type PickOrg } from "@/app/(shell)/ops/clients/nav-orgs";
@@ -119,10 +120,7 @@ export function ClientRail() {
     : <>共 {page.total.toLocaleString("zh-TW")} 個，這裡列前 {NAV_FIRST} 個；其他請用上面的搜尋。</>;
 
   return (
-    <aside
-      aria-label="客戶欄"
-      className="client-rail"   // globals.css: its column on a wide screen, inside 「更多」 at ≤ 640
-    >
+    <ClientSidebar label="客戶欄" className="client-rail">
       {staff && (
         <>
           {current && (!ctx.onDoor || ctx.hosts[STAFF_HOST_KEY]) && (
@@ -177,6 +175,6 @@ export function ClientRail() {
           ))}
         </div>
       )}
-    </aside>
+    </ClientSidebar>
   );
 }

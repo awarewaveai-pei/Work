@@ -39,6 +39,29 @@
 - REALTEST_EVIDENCE: tool=Bash | cmd=docker compose exec cli wp eval-file apply-theme.php (+rollback) under Falang, woo-title.php set/show, node --test build-specs.test.mjs (10/10) | exit=0 | ms=180000
 - REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/5m/0n -- 3 修（語言包語法、字串還原、Woo 頁譯名還原）、1 改計畫順序、1 by design
 - BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=woo_titles|falang_strings | hits=1 -- 只在 apply-theme.php；frame 消費者只有 apply-theme.php
+## 2026-12-05（續22）— 側欄部署前整合與回滾副本補齊
+
+- 操作者明示「去部署」，授權此次側欄正式部署。整合側欄 15a6d237d 與 origin/main；不變更共用工作目錄內別人的 staged 刪檔。
+- 發布驗證發現上游 a975b1c88 遺漏 db/scripts/0190_content_campaigns_down.sql；直接複製既有 migrations/0190_content_campaigns.down.sql，內容完全相同，不執行 SQL。
+- REALTEST_EVIDENCE: tool=Bash | cmd=node --test scripts/__tests__/down-migration-copies.test.mjs | exit=0 | ms=197
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n
+- Oracle：agency-os/reports/oracle/2026-12-05-review-7d1ec296.md（完整快照）；已讀回確認複本等同原檔。
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=0190_content_campaigns | hits=16
+- 隔離版本 tsc 通過、LobsterOnly 來源／Compose gate 通過。完整 verify 的 327/328 通過，唯一失敗為 linked worktree 無本機 Claude junction／MCP；該項改在 D:/Work 真正工作目錄跑 check-claude-sync 與 verify-shared-ai-governance，均 PASS，未豁免／修改檢查。完整 Vitest 進行中，之後由部署紀錄補上。
+- 先前三檔失敗用 native Git Bash 重跑：57/57 PASS；完整測試減少 workers 避免資源競爭，未改 timeout。
+- Risk / rollback：此次新增檔僅既有回滾腳本的配對副本；移除新增副本即可還原。部署仍走 sg-deploy.sh，失敗自動回復。
+## 2026-12-05（續16）— 管理主選單與客戶欄可獨立收合
+
+- MobileShell / PlatformFrame：主選單上方提供收起／展開按鈕，桌面收起時 main 只留 36px 按鈕空間；手機沿用「更多」。
+- ClientSidebar：客戶管理 ClientPanelNav 與工具 ClientRail 共用收合容器，桌面收起留 36px 展開鈕，保留已掛載搜尋／客戶／編輯狀態；手機不套收起樣式。僅 theme tokens。
+- 驗證：app/__tests__/ClientSidebar.render.test.tsx:12（搜尋保留）、:30（兩欄獨立）；BottomBar.render.test.tsx:108 與 ClientRail.render.test.tsx 原流程。
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run app/__tests__/ClientSidebar.render.test.tsx app/__tests__/ClientRail.render.test.tsx app/__tests__/BottomBar.render.test.tsx app/__tests__/sidebar-coverage.test.ts app/__tests__/sidebar-layout-merge.test.ts app/__tests__/sidebar-active-link.test.ts | exit=0 | ms=2820
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n
+- Oracle：agency-os/reports/oracle/2026-12-05-partialreview-cd3b580c.md，whole repo tree snapshot 含全部 8 個 UI 檔；首輪把手遮擋已修正。npx tsc --noEmit exit 0；最後 6 檔 46 tests pass（2820ms）。
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=MobileShell|ClientPanelNav|ClientRail | hits=120
+- 上次完整 npm test：773 檔通過、3 檔失敗（repair-center autorepair gate、video one-click drafts 等），37 個失敗；未將全套宣稱通過。紀錄於本機 TEMP/sidebar-full-vitest-20261205.log。此次不推送／不部署。
+- 瀏覽器：Chrome 連線不可用，IAB attach timeout；native browser URL 無法確認而工具停止，未宣稱畫面驗收通過。
+- BOM audit：201 個 memory md 中 61 個既有缺 BOM，本次只改 repo 文件，不改外部記憶。Rollback：還原本次八個 UI 改檔。
 ## 2026-12-05（續19）紫微固定格子報告＋訂閱寫字通道上線（Z4＋外掛 0.5.8）
 
 - [決策] 操作者本 session 明示「上線」。範圍：引擎 Z2b–Z4（42dd4656f）＋外掛報告格子積木（fb0640679）合進 main；部署 oracle-web 與 next-admin；兩邊設 ORACLE_SUB_TEXT_TOKEN；外掛發版並裝到 oracle 站。
