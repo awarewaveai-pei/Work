@@ -32,6 +32,10 @@ export interface ClientConfig {
   ssh_user?: string;          // SSH username
   ssh_key_name?: string;      // lookup key: SSH_KEY_<NAME> env var holds base64 private key
   wp_path?: string;           // absolute path to WP root on server (e.g. /home/user/public_html)
+  // WordPress running inside a Docker container on the SSH host (ks-aw-01 soulful-wp). wp_path is then the path
+  // INSIDE the container; wp runs as `sudo -n docker exec <docker_container> wp ...`. Default: host (bare wp).
+  wp_runtime?: "host" | "docker";
+  docker_container?: string;  // container name, e.g. "soulful-wp"
 
   // Wave assignment — which plugins belong to each risk tier
   // wave1: high-risk, updated one-by-one with health check after each; stops on first failure

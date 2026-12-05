@@ -29,6 +29,7 @@ import type { ClientConfig } from "../../../../../../app/api/ops/clients/route";
 export const dynamic = "force-dynamic";
 
 const WP_PATH_RE = /^[A-Za-z0-9_/\-.]+$/;
+const DOCKER_CONTAINER_RE = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const PLUGIN_SLUG_RE = /^[a-z0-9-]+$/;
 export const maxDuration = 300;
 
@@ -129,15 +130,24 @@ async function checkHealth(url: string): Promise<{ ok: boolean; status: number |
 
 // ── Plugin version query ───────────────────────────────────────────────────────
 
+// Builds a wp-cli command for the client's runtime. host: bare `wp` on the SSH host. docker: wp inside the
+// named container via `sudo -n docker exec` (ubuntu on ks-aw-01 has sudo -n docker). Both use --path = WP root.
+export function wpCommand(cfg: ClientConfig, sub: string): string {
+  const prefix = cfg.wp_runtime === "docker" ? `sudo -n docker exec ${cfg.docker_container} ` : "";
+  return `${prefix}wp ${sub} --path="${cfg.wp_path}" --allow-root`;
+}
+
 async function getPluginVersion(
   conn: SshClient,
   plugin: string,
   wpPath: string,
+  runtime?: "host" | "docker",
+  container?: string,
 ): Promise<string> {
   try {
     const { stdout } = await sshExec(
       conn,
-      `wp plugin get ${plugin} --path="${wpPath}" --field=version --allow-root 2>/dev/null`,
+      `${wpCommand({ wp_path: wpPath, wp_runtime: runtime, docker_container: container }, `plugin get ${plugin} --field=version`)} 2>/dev/null`,
       () => {},
     );
     return stdout.trim() || "?";
@@ -226,6 +236,9 @@ export async function POST(
   if (!WP_PATH_RE.test(cfg.wp_path!)) {
     return new Response("Invalid wp_path in client_config", { status: 400 });
   }
+  if (cfg.wp_runtime === "docker" && !DOCKER_CONTAINER_RE.test(cfg.docker_container ?? "")) {
+    return new Response("wp_runtime=docker needs a valid docker_container in client_config", { status: 400 });
+  }
   if (plugins.some((p) => !PLUGIN_SLUG_RE.test(p))) {
     return new Response("Invalid plugin slug in client_config waves", { status: 400 });
   }
@@ -292,7 +305,7 @@ export async function POST(
 
           const batchResult = await sshExec(
             conn,
-            `wp plugin update ${plugins.join(" ")} --path="${cfg.wp_path}" --allow-root 2>&1`,
+            `${wpCommand(cfg, `plugin update ${plugins.join(" ")}`)} 2>&1`,
             (line) => log(`  ${line}`),
           );
 
@@ -350,11 +363,11 @@ export async function POST(
 
           log(`\n🔄 [${results.length + 1}/${plugins.length}] 更新外掛：${plugin}`);
 
-          const fromVersion = await getPluginVersion(conn, plugin, cfg.wp_path!);
+          const fromVersion = await getPluginVersion(conn, plugin, cfg.wp_path!, cfg.wp_runtime, cfg.docker_container);
 
           const { code } = await sshExec(
             conn,
-            `wp plugin update ${plugin} --path="${cfg.wp_path}" --allow-root 2>&1`,
+            `${wpCommand(cfg, `plugin update ${plugin}`)} 2>&1`,
             (line) => log(`  ${line}`),
           );
 
@@ -367,7 +380,7 @@ export async function POST(
               break;
             }
           } else {
-            const toVersion = await getPluginVersion(conn, plugin, cfg.wp_path!);
+            const toVersion = await getPluginVersion(conn, plugin, cfg.wp_path!, cfg.wp_runtime, cfg.docker_container);
             results.push({ plugin, from: fromVersion, to: toVersion, status: "updated" });
             log(`✅ ${plugin} 已更新 ${fromVersion} → ${toVersion}`);
           }

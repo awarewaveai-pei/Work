@@ -1,4 +1,25 @@
 # Worklog
+## 2026-12-05（續7）wp-update 支援 Docker 容器執行（soulful on ks-aw-01）
+
+**觸發**：操作者要求讓 soulful 的 WP 更新經 ks-aw-01 容器執行。
+
+**根因**：soulful 的 WordPress 在容器 `soulful-wp`，wp-update 路由只會在 SSH 主機上跑裸 `wp --path`，走不到容器。
+
+**改動**（只改程式，未部署、未 push）：
+- `app/api/ops/clients/route.ts`：ClientConfig 新增 `wp_runtime`（host｜docker）、`docker_container`
+- `app/api/ops/clients/[slug]/wp-update/route.ts`：新增 `wpCommand()`，docker 時改為 `sudo -n docker exec <container> wp …`；所有 wp 呼叫改走它；驗證 container 名稱
+- `wp-update/wpCommand.test.ts`：host／docker 兩種模式的單元測試
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=`npx vitest run app/api/ops/clients/` | exit=0 | ms=n/a（16 檔 118 測試全綠）
+- REALTEST_EVIDENCE: tool=SSH | cmd=`ssh -p 58122 ubuntu@145.239.195.47 'sudo -n docker exec soulful-wp sh -c pwd'` | exit=0 | ms=n/a（容器內 WP 根目錄 `/var/www/html`，wp-config.php 存在）
+- BUGHUNT_DONE: scope=lobster-factory | grep=`wp plugin ` | hits=路由內 4 處已全部改走 wpCommand
+- REVIEW_WAIVED: NA -- 單一路由的 docker 前綴分支；未跑 critic／oracle（額度未查）
+
+**未做 / 剩餘風險**：
+- 尚未部署（push main 會在 03:00 自動部署 next-admin）；尚未在 ks-aw-01 設 `SSH_KEY_<NAME>` 環境變數。
+- soulful 的 client_config 目前沒有 ssh_host，需另行設定：`wp_runtime=docker`、`docker_container=soulful-wp`、`wp_path=/var/www/html`、`ssh_host=145.239.195.47`、`ssh_port=58122`、`ssh_user=ubuntu`，需操作者同意才寫入。
+- 下一步：操作者同意後，設環境變數與 client_config，再 push 部署。
 ## 2026-12-05（續6）soulful：Hostinger 191.101.230.176 退場註記＋防呆（ks-aw-01 為唯一主機）
 
 **觸發**：操作者問「為什麼要登入、不能直接 SSH」。改用 SSH 後發現 repo 文件與腳本仍把已退場的 Hostinger `191.101.230.176` 當現行主機，操作者要求註記或刪除。
