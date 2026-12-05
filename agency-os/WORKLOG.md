@@ -1,4 +1,18 @@
 # Worklog
+## 2026-12-05（續25）Soulful 內容工程批 2：U2 外掛更新走主機閘＋B2 寫入紀錄還原＋soulful 主機步驟
+
+**做了什麼**：U2（55c80c29a、3593a2a0a）、主機閘單一子動詞開關（797d266d6）、B2（69fe3a670、291c224e4、7ee2a5cf4、a4a4fe24d）推 main `7c25d5ee0..a1c6b8c5d`。
+- 主機步驟（操作者同意）：`register-existing-site.sh` 試跑→`--apply` 寫 `/etc/awarewave/sites-adopted.d/soulful.json`；gate `--check site-wp soulful plugin-update` ALLOW。DB organizations `2bf60452…` client_config：加 `host_slug=soulful`、`license_gated`（acf-pro、kadence-blocks-pro、permalink-manager-pro、woocommerce-points-and-rewards、astra-portfolio）；刪 `ssh_host=145.239.195.47`、`ssh_port=58122`、`ssh_user=ubuntu`、`ssh_key_name=KS_AW_01`、`wp_path=/var/www/html`、`wp_runtime=docker`、`docker_container=soulful-wp`（舊值即此，可還原）。
+- 舊金鑰：prod compose 經 safe-infra-patch 刪 next-admin 的 `SSH_KEY_KS_AW_01`、`SSH_KEY_HOSTINGER_SOULFUL`（備份 `docker-compose.yml.bak.safe-patch-20261205-110621`）；`.env` 兩行、`/home/ubuntu/.ssh/authorized_keys` 指紋 `8NK0c5L5…`（next-admin-wp-update）刪除（備份 `.bak-20261205-soulful-u2`）。
+- Codex：1d6dbba0（U2 2 點：停止鍵修；soulful host_slug＝主機步驟）、af07ae30／3a2c1109（B2 共 5 點：修 3、接受 2＝孤兒媒體檔）。最後三個小修正 Codex 額度用完（至 20:35）→ 監工自審＋工人突變。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit && npm test (next-admin, sc-integ U2+B2) | exit=0 | ms=n/a（782 檔 6519 過）
+- REALTEST_EVIDENCE: tool=Bash | cmd=bash tests/host-scripts/hosting-gate-site.test.sh | exit=0 | ms=n/a（176/176 單獨跑；與工人同時跑時共用容器名互撞出現假失敗）
+- REALTEST_EVIDENCE: tool=SSH | cmd=docker exec lobster-next-admin printenv SSH_KEY_KS_AW_01 | exit=1 | ms=n/a（已移除；app 200、容器 healthy）
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/2m/0n
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=SSH_KEY_KS_AW_01 | hits=0
+- ORACLE_WAIVED: Codex 額度用完至 20:35；主體已過 Codex 1d6dbba0／3a2c1109，餘三個小修正以自審＋突變證據替代
 ## 2026-12-05（續24）aware-wave.com Falang F5：點數包名稱與短說明多語（含購物車）
 
 - [步驟] `copy.json` `pricing.pack_product`：點數包中文樣板（`{units} 點`、含價格兩種說明，字樣＝正式站 2026-12-05 讀出）→ build-specs 一起翻（en.json +3）；`packPlaceholderErrors()` 擋譯文漏／多佔位符。`write-pages.php`：寫入前驗三個樣板；以 WooCommerce 價格代入，站上中文＝樣板才寫 `_<locale>_post_title/_post_excerpt`，否則警告且刪掉本腳本先前寫的譯文（人改的保留）；非管理頁的 post 譯文備份在 backup `meta`，rollback 還原。新 mu-plugin `lobster-factory/infra/hetzner-phase1-core/apps/wordpress/mu-plugins/aw-falang-wc-short-description.php`：免費 Falang 短說明翻譯要全域 `$post`，區塊購物車／結帳走 Store API → 掛 `woocommerce_product_get_short_description`（只在 `Falang_Public`、view 情境）。

@@ -33,16 +33,16 @@ export const NOW = [
   { what: '提題目前先做市場研究。', state: 'no', ev: '市場研究功能存在，但沒有接進提題目的流程。' },
   { what: 'AI 能寫入 soulful 文章的所有欄位（ACF、ACPT、Rank Math 全部、分類、精選圖）。', state: 'no', ev: 'WP Bridge 0.25.1 只能在建立文章時寫標題、內文、分類、精選圖和 Rank Math 三個欄位。' },
   { what: '內部連結。', state: 'yes', ev: 'soulful 用 Internal Link Juicer；bridge 建文章時已寫入關鍵字。' },
-  { what: '外掛更新有備份與自動還原。', state: 'no', ev: '本機腳本有；後台按鈕沒有（見待決 1）。MainWP 只用來看畫面和異地備份。' },
+  { what: '外掛更新有備份與自動還原。', state: 'yes', ev: '後台按鈕經主機閘逐一更新：先備份資料庫與外掛、檢查網站、失敗還原（U1＋U2，今晚部署後可用）。' },
 ];
 
 export const STEPS = [
   { n: 1, code: 'H1', group: '前置', title: '退役錯誤主機的紀錄', plain: '把舊 Hostinger 主機的設定註記為已退場，避免之後誤連。', gate: '文件與腳本都不再指向舊主機。', risk: 'Low', model: 'Opus 5.5', status: 'done', commit: '4010a7e21', depends: [], verify: { manual: '文件註記，讀回即可。' } },
   { n: 2, code: 'H2', group: '前置', title: '後台連得到 soulful 的 WordPress 容器', plain: '後台用 SSH 金鑰進主機，在 soulful-wp 容器裡執行 wp-cli。', gate: '金鑰與容器變數經自動還原工具套用，健康檢查通過。', risk: 'High（主機設定與密鑰）', model: 'Opus 5.5', status: 'done', commit: '2de02962f', depends: [], verify: { manual: '設定在主機上，需 SSH 讀回。' } },
   { n: 3, code: 'U1', group: 'U', title: '主機閘：安全更新一個外掛', plain: '在後台唯一能請主機做事的閘口加一個動作：先備份資料庫與外掛資料夾，更新一個外掛，檢查網站，壞了就自動還原；需要授權的外掛直接拒絕。手建的 soulful 也能登記進來。', gate: '故意讓健康檢查失敗時，資料庫與外掛資料夾都還原成原樣。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: '65f88febf', depends: [], before: '待決 1（停用後台按鈕）', card: 'briefs/U1.md', verify: { cmd: 'bash lobster-factory/infra/hetzner-phase1-core/tests/host-scripts/hosting-gate-site.test.sh' } },
-  { n: 4, code: 'U2', group: 'U', title: '後台按鈕與本機腳本都改用 U1', plain: '刪掉後台按鈕自己的 SSH 更新迴圈，改經閘口呼叫 U1；外掛分批清單只留資料庫一份；拿掉今天加的主機金鑰。', gate: '後台按鈕與本機指令跑出同一份報告；舊的重複程式刪除。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', commit: null, depends: ['U1'], before: '待決 2（清單只留資料庫）', card: 'briefs/U2.md' },
+  { n: 4, code: 'U2', group: 'U', title: '後台按鈕與本機腳本都改用 U1', plain: '刪掉後台按鈕自己的 SSH 更新迴圈，改經閘口呼叫 U1；外掛分批清單只留資料庫一份；拿掉今天加的主機金鑰。', gate: '後台按鈕與本機指令跑出同一份報告；舊的重複程式刪除。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: '55c80c29a', depends: ['U1'], before: '待決 2（清單只留資料庫）', card: 'briefs/U2.md', verify: { cmd: 'cd lobster-factory/infra/hetzner-phase1-core/apps/next-admin && npx vitest run "app/api/ops/clients/[slug]/wp-update"' } },
   { n: 5, code: 'B1', group: 'B', title: 'Bridge 安全補強', plain: '設定項只准改允許清單內的；改草稿也要過版面驗證；同一請求重送不會建出第二篇。', gate: '改清單外的設定被拒；重送回同一篇。', risk: 'Medium（資安）', model: 'Opus 5.5', status: 'done', commit: '6d8622219', depends: [], card: 'briefs/B1.md', verify: { cmd: 'cd lobster-factory/infra/hetzner-phase1-core/apps/next-admin && npx vitest run lib/studio lib/content/publish' } },
-  { n: 6, code: 'B2', group: 'B', title: 'Bridge 寫入紀錄與還原', plain: '每次寫入都記下誰、改了什麼、原本的值；可以用紀錄編號還原。', gate: '寫入後還原，內容與原本逐字相同。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', commit: null, depends: ['B1'], card: 'briefs/B2.md' },
+  { n: 6, code: 'B2', group: 'B', title: 'Bridge 寫入紀錄與還原', plain: '每次寫入都記下誰、改了什麼、原本的值；可以用紀錄編號還原。', gate: '寫入後還原，內容與原本逐字相同。', risk: 'Medium', model: 'Opus 5.5', status: 'done', commit: '69fe3a670', depends: ['B1'], card: 'briefs/B2.md', verify: { manual: 'phpunit 155 綠（工人 php -d extension=sodium -d extension=mbstring vendor/bin/phpunit）；本機整合區無 vendor/。' } },
   { n: 7, code: 'B3', group: 'B', title: 'Bridge 回報站上有哪些欄位', plain: '站上有哪些文章類型、分類、ACF 欄位、ACPT 欄位、Rank Math 欄位，由外掛自己回報；任何網站都適用，不寫死 soulful。', gate: '在 soulful 回報的欄位與清點結果一致（ACF 11 欄、ACPT 11 欄、14 個分類）。', risk: 'Low', model: 'Opus 5.5', status: 'not_started', commit: null, depends: ['B2'] },
   { n: 8, code: 'B4', group: 'B', title: 'Bridge 寫入所有欄位', plain: '既有文章可以改標題、摘要、發佈狀態、分類、精選圖、自訂文章類型、ACF、ACPT、Rank Math 全部欄位；只准寫 B3 回報的欄位。', gate: '一篇草稿全欄位寫入後讀回一致，再還原回原樣。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', commit: null, depends: ['B3'] },
   { n: 9, code: 'B5', group: 'B', title: 'Bridge 發新版並裝到 soulful', plain: '照既有發版流程發新版，先在 aware-wave.com 試，再裝到 soulful。', gate: 'soulful 健康檢查回報新版本，既有功能不變。', risk: 'High（正式站）', model: 'Opus 5.5', status: 'not_started', commit: null, depends: ['B4'], before: '待決 3（裝到 soulful）' },
@@ -57,7 +57,7 @@ export const STEPS = [
 ];
 
 export const OPEN = [
-  { n: 1, what: '後台「更新外掛」按鈕目前對 soulful 可以用，但沒有備份與還原。在 U2 完成前先停用它。', before: 'U1', decided: '待你點頭。', src: 'DESIGN.md 第 3 節 R1', options: ASK('停用；要更新時用本機腳本（有備份與還原）。', '不停用，但先不要按。') },
+  { n: 1, what: '後台「更新外掛」按鈕目前對 soulful 可以用，但沒有備份與還原。在 U2 完成前先停用它。', before: 'U1', decided: '已解：U2 讓按鈕改走主機閘（先備份、失敗還原），舊 SSH 路徑與金鑰已刪。', src: 'DESIGN.md 第 3 節 R1', options: ASK('停用；要更新時用本機腳本（有備份與還原）。', '不停用，但先不要按。') },
   { n: 2, what: '外掛分批清單與「需要授權的外掛」清單只留資料庫一份，刪掉 repo 裡的那份。', before: 'U2', decided: '監工已定：只留資料庫（你說所有事由我決定）；U2 照此實作。', src: 'DESIGN.md 第 5 節 D2', options: ASK('只留資料庫，後台可改。', '只留 repo 檔案，改要經 commit。') },
   { n: 3, what: '把新版 WP Bridge 裝到 soulful。', before: 'B5', decided: '待你點頭。', src: 'DESIGN.md 第 6 節 B5', options: ASK('先在 aware-wave.com 試過再裝。', '先不裝。') },
   { n: 4, what: '授權讀取 soulful 的 Google Search Console 資料。', before: 'C6', decided: '待你點頭。需要你用 Google 帳號按一次授權。', src: 'DESIGN.md 第 6 節 C6', options: ASK('授權，題目與排名追蹤都用得到。', '先不做 C6，其他照做。') },
@@ -90,6 +90,13 @@ export const RISKS = [
     { card: 'B4', risk: '改到已發佈文章就是改正式內容。', act: 'B2 先記原本的值；G1 只產草稿，不改既有文章。' },
     { card: 'U1', risk: '需要授權的外掛用指令更新會靜默失敗。', act: 'U1 直接拒絕並回報，改由你在 WordPress 後台手動更新。' },
     { card: 'C6', risk: '排名第一無法保證。', act: '能保證的是 SEO 與 GEO 檢查全過，加上用 GSC 追蹤排名。' },
+  ] },
+  { batch: '批 2 驗收 U2＋B2＋主機步驟（2026-12-05，main a1c6b8c5d）', rows: [
+    { card: 'U2', risk: '主機上所有建站與維護動作共用一個總開關；常態開著會連建站、重設密碼一起開。', act: '主機閘加只放行單一子動詞的設定（797d266d6）；主機只開 plugin-update。' },
+    { card: 'U2', risk: '任一外掛失敗或還原，整個 wave 停止；wave3 不再一次全更新。', act: '接受：一次一個、壞了就停，比較安全。' },
+    { card: 'U2', risk: '寫回結果是「重讀後合併」，仍有毫秒級空窗；長時間更新時 nginx／Cloudflare 會不會斷線未在線上驗證。', act: '今晚部署後用 soulful 客戶頁實按一次 Wave 1 看完整報告。' },
+    { card: 'B2', risk: '建文失敗時側載的圖片留在媒體庫；還原時圖片移垃圾桶失敗後無法重試。', act: '接受：只留下沒被引用的媒體檔，不丟資料（Codex 3a2c1109）。' },
+    { card: 'B2', risk: '本輪 Codex 額度用完，最後三個小修正（U2 停止鍵、主機閘開關、B2 事件讀取）未經 Codex。', act: '監工自審＋工人突變驗證各一次；額度恢復後補一次 Codex。' },
   ] },
   { batch: '批 1 驗收 C1（2026-12-05，0190 已套用正式資料庫，main f2c0f2784）', rows: [
     { card: 'C1', risk: '某月已有一般提案時，活動不會覆蓋該月。', act: '建立活動時明確拒絕已提案的月份並說明原因（268e47242），不動已審資料。' },
