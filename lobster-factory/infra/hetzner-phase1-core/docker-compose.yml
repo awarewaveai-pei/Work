@@ -512,9 +512,6 @@ services:
       NETDATA_API_TOKEN: ${NETDATA_API_TOKEN:-}
       SUPABASE_AWAREWAVE_SERVICE_ROLE_KEY: ${SUPABASE_AWAREWAVE_SERVICE_ROLE_KEY:-}
       SUPABASE_SOULFULEXPRESSION_SERVICE_ROLE_KEY: ${SUPABASE_SOULFULEXPRESSION_SERVICE_ROLE_KEY:-}
-      # SSH keys for web-UI one-click WP plugin updates (base64-encoded private key per client)
-      # Naming: SSH_KEY_<ssh_key_name uppercase> — must match client_config.ssh_key_name in Supabase
-      SSH_KEY_HOSTINGER_SOULFUL: ${SSH_KEY_HOSTINGER_SOULFUL:-}
       # Hosting bridge — provision WordPress staging sites. The key's only power is the forced command
       # scripts/aw-hosting-gate.sh (root authorized_keys); all five SSH vars required, no DB password here.
       LOBSTER_HOSTING_API_TOKEN: ${LOBSTER_HOSTING_API_TOKEN:-}

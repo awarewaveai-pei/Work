@@ -63,7 +63,8 @@ any plugin with a pending DB schema migration.
 1. The site is on ks-aw-01 and known to the gate:
    - built by the site flow → already in `/etc/awarewave/sites.d/<slug>.json`;
    - hand-built (e.g. soulful) → on the host, as root: `register-existing-site.sh --slug <slug> --domain <domain> --compose-dir <dir> --db-name <db> --port <port>` (dry run), then the same with `--apply` → `/etc/awarewave/sites-adopted.d/<slug>.json` (format: `scripts/templates/client-wp/render.sh` "Adopted sites").
-2. `client_config.host_slug = <slug>`, `waves.wave1|2|3 = [...]`, `license_gated = [...]` (edit the org's metadata; no repo copy).
+2. Host switch `/etc/default/aw-hosting-gate.local` has `AW_SITE_WP_SUBVERBS=plugin-update` (opens only this sub-verb; `AW_SITE_VERBS=on` would open every site-* verb) — `lobster-factory/docs/hosting/CLIENT_SITE_FLOW.md` §2-1.
+3. `client_config.host_slug = <slug>`, `waves.wave1|2|3 = [...]`, `license_gated = [...]` (edit the org's metadata; no repo copy).
 
 ## 6. What the gate does (rollback details)
 

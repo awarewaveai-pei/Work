@@ -40,6 +40,7 @@
 | `AW_SITE_VERBS=on` | 缺檔、非 root 擁有、群組或他人可寫、值不是 `on` → 所有 `site-*` 回 126 |
 | `AW_SITE_GATEWAY_SLUGS=<slug> <slug>` | 只有列出的 slug 能用共用網域（§6）；這一行混進其他字元（例如註解）整行作廢 |
 | `AW_SITE_MAX=<n>` | 站數上限，沒寫＝10 |
+| `AW_SITE_WP_SUBVERBS=<子動詞> <子動詞>` | `AW_SITE_VERBS` 沒開時，只放行 `site-wp <slug> <列出的子動詞>`（例：`plugin-update` 給客戶頁 Wave 按鈕），其他 `site-*` 仍 126；混進不是 `WP_SUBVERBS` 的字整行作廢 |
 
 開關關著時流程頁讀不到主機，主機相關步驟顯示「無法確認現況」；這不代表站壞了。
 

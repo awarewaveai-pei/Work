@@ -590,6 +590,22 @@ adopted; gate "site-wp nosuch plugin-update akismet"
 check "plugin-update: unregistered slug -> refused (3), nothing exec'd" bash -c "[[ $rc == 3 ]] && grep -q 'no valid registry' <<<'$err'" 
 check "...and nothing exec'd" no_docker_exec
 
+# ── AW_SITE_WP_SUBVERBS: one site-wp sub-verb open while AW_SITE_VERBS is off ───────────────────────────────────────
+adopted; in_c "printf 'AW_SITE_VERBS=off
+AW_SITE_WP_SUBVERBS=plugin-update
+' > /etc/default/aw-hosting-gate.local"
+gate "site-wp soulful plugin-update akismet"
+check "subverbs: AW_SITE_VERBS off + list has plugin-update -> plugin-update runs (updated)"   bash -c "[[ $rc == 0 && '$(jget "$out" state)' == updated ]]"
+in_c ': > /t/calls.log'; gate "site-wp soulful install ops@example.org"
+check "subverbs: a sub-verb not in the list (install) -> 126 'site verbs are off', nothing exec'd"   bash -c "[[ $rc == 126 ]] && grep -q 'site verbs are off' <<<'$err'" && check "...no docker exec (install)" no_docker_exec
+gate "site-preflight soulful $D"
+check "subverbs: other site-* verbs stay off -> 126" test "$rc" = 126
+adopted; in_c "printf 'AW_SITE_VERBS=off
+AW_SITE_WP_SUBVERBS=plugin-update plugn-update
+' > /etc/default/aw-hosting-gate.local"
+gate "site-wp soulful plugin-update akismet"
+check "subverbs: an unknown token voids the whole line -> plugin-update 126 too, nothing exec'd"   bash -c "[[ $rc == 126 ]]" && check "...no docker exec (voided list)" no_docker_exec
+
 echo "---"
 echo "hosting-gate site verbs: $pass passed, $failed failed"
 [[ "$failed" == 0 ]]

@@ -31,6 +31,9 @@
 # Host switch (SITE-FLOW I6): /etc/default/aw-hosting-gate.local, root-owned, not group/world-writable, containing the
 # line AW_SITE_VERBS=on. Missing/other -> every site-* verb exits 126. This script reaches the host on every merge to
 # main (sync-host-scripts.sh), so the switch is what keeps a merged-but-unapproved verb off. The file is read, never sourced.
+# Same file: AW_SITE_WP_SUBVERBS=<sub-verb> <sub-verb> -- with AW_SITE_VERBS off, only `site-wp <slug> <sub-verb>` for a
+# listed sub-verb passes (e.g. plugin-update for the client page's wave buttons), every other site-* verb stays 126. A
+# token that is not a WP_SUBVERBS member (typo, `# comment`) voids the whole line: fail closed.
 # Same file: AW_SITE_MAX=<n> (site cap) and AW_SITE_GATEWAY_SLUGS=<slug> <slug> (the only slugs site-create may give
 # ingress=product-gateway, i.e. a container on the shared lobster-net; missing = none).
 #
@@ -170,6 +173,17 @@ switch_value() {  # <KEY>: the LAST `KEY=` line wins (a later `=off` must switch
   switch_trusted && sed -n "s/^$1=//p" "$SITE_SWITCH" | tail -n 1
 }
 site_switch_on() { [[ "$(switch_value AW_SITE_VERBS)" == on ]]; }
+# Narrow always-on: one site-wp sub-verb open without opening install, reset-admin-password, site-create...
+site_wp_subverb_on() {  # <sub-verb>
+  local s
+  local list=() hit=1
+  read -r -a list <<<"$(switch_value AW_SITE_WP_SUBVERBS)"   # no pathname expansion of a `*` in the file
+  for s in ${list[@]+"${list[@]}"}; do
+    [[ " $WP_SUBVERBS " == *" $s "* ]] || return 1   # quoted: literal match, a `*` token is not a wildcard
+    [[ "$s" == "$1" ]] && hit=0
+  done
+  return "$hit"
+}
 # ingress=product-gateway puts the site's container on the shared lobster-net, next to every product (SF-E2 #2): only a
 # slug the host lists in AW_SITE_GATEWAY_SLUGS (same drop-in, space-separated) may ask for it; the caller cannot.
 gateway_allowed() {
@@ -895,7 +909,7 @@ if ! parse; then
   exit 126
 fi
 if [[ "${argv[0]}" == site-* ]]; then
-  if ! site_switch_on; then
+  if ! site_switch_on && ! { [[ "${argv[0]}" == site-wp ]] && site_wp_subverb_on "${argv[2]-}"; }; then
     log warning "DENY (site verbs off) from $src: $cmd"
     echo "aw-hosting-gate: site verbs are off on this host ($SITE_SWITCH has no AW_SITE_VERBS=on)" >&2
     exit 126
