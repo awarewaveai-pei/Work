@@ -25,6 +25,7 @@ import { beginOpsActionRun, finishOpsActionRun } from "../../../../../../lib/ops
 import { checkProductionChangeAllowed } from "../../../../../../lib/system-modes/production-change-gate";
 import { blockedChangeResponse } from "../../../../../../lib/system-modes/blocked-change";
 import type { ClientConfig } from "../../../../../../app/api/ops/clients/route";
+import { wpCommand } from "./wp-command";
 
 export const dynamic = "force-dynamic";
 
@@ -130,12 +131,6 @@ async function checkHealth(url: string): Promise<{ ok: boolean; status: number |
 
 // ── Plugin version query ───────────────────────────────────────────────────────
 
-// Builds a wp-cli command for the client's runtime. host: bare `wp` on the SSH host. docker: wp inside the
-// named container via `sudo -n docker exec` (ubuntu on ks-aw-01 has sudo -n docker). Both use --path = WP root.
-export function wpCommand(cfg: ClientConfig, sub: string): string {
-  const prefix = cfg.wp_runtime === "docker" ? `sudo -n docker exec ${cfg.docker_container} ` : "";
-  return `${prefix}wp ${sub} --path="${cfg.wp_path}" --allow-root`;
-}
 
 async function getPluginVersion(
   conn: SshClient,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { wpCommand } from "./route";
+import { wpCommand } from "./wp-command";
 
 describe("wpCommand", () => {
   it("host runtime runs bare wp with --path", () => {

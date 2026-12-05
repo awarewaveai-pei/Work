@@ -1,4 +1,14 @@
 # Worklog
+## 2026-12-05（續13）wp-update route 匯出違規修正（route-exports 測試紅）
+
+**根因**：續7 的 `wpCommand` 從 `app/api/ops/clients/[slug]/wp-update/route.ts` export；Next.js route 檔只准 handler／config（`app/__tests__/route-exports.test.ts:43`）。搬到同資料夾 `wp-command.ts`，U2 會整段刪除。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run app/__tests__/route-exports.test.ts app/api/ops/clients/[slug]/wp-update | exit=0 | ms=n/a（3 檔 10 測試過）
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit | exit=0 | ms=n/a
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=wpCommand | hits=4
+- ORACLE_WAIVED: 純搬移函式位置，無邏輯變更；全套測試先前在整合工作區抓到此唯一失敗
 ## 2026-12-05（續11）Soulful 內容工程：設計＋監工台＋批 1 派工
 
 **做了什麼**：
