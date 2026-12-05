@@ -32,6 +32,8 @@ use AwareWave\WpBridge\Crm\ContactUpserter;
 use AwareWave\WpBridge\Woo\ShippingProfileManager;
 use AwareWave\WpBridge\Validation\ContentGate;
 use AwareWave\WpBridge\Events\EventView;
+use AwareWave\WpBridge\Schema\SiteSchema;
+use AwareWave\WpBridge\Schema\WpSchemaSource;
 use AwareWave\WpBridge\Events\RecordedWrite;
 use AwareWave\WpBridge\Events\Reverter;
 use AwareWave\WpBridge\Events\WpdbEventLog;
@@ -173,6 +175,17 @@ final class RestController {
 				'methods'             => 'GET',
 				'permission_callback' => '__return_true',
 				'callback'            => array( $this, 'listEvents' ),
+			)
+		);
+
+		// B3: which post types, taxonomies, ACF / ACPT fields, Rank Math keys and ILJ this site has (signed read).
+		register_rest_route(
+			AWBRIDGE_REST_NAMESPACE,
+			'/schema',
+			array(
+				'methods'             => 'GET',
+				'permission_callback' => '__return_true',
+				'callback'            => array( $this, 'schema' ),
 			)
 		);
 
@@ -493,6 +506,25 @@ final class RestController {
 					$this->audit( 'revert', array( 'key' => $keyId, 'event' => $eventId, 'status' => $out['status'], 'error' => $out['body']['error'] ?? null ) );
 					return $out;
 				} );
+			}
+		);
+		if ( ! $out['auth']->authenticated() ) {
+			$this->audit( 'auth_denied', array( 'reason' => $out['auth']->auditReason() ) );
+		}
+		return new \WP_REST_Response( $out['body'], $out['status'] );
+	}
+
+	/** The site's field schema (see SiteSchema). Signed read; writes nothing. */
+	public function schema( $request ) {
+		$out = SignedRoute::run(
+			$this->authenticator(),
+			$this->signedRequest( $request ),
+			KeyRecord::SCOPE_READ,
+			time(),
+			static function ( string $keyId ): array {
+				$schema       = ( new SiteSchema( new WpSchemaSource() ) )->build();
+				$schema['ok'] = true;
+				return array( 'status' => 200, 'body' => $schema );
 			}
 		);
 		if ( ! $out['auth']->authenticated() ) {
