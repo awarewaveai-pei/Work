@@ -1,4 +1,19 @@
 # Worklog
+## 2026-12-05（續10）host nginx limit_conn 50→256（HTTP/2 stream 計數擋真人）
+
+**觸發**：oracle Kadence 存檔時 WP 編輯器被 429；操作者「你決定」。
+
+**根因**：`lobster-factory/infra/soulful/nginx/soulful-security.conf:20` `limit_conn sf_conn 50` 在 http 層（conf.d）= 全主機每個 vhost；nginx 在 HTTP/2 把每個 stream 算一條連線，單頁 >50 並發（WP 編輯器 87 檔）即 429。error.log 2026-11-28..12-05 真人 IP 被擋：oracle /wp-includes /wp-content、video /api/vw、trigger、supabase。內層 lobster-nginx 無 limit_conn（docker logs 168h = 0）→ 此行是全主機唯一 conn 上限，不移除只改值。
+
+**改動**：上限 256（= 2 × http2_max_concurrent_streams 預設 128），註解寫明推導；repo 與主機同內容，經 `safe-infra-patch.sh host-nginx`（備份 `/root/lobster-phase1/safe-patch-backups/_etc_nginx_conf.d_soulful-security.conf.safe-patch-20261205-061025`）。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=SSH | cmd=`curl --http2 --parallel --parallel-max 120` 同一連線 120 請求 oracle jquery.min.js | exit=0 | ms=n/a（120× HTTP/2 200；reload 後 sf_conn 限流 0）
+- REALTEST_EVIDENCE: tool=SSH | cmd=`curl --resolve` oracle／soulfulexpression.org／aware-wave.com 首頁 | exit=0 | ms=n/a（皆 200）
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=limit_conn | hits=3（soulful-security.conf 本檔；hetzner-phase1-core/nginx/aware-wave-security.conf 為容器舊檔未載入；WORKLOG-archive 歷史）
+
+**rollback**：`sudo cp <上列備份> /etc/nginx/conf.d/soulful-security.conf && sudo nginx -t && sudo systemctl reload nginx`
 ## 2026-12-05（續9）soulful wp-update 上線配置（ks-aw-01 容器）
 
 **做了什麼**：
