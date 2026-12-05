@@ -490,6 +490,15 @@ def _validate_sound(payload: dict, multiformat: bool):
             raise ValueError("music.asset_url 必須是 https:// URL")
         music = {"asset_url": url}
     sound = {"music": music, "native_sound": native == "keep", "shot_length": shot_length or "voice"}
+    # Card D3: beat_sync true = every cut between shots on a beat of the music (pipeline._beat_sync); missing / false =
+    # the timeline as before (no key added). Without music there is no beat: refused, never ignored.
+    beat_sync = payload.get("beat_sync", False)
+    if not isinstance(beat_sync, bool):
+        raise ValueError("beat_sync 只能是 true 或 false")
+    if beat_sync:
+        if music is None:
+            raise ValueError("剪輯點對齊節拍需要配樂（music）")
+        sound["beat_sync"] = True
     if (music or sound["native_sound"] or sound["shot_length"] == "longer") and not multiformat:
         raise ValueError("配樂、鏡頭原生音與鏡頭長度跟影片只支援多比例原生輸出（format_assets）")
     return sound
@@ -539,6 +548,7 @@ def _do_render(scenes, assets, out_name, tts_provider="edge", tts_voice="",
                     clean_sink=clean_sink, bookends=_materialize_bookends(bookends, _idx), main_sink=main_sink,
                     music=music, native_sound=bool(sound.get("native_sound")),
                     shot_length=sound.get("shot_length") or "voice",
+                    beat_sync=bool(sound.get("beat_sync")),
                 )
             else:
                 visual_files = [_materialize_asset(a, i) for i, a in enumerate(assets)]
@@ -1014,6 +1024,8 @@ class _Handler(BaseHTTPRequestHandler):
                     # card E3: scenes[].voice_url (a line spoken in its character's voice, no TTS for it); next-admin
                     # sends it only to a service that says so
                     "scene_voice": True,
+                    # card D3: "beat_sync" (cuts on the music's beats); next-admin sends it only to a service that says so
+                    "beat_sync": True,
                 },
                 "formats": list(config.FORMATS.keys()),
             })  # healthcheck 免認證

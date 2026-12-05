@@ -281,6 +281,9 @@
           until: choice.until === "drafts" ? "drafts" : "video", ...(choice.until === "drafts" && choice.embedSiteId ? { embedSiteId: choice.embedSiteId } : {}),
           // Card W19: a library music bed and the shot clips' own sound (backend/quick-render.cjs checks both).
           ...(choice.music?.libraryId ? { music: { libraryId: choice.music.libraryId } } : {}), ...(NATIVE_SOUND.includes(choice.nativeSound) ? { nativeSound: choice.nativeSound } : {}),
+          // Card D3: cuts on the music's beats -- the episode's own setting (its run, normalizeAutoRun), so every sender
+          // carries it; only with music (no beat without one).
+          ...(choice.music?.libraryId && episode.autoRun?.beatSync === true ? { beatSync: true } : {}),
         },
         link: { projectId: project.id, episodeId: episode.id, tool: "quick-render", step: "export", target: "output", from: [...from, ...ends] },
       };
@@ -507,6 +510,7 @@
       ...(v.motion === true ? { motion: true } : {}),
       // Card W19: the render's music bed and the shots' own sound, sent with the cut (quickRenderJobs).
       ...(music ? { music } : {}), ...(NATIVE_SOUND.includes(v.nativeSound) ? { nativeSound: v.nativeSound } : {}),
+      ...(music && v.beatSync === true ? { beatSync: true } : {}), // card D3: 剪輯點對齊配樂節拍 (quickRenderJobs)
       embedSiteId: v.until === "drafts" && typeof v.embedSiteId === "string" && v.embedSiteId ? v.embedSiteId : null,
       prices, status: ["running", "stopped", "done"].includes(v.status) ? v.status : "running",
       stop: readStop(v.stop),

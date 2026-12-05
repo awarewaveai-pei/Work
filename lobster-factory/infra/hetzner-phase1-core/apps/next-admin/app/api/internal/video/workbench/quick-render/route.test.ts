@@ -134,6 +134,20 @@ describe("POST /api/internal/video/workbench/quick-render", () => {
     for (const [arg] of submitDraftRender.mock.calls) expect(arg).not.toHaveProperty("sound");
   });
 
+  // Card D3: beatSync rides with the music only; anything but a boolean, or without music, is refused.
+  it("beatSync: sent as sound.beatSync with music; refused without music or when not a boolean", async () => {
+    expect((await call(mine, { music: { assetId: myMusic }, beatSync: true })).status).toBe(202);
+    expect(submitDraftRender).toHaveBeenCalledWith(expect.objectContaining({
+      sound: { musicUrl: "https://v.example.com/video/workbench/m.mp3", nativeSound: "off", beatSync: true },
+    }));
+    submitDraftRender.mockClear();
+    expect((await call(mine, { beatSync: true })).status).toBe(400);
+    expect((await call(mine, { music: { assetId: myMusic }, beatSync: "yes" })).status).toBe(400);
+    expect(submitDraftRender).not.toHaveBeenCalled();
+    expect((await call(mine, { music: { assetId: myMusic }, beatSync: false })).status).toBe(202);
+    expect(submitDraftRender.mock.calls[0][0].sound).not.toHaveProperty("beatSync");
+  });
+
   it("no music and no nativeSound (or off): no sound sent", async () => {
     expect((await call(mine)).status).toBe(202);
     expect((await call(mine, { music: null, nativeSound: "off" })).status).toBe(202);

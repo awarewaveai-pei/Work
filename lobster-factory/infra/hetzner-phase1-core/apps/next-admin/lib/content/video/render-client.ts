@@ -48,6 +48,8 @@ export interface VideoServiceCapability {
   scene_voice?: boolean;
   /** Card D2: "cuts" -- one join per cut between shots (video-service server.py _validate_bookends). */
   cut_joins?: boolean;
+  /** Card D3: "beat_sync" -- each cut between shots on a beat of the music (video-service pipeline.py _beat_sync). */
+  beat_sync?: boolean;
   formats: string[];
 }
 
@@ -69,6 +71,8 @@ export interface RenderSound {
   nativeSound: "keep" | "off";
   /** 2026-12-03 workbench 快速輸出: "longer" = a shot lasts the longer of its voice and its video clip; missing / "voice" = the voice (as before). */
   shotLength?: "voice" | "longer";
+  /** Card D3: true (with musicUrl only) = each cut between shots on a beat of the music; missing = as before. */
+  beatSync?: boolean;
 }
 const segmentBody = (s: BookendSegment) => ("assetUrl" in s ? { asset_url: s.assetUrl } : { title: s.title, duration: s.duration });
 
@@ -100,7 +104,7 @@ async function assertNativeMultiformat(base: string, formats: string[]): Promise
     });
     const body = (await r.json().catch(() => ({}))) as {
       ok?: boolean;
-      capabilities?: { native_multiformat?: boolean; format_assets?: boolean; output_dimensions?: boolean; openai_tts?: boolean; bookends?: boolean; bookend_xfade?: boolean; audio_mix?: boolean; shot_length?: boolean; cut_joins?: boolean; scene_voice?: boolean };
+      capabilities?: { native_multiformat?: boolean; format_assets?: boolean; output_dimensions?: boolean; openai_tts?: boolean; bookends?: boolean; bookend_xfade?: boolean; audio_mix?: boolean; shot_length?: boolean; cut_joins?: boolean; scene_voice?: boolean; beat_sync?: boolean };
       formats?: string[];
     };
     const serviceFormats = new Set(body.formats ?? []);
@@ -125,6 +129,7 @@ async function assertNativeMultiformat(base: string, formats: string[]): Promise
           shot_length: body.capabilities?.shot_length === true,
           cut_joins: body.capabilities?.cut_joins === true,
           scene_voice: body.capabilities?.scene_voice === true,
+          beat_sync: body.capabilities?.beat_sync === true,
           formats: body.formats ?? [],
         },
       };
@@ -196,6 +201,11 @@ export async function submitRender(
   if (longer && !(useMulti && serviceCapability?.shot_length)) {
     return { ok: false, status: 503, error: "video-service 尚未部署「鏡頭長度跟影片」版本（/health 需回報 shot_length）；請先更新 video-service。" };
   }
+  // Card D3: same invariant -- an older service would cut where the narration ends, off the beat, silently.
+  const beatSync = sound?.beatSync === true && Boolean(sound.musicUrl);
+  if (beatSync && !(useMulti && serviceCapability?.beat_sync)) {
+    return { ok: false, status: 503, error: "video-service 尚未部署「剪輯點對齊配樂節拍」版本（/health 需回報 beat_sync）；請先更新 video-service，或關掉對齊節拍先出片。" };
+  }
   // Card R2: the transition is now an FFmpeg xfade name. A video-service from before (this app deploys every night, it
   // does not) knows only its old names: the ones it has get them (the transitions module's old names, read back), the
   // others are refused -- so 無／溶解／黑場 keep working whichever deploys first.
@@ -252,6 +262,7 @@ export async function submitRender(
         ...(sound?.musicUrl && { music: { asset_url: sound.musicUrl } }),
         ...(sound?.nativeSound === "keep" && { native_sound: "keep" }),
         ...(longer && { shot_length: "longer" }),
+        ...(beatSync && { beat_sync: true }),
       }),
       signal: AbortSignal.timeout(30_000),
     });

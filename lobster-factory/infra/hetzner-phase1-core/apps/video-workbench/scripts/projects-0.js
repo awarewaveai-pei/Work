@@ -1121,6 +1121,9 @@ function soundControls(d) {
       : `<div class="row" role="group" aria-label="配樂曲風">${chip("quickMusic", "none", "不加", !d.music)}${genres.map((g) => chip("quickMusicGenre", g, label(g), genre === g)).join("")}</div>` +
         (genre ? `<div class="row" role="group" aria-label="配樂曲目">${lib.items.filter((x) => (x.genre || "other") === genre).map((x) => chip("quickMusic", x.id, x.title, d.music?.libraryId === x.id, "", x.use ? ` title="${esc(x.use)}"` : "")).join("")}</div>` : "")) +
     `<p class="tiny">內建音樂庫（免費）。放在鏡頭底下，有旁白時自動壓低，結尾淡出；不放在片頭片尾。</p>` +
+    // Card D3: one switch, saved with the episode's run; only with music
+    (d.music ? `<label>剪輯點</label><div class="row" role="group" aria-label="剪輯點">${chip("quickBeat", "off", "照旁白", !d.beatSync)}${chip("quickBeat", "on", "對齊配樂節拍", !!d.beatSync)}</div>` +
+      `<p class="tiny">對齊節拍：每個換鏡移到最近的拍點（0.3 秒內，只裁旁白後的空白或把影片放慢最多 1.25 倍；做不到的換鏡照舊），轉場長度取 1 或 2 拍。</p>` : "") +
     `<label>鏡頭原本的聲音</label><div class="row" role="group" aria-label="鏡頭原本的聲音">${chip("quickNative", "keep", "保留（壓在旁白底下）", d.nativeSound !== "off")}${chip("quickNative", "off", "不要", d.nativeSound === "off")}</div>`
   );
 }
@@ -1222,6 +1225,7 @@ function openQuickRender(oneClick) {
     budgetTwd: null,
     music: e.autoRun?.music || null, // card W19: { libraryId } of a library music track, or null = 不加
     nativeSound: e.autoRun?.nativeSound || "keep",
+    beatSync: e.autoRun?.beatSync === true, // card D3
     musicGenre: null,
   });
   loadMusicTracks();
@@ -1843,6 +1847,10 @@ async function action(a, button) {
       dialog.music = button.dataset.value === "none" ? null : { libraryId: button.dataset.value };
       renderDialog();
       break;
+    case "quickBeat":
+      dialog.beatSync = button.dataset.value === "on";
+      renderDialog();
+      break;
     case "quickNative":
       dialog.nativeSound = button.dataset.value === "off" ? "off" : "keep";
       renderDialog();
@@ -1876,7 +1884,7 @@ async function action(a, button) {
           episodeId: e.id,
           autoRun: {
             kind: d.oneClick ? "oneClick" : "quick", until: d.until, budgetTwd: d.oneClick ? d.budgetTwd : Number(q.totalTwd), fill: d.fill, ratios: d.ratios, tts: d.tts, ...(d.oneClick && d.motion ? { motion: true } : {}),
-            ...(d.music ? { music: d.music } : {}), nativeSound: d.nativeSound,
+            ...(d.music ? { music: d.music } : {}), ...(d.music && d.beatSync ? { beatSync: true } : {}), nativeSound: d.nativeSound,
             embedSiteId: d.until === "drafts" && d.embed ? d.siteId : null,
             prices: { perPictureTwd: q.fill?.perPictureTwd ?? 0, perRatioTwd: q.perRatioTwd, byShotTwd: q.fill?.byShotTwd || {} },
           },
