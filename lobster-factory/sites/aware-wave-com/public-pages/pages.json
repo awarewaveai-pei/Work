@@ -69,6 +69,11 @@
    "body_html": "<p>{{contact.first_name|朋友}}，你好：</p><p>你的點數錢包已低於 20 點。若你還想繼續使用工具，可以先<a href=\"https://aware-wave.com/pricing/\">查看點數方案</a>。</p><p>Aware Wave</p>"
   }
  },
+ "pack_product": {
+  "title": "{units} 點",
+  "excerpt": "{units} 點 NT${price}。可用在所有 AwareWave 產品，每次依實際用量扣點。",
+  "excerpt_sale": "{units} 點，原價 NT${regular}，{zhe} 折只要 NT${sale}。可用在所有 AwareWave 產品，每次依實際用量扣點。"
+ },
  "pages": [
   {
    "path": "/",
@@ -61561,6 +61566,11 @@
       "wait_days": 3
      }
     ]
+   },
+   "pack_product": {
+    "title": "{units} credits",
+    "excerpt": "{units} credits for NT${price}. Use them across every AwareWave product; credits are deducted based on actual usage.",
+    "excerpt_sale": "{units} credits, regularly NT${regular}, now NT${sale} ({off}% off). Use them across every AwareWave product; credits are deducted based on actual usage."
    }
   }
  }

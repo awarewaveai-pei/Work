@@ -54,9 +54,15 @@ function aw_public_translate( int $id, array $by_locale, array &$backup, array &
 				WP_CLI::warning( "Page $id $key: changed on the site, kept (copy it into the dictionary, or delete the field to take the built one)." );
 				continue;
 			}
-			// rollback restores the value from before this script first wrote the key (null = delete)
-			if ( isset( $backup['updated'][ $id ] ) && ! array_key_exists( $key, (array) ( $backup['updated'][ $id ]['meta'] ?? array() ) ) ) {
-				$backup['updated'][ $id ]['meta'][ $key ] = $current;
+			// rollback restores the value from before this script first wrote the key (null = delete); a page this script
+			// created is trashed instead, and a post it does not manage (a credit-pack product) keeps its keys in `meta`
+			if ( isset( $backup['updated'][ $id ] ) ) {
+				if ( ! array_key_exists( $key, (array) ( $backup['updated'][ $id ]['meta'] ?? array() ) ) ) {
+					$backup['updated'][ $id ]['meta'][ $key ] = $current;
+					update_option( AW_PUBLIC_PAGES_BACKUP, $backup, false );
+				}
+			} elseif ( ! in_array( $id, (array) ( $backup['created'] ?? array() ), true ) && ! array_key_exists( $key, (array) ( $backup['meta'][ $id ] ?? array() ) ) ) {
+				$backup['meta'][ $id ][ $key ] = $current;
 				update_option( AW_PUBLIC_PAGES_BACKUP, $backup, false );
 			}
 			update_post_meta( $id, $key, wp_slash( $value ) );
@@ -106,6 +112,11 @@ if ( in_array( 'rollback', $aw_args, true ) ) {
 		aw_public_save( (int) $id, $restore );
 		foreach ( (array) ( $old['meta'] ?? array() ) as $mk => $mv ) {
 			null === $mv ? delete_post_meta( (int) $id, $mk ) : update_post_meta( (int) $id, $mk, wp_slash( $mv ) ); // update_post_meta unslashes: block JSON keeps its backslashes only this way
+		}
+	}
+	foreach ( (array) ( $backup['meta'] ?? array() ) as $id => $metas ) {
+		foreach ( (array) $metas as $mk => $mv ) {
+			null === $mv ? delete_post_meta( (int) $id, $mk ) : update_post_meta( (int) $id, $mk, wp_slash( $mv ) );
 		}
 	}
 	delete_option( AW_PUBLIC_PAGES_BACKUP );
@@ -217,6 +228,16 @@ if ( ! empty( $data['translations'] ) && $aw_falang ) {
 		aw_public_fail( 'Invalid translations.' );
 	}
 	$falang_model = new \Falang\Model\Falang_Model();
+	// credit-pack wording (written after the pages): every template present, only the known placeholders
+	foreach ( array_merge( array( '' => $data ), $data['translations'] ) as $locale => $tr ) {
+		foreach ( array( 'title', 'excerpt', 'excerpt_sale' ) as $field ) {
+			$tpl  = $tr['pack_product'][ $field ] ?? null;
+			$left = is_string( $tpl ) ? preg_replace( '/\{(units|price|regular|sale|zhe|off)\}/', '', $tpl ) : '';
+			if ( ! is_string( $tpl ) || '' === $tpl || preg_match( '/\{[a-z_]+\}/', $left ) ) {
+				aw_public_fail( "pages.json pack_product.$field ($locale): missing, empty or with an unknown placeholder (rebuild with build-specs.mjs)." );
+			}
+		}
+	}
 	$by_path      = array();
 	foreach ( $planned as $i => $page ) {
 		$by_path[ $page['path'] ] = $i;
@@ -367,6 +388,50 @@ if ( $aw_account ) {
 	aw_public_translate( $id, $aw_account['tr'] ?? array(), $backup, $applied );
 	$ids['(account)'] = $id;
 	WP_CLI::log( get_page_uri( $id ) . ' -> ' . $id . ' (account page)' );
+}
+// Credit-pack products in other languages (FALANG-PLAN.md F5): the name and short description are the shop's own, so
+// a translation is written only where the Chinese still reads exactly as pages.json `pack_product` renders it with
+// the product's WooCommerce prices; wording changed in the shop is left alone, with a warning. {zhe} = the Chinese
+// discount (8 = 80% of the price), {off} = percent off.
+if ( $aw_falang && ! empty( $data['translations'] ) && $aw_skus ) {
+	$warned    = array();
+	$pack_text = function ( array $tpl, int $pid, string $units ): array {
+		$p       = wc_get_product( $pid );
+		$regular = (string) $p->get_regular_price();
+		$sale    = (string) $p->get_sale_price();
+		$pct     = ( '' !== $sale && (float) $regular > 0 ) ? (int) round( 100 * (float) $sale / (float) $regular ) : 100;
+		$vars    = array( '{units}' => $units, '{price}' => (string) $p->get_price(), '{regular}' => $regular, '{sale}' => $sale, '{zhe}' => (string) ( 0 === $pct % 10 ? $pct / 10 : $pct ), '{off}' => (string) ( 100 - $pct ) );
+		return array( 'title' => strtr( (string) ( $tpl['title'] ?? '' ), $vars ), 'excerpt' => strtr( (string) ( $pct < 100 ? ( $tpl['excerpt_sale'] ?? '' ) : ( $tpl['excerpt'] ?? '' ) ), $vars ) );
+	};
+	foreach ( $aw_skus as $sku => $units ) {
+		$pid  = (int) wc_get_product_id_by_sku( $sku );
+		$zh   = $pack_text( (array) ( $data['pack_product'] ?? array() ), $pid, (string) $units );
+		$by   = array();
+		foreach ( $data['translations'] as $locale => $tr ) {
+			$t = $pack_text( (array) ( $tr['pack_product'] ?? array() ), $pid, (string) $units );
+			foreach ( array( 'title' => 'post_title', 'excerpt' => 'post_excerpt' ) as $field => $post_field ) {
+				if ( get_post_field( $post_field, $pid, 'raw' ) === $zh[ $field ] ) {
+					$by[ $locale ][ $field ] = $t[ $field ];
+					continue;
+				}
+				if ( ! isset( $warned[ $pid ][ $field ] ) ) { // once per product and field, not once per language
+					WP_CLI::warning( "Product $pid ($sku) $post_field is not \"{$zh[ $field ]}\" (changed in the shop): no translation built for it." );
+					$warned[ $pid ][ $field ] = true;
+				}
+				// a translation this script wrote earlier carries the old prices: take it away (Falang then shows the
+				// Chinese); one a person changed in Falang's screen is theirs and stays
+				$key = '_' . $locale . '_' . $post_field;
+				if ( metadata_exists( 'post', $pid, $key ) && ( $applied[ $pid ][ $key ] ?? null ) === md5( (string) get_post_meta( $pid, $key, true ) ) ) {
+					delete_post_meta( $pid, $key );
+					unset( $applied[ $pid ][ $key ] );
+					update_option( AW_PUBLIC_PAGES_APPLIED, $applied, false );
+					WP_CLI::warning( "Product $pid $key: the earlier translation is out of date, removed." );
+				}
+			}
+		}
+		aw_public_translate( $pid, $by, $backup, $applied );
+		WP_CLI::log( "Product $pid ($sku) translated: " . implode( ', ', array_map( function ( $l ) use ( $by ) { return $l . ' ' . implode( '+', array_keys( $by[ $l ] ) ); }, array_keys( $by ) ) ) );
+	}
 }
 // A managed page that is no longer in pages.json (e.g. the old hand-written /en/, replaced by TranslatePress) is
 // retired on publish: drafted, never deleted; its previous state goes into the backup like any updated page.

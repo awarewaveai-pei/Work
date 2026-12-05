@@ -1391,6 +1391,11 @@
    "sub": "八個工具共用點數錢包；1 點約等於新台幣 1 元。新會員有 50 點試用。"
   },
   "packs_note": "500 點 NT$475（95 折）、1,000 點 NT$900（9 折）、2,000 點 NT$1,700（85 折）、3,000 點 NT$2,400（8 折）。",
+  "pack_product": {
+   "title": "{units} 點",
+   "excerpt": "{units} 點 NT${price}。可用在所有 AwareWave 產品，每次依實際用量扣點。",
+   "excerpt_sale": "{units} 點，原價 NT${regular}，{zhe} 折只要 NT${sale}。可用在所有 AwareWave 產品，每次依實際用量扣點。"
+  },
   "how": {
    "title": "點數怎麼使用",
    "items": [

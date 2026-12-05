@@ -1,4 +1,13 @@
 # Worklog
+## 2026-12-05（續24）aware-wave.com Falang F5：點數包名稱與短說明多語（含購物車）
+
+- [步驟] `copy.json` `pricing.pack_product`：點數包中文樣板（`{units} 點`、含價格兩種說明，字樣＝正式站 2026-12-05 讀出）→ build-specs 一起翻（en.json +3）；`packPlaceholderErrors()` 擋譯文漏／多佔位符。`write-pages.php`：寫入前驗三個樣板；以 WooCommerce 價格代入，站上中文＝樣板才寫 `_<locale>_post_title/_post_excerpt`，否則警告且刪掉本腳本先前寫的譯文（人改的保留）；非管理頁的 post 譯文備份在 backup `meta`，rollback 還原。新 mu-plugin `lobster-factory/infra/hetzner-phase1-core/apps/wordpress/mu-plugins/aw-falang-wc-short-description.php`：免費 Falang 短說明翻譯要全域 `$post`，區塊購物車／結帳走 Store API → 掛 `woocommerce_product_get_short_description`（只在 `Falang_Public`、view 情境）。
+- [發現] F1 正式站點數包 5 個（300–3000），4 個有特價；說明含價格與「N 折」。F2 critic（Codex 額度用完）：M1 改價後英文說明留舊價 → 已改為刪除本腳本寫的過期譯文並實測；m1 樣板檢查太晚且只查用到的一半 → 移到寫入前、三欄全查；m2 佔位符未驗 → build-specs `packPlaceholderErrors` ＋ write-pages 寫入前驗。
+- [驗證] 本機 Falang（商品照正式站字樣與特價）：5 個英文名、4 個英文說明（店內手改的 2000 只譯名＋警告）；`/en/pricing/` 加入購物車按鈕 aria「3000 credits」、`/en/cart/`、`/en/checkout/` 0 中文字，中文購物車不變；3000 改特價 2300 → 重跑刪舊英文說明，500 人改英文＋改價 → 保留；rollback 後商品 `_en_US_*` 0 筆。本機已還原 TranslatePress、移除 mu-plugin。
+- REALTEST_EVIDENCE: tool=Bash | cmd=docker compose exec cli wp eval-file write-pages.php (Falang) + packs-setup/packs-change/pshow + browser /en/cart/ /en/checkout/ + node --test build-specs.test.mjs (11/11) | exit=0 | ms=400000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/1m/2n -- 3 條全修並實測
+- ORACLE_WAIVED: Codex usage limit (oracle-quota set until 20:24); critic subagent independent review + real price-change test + placeholder unit test with failing case
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=pack_product|aw-falang-wc-short-description | hits=4 -- build-specs.mjs／build-specs.test.mjs／write-pages.php 為產生器、測試與消費者；FALANG-PLAN.md 記 F8 部署
 ## 2026-12-05（續23）aware-wave.com Falang F4：聯絡、試用表單一語一份＋語言標籤＋試用信一語一份
 
 - [步驟] `apply-theme.php` 兩段幾乎相同的建表單程式合併為 `$aw_form()`；Falang 啟用時每語言各建聯絡／試用表單（option `aw_brand_{contact,trial}_form_<locale>`）、FluentCRM feed 同名單＋標籤 `語言 <locale>`、試用後信件自動化一語一份（草稿，信中 `https://aware-wave.com/` 連結改 `/<slug>/`）。`write-pages.php` `$aw_resolve($node,$locale)` 各語言頁引用自己的表單。`copy.json` 聯絡表單欄位字、`frame.form_required`「請填寫{label}」從程式移進文案；`build-specs.mjs` 一起翻表單與試用信（點數快用完信不翻：觸發是標籤，FALANG-PLAN §3）；en.json +30 條（Codex inspect-d58af049 譯），951 條。
