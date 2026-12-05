@@ -45,7 +45,7 @@ export const NOW = [
   { what: '生圖、批次生成、一致性比對花錢前標價並在頁內確認。', state: 'yes', ev: '線上看過：四張總價約 NT$2.55，按取消沒扣錢。' },
   { what: '側欄「使用教學」兩支教學片，按章節直接跳。', state: 'yes', ev: '線上兩支都能播、章節跳對時間。' },
   { what: '同場景幾個鏡頭一次生成 30 秒。', state: 'no', ev: '還沒做：要先付費實測（見「要你做的事」）。' },
-  { what: 'Replicate 沒錢時改走第二家供應商。', state: 'no', ev: '還沒做：第二家用 fal.ai（已有帳號），等你看餘額（見「要你做的事」）。' },
+  { what: 'Replicate 沒錢時改走第二家供應商。', state: 'no', ev: '還沒接：fal.ai 帳號餘額 US$5.05、同模型 12-05 實測可用；以後以筆電本地端為主，這張排在本地端工作之後。' },
   { what: '環繞、升降。', state: 'no', ev: '沒有模型實測做得到，按鈕標「需實測」；你 12-03 決定不花錢測。' },
 ];
 
@@ -77,8 +77,8 @@ export const STEPS = [
   { n: 22, code: 'E3', group: 'G14', title: '角色固定聲線', plain: '每個角色固定一個聲音，台詞用那個聲音唸。', gate: '程式測試通過；12-05 上線，影片服務回報支援。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: [], card: P1, commit: '2ee1c28e2', verify: { cmd: `${VW}e3-character-voice.cjs` } },
   { n: 23, code: 'C2b', group: 'G14', title: '兩分頁存檔不丟修改', plain: '另一個分頁先存檔時，把這邊的修改合進去再存，不再整份丟掉；撞到同一處才說「沒存到，請重做」。尾幀列加何時改用溶解的說明。', gate: '12-05 正式站兩分頁同時設尾幀：兩個都留住。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: ['C2'], card: C, commit: '57f1a915b', verify: { cmd: `${VW}c2b-two-tab-save.cjs` } },
   // 批 14：免費、純程式（路線圖 P2 三項＋三條掛著的風險）
-  { n: 24, code: 'B4', group: 'G16', title: '全片色調統一', plain: '成片前每個鏡頭對一個參考鏡頭做色彩匹配，切鏡頭時顏色不跳。用程式做，不花錢。', gate: '兩段色調不同的測試片，第二段輸出顏色接近第一段；關掉時輸出和今天一樣。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: [], card: 'briefs/P2.md' },
-  { n: 25, code: 'D4', group: 'G16', title: '聲音先進或延後（J-cut／L-cut）', plain: '下一鏡的台詞可以比畫面早一點進來，或上一鏡的聲音延到下一鏡；每個接點各自設，預設 0.3 秒。', gate: '測試量到聲音起點和畫面切點差在一格內；字幕跟聲音走；拍點對齊不受影響。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: ['D2'], card: 'briefs/P2.md' },
+  { n: 24, code: 'B4', group: 'G16', title: '全片色調統一', plain: '成片前每個鏡頭對一個參考鏡頭做色彩匹配，切鏡頭時顏色不跳。用程式做，不花錢。', gate: '兩段色調不同的測試片，第二段輸出顏色接近第一段；關掉時輸出和今天一樣。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: [], card: 'briefs/P2.md', commit: '88f3fff65', verify: { cmd: `${VW}b4-color-match.cjs` } },
+  { n: 25, code: 'D4', group: 'G16', title: '聲音先進或延後（J-cut／L-cut）', plain: '下一鏡的台詞可以比畫面早一點進來，或上一鏡的聲音延到下一鏡；每個接點各自設，預設 0.3 秒。', gate: '測試量到聲音起點和畫面切點差在一格內；字幕跟聲音走；拍點對齊不受影響。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['D2'], card: 'briefs/P2.md' },
   { n: 26, code: 'E3b', group: 'G16', title: '一鍵成片自動配台詞', plain: '一鍵成片自己幫角色台詞配音，算進報價和花費上限；台詞沒改就不會再收一次錢。', gate: '測試：兩句台詞各配一次；重跑不再配；上限不夠就停在這一步並寫原因；配音那一列出現在每集成本表。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['E3'], card: 'briefs/P2.md' },
   { n: 27, code: 'R35', group: 'G16', title: '素材補位改在主機跑', plain: '一鍵成片的素材補位與草稿檢查改在主機跑，關掉頁面也會完成；做不到就寫明原因。', gate: '測試：頁面關著，含素材補位的一鍵成片跑完；同一步只有一邊在送。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'briefs/P2.md' },
   { n: 28, code: 'I3', group: 'G16', title: '每集成本表', plain: '每一集一張表：花了多少、花在哪一步、哪個鏡頭、哪個模型，對照花費上限。', gate: '固定的任務資料算出的每列與合計正確；失敗或退款的寫 NT$0 和原因。', risk: 'Low', model: 'Opus 5.5', status: 'done', depends: [], card: 'briefs/P2.md', commit: 'bc5b374ed', verify: { cmd: `${VW}i3-cost-table.cjs` } },
@@ -90,13 +90,12 @@ export const STEPS = [
   { n: 33, code: 'L9d', group: 'G17', title: '筆電模型帶角色圖', plain: '鏡頭卡用筆電 Klein 時送角色圖（引擎收得下兩張），Qwen 改圖也出現在鏡頭卡；再在正式站工作台用筆電模型實畫一張分鏡圖驗收（另一個監工台的 L9c）。', gate: '測試：Klein 送出角色圖、Qwen 沒參考圖時不給按鈕；正式站畫出一張，帳本 NT$0。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md' },
   // 第二波
   { n: 34, code: 'A3', group: 'G15', title: '同場景一次生成 30 秒', plain: '同場景三到六鏡打包成一段有時間點的描述，一次生 30 秒，再照時間切回各鏡；單鏡仍可重生。', gate: '付費實測一支，人物、光線一致，切點對。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: C, before: '待決 1', waitFor: '等你批准付費實測' },
-  { n: 35, code: 'I2', group: 'G15', title: '第二家供應商', plain: '同一個模型接第二家供應商（fal.ai：已有帳號、金鑰在筆電設定裡，12-03 用它跑過 Kling 30 秒），Replicate 沒錢時自動走便宜又有餘額的。', gate: '關掉 Replicate 時同一顆按鈕照樣出片，價錢照實記。', risk: 'High', model: 'Opus 5.5', status: 'not_started', depends: [], card: C, before: '待決 2', waitFor: '等你看 fal 餘額' },
+  { n: 35, code: 'I2', group: 'G15', title: '第二家供應商', plain: '以筆電本地端為主；付費時 Replicate 沒錢就自動改走 fal.ai。fal 上有同一個 Seedance 2.0 Mini，12-05 實測一支 480p 4 秒：131 秒、有聲、剪紙畫風保住，約 NT$9（720p 約 NT$19，比 Replicate 的 NT$11.5 貴）。', gate: '關掉 Replicate 時同一顆按鈕照樣出片，價錢照實記。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: C },
 ];
 
 const ASK = (yes, no) => [{ k: '同意', t: yes, pick: true }, { k: '先不要', t: no }];
 export const OPEN = [
   { n: 1, what: '要不要付費實測 A3（同場景一次生 30 秒）？', before: 'A3', src: 'ROADMAP.md A3', options: ASK('實測一支約 NT$150，看人物與切點；開發約 NT$500。', '先不做，維持一鏡一鏡生。') },
-  { n: 2, what: '第二家供應商用 fal.ai（你買過約 US$10，12-03 跑 Kling 30 秒用掉約 US$4.7）：到 fal.ai 後台看一下餘額，告訴監工。', before: 'I2', src: '12-05 對話', options: ASK('用 fal 當第二家；餘額不夠再儲值。', '先只用 Replicate；沒錢時生成會停。') },
 ];
 
 export const SAFE = [
@@ -140,4 +139,5 @@ export const SPEND = [
   { when: '12-05', what: 'Seedance 尾幀 720p', ntd: 11.5 },
   { when: '12-05', what: 'Seedance 草稿 480p', ntd: 5.12 },
   { when: '12-05', what: '筆電免費首尾幀', ntd: 0 },
+  { when: '12-05', what: 'fal.ai Seedance 2.0 Mini 480p 4 秒（估算，fal 帳上還沒扣）', ntd: 9 },
 ];

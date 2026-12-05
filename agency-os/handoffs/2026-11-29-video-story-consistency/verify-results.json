@@ -53,5 +53,10 @@
     "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/i3-cost-table.cjs",
     "ranAt": "2026-12-05T10:32:16.772Z",
     "exit": 0
+  },
+  "B4": {
+    "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/b4-color-match.cjs",
+    "ranAt": "2026-12-05T11:05:07.757Z",
+    "exit": 0
   }
 }
