@@ -125,11 +125,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\bootstrap-local-wordpress-win
 
 `-EnsurePhpIni` 會在 `php.exe` 同目錄建立／調整本機 `php.ini`（`extension_dir`、`curl`/`openssl`/`mysqli`、`memory_limit`），避免 `wp core download`／DB 連線失敗。**憑證與 DB root 密碼不入庫**；本機開發僅限自用。
 
-### 1.5.2 AwareWave 自託管 Supabase：`supabase-awarewave-postgres`（EU SSH tunnel｜選用）
+### 1.5.2 AwareWave 自託管 Supabase：SSH tunnel（psql／Studio／舊 one-off 腳本｜選用）
 
-> **適用**：要在 Claude Code / Codex 使用 **`supabase-awarewave-postgres`**（`@modelcontextprotocol/server-postgres`）連 **EU**，路徑是 **SSH 區域轉發** 到本機 **`127.0.0.1:5432`**（常見版型下此埠為 **Supavisor**，非裸露 `postgres`）。
+> **適用**：本機 psql／Studio 或舊 one-off 腳本要連自託管 DB 時，路徑是 **SSH 區域轉發** 到本機 **`127.0.0.1:5432`**（常見版型下此埠為 **Supavisor**，非裸露 `postgres`）。**正式 DB 的 migration 套用與讀回不走這裡**，只走 `scripts/apply-db-migration.mjs`（SSH → `docker exec supabase-db psql`；讀回 `--status`）；SQL MCP `supabase-awarewave-postgres` 已於 2026-12-05 移除。
 
-> **DSN（與 MCP 同源）**：`SUPABASE_AWAREWAVE_POSTGRES_DSN` 的使用者名多為 **`postgres.<POOLER_TENANT_ID>`**（對齊 VPS **`/root/supabase/.env`**）。完整說明、伺服器側 **`pgbouncer.get_auth`／`pg_shadow`** 修復見 **`docs/operations/SUPABASE_SELF_HOSTED_RUNBOOK.md`** §3.3–§3.4。（若你把 **`supabase-db` 僅對本機次要埠裸露並據此改 tunnel**，才可能用單純 **`postgres`／密碼** 形狀。）
+> **DSN**：`SUPABASE_AWAREWAVE_POSTGRES_DSN` 的使用者名多為 **`postgres.<POOLER_TENANT_ID>`**（對齊 VPS **`/root/supabase/.env`**）。完整說明、伺服器側 **`pgbouncer.get_auth`／`pg_shadow`** 修復見 **`docs/operations/SUPABASE_SELF_HOSTED_RUNBOOK.md`** §3.3–§3.4。（若你把 **`supabase-db` 僅對本機次要埠裸露並據此改 tunnel**，才可能用單純 **`postgres`／密碼** 形狀。）
 
 與 **`https://studio.aware-wave.com`**／REST（`SUPABASE_AWAREWAVE_URL`）**分工不同**——見該 **runbook**、`mcp/README.md` 與 `docs/operations/mcp-add-server-quickstart.md`。
 
@@ -151,7 +151,7 @@ npm run smoke:supabase-tunnel -- --sql
 若第 3 步 **FAIL** 且 SSH／腳本訊息含 **`administratively prohibited`**：在 **EU VPS** 修正 **`sshd_config`**（`AllowTcpForwarding` / `PermitOpen` / `Match` 區塊），**不要**在客戶端硬繞；細節與 reload 指令見 **`docs/operations/SUPABASE_SELF_HOSTED_RUNBOOK.md`**。  
 可選 host／user／金鑰路徑：**環境變數** `SUPABASE_EU_SSH_HOST`、`SUPABASE_EU_SSH_USER`、`SUPABASE_EU_SSH_KEY`（見 **`scripts/open-supabase-ssh-tunnel.ps1`**）。
 
-**驗收（Claude Code / Codex）**：tunnel + `SUPABASE_AWAREWAVE_POSTGRES_DSN` 正確時，MCP 清單裡 **`supabase-awarewave-postgres`** 應可用；並完成一次 MCP SQL／schema 操作或上述 **`--sql`** smoke。
+**驗收**：tunnel + `SUPABASE_AWAREWAVE_POSTGRES_DSN` 正確時，上述 **`--sql`** smoke 通過。
 
 ### 憑證（無法一鍵複製：每台各做一次）
 

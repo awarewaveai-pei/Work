@@ -50,17 +50,15 @@ $vars = @{
     TRIGGER_PROJECT_REF          = "prj_xxx"
     TRIGGER_ACCESS_TOKEN         = "tr_xxx"
     # DEPRECATED: self-hosted Supabase has no /mcp endpoint. supabase MCP entry is disabled in registry.
-    # Use awarewave-ops (REST) or supabase-awarewave-postgres (SQL via tunnel) instead.
+    # Use awarewave-ops (REST) instead. Production SQL/migrations go only through scripts/apply-db-migration.mjs (ssh -> docker exec supabase-db psql; --status reads back).
     # SUPABASE_MCP_URL           = ""   # unused
     # SUPABASE_AUTH_BEARER_TOKEN = ""   # unused
     SUPABASE_AWAREWAVE_URL       = "https://supabase.aware-wave.com"
     SUPABASE_AWAREWAVE_SERVICE_ROLE_KEY = "..."
-    # SQL MCP：`supabase-awarewave-postgres` — 經 **`open-supabase-ssh-tunnel.ps1`** 時，EU 對外 `:5432` 多為 **Supavisor**。DSN **使用者名** 通常為 **`postgres.<POOLER_TENANT_ID>`**（與 VPS **`/root/supabase/.env`** 的 **`POOLER_TENANT_ID`** 一致）；見 **`docs/operations/SUPABASE_SELF_HOSTED_RUNBOOK.md` §3.3**。
+    # Tunnel DSN for the legacy one-off scripts (supabase-tunnel-smoke.mjs, apply-*-eu.mjs) only -- not for production migrations (use scripts/apply-db-migration.mjs). Via `open-supabase-ssh-tunnel.ps1`; user = `postgres.<POOLER_TENANT_ID>` (see docs/operations/SUPABASE_SELF_HOSTED_RUNBOOK.md §3.3).
     SUPABASE_AWAREWAVE_POSTGRES_DSN = "postgresql://postgres.<POOLER_TENANT_ID>:<PASTE_POSTGRES_PASSWORD>@127.0.0.1:5432/postgres"
     # Optional: npm run apply:supabase-splinter-fixes — use supabase_admin when pooler/postgres cannot REPLACE functions owned by supabase_admin (see SUPABASE_SELF_HOSTED_RUNBOOK §3.4).
     # SUPABASE_SPLINTER_FIX_DSN = "postgresql://supabase_admin:<PASTE_POSTGRES_PASSWORD>@127.0.0.1:5432/postgres"
-    # Optional: set to "true" to use READ ONLY transactions in Postgres MCP (default = full SQL).
-    POSTGRES_MCP_READ_ONLY         = ""
     SUPABASE_SOULFULEXPRESSION_URL = "https://your-soulfulexpression-project.supabase.co"
     SUPABASE_SOULFULEXPRESSION_SERVICE_ROLE_KEY = "..."
     # Legacy aliases retained for backward compatibility during migration:
