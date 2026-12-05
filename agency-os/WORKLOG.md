@@ -1,4 +1,26 @@
 # Worklog
+## 2026-12-05（續4）英文翻譯：後台手改不再被蓋掉＋服務條款／隱私權政策英文版
+
+**操作者**：「繼續 看都處理好了嗎? 工人們反應的 RISKS是否需要處理」。本線沒有派工人；處理的是續2／續3 自己留下的風險與補做的 Codex 審查。
+
+**Codex 補審**（續2、續3 當時額度用完）：`reports/oracle/2026-12-05-partialreview-cfe4de31.md`（b6e49b06c..384a9f8d9，帳號頁＋分頁標題）→ 帳號頁、mu-plugin 無問題；1 項 M：`translate-en.php pending` 只看 en.json 有沒有這個鍵，不看站上是否真的顯示 → 確認屬實（`translate-en.php:39` 舊版）。
+
+**改了什麼**（`translate-en.php`）：
+- 同一處另一個風險（續3 回覆操作者時已說）：操作者在 TranslatePress「翻譯頁面」改的英文，下次 `apply` 會被 en.json 蓋掉。不變量＝站上與 en.json 不一致時，任何一方都不能悄悄贏。
+- 新 option `aw_en_applied`（上次 apply 寫進去的英文）。站上值 ≠ 它 ＝ 有人手改 → `apply` 保留並警告；`pending` 列出（三類：缺英文／en.json 未上站／站上手改）；新 `pull` 印出手改內容，抄回 en.json。
+- 改完上線後新 `pending` 抓到 49 條沒英文：`/en/privacy-policy/`、`/en/terms-of-service/` 整頁中文（Meta 審核連的頁；舊 pending 沒抓到是因為之前沒人開過英文版）→ GPT 逐句直譯（`reports/oracle/2026-12-05-inspect-a8f9a3d0.md`，禁增刪任何主張／數字／日期；我逐句對過）→ en.json 909 條。
+- `HOW-TO-RUN.md` §3 加 pending 三類與 pull。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=本機模擬：apply 建基準 → 改「點數方案」為 Credit plans（模擬後台手改）＋「關於」改為上次 apply 值 About us（模擬 en.json 改了）→ pending 列兩條；apply 保留 Credit plans、把關於寫成 About；pull 印 {"點數方案":"Credit plans"}；還原 | exit=0 | ms=60000
+- REALTEST_EVIDENCE: tool=curl | cmd=正式站 apply（49 條）→ /en/privacy-policy/、/en/terms-of-service/ 200，內文中文只剩語言切換「繁體中文」，標題 Privacy Policy／Terms of Service – Aware Wave；pending `[]`；pull `{}` | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/0n（Codex 補審 1m 已修）
+- ORACLE_WAIVED: 本次 translate-en.php 修正未再送 Codex（範圍僅此檔，以四情境模擬實測代替）
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=translate-en.php pending|aw_en_applied | hits=2（HOW-TO-RUN §3 同 commit 改；WORKLOG 舊紀錄不改）
+
+**剩餘風險**：`TranslatedTitles.php` 是從 oracle 外掛複製到 aware-wave.com，之後 oracle 改它不會自動跟上（HOW-TO-RUN §3 有寫要複製兩檔）。
+
+**rollback**：`git revert` 本 commit 並把舊 translate-en.php 複製上去；en.json 多出的 49 條不影響中文站。
 ## 2026-12-05（續3）aware-wave.com 英文頁分頁標題翻成英文
 
 **操作者**：「add the snippet」（免費 TranslatePress 不翻 `<title>`；選加小段程式而非買付費版）。
