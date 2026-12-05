@@ -34,17 +34,30 @@ export function CampaignPanel({ siteId, onPlanned }: { siteId: string; onPlanned
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
 
-  const looking = useRef("");
+  // One read in flight per site: switching sites aborts the old read (effect cleanup), so a late answer of the previous
+  // site never reaches this site's list; a reload after a button aborts the read it replaces.
+  const reading = useRef<AbortController | null>(null);
   const load = useCallback(async () => {
-    looking.current = siteId;
-    const r = await fetch(`/api/content/topics/campaigns?siteId=${encodeURIComponent(siteId)}`);
-    const j = await r.json().catch(() => null) as { ok?: boolean; month?: string; campaigns?: Listed[]; error?: string } | null;
-    if (looking.current !== siteId) return;   // the site changed while this was loading: never show another site's campaigns
-    if (!j?.ok) { setNote(j?.error ?? `讀取失敗（${r.status}）`); return; }
-    setList(j.campaigns ?? []);
-    if (j.month) { setNow(j.month); setStart((s) => s || j.month!.slice(0, 7)); }
+    reading.current?.abort();
+    const ac = new AbortController();
+    reading.current = ac;
+    try {
+      const r = await fetch(`/api/content/topics/campaigns?siteId=${encodeURIComponent(siteId)}`, { signal: ac.signal });
+      const j = await r.json().catch(() => null) as { ok?: boolean; month?: string; campaigns?: Listed[]; error?: string } | null;
+      if (ac.signal.aborted) return;
+      if (!j?.ok) { setNote(j?.error ?? `讀取失敗（${r.status}）`); return; }
+      setList(j.campaigns ?? []);
+      if (j.month) { setNow(j.month); setStart((s) => s || j.month!.slice(0, 7)); }
+    } catch (e) {
+      if (!ac.signal.aborted) setNote("連線失敗");
+      else if (!(e instanceof DOMException && e.name === "AbortError")) throw e;
+    }
   }, [siteId]);
-  useEffect(() => { setList([]); setNote(""); setStart(""); void load(); }, [load]);
+  useEffect(() => {
+    setList([]); setNote(""); setStart("");
+    void load();
+    return () => { reading.current?.abort(); };
+  }, [load]);
 
   const current = now.slice(0, 7);
   const n = Number(perMonth);

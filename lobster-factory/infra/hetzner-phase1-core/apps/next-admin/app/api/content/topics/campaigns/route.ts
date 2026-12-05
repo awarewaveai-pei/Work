@@ -4,6 +4,9 @@
 //   campaign starting this (Taipei) month is proposed now through the manual path (proposeMonth, one paid call, content.plan)
 //   unless the month already has a proposal (plan-due B1), which keeps its topics.
 //   A campaign overlapping one of the site's active or paused campaigns is refused (409): one month, one campaign.
+//   A campaign covering a month that already has a proposal (plan-due B1: schedule or 「AI 提案本月題目」) is refused (409,
+//   the months named): that month's topics were planned without the campaign and some may be reviewed already; the
+//   campaign never rewrites them, and the schedule would skip the month, so the campaign starts after it instead.
 import { NextResponse } from "next/server";
 import { resolveOpsRole, canCreateAiImageJob } from "@/lib/ops-role";
 import { canAccessOrg } from "@/lib/tenant-guard";
@@ -65,11 +68,17 @@ async function handlePost(req: Request, grant: Grant): Promise<Response> {
     const clash = (await listCampaigns(sb, siteId)).find((c) => c.status !== "done" && campaignMonths(c).some((m) => months.has(m)));
     if (clash) return NextResponse.json({ ok: false, error: `這段期間已有內容活動（${clash.start_month.slice(0, 7)} 起），先結束它再建立。` }, { status: 409 });
     const actor = requestActor(req);
+    const due = planDueDeps(sb, site.organizationId, actor);
+    const planned: string[] = [];
+    for (const m of months) if (await due.hasProposal(siteId, m)) planned.push(m.slice(0, 7));
+    if (planned.length) {
+      return NextResponse.json({ ok: false, error: `${planned.join("、")} 已經提案過，活動不會改動那些題目；請從其後的月份開始。`, plannedMonths: planned }, { status: 409 });
+    }
     const campaign = await insertCampaign(sb, { organization_id: site.organizationId, site_id: siteId, start_month: startMonth, period, theme,
       topics_per_month: topicsPerMonth, created_by: actor });
     if (startMonth !== now) return NextResponse.json({ ok: true, campaign, added: 0 });
-    // a month the schedule (or a person) already proposed is not proposed again: same rule as plan-due B1, no second paid call
-    if (await planDueDeps(sb, site.organizationId, actor).hasProposal(siteId, startMonth)) {
+    // proposed between the check above and here (the schedule's firing): not proposed again, no second paid call
+    if (await due.hasProposal(siteId, startMonth)) {
       return NextResponse.json({ ok: true, campaign, added: 0, planError: "活動已建立；本月已經提案過，不再重提，下個月起照活動設定提案。" });
     }
     // this month is proposed now (the manual path); a failure leaves the campaign, and the schedule's next try plans the month

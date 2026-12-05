@@ -9,7 +9,8 @@ import type { Grant } from "@/lib/entitlements/can";
 import { requestActor } from "@/lib/entitlements/subject";
 import { loadSiteBrand } from "@/lib/content/brand-voice-store";
 import { planAsker, proposeMonth } from "@/lib/content/topics/plan";
-import { isMonth } from "@/lib/content/topics/store";
+import { isMonth, monthKey } from "@/lib/content/topics/store";
+import { campaignForMonth, listCampaigns, planOf } from "@/lib/content/topics/campaigns";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,7 +31,10 @@ async function handlePost(req: Request, grant: Grant): Promise<Response> {
   try {
     const site = await loadSiteBrand(sb, siteId);
     if (!site?.organizationId || !canAccessOrg(req, site.organizationId)) return NextResponse.json({ ok: false, error: "site not found" }, { status: 404 });
-    const topics = await proposeMonth(sb, { organizationId: site.organizationId, siteId, month, actor: requestActor(req) },
+    // a month inside the site's active campaign is planned as the schedule would (plan-due B9): its count, theme and id
+    const c = campaignForMonth(await listCampaigns(sb, siteId), siteId, monthKey(month));
+    const campaign = c && c.organization_id === site.organizationId ? planOf(c) : null;
+    const topics = await proposeMonth(sb, { organizationId: site.organizationId, siteId, month, actor: requestActor(req), campaign },
       planAsker(grant, "/api/content/topics/plan", role));
     return NextResponse.json({ ok: true, added: topics.length, topics });
   } catch (e) {
