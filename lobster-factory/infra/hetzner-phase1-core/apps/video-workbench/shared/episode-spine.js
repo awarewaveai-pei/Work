@@ -259,10 +259,15 @@
   // { intro, outro, transition, transitionSeconds } } } (backend/quick-render.cjs request). A bookend part is
   // { kind: "title", title, seconds } or { kind: "template", url } (the finished remotion-template video of that ratio).
   const QUICK_RATIOS = ["16:9", "9:16", "4:5"];
-  const quickScenes = (episode) => (episode?.shots || []).map((s) => ({ narration: String(s?.line ?? "").trim(), url: s?.video || s?.image || "" }));
+  // Card E3: with the project, a line already spoken in its speaker's voice (StoryCast.spokenLine) carries voiceUrl; the
+  // render service plays it in place of the narrator. No speaker = the scene exactly as before.
+  const quickScenes = (episode, project) => (episode?.shots || []).map((s) => {
+    const voiceUrl = project ? SC().spokenLine(project, episode, s) : null;
+    return { narration: String(s?.line ?? "").trim(), url: s?.video || s?.image || "", ...(voiceUrl ? { voiceUrl } : {}) };
+  });
   const NATIVE_SOUND = ["keep", "off"]; // card W19: a shot clip's own sound kept under the voice, or dropped
   function quickRenderJobs(project, episode, choice) {
-    const scenes = quickScenes(episode),
+    const scenes = quickScenes(episode, project),
       from = (episode.shots || []).filter((s) => s?.id && (s.video || s.image)).map((s) => ({ slot: "shot:" + s.id, key: s.video || s.image }));
     return QUICK_RATIOS.filter((ratio) => (choice.ratios || []).includes(ratio)).map((ratio) => {
       const b = choice.bookends?.[ratio],

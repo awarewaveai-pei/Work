@@ -36,6 +36,9 @@ export const dynamic = "force-dynamic";
  * video clip (operator 2026-12-03; video-service capability shot_length).
  * Card D2: cuts? = [{transition, transitionSeconds}], one per cut between scenes (scenes - 1): each cut's own join; absent =
  * every cut is `transition` (as before). Sent with the bookends (video-service capability cut_joins).
+ * Card E3: scenes[].voiceAssetId? = the line already spoken in its character's voice (an audio asset of THIS org, made and
+ * charged once by the workbench's speech job): its url goes to video-service as the scene's voice, so that scene has no
+ * TTS here. Another org's id or a non-audio asset refuses the whole request (400). No voiceAssetId = the old request.
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF = /^[A-Za-z0-9._:-]{1,200}$/;
@@ -52,7 +55,7 @@ const fail = (status: number, error: string) => NextResponse.json({ ok: false, e
 type Join = { transition: string; transitionSeconds: number };
 type Bookend = { kind: "title"; title: string; seconds: number } | { kind: "template"; assetId: string };
 type Parsed = {
-  organizationId: string; sourceRef: string; title: string; ratio: string; scenes: { narration: string; assetId: string }[];
+  organizationId: string; sourceRef: string; title: string; ratio: string; scenes: { narration: string; assetId: string; voiceAssetId?: string }[];
   tts: { provider: "edge" | "openai"; voice: string }; intro: { title: string; seconds: number } | null; autonomy: string | null; actor: string;
   bookends: { intro: Bookend | null; outro: Bookend | null; transition: string; transitionSeconds: number; cuts?: Join[] } | null;
   embedSiteId: string | null;
@@ -91,7 +94,9 @@ function parse(b: Body | null): Parsed | string {
     const o = obj(s), narration = typeof o?.narration === "string" ? o.narration.trim() : "", assetId = typeof o?.assetId === "string" ? o.assetId : "";
     // The engine times a scene by its voice (video-service pipeline.py _audio_duration): a scene without words has no length.
     if (!narration || narration.length > 2000 || !UUID.test(assetId)) return "every scene needs narration (1-2000 characters) and an assetId";
-    scenes.push({ narration, assetId });
+    const voice = o?.voiceAssetId;
+    if (voice !== undefined && !(typeof voice === "string" && UUID.test(voice))) return "a scene voice needs an assetId";
+    scenes.push({ narration, assetId, ...(typeof voice === "string" ? { voiceAssetId: voice } : {}) });
   }
   const t = b.tts === undefined ? {} : obj(b.tts);
   const provider = t?.provider ?? "edge", voice = t?.voice ?? "";
@@ -147,17 +152,20 @@ export async function POST(req: Request): Promise<Response> {
   // Invariant: a scene's picture and a template bookend are registered assets of this org; url and rights come from the row.
   const ends = [p.bookends?.intro, p.bookends?.outro].flatMap((e) => (e?.kind === "template" ? [e.assetId] : []));
   const music = p.musicAssetId ? [p.musicAssetId] : [];
-  const ids = [...new Set([...p.scenes.map((s) => s.assetId), ...ends, ...music])];
+  const voices = p.scenes.flatMap((s) => (s.voiceAssetId ? [s.voiceAssetId] : []));
+  const ids = [...new Set([...p.scenes.map((s) => s.assetId), ...ends, ...music, ...voices])];
   const found = await db.from("media_assets").select("id, object_url, mime_type, metadata").eq("organization_id", p.organizationId).in("id", ids);
   if (found.error) return fail(502, "asset_lookup_failed");
   const byId = new Map((found.data ?? []).map((r) => [String(r.id), r]));
+  // Card E3: a voice is refused as a whole request (not skipped, never another org's file): this org's audio only.
+  if (voices.some((id) => !String(byId.get(id)?.mime_type ?? "").startsWith("audio/"))) return fail(400, "a scene voice must be an audio asset of this organization");
   if (ids.some((id) => !byId.has(id))) return fail(404, "asset not found");
   if (p.scenes.some((s) => !/^(image|video)\//.test(String(byId.get(s.assetId)!.mime_type ?? "")))) return fail(400, "a scene asset must be an image or a video");
   if (ends.some((id) => !String(byId.get(id)!.mime_type ?? "").startsWith("video/"))) return fail(400, "a template bookend must be a video");
   if (music.some((id) => !String(byId.get(id)!.mime_type ?? "").startsWith("audio/"))) return fail(400, "music must be an audio asset");
   const urls = p.scenes.map((s) => String(byId.get(s.assetId)!.object_url ?? ""));
   const urlOf = (id: string) => String(byId.get(id)!.object_url ?? "");
-  const hostError = await renderAssetHostError([...urls, ...ends.map(urlOf), ...music.map(urlOf)]);
+  const hostError = await renderAssetHostError([...urls, ...ends.map(urlOf), ...music.map(urlOf), ...voices.map(urlOf)]);
   if (hostError) return fail(400, hostError);
   // The video's rights = its pictures' recorded entries (as the workbench's own renders inherit them, main-system.cjs).
   const seen = new Set<string>(), rightsSources: RightsSource[] = []; // a template bookend's and the music's rights are the video's too
@@ -184,7 +192,7 @@ export async function POST(req: Request): Promise<Response> {
   if (stoppedRun(project.item)) return fail(409, "這趟一鍵執行已停止");
   const submit = () => submitDraftRender({
     organizationId: p.organizationId,
-    scenes: p.scenes.map((s, i) => ({ id: i + 1, narration: s.narration })),
+    scenes: p.scenes.map((s, i) => ({ id: i + 1, narration: s.narration, ...(s.voiceAssetId ? { voiceUrl: urlOf(s.voiceAssetId) } : {}) })),
     formatAssets: { [p.ratio]: urls }, formats: [p.ratio],
     title: p.title,
     ttsProvider: p.tts.provider, ttsVoice: p.tts.voice || undefined,

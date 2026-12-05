@@ -271,7 +271,13 @@ def generate_audio(scenes: list, tts_provider: str = "edge", tts_voice: str = ""
     audio_files = []
     for scene in scenes:
         path = str(config.TEMP_DIR / f"audio_{scene['id']}.mp3")
-        if tts_provider == "openai":
+        if scene.get("voice_path"):
+            # Card E3: a line already spoken in its character's voice (server.py materialized voice_url): used as it is,
+            # no TTS; no sentence times come with it, so its captions are spread by character count below.
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", scene["voice_path"], "-vn", "-ac", "1", "-c:a", "libmp3lame",
+                            "-b:a", "128k", path], check=True, capture_output=True, timeout=120)
+            scene_cues = []
+        elif tts_provider == "openai":
             # tts_voice format: "MODEL:VOICE" e.g. "tts-1:nova" or "tts-1-hd:shimmer"
             if ":" in (tts_voice or ""):
                 model, voice_name = tts_voice.split(":", 1)

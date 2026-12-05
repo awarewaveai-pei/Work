@@ -17,6 +17,7 @@ const mine = "123e4567-e89b-42d3-a456-426614174002", theirs = "123e4567-e89b-42d
 const project = "123e4567-e89b-42d3-a456-426614174004";
 const myIntro = "123e4567-e89b-42d3-a456-426614174006", theirIntro = "123e4567-e89b-42d3-a456-426614174007";
 const site = "123e4567-e89b-42d3-a456-426614174008", myMusic = "123e4567-e89b-42d3-a456-426614174010";
+const myVoice = "123e4567-e89b-42d3-a456-426614174011", theirVoice = "123e4567-e89b-42d3-a456-426614174012";
 const rights = [{ kind: "ai_generated", model: "gpt-image-2", provider: "OpenAI", url: "/generated/a.png" }];
 const tables = () => ({
   media_assets: [
@@ -25,6 +26,8 @@ const tables = () => ({
     { id: myIntro, organization_id: org, object_url: "https://v.example.com/video/workbench/intro.mp4", mime_type: "video/mp4", metadata: {} },
     { id: theirIntro, organization_id: other, object_url: "https://v.example.com/video/workbench/x.mp4", mime_type: "video/mp4", metadata: {} },
     { id: myMusic, organization_id: org, object_url: "https://v.example.com/video/workbench/m.mp3", mime_type: "audio/mpeg", metadata: {} },
+    { id: myVoice, organization_id: org, object_url: "https://v.example.com/video/workbench/voice.mp3", mime_type: "audio/mpeg", metadata: {} },
+    { id: theirVoice, organization_id: other, object_url: "https://v.example.com/video/workbench/x.mp3", mime_type: "audio/mpeg", metadata: {} },
   ],
   media_production_projects: [{ id: project, organization_id: org, updated_at: "2026-11-18T00:00:00.000Z", autonomy: "guided", brief_json: { autoDrafts: { count: 1 } } as Record<string, unknown> }],
   wp_sites: [{ id: site, organization_id: org }],
@@ -103,6 +106,22 @@ describe("POST /api/internal/video/workbench/quick-render", () => {
     expect((await call(mine, { music: { assetId: theirIntro } })).status).toBe(404);
     expect((await call(mine, { music: { assetId: myIntro } })).status).toBe(400); // a video is not music
     expect((await call(mine, { nativeSound: "loud" })).status).toBe(400);
+    expect(submitDraftRender).not.toHaveBeenCalled();
+  });
+
+  // Card E3: a scene's spoken line is an audio asset of this org; its url (from the row) is that scene's voice. Another
+  // org's file or a picture refuses the whole request (400), never skipped (mutation: drop the voice check -> red).
+  it("scene voice: this org's audio is sent as the scene's voiceUrl; another org's or a non-audio asset refuses the request", async () => {
+    const two = (voiceAssetId: string) => ({ scenes: [{ narration: "旁白", assetId: mine }, { narration: "角色說的", assetId: mine, voiceAssetId }] });
+    expect((await call(mine, two(myVoice))).status).toBe(202);
+    expect(submitDraftRender.mock.calls[0][0].scenes).toEqual([{ id: 1, narration: "旁白" }, { id: 2, narration: "角色說的", voiceUrl: "https://v.example.com/video/workbench/voice.mp3" }]);
+    submitDraftRender.mockClear();
+    for (const bad of [theirVoice, mine]) {
+      const r = await call(mine, two(bad));
+      expect(r.status).toBe(400);
+      expect((await r.json()).error).toBe("a scene voice must be an audio asset of this organization");
+    }
+    expect((await call(mine, two("not-a-uuid"))).status).toBe(400);
     expect(submitDraftRender).not.toHaveBeenCalled();
   });
 

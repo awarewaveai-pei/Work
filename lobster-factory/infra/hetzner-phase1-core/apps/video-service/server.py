@@ -202,6 +202,13 @@ def _validate(payload: dict):
         raise ValueError("scenes 必須是非空 list")
     if len(scenes) > MAX_SCENES:
         raise ValueError(f"scenes 過多（{len(scenes)} > {MAX_SCENES}）")
+    # Card E3: voice_url = a line already spoken (next-admin sends an audio asset of the org, host-checked); voice_path is
+    # this service's own field (the downloaded file) and is never taken from a caller.
+    for i, sc in enumerate(scenes):
+        if not isinstance(sc, dict) or "voice_path" in sc:
+            raise ValueError(f"scenes[{i}] 格式無效")
+        if "voice_url" in sc and not (isinstance(sc["voice_url"], str) and sc["voice_url"].startswith("https://")):
+            raise ValueError(f"scenes[{i}].voice_url 必須是 https:// URL")
     format_assets = payload.get("format_assets")
     if format_assets is not None:
         # 多格式原生路徑（新 next-admin）
@@ -214,6 +221,8 @@ def _validate(payload: dict):
                 raise ValueError(f"format_assets[{fmt}] 必須是與 scenes 等長的 list")
         return scenes, format_assets, out_name, True
     # 舊單組路徑（向後相容：舊 next-admin 或 /generate-job 內部呼叫）
+    if any("voice_url" in sc for sc in scenes):
+        raise ValueError("voice_url 只支援多格式輸出（format_assets）")
     assets = payload.get("assets")
     if not isinstance(assets, list) or len(assets) != len(scenes):
         raise ValueError("assets 必須與 scenes 等長")
@@ -518,6 +527,9 @@ def _do_render(scenes, assets, out_name, tts_provider="edge", tts_voice="",
                         files.append(_materialize_asset(u, _idx))
                         _idx += 1
                     format_files[fmt] = files
+                # Card E3: each spoken line downloaded like an asset (same SSRF guard), into this render's own scene copies.
+                scenes = [{**{k: v for k, v in sc.items() if k != "voice_url"}, "voice_path": _materialize_asset(sc["voice_url"], _idx + 10 + i)}
+                          if sc.get("voice_url") else sc for i, sc in enumerate(scenes)]
                 sound = sound or {}
                 music = _materialize_asset(sound["music"]["asset_url"], _idx + 2) if sound.get("music") else None
                 outputs, out_dir = pipeline.render_video_multiformat(
@@ -999,6 +1011,9 @@ class _Handler(BaseHTTPRequestHandler):
                     "shot_length": True,
                     # card D2: "cuts" (one join per cut between shots); next-admin sends them only to a service that says so
                     "cut_joins": True,
+                    # card E3: scenes[].voice_url (a line spoken in its character's voice, no TTS for it); next-admin
+                    # sends it only to a service that says so
+                    "scene_voice": True,
                 },
                 "formats": list(config.FORMATS.keys()),
             })  # healthcheck 免認證
