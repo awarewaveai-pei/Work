@@ -46,8 +46,9 @@ export interface WordPressPublishInput {
 /**
  * The bridge /post request_id: a hash of the exact body sent to this site, so a second click that sends the same body
  * gets the first post back instead of a second one (plugin 0.26.0+; older plugins ignore it; ids kept 7 days).
- * Hashed AFTER image re-encoding on purpose: the plugin refuses a known id with a different body (409 request_id_reused),
- * and a re-encode names a new file each time -- a hash of the pre-encode article would lock that article out for 7 days.
+ * Hashed AFTER image re-encoding on purpose: the plugin refuses a known id with a different body (409 request_id_reused).
+ * Re-encoded pictures repeat because their R2 name is the hash of the source (wp-web-image webDerivativeKey), so the same
+ * article sends the same body, images included.
  */
 export function bridgePublishRequestId(site: string, spec: BridgePostSpec): string {
   return createHash("sha256").update(JSON.stringify({ site: site.toLowerCase(), spec })).digest("hex");
