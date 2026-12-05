@@ -39,7 +39,7 @@ final class Reverter {
 		if ( $event === null ) {
 			return self::fail( 404, 'event_not_found', $eventId );
 		}
-		if ( $event['state'] !== EventLog::STATE_DONE ) {
+		if ( $event['state'] !== EventLog::STATE_DONE && $event['state'] !== EventLog::STATE_FAILED ) {
 			return self::fail( 409, 'event_incomplete', $eventId );
 		}
 		if ( ! $event['revertible'] || ! $this->store->supports( (string) $event['object_type'] ) ) {

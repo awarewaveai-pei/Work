@@ -5,7 +5,8 @@
  *   option:<name>  state {value}                                          ; null = option not set
  *   post:<id>      state {post_type, post_status, post_title, post_excerpt, post_content} ; null = gone or in the trash
  *
- * Writes go in unfiltered and unslashed (kses off, like DraftPostEditor), so a restored post_content is the stored bytes
+ * Every write is read back: a write that did not land throws (update_option() also returns false for an unchanged value,
+ * so its return value is not the test). Writes go in unfiltered and unslashed (kses off, like DraftPostEditor), so a restored post_content is the stored bytes
  * again; making a post "not exist" trashes it (never a hard delete), and a trashed post is untrashed to restore it.
  * B4: when /post/update can change meta, terms or the featured image, those fields join the post state here.
  *
@@ -46,6 +47,7 @@ final class WpObjectStore implements ObjectStore {
 			} else {
 				update_option( $objectId, $state['value'] );
 			}
+			$this->assertLanded( $objectType, $objectId, $state );
 			return;
 		}
 
@@ -58,6 +60,7 @@ final class WpObjectStore implements ObjectStore {
 			if ( ! wp_trash_post( $id ) ) {
 				throw new \RuntimeException( 'trash failed' );
 			}
+			$this->assertLanded( $objectType, $objectId, $state );
 			return;
 		}
 		if ( (string) $post->post_type !== (string) $state['post_type'] ) {
@@ -85,6 +88,14 @@ final class WpObjectStore implements ObjectStore {
 		}
 		if ( ! is_int( $r ) || $r !== $id ) {
 			throw new \RuntimeException( 'update failed' );
+		}
+		$this->assertLanded( $objectType, $objectId, $state );
+	}
+
+	/** @param array<string,mixed>|null $state */
+	private function assertLanded( string $objectType, string $objectId, ?array $state ): void {
+		if ( ! EventState::same( $this->read( $objectType, $objectId ), $state ) ) {
+			throw new \RuntimeException( $objectType . ':' . $objectId . ' does not hold the written state after the write' );
 		}
 	}
 

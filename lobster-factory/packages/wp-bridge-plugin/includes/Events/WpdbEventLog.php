@@ -50,9 +50,9 @@ final class WpdbEventLog implements EventLog {
 		return $id;
 	}
 
-	public function complete( int $id, string $objectId, $after, bool $revertible ): void {
+	public function complete( int $id, string $objectId, $after, bool $revertible, string $state = self::STATE_DONE ): void {
 		$data = array(
-			'state'       => self::STATE_DONE,
+			'state'       => $state,
 			'object_id'   => $objectId,
 			'revertible'  => $revertible ? 1 : 0,
 			'after_state' => $revertible ? EventState::encode( $after ) : null,

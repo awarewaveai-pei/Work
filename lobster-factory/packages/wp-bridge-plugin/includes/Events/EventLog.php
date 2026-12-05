@@ -5,7 +5,8 @@
  * request ids for 7 days only).
  *
  * Write-ahead: begin() stores a pending row with the before state BEFORE the write runs, complete() adds the after state,
- * abort() drops the row of a write that did not commit. Only done rows can be reverted.
+ * complete(..., STATE_FAILED) keeps the row of a write that answered an error but left the object changed (after = the
+ * state it left), abort() drops the row only when the object is provably unchanged. done and failed rows can be reverted.
  *
  * Event array shape (get / forObject):
  *   id:int, created_at:int, key_id:string, route:string, object_type:string, object_id:string, state:string,
@@ -21,6 +22,7 @@ interface EventLog {
 
 	public const STATE_PENDING = 'pending';
 	public const STATE_DONE    = 'done';
+	public const STATE_FAILED  = 'failed';
 
 	/**
 	 * Store a pending event; returns its id.
@@ -31,12 +33,12 @@ interface EventLog {
 	public function begin( array $event ): int;
 
 	/**
-	 * Mark a pending event done with the object id (known only now for a create) and the after state.
+	 * Mark a pending event done (or failed) with the object id (known only now for a create) and the after state.
 	 *
 	 * @param mixed $after
 	 * @throws EventLogUnavailable
 	 */
-	public function complete( int $id, string $objectId, $after, bool $revertible ): void;
+	public function complete( int $id, string $objectId, $after, bool $revertible, string $state = self::STATE_DONE ): void;
 
 	/** Drop the pending row of a write that did not commit. */
 	public function abort( int $id ): void;

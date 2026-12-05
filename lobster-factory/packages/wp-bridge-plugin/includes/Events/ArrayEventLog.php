@@ -34,8 +34,8 @@ final class ArrayEventLog implements EventLog {
 		return $id;
 	}
 
-	public function complete( int $id, string $objectId, $after, bool $revertible ): void {
-		$this->rows[ $id ]['state']      = self::STATE_DONE;
+	public function complete( int $id, string $objectId, $after, bool $revertible, string $state = self::STATE_DONE ): void {
+		$this->rows[ $id ]['state']      = $state;
 		$this->rows[ $id ]['object_id']  = $objectId;
 		$this->rows[ $id ]['revertible'] = $revertible;
 		$this->rows[ $id ]['after_json'] = $revertible ? EventState::encode( $after ) : null;

@@ -10,6 +10,10 @@
  * request_id and a retry would write twice) and says event_complete:false; the row stays pending with its before state,
  * and /revert refuses a pending row (409 event_incomplete) because "changed since" cannot be decided without the after.
  *
+ * A write that answers an error (non-2xx) or throws may still have changed the object (a rollback that failed, a status
+ * that moved mid-write). Its row is dropped only when the object provably equals its before state; otherwise it is kept
+ * as failed with after = the state left behind (revertible when that state is known), and the answer carries event_id.
+ *
  * Objects the ObjectStore does not support (product, newsletter, shipping profile, CRM contact) are recorded with
  * revertible:false and no before/after: who wrote what and when, nothing restorable is claimed.
  *
@@ -60,12 +64,16 @@ final class RecordedWrite {
 		try {
 			$result = $work();
 		} catch ( \Throwable $e ) {
-			$this->log->abort( $id );
+			$this->settleFailed( $id, $revertible, $objectType, $objectId, $before );
 			throw $e;
 		}
 		$status = (int) $result['status'];
 		if ( $status < 200 || $status >= 300 ) {
-			$this->log->abort( $id );
+			$failedId = $objectId ?? ( $idFromResult ? $idFromResult( $result['body'] ) : null );
+			if ( $this->settleFailed( $id, $revertible, $objectType, $failedId, $before ) ) {
+				$result['body']['event_id']    = $id;
+				$result['body']['event_state'] = EventLog::STATE_FAILED;
+			}
 			return $result;
 		}
 
@@ -80,6 +88,30 @@ final class RecordedWrite {
 			$result['body']['event_complete'] = false;
 		}
 		return $result;
+	}
+
+	/**
+	 * Settle the pending row of a write that did not succeed. Dropped only when the object is known and equals $before;
+	 * else kept as failed (a row left pending when even that fails). Returns whether the row was kept.
+	 *
+	 * @param mixed $before
+	 */
+	private function settleFailed( int $id, bool $revertible, string $objectType, ?string $objectId, $before ): bool {
+		try {
+			if ( $revertible && $objectId !== null ) {
+				$current = $this->store->read( $objectType, $objectId );
+				if ( EventState::same( $current, $before ) ) {
+					$this->log->abort( $id );
+					return false;
+				}
+				$this->log->complete( $id, $objectId, $current, EventState::roundTrips( $before ) && EventState::roundTrips( $current ), EventLog::STATE_FAILED );
+				return true;
+			}
+			$this->log->complete( $id, (string) $objectId, null, false, EventLog::STATE_FAILED );
+		} catch ( \Throwable $e ) {
+			// The row stays pending: still a record that this write was attempted.
+		}
+		return true;
 	}
 
 	/** Valid request_id from a decoded body (same rule as IdempotentWrite), else null. */

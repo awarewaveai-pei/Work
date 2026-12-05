@@ -123,6 +123,52 @@ final class RevertTest extends TestCase {
 		$this->assertSame( 409, $this->revert( $event )['status'], 'reverting the same event twice would overwrite the first revert' );
 	}
 
+	/** A write that answers an error after changing the object (e.g. its rollback failed) keeps its event, revertible. */
+	public function test_failed_write_that_changed_the_object_keeps_a_revertible_event(): void {
+		$out = ( new RecordedWrite( $this->log, $this->store ) )->record(
+			'k-write',
+			'/aware-wave-bridge/v1/draft/update',
+			null,
+			'post',
+			'7',
+			function () {
+				$this->store->write( 'post', '7', $this->post( '<p>half written</p>' ) );
+				return array( 'status' => 500, 'body' => array( 'ok' => false, 'error' => 'rollback_failed' ) );
+			},
+			null,
+			1000
+		);
+
+		$this->assertSame( 500, $out['status'] );
+		$event = $this->log->get( (int) $out['body']['event_id'] );
+		$this->assertSame( 'failed', $event['state'] );
+		$this->assertTrue( $event['revertible'] );
+		$this->assertSame( '<p>half written</p>', $event['after']['post_content'] );
+
+		$this->assertSame( 200, $this->revert( $event['id'] )['status'] );
+		$this->assertSame( self::ORIGINAL, $this->store->objects['post:7']['post_content'] );
+	}
+
+	/** A refused write that left the object as it was leaves no event. */
+	public function test_failed_write_that_changed_nothing_leaves_no_event(): void {
+		$out = ( new RecordedWrite( $this->log, $this->store ) )->record(
+			'k-write',
+			'/aware-wave-bridge/v1/draft/update',
+			null,
+			'post',
+			'7',
+			function () {
+				return array( 'status' => 409, 'body' => array( 'ok' => false, 'error' => 'content_changed' ) );
+			},
+			null,
+			1000
+		);
+
+		$this->assertSame( 409, $out['status'] );
+		$this->assertArrayNotHasKey( 'event_id', $out['body'] );
+		$this->assertSame( array(), $this->log->rows );
+	}
+
 	public function test_unsigned_revert_is_refused_and_nothing_changes(): void {
 		if ( ! extension_loaded( 'sodium' ) ) {
 			$this->markTestSkipped( 'ext-sodium not loaded' );
