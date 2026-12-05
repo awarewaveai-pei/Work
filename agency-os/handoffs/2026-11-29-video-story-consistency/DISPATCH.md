@@ -227,8 +227,26 @@
 
 | 卡 | 狀態 |
 |---|---|
+| C2 首尾幀 | b01ece74e（Seedance last_frame_image、Gemini 首尾幀；Kling 不收尾幀） |
+| H2 已知不扣錢錯誤改送一次 | b88b8c439 |
+| I1 草稿（480p／最短秒數） | 0b01b1ad8 |
+| D2 每個接點各自接法 | 03b851c6f＋7f3972a84（plain cut 不讀長度；Docker VS 102/102） |
+| H1 成片前審片四項＋-14 LUFS | 9177cc9d7＋14bba0a47（鏡頭區間唯一來源 `pipeline.cut_joins`） |
+| G1b 一鍵 tick 自己問供應商 | 5e14a98ab |
+| B3 低分自動重生一次＋畫中畫 | d69612426 |
+| G2 | 免改：P0 已涵蓋（`episode-spine.js:533-616`、`tests/p0-auto-run.cjs:79-115`） |
+| 合併 | 本機 73288538d（projects-0.js：rerunButton＋I1 草稿並存）；VW gate 全綠、NA tsc 0 |
+| 第二批 | L1 D3、L3 E3（裁定 A：VW 唸好→NA 收 voiceAssetId→VS voice_url）；A3 等付費實測 F1 |
 
 ## RISKS 紀錄
+### 批 13 第一波（2026-12-05）
+- R81 main CI 紅：0189 少 `scripts/*_down.sql`（389f46422，別線）→ 監工補檔 1a12f4cda，測試 2/2 綠。
+- R82 C2 尾幀沒付費實測 → 部署後要操作者批（Seedance 4 秒約 NT$11.5＋Gemini 約 NT$13）。
+- R83 I1 草稿沒付費實測 → 部署後要操作者批（Seedance 480p 約 NT$6）；Gemini 草稿估價 vs 實扣沿用既有「約」標示，接受。
+- R84 B3 人物檢查準確度沒用真片驗（R43）→ 上限擋、只重生一次、卡片寫原因與價錢；接受。舊流程的低分片在「從這裡繼續」會重生一次（`mine`＝本流程任務，`episode-spine.js:589`）→ 接受，同上限。
+- R85 D2 新 NA 送 cuts 給舊 VS 會被 render-client 拒（/health cut_joins）→ VS 必須和 NA、VW 同批先上；NA 每晚 03:00 自動部署 → 推 main 前先放 DEPLOY_HOLD 或當批手動依序 VS→NA→VW。
+- R86 G2：大綱→鏡頭仍要人按「AI 分鏡」（有導演問答、付費）；一鍵成片「動起來」預設不要 → 產品決定，維持；記錄。
+- R87 Codex 額度斷到 05:16 → C2/D2/I1 有 Codex；H1/G1b/B3 書面自審＋突變、ORACLE_WAIVED → 合併後整批 diff 補一次 Codex。
 ### 批 5（2026-11-30）— W10＋W11，一起看過
 - R18 Kling 只收 PNG／JPEG：WebP 圖送出前就擋、白話說明（Codex 第 1 輪）→ 接受；角色圖多為 PNG。
 - R19 生成器頁參考圖上限 9，Kling 標 10 → 第 10 張加不進，不會送錯；記錄。
