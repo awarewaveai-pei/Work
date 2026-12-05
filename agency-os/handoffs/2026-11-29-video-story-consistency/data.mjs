@@ -36,7 +36,10 @@ export const NOW = [
   { what: '一鍵成片在主機上跑，關掉頁面也會跑完；舊紀錄裡的成片也會自己去問供應商結果。', state: 'yes', ev: '線上 job 9eff080c 跑完、成品進專案。' },
   { what: '下一鏡可以從上一鏡最後一格開始；也可以指定尾幀（停在下一鏡的畫面）。', state: 'yes', ev: '12-05 付費實測 Seedance 尾幀 NT$11.5：構圖到位，但兩鏡差很多時畫風會跑。鏡頭卡已寫「尾幀只適合同一場景的連續動作，差很多改用溶解」。' },
   { what: '每個接點各自選硬切、溶解或黑場；剪接點對齊配樂拍子。', state: 'yes', ev: '全是程式做的，不花錢。12-05 上線。' },
-  { what: '每個角色有固定聲線，台詞用那個聲音唸。', state: 'yes', ev: '12-05 上線。一鍵成片還不會自動幫台詞配音（見風險）。' },
+  { what: '每個角色有固定聲線，台詞用那個聲音唸；一鍵成片會自己配台詞。', state: 'yes', ev: '12-05 上線；配音算進每集成本表與花費上限，同一句不重收。' },
+  { what: '每集一張成本表：每一步、每個鏡頭、每個模型花多少，對照上限。', state: 'yes', ev: '12-05 上線（批 14）。' },
+  { what: '全片色調統一；每個接點可設旁白早進或晚進 0.3 秒（J-cut／L-cut）。', state: 'yes', ev: '12-05 上線，影片服務健康檢查兩項都開著；正式站鏡頭卡看得到選項、設了會存。快速輸出等你重新登入後實走。' },
+  { what: '一鍵成片的圖庫補位與草稿檢查在主機跑，頁面全關也會跑完。', state: 'yes', ev: '12-05 上線，主系統兩條內部路由已回應；圖庫補位等你重新登入後實走一次（免費）。' },
   { what: '先出草稿（480p、最短秒數）看動作，滿意再出正式版。', state: 'yes', ev: '12-05 付費實測 NT$5.12：剪紙畫風保留，沒蓋掉正式影片。' },
   { what: '成片前自動審片（字幕出界、黑畫面、凍結、音量對到 -14 LUFS）；人物分數太低自動重生一次。', state: 'yes', ev: '12-05 上線；重生有上限，卡片寫原因與價錢。' },
   { what: '兩個分頁同時改同一個專案，不會默默丟掉修改。', state: 'yes', ev: '12-05 正式站兩分頁同時設尾幀：兩個都留住，提示「兩邊的修改都已保存」。撞到同一處會說「沒存到，請重做」。' },
@@ -90,7 +93,8 @@ export const STEPS = [
   { n: 33, code: 'L9d', group: 'G17', title: '筆電模型帶角色圖', plain: '鏡頭卡用筆電 Klein 時送角色圖（引擎收得下兩張），Qwen 改圖也出現在鏡頭卡；再在正式站工作台用筆電模型實畫一張分鏡圖驗收（另一個監工台的 L9c）。', gate: '測試：Klein 送出角色圖、Qwen 沒參考圖時不給按鈕；正式站畫出一張，帳本 NT$0。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md' },
   // 第二波
   { n: 34, code: 'A3', group: 'G15', title: '同場景一次生成 30 秒', plain: '同場景三到六鏡打包成一段有時間點的描述，一次生 30 秒，再照時間切回各鏡；單鏡仍可重生。', gate: '付費實測一支，人物、光線一致，切點對。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: C, before: '待決 1', waitFor: '等你批准付費實測' },
-  { n: 35, code: 'I2', group: 'G15', title: '第二家供應商', plain: '以筆電本地端為主；付費時 Replicate 沒錢就自動改走 fal.ai。fal 上有同一個 Seedance 2.0 Mini，12-05 實測一支 480p 4 秒：131 秒、有聲、剪紙畫風保住，約 NT$9（720p 約 NT$19，比 Replicate 的 NT$11.5 貴）。', gate: '關掉 Replicate 時同一顆按鈕照樣出片，價錢照實記。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: C },
+  { n: 35, code: 'T1', group: 'G16', title: '影片服務測試加速', plain: '部署影片服務時測試要跑二十六分鐘，其中審片測試一個檔就二十分鐘；換掉很貴的測試畫面，斷言不放鬆。', gate: '和主機同限制的容器裡：審片測試一分鐘內、整套五分鐘內、全綠。', risk: 'Low', model: 'Opus 5.5', status: 'in_progress', depends: [], card: 'DISPATCH.md' },
+  { n: 36, code: 'I2', group: 'G15', title: '第二家供應商', plain: '以筆電本地端為主；付費時 Replicate 沒錢就自動改走 fal.ai。fal 上有同一個 Seedance 2.0 Mini，12-05 實測一支 480p 4 秒：131 秒、有聲、剪紙畫風保住，約 NT$9（720p 約 NT$19，比 Replicate 的 NT$11.5 貴）。', gate: '關掉 Replicate 時同一顆按鈕照樣出片，價錢照實記。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: C },
 ];
 
 const ASK = (yes, no) => [{ k: '同意', t: yes, pick: true }, { k: '先不要', t: no }];

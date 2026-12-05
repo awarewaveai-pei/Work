@@ -243,9 +243,11 @@
 
 | 線 | session | 卡（順序） | 狀態 |
 |---|---|---|---|
-| L1 輸出 | vw-p1-render | B4 → D4 | B4 併入 main 88f3fff65（VS 128 OK、VW gate、NA tsc；未部署）；D4 派出 |
-| L2 生成 | vw-p1-gen | E3b → R35 | E3b 240ebf5ab 審過但要返工：I3 把 runSpent 換成 runLedger，配音花費改寫成 runLedger 一列（step voice）再合併 |
-| L3 審片 | vw-p1-qc | I3 → R30 | I3 併入 main bc5b374ed（gate 綠，未部署）；R30 派出 |
+| L1 輸出 | vw-p1-render | B4 → D4 | 都併入：B4 88f3fff65、D4 bea91ff58 |
+| L2 生成 | vw-p1-gen | E3b → R35 | 都併入：E3b 375cfc6b0、R35 73d260185 |
+| L3 審片 | vw-p1-qc | I3 → R30 → T1 | I3 bc5b374ed、R30 db7174eee 併入；T1（VS 測試 1570 s，`tests/test_h1_review.py` 1214 s，疑 `:94` mandelbrot）進行中 |
+
+**上線 12-05**：VS 12:11Z、NA 12:19Z、VW 12:35Z 皆 EXIT=0（WORKLOG 續26）。實走缺：J-cut 快速輸出、圖庫補位一鍵成片——工作台登出，等操作者重新登入（測試專案「實測｜深夜的塔羅牌」鏡頭 02 已設 J）。
 
 下一批（操作者 12-05 提，排在批 14 後，卡片待寫）：W1 換裝送進鏡頭（角色頁 wardrobe 已存但專案沒讀：`scripts/characters-0.js:506`）；S1 場景定裝圖多角度；S2 3D 場景原型（Z-Image 畫家具 → `backend/sf3d-local.cjs` 轉 3D → `backend/blender/render.py` 擺房間渲染三角度，NT$0；重畫成畫風改用筆電 Qwen 改圖或 Codex，免費）；L9d 鏡頭卡筆電 Klein 送角色圖、Qwen 出現（`next-admin/public/editor-shared/image-models.js:98`）＋正式站實畫（local-video 監工台 L9c）。
 
