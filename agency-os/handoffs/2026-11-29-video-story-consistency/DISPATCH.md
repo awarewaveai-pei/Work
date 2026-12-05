@@ -251,6 +251,8 @@
 - R89 草稿 job 0c165970（Replicate wwtaw3…）480p 864×496、target draft:，實扣 US$0.16＝標價 NT$5.12，剪紙畫風保留，沒蓋掉鏡頭正式影片 → 通過。
 - R90 同一按鈕第一次回 Replicate 402「insufficient credit」，帳戶實有餘額（flux 小圖同時成功），幾分鐘後重送成功 → Replicate 端暫時性；未改程式。另：設好的尾幀在「另一個分頁已更新」重載後不見（`shots[0].endFrame` 變 null），重設才送出 → 待查是否多分頁存檔蓋掉。
 - R91 Gemini 尾幀未測：鏡頭卡沒有 Gemini 首尾幀路（C2 設計：在生成器頁「首尾幀」）。
+- R92 筆電免費首尾幀 12-05（job 0e25322e，187 秒，NT$0）：最後一格＝第 2 鏡圖、剪紙保留，但前 4 秒停在第 1 鏡、最後 1 秒才跳 → 等於硬切。結論：兩鏡畫面差很多時，任何模型 4–5 秒內都補不出自然動作（Seedance 畫風跑、筆電硬跳）；這種接點用 D2 溶解（程式、免費）。尾幀只給同一場景的連續動作。
+- 批 13 第二部分上線 12-05：main `45e6da948`（D3 1f01d266a＋016be85bc、E3 7a9df56e3＋2ee1c28e2），VS 07:16Z（/health scene_voice、beat_sync）、NA 07:23Z、VW 07:27Z 全 healthy。測試：NA 777 files、VW gate、Docker VS 117 pass。
 ### 批 5（2026-11-30）— W10＋W11，一起看過
 - R18 Kling 只收 PNG／JPEG：WebP 圖送出前就擋、白話說明（Codex 第 1 輪）→ 接受；角色圖多為 PNG。
 - R19 生成器頁參考圖上限 9，Kling 標 10 → 第 10 張加不進，不會送錯；記錄。
