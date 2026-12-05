@@ -247,6 +247,10 @@
 - R85 D2 新 NA 送 cuts 給舊 VS 會被 render-client 拒（/health cut_joins）→ VS 必須和 NA、VW 同批先上；NA 每晚 03:00 自動部署 → 推 main 前先放 DEPLOY_HOLD 或當批手動依序 VS→NA→VW。
 - R86 G2：大綱→鏡頭仍要人按「AI 分鏡」（有導演問答、付費）；一鍵成片「動起來」預設不要 → 產品決定，維持；記錄。
 - R87 Codex 額度斷到 05:16 → C2/D2/I1 有 Codex；H1/G1b/B3 書面自審＋突變、ORACLE_WAIVED → 合併後整批 diff 補一次 Codex。
+- R88 付費實測 12-05（操作者批）：Seedance 尾幀 job 76090c5a（Replicate fkh9brfa…，720p、last_frame_image 有送）實扣 US$0.3606＝標價 NT$11.5；第一格＝第 1 鏡圖，最後一格構圖＝第 2 鏡圖但剪紙畫風變寫實 → 尾幀能把結尾帶到下一鏡，畫風不保證；待辦：鏡頭卡尾幀說明加一句「兩鏡畫面差很多時畫風可能跑掉」。
+- R89 草稿 job 0c165970（Replicate wwtaw3…）480p 864×496、target draft:，實扣 US$0.16＝標價 NT$5.12，剪紙畫風保留，沒蓋掉鏡頭正式影片 → 通過。
+- R90 同一按鈕第一次回 Replicate 402「insufficient credit」，帳戶實有餘額（flux 小圖同時成功），幾分鐘後重送成功 → Replicate 端暫時性；未改程式。另：設好的尾幀在「另一個分頁已更新」重載後不見（`shots[0].endFrame` 變 null），重設才送出 → 待查是否多分頁存檔蓋掉。
+- R91 Gemini 尾幀未測：鏡頭卡沒有 Gemini 首尾幀路（C2 設計：在生成器頁「首尾幀」）。
 ### 批 5（2026-11-30）— W10＋W11，一起看過
 - R18 Kling 只收 PNG／JPEG：WebP 圖送出前就擋、白話說明（Codex 第 1 輪）→ 接受；角色圖多為 PNG。
 - R19 生成器頁參考圖上限 9，Kling 標 10 → 第 10 張加不進，不會送錯；記錄。
