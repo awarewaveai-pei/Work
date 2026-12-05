@@ -31,7 +31,13 @@ function shotControls(p, s, i) {
     `<div class="row" role="group" aria-label="運鏡"><span class="tiny">運鏡</span>${Object.keys(StoryCast.CAMERA).map((k) => chip("shotCamera", k, k, s.camera === k)).join("")}</div>` +
     // Card P0-A1: how this shot joins the one before. 接上一鏡 = 一鍵成片 starts it on that shot's last frame (動作接得上).
     timeLightRow(p, s, i) +
-    (i > 0 ? `<div class="row" role="group" aria-label="和上一鏡"><span class="tiny">和上一鏡</span>${StoryCast.CONTINUITY.map((k) => chip("shotContinuity", k, k, (s.continuity || "新場景") === k)).join("")}</div>` : "");
+    (i > 0 ? `<div class="row" role="group" aria-label="和上一鏡"><span class="tiny">和上一鏡</span>${StoryCast.CONTINUITY.map((k) => chip("shotContinuity", k, k, (s.continuity || "新場景") === k)).join("")}</div>` + cutRow(i) : "");
+}
+// Card D2: how the cut into shot i is made, one button each (Transitions.CUTS); an older episode's own transition, when it
+// is none of them, is shown pressed beside them.
+function cutRow(i) {
+  const now = EpisodeSpine.cutOf(ep(), i), ids = [...new Set([...Transitions.CUTS.map(([id]) => id), now])];
+  return `<div class="row" role="group" aria-label="接法"><span class="tiny">接法</span>${ids.map((id) => `<button class="btn small ${id === now ? "primary" : "outline"}" data-action="shotCut" data-index="${i}" data-value="${esc(id)}" aria-pressed="${id === now}"${Transitions.offered(id) ? "" : " disabled"}>${esc(id === "無" ? "直接切" : Transitions.label(id) ?? id)}</button>`).join("")}</div>`;
 }
 // Card G5: 時間與光線 of one shot -- 照場景 (the scene's, said here) or its own: a few chips (a flashback by day, ...) or free
 // text (data-bind shot.N.light). The line under it is the one its picture and video prompts send (StoryCast.timeLight).
@@ -103,16 +109,25 @@ document.addEventListener("focusout", () =>
     drawJobStates();
   }),
 );
-const jobNote = (state, what) => (state?.busy ? `<p class="tiny" role="status">${what}${state.detail ? VideoWorkbench.jobStatusLabel(state.status, state.detail) : "生成中…"}</p>` : state?.error ? `<p class="tiny" role="status">${what}生成失敗：${esc(state.error)}</p>` : "");
+// Card H2: `state.resend` = this clip is the one automatic retry on another model, with that model's price.
+const resendNote = (r) => (r ? `<p class="tiny" role="status">改用 ${esc(r.label)} 重送（${r.estimate ? "約 " : ""}${esc(VideoWorkbenchMoney(r.usd))}）</p>` : "");
+// Card B3: `state.regen` = this clip is the one automatic re-make of a clip the person check called low: why, and its price.
+const regenNote = (r) => (r ? `<p class="tiny" role="status">自動重生 1 次：${esc(r.reason)}（${esc(r.label)}，${r.estimate ? "約 " : ""}${esc(VideoWorkbenchMoney(r.usd))}）</p>` : "");
+const jobNote = (state, what) => resendNote(state?.resend) + regenNote(state?.regen) + (state?.busy ? `<p class="tiny" role="status">${what}${state.detail ? VideoWorkbench.jobStatusLabel(state.status, state.detail) : "生成中…"}</p>` : state?.error ? `<p class="tiny" role="status">${what}生成失敗：${esc(state.error)}</p>` : "");
 // Card U4: where else a shot's picture can come from. 圖庫素材 searches through the main system (same origin), so it is
 // offered only when the workbench is connected to it. Card W2: each motion button says its seconds (StoryCast.motionSeconds,
 // from the shot's 時長) and the price of those seconds; data-paid stays for the paid-feature declaration.
 function shotSources(p, s, i) {
   const button = (act, label, extra = "") => `<button class="btn small outline" data-action="${act}" data-index="${i}"${extra}>${label}</button>`,
     video = shotJobsNow[s.id]?.video,
+    draftJob = shotJobsNow[s.id]?.draft,
     models = motionModels(p),
-    go = (route, r) =>
-      button("motionShot", `${r.model.id === best(route) ? "建議 · " : ""}${esc(r.model.label)} · ${esc(r.seconds)} 秒 · ${esc(VideoWorkbenchVideoModels.priceText(r.model, r.seconds))}`, ` data-route="${route}" data-value="${esc(r.model.id)}" data-seconds="${esc(r.seconds)}" data-paid="video.motion" data-paid-model="${esc(r.model.id)}"${video?.busy ? " disabled" : ""}`),
+    go = (route, r, lead = r.model.id === best(route) ? "建議 · " : "") =>
+      button("motionShot", `${lead}${esc(r.model.label)} · ${esc(r.seconds)} 秒 · 720p · ${esc(VideoWorkbenchVideoModels.priceText(r.model, r.seconds))}`, ` data-route="${route}" data-value="${esc(r.model.id)}" data-seconds="${esc(r.seconds)}" data-paid="video.motion" data-paid-model="${esc(r.model.id)}"${video?.busy ? " disabled" : ""}`) + draftButton(route, r),
+    // Card I1 草稿: beside each full run, its cheap run (StoryCast.motionDraft: lower resolution, or shorter on a 720p-only
+    // model) with its own price; it never becomes the shot's clip (shotDrafts below).
+    draftButton = (route, r) =>
+      r.draft ? button("motionShot", `草稿 · ${esc(r.draft.seconds)} 秒 · ${esc(r.draft.resolution)} · ${esc(VideoWorkbenchVideoModels.priceText({ usdPerSec: r.draft.usd / r.draft.seconds, estimate: r.draft.estimate }, r.draft.seconds))}`, ` data-route="${route}" data-value="${esc(r.model.id)}" data-seconds="${esc(r.seconds)}" data-draft="1" data-paid="video.motion" data-paid-model="${esc(r.model.id)}"${draftJob?.busy ? " disabled" : ""}`) : "",
     // Card P0-B2: the model the project's style recommends comes first and says so (StoryCast.recommendedMotion).
     kind = styleKindOf(p),
     best = (route) => StoryCast.recommendedMotion(kind, models, route)?.id,
@@ -136,11 +151,17 @@ function shotSources(p, s, i) {
   // measured model makes offers the models measured doing it, priced, as buttons (never switched by itself).
   const lead = s.image ? frame.find((r) => r.model.id === best("frame")) || frame[0] : cast.rows.find((r) => r.model.id === best("cast")) || cast.rows[0],
     plan = lead && StoryCast.cameraPlan(lead.model, s.camera, models),
-    swap = plan?.suggest.map((m) => (s.image && frame.find((r) => r.model.id === m.id) ? go("frame", frame.find((r) => r.model.id === m.id)) : cast.rows.find((r) => r.model.id === m.id) ? go("cast", cast.rows.find((r) => r.model.id === m.id)) : "")).join("") || "";
-  // R42-A: the host's person check of the clip on the shot; a changed person offers the same model again (its price).
-  const made = s.video && (ep().steps || []).findLast((st) => st?.output?.url === s.video),
-    again = made && (made.from?.length ? frame.map((r) => ["frame", r]) : cast.rows.map((r) => ["cast", r])).find(([, r]) => r.model.id === made.settings?.model);
-  return `<div class="row">${button("swapShot", "換圖")}${VideoWorkbench.capabilities?.mainSystem ? button("stockShot", "圖庫素材") : ""}</div>${fromPrev}<div class="tiny"><strong>讓這鏡動起來</strong>${VideoWorkbench.capabilities?.personCheckUsd ? `　每支影片做好後自動檢查人物（約 ${esc(VideoWorkbenchMoney(VideoWorkbench.capabilities.personCheckUsd))}，併入影片費用）` : ""}</div>${cameraNote(s.camera, lead?.model, plan, swap)}${fromFrame}${fromCast}${personNote(s.videoCheck, again && go(again[0], again[1]))}${jobNote(video, "影片")}`;
+    swap = plan?.suggest.map((m) => (s.image && frame.find((r) => r.model.id === m.id) ? go("frame", { ...frame.find((r) => r.model.id === m.id), draft: null }) : cast.rows.find((r) => r.model.id === m.id) ? go("cast", { ...cast.rows.find((r) => r.model.id === m.id), draft: null }) : "")).join("") || "";
+  // R42-A / B3: the host's person check of the clip on the shot; a changed person offers 重生這鏡 (rerunButton, its price).
+  // Card I1: the newest draft of this shot (made from its current picture), and its full run with that run's own price.
+  const draft = StoryCast.shotDrafts(ep(), s, { frame, cast: cast.rows })[0],
+    draftRow = draft && (draft.route === "frame" ? frame : cast.rows).find((r) => r.model.id === draft.model),
+    drafts = draft
+      ? `<div class="tiny"><strong>草稿</strong>　${esc(models.find((m) => m.id === draft.model)?.label || draft.model)} · ${esc(draft.seconds)} 秒 · ${esc(draft.resolution)}（不是這一鏡的正式影片）</div><video src="${esc(draft.url)}" controls muted playsinline style="width:100%;max-height:200px"></video>${
+          draftRow ? `<div class="row">${go(draft.route, { ...draftRow, draft: null }, "動作可以，正式生成 · ")}</div>` : '<p class="tiny">這個模型現在不能做這一鏡的正式影片，請從上面選一個。</p>'
+        }`
+      : "";
+  return `<div class="row">${button("swapShot", "換圖")}${VideoWorkbench.capabilities?.mainSystem ? button("stockShot", "圖庫素材") : ""}</div>${fromPrev}<div class="tiny"><strong>讓這鏡動起來</strong>${VideoWorkbench.capabilities?.personCheckUsd ? `　每支影片做好後自動檢查人物（約 ${esc(VideoWorkbenchMoney(VideoWorkbench.capabilities.personCheckUsd))}，併入影片費用）` : ""}</div>${cameraNote(s.camera, lead?.model, plan, swap)}${fromFrame}${fromCast}${personNote(s.videoCheck, rerunButton(p, ep(), s, i))}${drafts}${jobNote(draftJob, "草稿")}${jobNote(video, "影片")}`;
 }
 // R42-B: one line on how the chosen camera move is made (plan = StoryCast.cameraPlan); swap = the buttons of models
 // measured making it.
@@ -154,12 +175,21 @@ function cameraNote(move, model, plan, swap) {
   return `<p class="tiny" role="status">運鏡「${esc(move)}」需要立體視差，後製做不到：${what}。${swap ? "改用實測做得到的模型（按了才生成）：" : "目前沒有任何模型實測做得到，需實測。"}</p>${swap ? `<div class="row">${swap}</div>` : ""}`;
 }
 const POST_ZOOM = 1.15; // backend/post-camera.cjs MAX_ZOOM (tests/r42-camera.cjs keeps them equal)
-// R42-A: the person check's answer under the shot's clip.
+// R42-A: the person check's answer under the shot's clip (B3: a picture in the picture counts as low too).
 function personNote(check, rerun) {
   if (!check) return "";
   if (check.error) return `<p class="tiny" role="status">人物檢查沒做成：${esc(check.error)}</p>`;
-  if (check.same) return `<p class="tiny">人物檢查：和角色圖一致。</p>`;
-  return `<p class="tiny" role="status">人物可能走樣：${esc(check.changes || "和角色圖不一致")}</p>${rerun ? `<div class="row">${rerun.replace(">", ">重生這鏡 · ")}</div>` : ""}`;
+  if (!EpisodeSpine.checkLow(check)) return `<p class="tiny">人物檢查：和角色圖一致。</p>`;
+  return `<p class="tiny" role="status">${check.same === false ? "人物可能走樣" : "畫面可能有問題"}：${esc(EpisodeSpine.checkWhy(check))}</p>${rerun ? `<div class="row">${rerun}</div>` : ""}`;
+}
+// R42-A / B3: the clip on shot i made again the same way (the model and route of the step that put it there), priced;
+// "" when no step of this episode made it. Under a low person check and under a W7 「不像」 (scripts/projects-bible.js).
+function rerunButton(p, e, s, i) {
+  const made = s.video && (e.steps || []).findLast((st) => st?.output?.url === s.video), models = motionModels(p);
+  const [route, r] = (made && (made.from?.length ? StoryCast.frameMotion(s, models).map((x) => ["frame", x]) : StoryCast.castMotion(p, s, models).rows.map((x) => ["cast", x]))
+    .find(([, x]) => x.model.id === made.settings?.model)) || [];
+  if (!r) return "";
+  return `<button class="btn small outline" data-action="motionShot" data-index="${i}" data-route="${route}" data-value="${esc(r.model.id)}" data-seconds="${esc(r.seconds)}" data-paid="video.motion" data-paid-model="${esc(r.model.id)}"${shotJobsNow[s.id]?.video?.busy ? " disabled" : ""}>重生這鏡 · ${esc(r.model.label)} · ${esc(r.seconds)} 秒 · ${esc(VideoWorkbenchVideoModels.priceText(r.model, r.seconds))}</button>`;
 }
 // L4: a source that runs on the owner's laptop (row wake, 筆電（免費）): its note (generation-policy VIDEO_NOTES) under the
 // buttons, and while it is asleep 筆電離線 with the button that starts it (the clip is still sent and waits in the queue).
@@ -167,9 +197,10 @@ function wakeNotes(models) {
   const woken = models.filter((m) => m.wake), asleep = woken.find((m) => VideoWorkbenchVideoModels.asleep(m));
   return woken.map((m) => `<p class="tiny"><b>${esc(m.label)}</b>：${esc(m.note)}</p>`).join("") + (asleep ? `<p class="tiny" role="status">${esc(asleep.wake.offline)}：按了一樣會送出，先排隊，筆電開著才開始。${VideoWorkbenchVideoModels.wakeButton(asleep, "btn small outline", esc)}</p>` : "");
 }
-// L4 首尾幀: on a host with a last-frame model in 「從這張畫面開始」, the shot's last frame (shot.endFrame { url, shotId }) is
+// L4 / C2 首尾幀: on a host with a last-frame model in 「從這張畫面開始」, the shot's last frame (shot.endFrame { url, shotId }) is
 // the next shot's storyboard picture, taken with one click; the button shows only while the next shot has a picture. The
-// URL is kept as taken: a later new picture on the next shot is said, never swapped in silently.
+// URL is kept as taken: a later new picture on the next shot is said, never swapped in silently. The models in that row
+// that take no last frame are named (their clip is sent without it).
 function endFrameRow(e, s, i, frame) {
   if (!frame.some((r) => r.model.lastFrame)) return "";
   const next = StoryCast.nextFrame(e, i), end = s.endFrame?.url ? s.endFrame : null,
@@ -178,8 +209,9 @@ function endFrameRow(e, s, i, frame) {
   const take = next ? `<button class="btn small outline" data-action="endFrameShot" data-index="${i}">用下一鏡的分鏡圖當尾幀</button>` : "";
   const now = end
     ? `<img src="${esc(end.url)}" alt="尾幀" style="width:96px;max-height:60px;object-fit:contain"><span class="tiny">尾幀：${from >= 0 ? name(from) + " 的分鏡圖" : "已刪除鏡頭的分鏡圖"}${next && from === next.index && next.image !== end.url ? "（那一鏡的畫面換過了，再按一次換成新的）" : ""}</span><button class="btn small outline" data-action="clearEndFrame" data-index="${i}">拿掉尾幀</button>`
-    : `<span class="tiny">首尾幀要有尾幀${next ? "" : "：下一鏡有分鏡圖後才能帶入"}</span>`;
-  return `<div class="row" role="group" aria-label="尾幀">${take}${now}</div>`;
+    : `<span class="tiny">${frame.some((r) => r.model.lastFrameRequired) ? "首尾幀要有尾幀" : "尾幀（選填）：這鏡結尾停在下一鏡的畫面"}${next ? "" : "：下一鏡有分鏡圖後才能帶入"}</span>`;
+  const without = frame.filter((r) => !r.model.lastFrame).map((r) => r.model.label);
+  return `<div class="row" role="group" aria-label="尾幀">${take}${now}</div>${without.length ? `<p class="tiny">${esc(without.join("、"))} 不收尾幀：用它${end ? "不會帶上這張尾幀" : "時沒有尾幀"}。</p>` : ""}`;
 }
 // Card W5: a picture taken from a shot's last frame says so under the shot's picture (it was not generated).
 function frameNote(e, s) {
@@ -784,7 +816,7 @@ function renderDialog() {
     const bad = bookendProblems(dialog);
     html = modal(
       "片頭與片尾",
-      `<p class="tiny">這一集的片頭、片尾和轉場。快速輸出和一鍵成片會帶入這裡的設定；在那邊改了，也會改到這裡。轉場用在鏡頭之間，也用在接片頭片尾。</p>` +
+      `<p class="tiny">這一集的片頭、片尾和轉場。快速輸出和一鍵成片會帶入這裡的設定；在那邊改了，也會改到這裡。轉場用在接片頭片尾；鏡頭之間的接法在每張鏡頭卡的「接法」選（一個都還沒選過的集，鏡頭之間也用這個轉場）。轉場長度兩邊共用。</p>` +
         bookendControls(dialog) +
         (bad.length ? `<div class="settings-section" data-quick-problems><h3>還不能儲存</h3>${bad.map((t) => `<p class="tiny">${esc(t)}</p>`).join("")}</div>` : ""),
       btnCancel + `<button class="btn primary" data-action="bookendSave"${bad.length || dialog.busy ? " disabled" : ""}>儲存</button>`,
@@ -993,7 +1025,8 @@ async function stockShot(index, kind, keyword, p = project(), e = ep()) {
 // Card U4 / W2: 讓這鏡動起來 -- route "frame": the shot's picture as the first frame; route "cast": the bound cast's and
 // scene's pictures as references (no picture needed). The row (model, seconds, pictures) is the one its button showed;
 // settle puts the video on the shot.
-async function motionShot(index, modelId, route, shown) {
+// Card I1: draft = the row's 草稿 (StoryCast.motionDraft), sent as a draft:<id> job; never the shot's clip.
+async function motionShot(index, modelId, route, shown, draft = false) {
   const p = project(),
     e = ep(),
     shot = e.shots[index],
@@ -1003,8 +1036,9 @@ async function motionShot(index, modelId, route, shown) {
   if (!cast && !shot.image) throw Error("這個鏡頭還沒有畫面");
   if (!shot.text?.trim()) throw Error("請先填寫鏡頭畫面描述");
   if (!row) throw Error(cast ? "這個影片模型不能用這個鏡頭的角色圖，請換一個" : "這個影片模型不能從這張圖開始，請換一個");
+  if (draft && !row.draft) throw Error(row.model.label + " 沒有比正式影片便宜的草稿");
   // L4: a last-frame model draws from this picture to shot.endFrame (endFrameRow); without one it is refused here.
-  if (row.model.lastFrame && !cast && !shot.endFrame?.url) throw Error(row.model.label + " 要有尾幀：先按「用下一鏡的分鏡圖當尾幀」");
+  if (row.model.lastFrameRequired && !cast && !shot.endFrame?.url) throw Error(row.model.label + " 要有尾幀：先按「用下一鏡的分鏡圖當尾幀」");
   // The button's seconds and price were drawn before the 時長 was edited (Codex W2 r1 F1): redraw and ask for a new click.
   if (Number.isFinite(shown) && shown !== row.seconds) {
     renderWorkbench();
@@ -1017,7 +1051,7 @@ async function motionShot(index, modelId, route, shown) {
   }
   // Cards W8 + W9 (prompt order) and P0-C1 (運鏡): the job shape the server runner sends too (story-cast.js motionJob).
   // paid: video.motion
-  const job = await VideoWorkbench.generations.create(StoryCast.motionJob(p, e, shot, styleText(p), { ...row, route: cast ? "cast" : "frame" }));
+  const job = await VideoWorkbench.generations.create(StoryCast.motionJob(p, e, shot, styleText(p), { ...row, route: cast ? "cast" : "frame", ...(draft ? { draftRun: row.draft } : {}) }));
   VideoWorkbench.showJob(job);
 }
 // Plan U5.3: the dialog's button groups (no dropdowns). off = a reason the button cannot be pressed.
@@ -1074,7 +1108,8 @@ function bookendControls(d) {
   return part("intro") + part("outro") + `<label>轉場</label>` + Transitions.buttons({ label: "轉場", value: d.transition, esc,
     attrs: (id) => `data-action="bookendTransition" data-value="${esc(id)}"`, look: (on) => "btn small " + (on ? "primary" : "outline") }) +
     // operator 2026-11-30: 0.5 s dissolves felt abrupt -- the length is chosen here (video-service keeps it under half the shortest shot)
-    (d.transition === "無" ? "" : `<label>轉場長度</label><div class="row" role="group" aria-label="轉場長度">${EpisodeSpine.TRANSITION_SECONDS.map((v) => chip("bookendTransitionSeconds", String(v), v + " 秒", d.transitionSeconds === v)).join("")}</div>`);
+    // card D2: a cut between shots that is a transition takes this length too, so it is chosen even with 無 here
+    (d.transition === "無" && !EpisodeSpine.renderCuts(ep())?.some((c) => c.transition !== "無") ? "" : `<label>轉場長度</label><div class="row" role="group" aria-label="轉場長度">${EpisodeSpine.TRANSITION_SECONDS.map((v) => chip("bookendTransitionSeconds", String(v), v + " 秒", d.transitionSeconds === v)).join("")}</div>`);
 }
 function embedControls(d) {
   const sites = d.quote?.sites || [];
@@ -1114,7 +1149,8 @@ const bookendRatio = (p) => (EpisodeSpine.QUICK_RATIOS.includes(p.ratio) ? p.rat
 function bookendSummary(e) {
   const templates = VideoWorkbench.capabilities?.remotionTemplates || [],
     part = (b) => (!b ? "不要" : b.kind === "title" ? "標題卡「" + b.fields.title + "」" : templates.find((t) => t.id === b.templateId)?.label || "模板");
-  return "片頭：" + part(e.intro) + "；片尾：" + part(e.outro) + "；轉場：" + (e.join || e.intro || e.outro ? (Transitions.label(EpisodeSpine.episodeTransition(e).transition) ?? "無") + (EpisodeSpine.episodeTransition(e).transition === "無" ? "" : " " + EpisodeSpine.episodeTransition(e).transitionSeconds + " 秒") : "無");
+  return "片頭：" + part(e.intro) + "；片尾：" + part(e.outro) + "；轉場：" + (e.join || e.intro || e.outro ? (Transitions.label(EpisodeSpine.episodeTransition(e).transition) ?? "無") + (EpisodeSpine.episodeTransition(e).transition === "無" ? "" : " " + EpisodeSpine.episodeTransition(e).transitionSeconds + " 秒") : "無") +
+    (EpisodeSpine.ownCuts(e) ? "；鏡頭之間照每張鏡頭卡的接法" : "");
 }
 // Step ⑤'s pictures: a 片頭／片尾 already rendered for this setting (bookends.js peek); none yet = only the free button.
 function wireStepBookends() {
@@ -1369,6 +1405,11 @@ async function action(a, button) {
       renderWorkbench();
       break;
     }
+    case "shotCut":
+      if (!EpisodeSpine.setCut(ep(), index, button.dataset.value)) break;
+      save();
+      renderWorkbench();
+      break;
     case "shotContinuity": {
       const shot = ep().shots[index];
       if (!shot) break;
@@ -1838,6 +1879,7 @@ async function action(a, button) {
         });
         target.outline = outline;
         // Card W1: each new shot is bound to the cast and the scene its words name (program match, no AI).
+        EpisodeSpine.keepCuts(target); // card D2: the new shots bring their own cuts; the shots already here keep theirs
         target.shots.push(...StoryCast.bindShots(result.shots, p.assets));
         save();
         closeDialog();
@@ -1849,7 +1891,7 @@ async function action(a, button) {
     case "swapShot":
     case "motionShot":
       try {
-        if (a === "motionShot") await motionShot(index, button.dataset.value, button.dataset.route, Number(button.dataset.seconds));
+        if (a === "motionShot") await motionShot(index, button.dataset.value, button.dataset.route, Number(button.dataset.seconds), button.dataset.draft === "1");
         else {
           const [asset] = await VideoWorkbench.pickAssets({ kind: "image", limit: 1 });
           if (asset) await putOnShot(index, asset, "library");

@@ -72,7 +72,7 @@ async function created(call, input) {
   const rows = caps.videoModels.filter((m) => m.provider === "Laptop");
   assert.deepEqual(rows.map((m) => m.id), [I2V, FLF]);
   assert.deepEqual(rows.map((m) => [m.usdPerSec, m.firstFrame, m.audio, m.lastFrame, m.available, m.durations, m.ratios]), [[0, true, false, undefined, false, [5], ["16:9", "9:16"]], [0, true, false, true, false, [5], ["16:9", "9:16"]]]);
-  assert.ok(caps.videoModels.filter((m) => m.provider !== "Laptop").every((m) => !("lastFrame" in m)), "other models carry no lastFrame field");
+  assert.ok(caps.videoModels.filter((m) => m.provider !== "Laptop").every((m) => !m.lastFrameRequired), "no other model needs a last frame");
   assert.notEqual(caps.videoModels[0].provider, "Laptop", "never the default model");
   for (const [name, call] of [["another staff user", other], ["the owner's id as a client", clientOwner]])
     assert.ok(!(await call("/capabilities")).body.videoModels.some((m) => m.provider === "Laptop"), name + " sees no laptop row");

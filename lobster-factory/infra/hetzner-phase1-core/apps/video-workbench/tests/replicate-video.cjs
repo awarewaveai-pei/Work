@@ -96,7 +96,7 @@ const video = (model, extra = {}) => ({ type: "video", mode: "reference", prompt
   {
     const failed = (model, error) => require("../backend/replicate-video.cjs").status({ id: "pred-x", model, env, fetchImpl: async () => Response.json({ id: "pred-x", status: "failed", error }) });
     const E005 = "Prediction failed: Async prediction failed: ModelError: The input or output was flagged as sensitive. Please try again with different inputs. (E005) (uIJ6l3ruRD)";
-    assert.deepEqual(await failed("seedance-2-0-mini", E005), { status: "failed", error: "Seedance 拒絕了這次的圖片或內容。最常見的原因：Seedance 不接受看起來像真人的角色圖，請改用 Gemini Omni 或 Kling。" });
+    assert.deepEqual(await failed("seedance-2-0-mini", E005), { status: "failed", error: "Seedance 拒絕了這次的圖片或內容。最常見的原因：Seedance 不接受看起來像真人的角色圖，請改用 Gemini Omni 或 Kling。", code: "refused" });
     // Another model's E005 is not about Seedance: the vendor text stays.
     assert.match((await failed(KLING, E005)).error, /^影片供應商狀態：failed（.*E005/);
     assert.match((await failed("seedance-2-0-mini", "CUDA out of memory")).error, /^影片供應商狀態：failed（CUDA out of memory）$/);
@@ -382,6 +382,32 @@ const video = (model, extra = {}) => ({ type: "video", mode: "reference", prompt
     assert.equal((await call("/generations/old-failed-luma")).body.input.settings.model, "luma-ray-3-2", "舊失敗任務紀錄被改寫");
   }
   console.log("PASS 已移除的 Runway／Luma／Veo：舊設定與舊任務重跑改用替代模型並提示一次（長度配合、靜音給 Seedance）；進行中的舊任務照原價計費、紀錄不改寫");
+  // H2: a shot clip sent by hand that fails with a known unbilled error is sent once more on the next model.
+  {
+    const base0 = fakeProviders(), sentTo = [];
+    const fetchImpl = async (url, init = {}) => {
+      if (url.includes("/v1/models/")) sentTo.push(url);
+      if (url === "https://api.replicate.com/v1/predictions/pred-v1" && sentTo.length === 1) return Response.json({ id: "pred-v1", status: "failed", error: "flagged as sensitive (E005)" });
+      return base0.fetchImpl(url, init);
+    };
+    const { base } = await isolatedServer("vw-h2-", { fetchImpl, env });
+    const call = api(base), ref = "data:image/png;base64," + png.toString("base64");
+    const put = await call("/state", { revision: 0, version: 1, characters: [], assets: [], jobs: [], projects: [{ id: "p1", title: "t", ratio: "16:9", styleId: "art-d716f30d", assets: { character: [], scene: [], prop: [] }, settings: {},
+      episodes: [{ id: "e1", name: "EP1", steps: [], outputs: [], shots: [{ id: "s1", text: "開窗", line: "夜", seconds: 5, image: ref }] }] }] }, "PUT");
+    assert.equal(put.status, 200, JSON.stringify(put.body));
+    const sent = await call("/generations", video(SEED, { input: { link: { projectId: "p1", episodeId: "e1", shotId: "s1", target: "shot:s1", step: "shot", tool: "generator" }, references: { images: [{ url: ref, type: "image/png" }] } } }));
+    assert.equal(sent.status, 202, JSON.stringify(sent.body));
+    const first = await settle(call, sent.body.id);
+    assert.deepEqual([first.status, first.errorCode], ["failed", "refused"]);
+    await call("/generations/" + sent.body.id);
+    assert.equal(sentTo.length, 2, "resent exactly once: " + first.error);
+    assert.ok(sentTo[1].includes(MOTION_MODELS[KLING].slug));
+    // The page learns the new job from the failed one's answer, with the mark and the new model's price.
+    const resent = (await call("/generations/" + (await call("/generations/" + sent.body.id)).body.resentJobId)).body;
+    assert.deepEqual([resent.input.settings.model, resent.input.resend.from, resent.input.resend.usd],
+      [KLING, SEED, Math.round(VIDEO_MOTION_RATES[KLING].usdPerSec * resent.input.settings.duration * 1e6) / 1e6]);
+  }
+  console.log("PASS H2 手動單鏡：已知且不扣錢的失敗改送第二模型一次");
   process.exit(0);
 })().catch((e) => {
   console.error(e);

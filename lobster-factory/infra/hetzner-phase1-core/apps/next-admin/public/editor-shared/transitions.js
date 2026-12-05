@@ -190,6 +190,9 @@
   }
   // An automatic video's transition when its site chose none (card R2 item 11).
   const AUTO = { id: "溶解", seconds: 0.5 };
+  // Card D2: the joins one cut between two shots offers (the workbench's shot cards, AI 分鏡's pick), each with when an
+  // editor uses it -- the words AI 分鏡 is told (continuous action = a plain cut; time passing = a dissolve).
+  const CUTS = [["無", "同一段連續動作"], ["溶解", "時間跳躍或換地點"], ["黑場", "一個段落結束"]];
   // (c) The picker: the transitions in their button rows (no dropdown, no search), the current one pressed; knows
   // nothing of the page it is on. ids = which to show (default every offered one); why(id) = a reason a button cannot be
   // pressed (shown under it); esc = the page's HTML escaper; attrs(id) = the page's own attributes for its click
@@ -207,5 +210,5 @@
       .map(([g, row]) => `${g ? `<p class="note">${esc(g)}</p>` : ""}<div class="flow-choices row"${g ? ` role="group" aria-label="${esc(g)}"` : ""}>${row.map(button).join("")}</div>`)
       .join("")}</div>`;
   }
-  return { GROUPS, CATALOG, VERIFIED, VERIFIED_ON, NOT_ON, PREVIEW_MS, LIST, XFADE, TIMELINE, PICKER, LEGACY, NO_CURVE, NO_CURVE_WHY, CURVES, name, offered, label, limits, wire, AUTO, buttons };
+  return { GROUPS, CATALOG, VERIFIED, VERIFIED_ON, NOT_ON, PREVIEW_MS, LIST, XFADE, TIMELINE, PICKER, LEGACY, NO_CURVE, NO_CURVE_WHY, CURVES, name, offered, label, limits, wire, AUTO, CUTS, buttons };
 });

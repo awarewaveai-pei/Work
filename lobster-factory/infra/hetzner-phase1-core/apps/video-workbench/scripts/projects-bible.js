@@ -48,17 +48,19 @@ window.ProjectBible = (() => {
   const VERDICT = (r) => (!r ? "沒有結果" : r.error ? r.error : r.consistent === true ? "像" : r.consistent === false ? "不像" : "無法判斷");
   const FRAME = { image: () => "畫面", mid: (at) => `影片中段 ${at} 秒`, last: (at) => `影片結尾 ${at} 秒` };
   const shotNo = (i) => "鏡頭 " + String(i + 1).padStart(2, "0");
-  function checkLines(e) {
+  // Card B3: a shot the check calls 不像 offers 重生這鏡 with its price (scripts/projects-0.js rerunButton, the same button as
+  // under a low person check); never sent by itself.
+  function checkLines(p, e) {
     const c = checks.get(e.id);
     if (!c) return "";
     if (c.busy) return `<p class="tiny">比對中…</p>`;
     if (c.error) return `<p class="tiny">${esc(c.error)}</p>`;
-    const byShot = new Map();
+    const byShot = new Map(), rerun = (i) => { const b = e.shots[i] && window.rerunButton?.(p, e, e.shots[i], i); return b ? `<div class="row">${b}</div>` : ""; };
     for (const row of c.rows || []) byShot.set(row.shot, [...(byShot.get(row.shot) || []), row]);
     const lines = [...byShot].sort((a, b) => a[0] - b[0]).map(([shot, rows]) => `<p class="tiny">${shotNo(shot)}　` + rows.map((row) => {
       const r = row.result, thumb = `<a href="${esc(row.local)}" target="_blank"><img src="${esc(row.local)}" alt="" style="height:28px;vertical-align:middle;border-radius:3px"></a> `;
       return thumb + esc(FRAME[row.kind](row.at)) + "：" + esc(VERDICT(r)) + (r?.note ? "（" + esc(r.note) + "）" : "");
-    }).join("｜") + "</p>");
+    }).join("｜") + "</p>" + (rows.some((row) => row.result?.consistent === false) ? rerun(shot) : ""));
     if (c.skipped?.length) lines.push(`<p class="tiny">沒比到：${c.skipped.map((k) => esc(shotNo(k.shot) + (k.kind ? " " + FRAME[k.kind](k.at) : "") + "（" + k.reason + "）")).join("、")}</p>`);
     for (const err of c.errors || []) lines.push(`<p class="tiny">${esc(err)}</p>`);
     return lines.join("");
@@ -69,7 +71,7 @@ window.ProjectBible = (() => {
     if (!org() || !p || !root) return;
     const aside = root.querySelector("aside.bible"), step = root.querySelector('[data-step="3"]');
     if (aside && !aside.querySelector("[data-bible-chain]")) aside.querySelector('[data-action="settings"]')?.insertAdjacentHTML("beforebegin", window.VideoWorkbench.sanitize(section(p)));
-    if (step && e) step.insertAdjacentHTML("beforeend", window.VideoWorkbench.sanitize(checkLines(e)));
+    if (step && e) step.insertAdjacentHTML("beforeend", window.VideoWorkbench.sanitize(checkLines(p, e)));
     if (chain.org !== org() || !chain.items) load().then(() => { const a = root.querySelector("[data-bible-chain]"); if (a) a.outerHTML = window.VideoWorkbench.sanitize(section(p)); }, () => {});
   }
 

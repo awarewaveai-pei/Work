@@ -111,6 +111,7 @@ assert.equal(C.motionSeconds(kling, 30), 20, "longer than allowed -> the longest
   assert.doesNotMatch(only, /design sheets|with the characters in it/);
   const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "../scripts/projects-0.js"), "utf8");
   // P0-G1: the page and the server runner send one job shape (StoryCast.motionJob builds the prompt with motionPrompt).
-  assert.match(src, /StoryCast\.motionJob\(p, e, shot, styleText\(p\), \{ \.\.\.row, route: cast \? "cast" : "frame" \}\)/);
+  // I1: a draft is the same job shape with row.draftRun (story-cast.js motionJob).
+  assert.match(src, /StoryCast\.motionJob\(p, e, shot, styleText\(p\), \{ \.\.\.row, route: cast \? "cast" : "frame", \.\.\.\(draft \? \{ draftRun: row\.draft \} : \{\}\) \}\)/);
 }
 console.log("PASS w2-motion");

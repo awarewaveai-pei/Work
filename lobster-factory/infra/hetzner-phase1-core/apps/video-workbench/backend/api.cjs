@@ -38,6 +38,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   // P6 L3: null in local mode (VW_INTERNAL_BASE / VW_INTERNAL_TOKEN unset); then nothing below changes behaviour.
   const mainSystemTools = require("./main-system.cjs");
   const StoryCast = require("../shared/story-cast.js"); // card P0-A2: the chips AI 分鏡 may fill
+  const EpisodeSpine = require("../shared/episode-spine.js"); // card D2: the cuts AI 分鏡 picks
   const { jobRatio } = require("../shared/jobs-view.js"); // the page's 送審與投遞 reads the same
   const main = mainSystemTools.createMainSystem({ env, fetchImpl, appDir, dataDir, orgId });
   // Plan U7: work that sends a client's sound out asks the client's setting first (backend/audio-policy.cjs).
@@ -309,15 +310,20 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   // ...nor a paid job whose completed vendor run is not yet in usage (Codex 94927dcb F2: pruned = never charged).
   const owesUsage = (j) => !!j.paid && !j.usageReported && (j.status === "succeeded" || (["failed", "cancelled"].includes(j.status) && !!j.finishing));
   const pending = (j) => ["queued", "running"].includes(j.status) || !!(j.ledgerError || j.releaseTextError || j.coverRegisterError) || (!!main && unsettled(j)) || owesUsage(j);
+  // ...nor a job of an episode a one-click run is moving (card G1b): its tick settles that episode from these records (a
+  // failure it has not read yet, the spend it adds up); pruned first = the run never lands it. Read at save time only.
+  const moving = () => new Set((state?.projects || []).flatMap((p) => (p.episodes || []).filter((e) => e?.autoRun?.status === "running").map((e) => p.id + "|" + e.id)));
   // Per-job inputs that are not results (破框's lock mask): job-inputs/<job id>/, never served, never library assets. They
   // live exactly as long as their job's record: a retry reruns from the record and copies them; the history limit here is
   // the one place a record goes, and every save drops the folders of records it no longer keeps (bounded by the limit).
   const jobInputs = path.join(dataDir, "job-inputs");
   const persist = () => {
     const limit = Math.max(100, Number(vwEnv(env, "JOB_HISTORY_LIMIT")) || 2000),
-      terminal = jobs.filter((j) => !pending(j));
+      live = moving(),
+      held = (j) => pending(j) || live.has(j.input?.link?.projectId + "|" + j.input?.link?.episodeId),
+      terminal = jobs.filter((j) => !held(j));
     const keep = new Set(terminal.slice(-limit).map((j) => j.id)),
-      kept = jobs.filter((j) => keep.has(j.id) || pending(j));
+      kept = jobs.filter((j) => keep.has(j.id) || held(j));
     writeJson(ledgerFile, kept);
     const ids = new Set(kept.map((j) => j.id));
     for (const id of fs.existsSync(jobInputs) ? fs.readdirSync(jobInputs) : [])
@@ -1028,9 +1034,10 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         const seconds = Number(input.duration || input.settings?.duration || 8);
         generationPolicy.checkVideoImages(vm, refs.length, seconds, input.referenceMode);
         // Recorded before the call: refresh prices, labels and polls by what was sent, not by later settings.
-        job.video = { id: vm.id, provider: vm.provider, model: vm.model, seconds };
+        // resolution (card I1 草稿): validate allowed it for this model; the charge prices it (provider-cost.cjs videoUsd).
+        job.video = { id: vm.id, provider: vm.provider, model: vm.model, seconds, resolution: input.settings?.quality || "720p" };
         job.providerId = await generationPolicy.videoVendor(vm.provider).create({
-          model: vm.id, prompt, ratio, seconds, env, fetchImpl, signal,
+          model: vm.id, prompt, ratio, seconds, resolution: job.video.resolution, env, fetchImpl, signal,
           // 靜音 reaches the vendor only on a model that can switch sound off (validate refuses it on the others).
           audio: input.settings?.audio !== "靜音",
           // One picture = imageUrl (the first frame where the model has one); more = subject references, all of them.
@@ -1160,7 +1167,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         const references = (job.input.references?.images || []).map((r) => localFile(r?.url, { assets: true })).filter((f) => f && fs.existsSync(f));
         try {
           const r = await personCheck.check({ file: path.join(dataDir, result.url.slice(1)), seconds: job.video?.seconds || 5, references, env, fetchImpl, signal, run: mediaTools.run, tmp });
-          result.personCheck = { same: r.same, changes: r.changes };
+          result.personCheck = { same: r.same, pip: r.pip, changes: r.changes };
           result.origin.costUsd = Math.round(((Number(result.origin.costUsd) || 0) + r.usd) * 1e6) / 1e6;
         } catch (e) {
           result.personCheck = { error: signal.aborted ? "已停止" : publicError(e.message) };
@@ -1190,6 +1197,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (job.status === "cancelled") return job; // cancelled while this poll was in flight: the cancel wins
       job.status = result.status === "succeeded" ? "running" : result.status;
       if (result.error) job.error = publicError(result.error);
+      if (result.code) job.errorCode = result.code;
       // A vendor whose clip lives by a lease, not a total time (筆電: laptop-video.cjs status) says how far to keep watching,
       // its progress and its queue place; the others return none of these, so nothing changes for them.
       if (result.watchUntil) job.deadlineAt = new Date(Math.max(Date.parse(job.deadlineAt) || 0, result.watchUntil)).toISOString();
@@ -1199,7 +1207,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       if (result.status === "succeeded") {
         const { video, usage } = await vendor.download({ output: result.output, fetchImpl });
         if (job.status === "cancelled") return job;
-        const made = { url: output(video, "mp4"), origin: aiOrigin("video", costs.videoUsd(job.video.id, job.video.seconds, usage), job.video) };
+        const made = { url: output(video, "mp4"), origin: aiOrigin("video", costs.videoUsd(job.video.id, job.video.seconds, usage, job.video.resolution), job.video) };
         // 破框貼文動畫: the text hold + ratio cut run after this answer (finishBreakout); the job stays running meanwhile.
         if (job.input?.operation === "breakout") {
           job.stage = "finishing";
@@ -1294,6 +1302,29 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   }
   // Validates, records and answers 202 before any provider call (runtime.js treats 501/503 as "never sent").
   const submissionLocks = new Map();
+  // Card H2, a shot clip sent by hand (一鍵成片 runs resend in episode-spine.js motionNext, under their spend cap): the
+  // poll that sees a known unbilled failure sends it once more. Whoever polls, it is sent (and paid) as job.resendAs,
+  // the person who sent the first one; resendAs is dropped after the one attempt.
+  const resendable = (input) => !input?.runId && !input?.resend && !input?.operation && input?.type === "video" && String(input?.link?.target || "").startsWith("shot:");
+  async function resendShot(job) {
+    const link = job.input?.link, as = job.resendAs;
+    if (job.status !== "failed" || !job.errorCode || !as) return;
+    const identity = as.userId ? as : undefined; // local mode has no identity
+    const p = state?.projects?.find((x) => x.id === link.projectId), episode = p?.episodes?.find((x) => x.id === link.episodeId),
+      index = episode?.shots?.findIndex((x) => "shot:" + x.id === link.target) ?? -1;
+    const done = () => { delete job.resendAs; persist(); };
+    if (index < 0) return done();
+    const StoryCast = require("../shared/story-cast.js"), style = styleTextOf(p),
+      models = generationPolicy.videoModels(env, identity).filter((m) => m.available !== false && (m.ratios || []).includes(p.ratio));
+    const row = StoryCast.resendRow(p, episode, index, job, models, StoryCast.styleKind(styleRowOf(p), style));
+    if (!row) return done();
+    const next = StoryCast.motionJob(p, episode, episode.shots[index], style, row);
+    // resentJobId: the page tracks only jobs it knows; it adds this one (shared/runtime.js adoptResend).
+    const sink = { writeHead() {}, end(b) { job.resentJobId = JSON.parse(b).id; } };
+    try { await start(next, sink, { idempotencyKey: "resend:" + job.id }, { vwIdentity: identity }); }
+    catch (e) { if (job.resendAs) job.error = publicError(job.error + " 改用 " + row.resend.label + " 重送沒有成功：" + e.message); }
+    done();
+  }
   async function start(input, res, extra, req) {
     const key = extra?.idempotencyKey;
     while (key && submissionLocks.has(key)) await submissionLocks.get(key);
@@ -1384,6 +1415,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         ...(paid ? { paid } : {}),
         ...(paidFeature ? { paidFeature } : {}),
         ...(retired ? { notice: retired.notice } : {}),
+        ...(resendable(input) ? { resendAs: Object.fromEntries(["userId", "orgId", "billingOrgId", "userKind", "role"].filter((k) => req?.vwIdentity?.[k] != null).map((k) => [k, String(req.vwIdentity[k])])) } : {}),
         ...(keptScene ? { finishing: keptScene } : {}),
         ...(keptQuick ? { quickRenderDone: keptQuick } : {}),
       };
@@ -1605,6 +1637,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   // gets 409 and reloads, never overwrites the run).
   const styleCatalog = require("./visual-styles.cjs").catalog;
   const styleRowOf = (p) => styleCatalog.find((s) => (typeof (p.styleId ?? p.style) === "number" ? s.legacyIndex === (p.styleId ?? p.style) : s.id === (p.styleId ?? p.style))) || null;
+  const styleTextOf = (p) => String(p.customStyle ?? "").trim() || styleRowOf(p)?.prompt || "";
   const autoRun = require("./auto-run.cjs").createAutoRun({
     dataDir,
     getState: () => state,
@@ -1615,6 +1648,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       return true;
     },
     jobs: () => jobs,
+    refresh, // card G1b: the same per-job deduped vendor poll GET /generations/<id> runs
     // A job submitted with no HTTP request: the same start() a page's POST /generations runs, as the run's owner.
     async submit(input, identity) {
       const { idempotencyKey, retryOf, ...sent } = input, out = {};
@@ -1629,7 +1663,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     models: (ratio) => generationPolicy.videoModels(env).filter((m) => m.available !== false && (m.ratios || []).includes(ratio)),
     twdRate: generationPolicy.TWD_RATE,
     styleRow: styleRowOf,
-    styleText: (p) => String(p.customStyle ?? "").trim() || styleRowOf(p)?.prompt || "",
+    styleText: styleTextOf,
     sceneModel(p, shot) {
       const cap = sceneImage.capability(main);
       if (!shot?.imageModel || !cap.available || !cap.ratios.includes(p.ratio)) return null;
@@ -1981,7 +2015,9 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
           json(res, 200, job);
         } else if (req.method === "GET" && !match[2]) {
           job.deadlineAt ||= new Date(Date.parse(job.createdAt) + jobTimeoutMs(job.input)).toISOString(); // jobs saved before deadlineAt
-          json(res, 200, await refresh(job));
+          const answer = await refresh(job);
+          await resendShot(job);
+          json(res, 200, answer);
         }
         else throw Object.assign(Error("不支援此方法"), { status: 405 });
         return true;
@@ -2069,7 +2105,8 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
             count +
             " 個鏡頭。僅輸出 JSON：shots 陣列，每個元素含 text（繁體中文，具體畫面與動作）、seconds（數字秒數）、line（繁體中文，這一鏡要念的旁白一句，可空）、shotSize（只能是 " +
             Object.keys(StoryCast.SHOT_SIZES).join("、") + " 之一）、camera（運鏡，只能是 " + Object.keys(StoryCast.CAMERA).join("、") +
-            " 之一）、continuity（「接上一鏡」= 同一動作或同一地點連續、畫面直接接上一鏡最後一格；「新場景」= 換地點、換時間或換主體；第一鏡一定是新場景）。不可宣稱已生成圖片。",
+            " 之一）、continuity（「接上一鏡」= 同一動作或同一地點連續、畫面直接接上一鏡最後一格；「新場景」= 換地點、換時間或換主體；第一鏡一定是新場景）、cut（和上一鏡的接法，只能是 " +
+            EpisodeSpine.DIRECTOR_CUTS + "；第一鏡不填）。不可宣稱已生成圖片。",
           input,
           true,
         );
@@ -2082,6 +2119,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
             seconds: Math.max(1, Math.min(120, Number(s.seconds) || 5)),
             line: String(s.line || ""),
             ...StoryCast.directorPicks(s, i), // card P0-A2: 景別／運鏡／接法 chips filled, only known values
+            ...EpisodeSpine.directorCut(s, i), // card D2
           })),
         });
         return true;

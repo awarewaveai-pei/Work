@@ -22,7 +22,7 @@ const laptopRows = (who) => policy.videoModels(env, who).filter((m) => m.provide
     assert.deepEqual(m.wake, { offline: "筆電離線", label: "啟動筆電", href: "awarewave-codex://start" });
     assert.equal(m.available, false, "no heartbeat yet = asleep");
   }
-  assert.equal(rows.filter((m) => m.lastFrame).map((m) => m.id).join(), "laptop-wan22-flf");
+  assert.equal(rows.filter((m) => m.lastFrameRequired).map((m) => m.id).join(), "laptop-wan22-flf");
   for (const who of [{ userKind: "staff", userId: "someone" }, { userKind: "customer", userId: "owner-1" }, undefined])
     assert.deepEqual(laptopRows(who), [], JSON.stringify(who));
   assert.ok(policy.videoModels(env, owner).filter((m) => m.provider !== "Laptop").every((m) => !("wake" in m)), "only laptop rows carry wake");

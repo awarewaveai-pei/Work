@@ -72,14 +72,22 @@ function fillUsd(value, { size = "1K", geminiModel, openaiModel, usage, inputMp,
 // (GEMINI_VIDEO_RATES): the finished interaction's usage (cost-model.ts geminiMediaUsd); no usage = seconds x the 720p
 // video tokens per second.
 // 筆電（免費）rows (laptop-video.cjs MODELS) run on the operator's own laptop: no vendor bill, so 0 (the ledger records 0).
-function videoUsd(model, seconds, usage = null) {
+// resolution (card I1 草稿): 720p = the row's own rate; the row's lowRes resolution = lowRes; any other is unpriced (refused).
+function videoUsd(model, seconds, usage = null, resolution = "720p") {
   if (Object.hasOwn(require("./laptop-video.cjs").MODELS, model)) return 0;
-  if (Object.hasOwn(rates.VIDEO_MOTION_RATES, model)) return round(rates.VIDEO_MOTION_RATES[model].usdPerSec * tok(seconds));
+  const at = (row, perSec) => (resolution === "720p" ? row[perSec] : row.lowRes?.resolution === resolution ? row.lowRes[perSec] : null);
+  if (Object.hasOwn(rates.VIDEO_MOTION_RATES, model)) {
+    const perSec = at(rates.VIDEO_MOTION_RATES[model], "usdPerSec");
+    if (perSec == null) throw unpriced(model + " " + resolution);
+    return round(perSec * tok(seconds));
+  }
   if (Object.hasOwn(rates.RETIRED_VIDEO_MOTION_RATES, model)) return round(rates.RETIRED_VIDEO_MOTION_RATES[model].usdPerSec * tok(seconds));
   const rate = rates.GEMINI_VIDEO_RATES[model];
   if (!rate) throw unpriced(model);
+  const tokensPerSec = at(rate, "videoTokensPerSec");
+  if (tokensPerSec == null) throw unpriced(model + " " + resolution);
   if (usage && Number.isFinite(Number(usage.total_output_tokens))) return round(rates.geminiMediaUsd(rate, usage));
-  return round(tok(seconds) * rate.videoTokensPerSec * rate.outputPerM / 1e6);
+  return round(tok(seconds) * tokensPerSec * rate.outputPerM / 1e6);
 }
 // Gemini speech (cost-model.ts GEMINI_TTS_RATES): the reply's own token counts; no usage = the same published rules as
 // below (text <= 1 token per character, audio tokens per second). Price row = the day the call was made.

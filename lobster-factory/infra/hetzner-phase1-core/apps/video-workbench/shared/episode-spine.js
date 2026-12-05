@@ -370,6 +370,32 @@
   // has one keeps its own (old ones: 0.5).
   const TRANSITION_SECONDS = [0.5, 1, 1.5, 2];
   const bookendTransitionSeconds = (episode) => (episode?.join || episode?.intro || episode?.outro ? episodeTransition(episode).transitionSeconds : 1);
+  // Card D2: each cut between shots has its own join: shot.cut (a shot after the first) = a Transitions name joining it to
+  // the shot before (Transitions.CUTS offered), at the episode's transition length. An episode where no shot has one was
+  // saved before D2: every cut is its episode transition, as it rendered then (cutOf). keepCuts writes those down before
+  // the first cut is chosen, so no other cut changes; from then on a cut with no value is a plain cut (無).
+  const ownCuts = (episode) => (episode?.shots || []).some((s, i) => i > 0 && s?.cut !== undefined);
+  const cutOf = (episode, i) => (ownCuts(episode) ? episode.shots[i]?.cut ?? "無" : episodeTransition(episode).transition);
+  function keepCuts(episode) {
+    if (ownCuts(episode)) return;
+    const was = (episode?.shots || []).map((s, i) => cutOf(episode, i));
+    (episode?.shots || []).forEach((s, i) => i > 0 && s && (s.cut = was[i]));
+  }
+  // AI 分鏡's join for its shot i (one of Transitions.CUTS, else 無): every shot it makes after the first has one, so
+  // its episodes start with their own cuts, a plain cut by default.
+  const DIRECTOR_CUTS = Transitions.CUTS.map(([id, when]) => id + "＝" + when).join("、"); // what its prompt says
+  const directorCut = (s, i) => (i > 0 ? { cut: Transitions.CUTS.some(([id]) => id === s?.cut) ? s.cut : "無" } : {});
+  // false = no such cut or a join not offered.
+  function setCut(episode, index, cut) {
+    const shot = episode?.shots?.[index];
+    if (!(index > 0) || !shot || !Transitions.offered(cut)) return false;
+    keepCuts(episode);
+    shot.cut = Transitions.name(cut);
+    return true;
+  }
+  // What the render gets: one { transition, transitionSeconds } per cut, or null for an episode saved before D2 (its
+  // shots are joined by its episode transition, as before).
+  const renderCuts = (episode) => (ownCuts(episode) ? episode.shots.slice(1).map((s, i) => ({ transition: cutOf(episode, i + 1), transitionSeconds: bookendTransitionSeconds(episode) })) : null);
   // What a template bookend renders for one ratio: the remotion-template job input (scripts/editor-panes/text.js
   // title-generate shape). Fields left empty are filled from the episode: the first text field = the project title,
   // later ones = the shots' lines; image fields = the shots' pictures in order. { input } or { problem }.
@@ -494,28 +520,53 @@
     episode.autoRun = run;
     return true;
   }
-  // A vendor refusal of the shot's pictures (Replicate E005 "flagged as sensitive": Seedance refuses a real face): the
-  // next try of that shot skips the model (SC().autoMotion refused), never charged (the vendor ran nothing).
-  const REFUSED = /E005|sensitive/i;
   // The last frame a joined shot's picture must be: its newest step's from key = the video of the shot before.
   const tookFrame = (episode, shot, video) => (episode.steps || []).findLast((s) => s?.target === "shot:" + shot.id && s.output?.url === shot.image)?.from?.[0]?.key === video;
+  // Card B3: a clip the person check (backend/person-check.cjs) calls low -- the person changed, or a picture in the
+  // picture -- and why, in the words shown on the shot and in the stop.
+  const checkLow = (c) => !!c && !c.error && (c.same === false || c.pip === true);
+  const checkWhy = (c) => c?.changes || (c?.pip ? "畫面裡有畫中畫" : "人物和角色圖不一致");
   function motionNext(project, episode, mine, run, ctx) {
-    const shots = episode.shots || [], todo = [];
+    const shots = episode.shots || [], todo = [], remaking = new Set();
     let waiting = false;
+    const costTwd = (model, seconds) => Math.round(Number(model.usdPerSec || 0) * seconds * Number(ctx.twdRate || 0) * 100) / 100;
     for (let i = 0; i < shots.length; i++) {
-      const s = shots[i];
-      if (s.video) continue;
-      const joined = SC().joinsPrev(episode, i), prev = shots[i - 1];
-      if (joined && !prev?.video) { waiting = true; continue; } // the shot before is still being made to move
-      if (joined && !tookFrame(episode, s, prev.video)) return { do: "frame", shotId: s.id, fromShotId: prev.id, video: prev.video };
-      const tries = mine.filter((j) => j.type === "video" && j.input?.link?.target === "shot:" + s.id && j.input?.operation === undefined),
+      const s = shots[i],
+        tries = mine.filter((j) => j.type === "video" && j.input?.link?.target === "shot:" + s.id && j.input?.operation === undefined),
         last = tries.at(-1);
+      if (s.video) {
+        // Card B3: a clip this run made that the check calls low is made once more the same way (its model, route,
+        // references; no model here takes a seed, so the vendor's own draw is the new one), marked input.regen like H2's
+        // resend. Low again -> the run stops for a person; 從這裡繼續 (a new attempt) keeps that clip. Never a third clip.
+        const made = tries.findLast((j) => j.status === "succeeded" && j.result?.url === s.video);
+        if (!made || !checkLow(s.videoCheck)) continue; // passed, or not this run's clip: as it is
+        const why = checkWhy(s.videoCheck);
+        if (made.input?.regen) {
+          if (made.input.runAttempt === run.attempt) return { do: "stop", step: "motion", reason: "第 " + (i + 1) + " 個鏡頭自動重生 1 次後仍不一致：" + why + "。請看過這支影片：按「從這裡繼續」保留它，或在鏡頭上手動重生。", jobId: made.id };
+          continue;
+        }
+        remaking.add(s.id); // a shot joined to this one waits for the new clip's last frame
+        if (last !== made) {
+          if (!FAILED_JOB.includes(last.status)) { waiting = true; continue; }
+          return { do: "stop", ...autoRunFailure("motion", { shot: i + 1 }, last.error || last.status, last.id) };
+        }
+        const model = (ctx.models || []).find((m) => m.id === made.input?.settings?.model), seconds = Number(made.input?.settings?.duration);
+        if (!model || !(seconds > 0)) return { do: "stop", step: "motion", reason: "第 " + (i + 1) + " 個鏡頭不一致（" + why + "），原本的影片模型已不能用，沒有自動重生" };
+        const usd = Math.round(Number(model.usdPerSec || 0) * seconds * 1e6) / 1e6;
+        todo.push({ shotId: s.id, model: model.id, route: made.input.link?.from?.length ? "frame" : "cast", refs: made.input.references?.images || [], seconds,
+          regen: { from: made.id, reason: why, label: model.label || model.id, usd, estimate: !!model.estimate }, costTwd: costTwd(model, seconds) });
+        continue;
+      }
+      const joined = SC().joinsPrev(episode, i), prev = shots[i - 1];
+      if (joined && (!prev?.video || remaking.has(prev.id))) { waiting = true; continue; } // the shot before is still being made to move
+      if (joined && !tookFrame(episode, s, prev.video)) return { do: "frame", shotId: s.id, fromShotId: prev.id, video: prev.video };
       if (last && !FAILED_JOB.includes(last.status)) { waiting = true; continue; }
-      const refused = tries.filter((j) => FAILED_JOB.includes(j.status) && REFUSED.test(String(j.error?.message || j.error || ""))).map((j) => j.input?.settings?.model);
-      if (last && !REFUSED.test(String(last.error?.message || last.error || ""))) return { do: "stop", ...autoRunFailure("motion", { shot: i + 1 }, last.error || last.status, last.id) };
-      const row = SC().autoMotion(project, episode, i, ctx.models || [], ctx.kind, refused);
-      if (!row) return { do: "stop", step: "motion", reason: "第 " + (i + 1) + " 個鏡頭沒有可用的影片模型" + (refused.length ? "（" + refused.join("、") + " 拒絕了這個鏡頭的圖）" : "") };
-      todo.push({ shotId: s.id, model: row.model.id, route: row.route, refs: row.refs, seconds: row.seconds, costTwd: Math.round(Number(row.model.usdPerSec || 0) * row.seconds * Number(ctx.twdRate || 0) * 100) / 100 });
+      // Card H2: a known unbilled vendor error (job.errorCode) gets one more try on another model; that try failing, or
+      // any other failure, stops the run.
+      if (last && (!last.errorCode || tries.some((j) => j.input?.resend))) return { do: "stop", ...autoRunFailure("motion", { shot: i + 1 }, last.error || last.status, last.id) };
+      const row = last ? SC().resendRow(project, episode, i, last, ctx.models || [], ctx.kind) : SC().autoMotion(project, episode, i, ctx.models || [], ctx.kind);
+      if (!row) return { do: "stop", step: "motion", reason: "第 " + (i + 1) + " 個鏡頭沒有可用的影片模型" + (last ? "可以改送（" + String(last.error?.message || last.error || "") + "）" : "") };
+      todo.push({ shotId: s.id, model: row.model.id, route: row.route, refs: row.refs, seconds: row.seconds, ...(row.resend ? { resend: row.resend } : {}), costTwd: costTwd(row.model, row.seconds) });
     }
     if (todo.length) return { do: "motion", shots: todo, costTwd: Math.round(todo.reduce((n, t) => n + t.costTwd, 0) * 100) / 100 };
     return waiting ? { do: "wait" } : null;
@@ -567,7 +618,8 @@
     // 2. Template bookends, one per ratio, each rendered once (reused when one with the same key exists).
     const bookends = {};
     for (const ratio of run.ratios) {
-      const b = episodeTransition(episode);
+      const b = episodeTransition(episode), cuts = renderCuts(episode);
+      if (cuts) b.cuts = cuts;
       for (const which of ["intro", "outro"]) {
         const end = episode[which];
         if (!bookendOn(end)) continue;
@@ -581,7 +633,8 @@
         b[which] = { kind: "template", url: st.url };
       }
       // W17: a transition alone joins the shots (backend/quick-render.cjs sends it); 無 alone = nothing, as before.
-      if (b.intro || b.outro || b.transition !== "無") bookends[ratio] = b;
+      // D2: an episode's own cuts are always sent (all 無 still overrides its episode transition between shots).
+      if (b.intro || b.outro || b.transition !== "無" || b.cuts) bookends[ratio] = b;
     }
     // 3. The quick renders not sent yet in this run (a ratio already sent is never sent twice; its newest job failing
     // stops the run there).
@@ -738,7 +791,7 @@
   }
 
   const api = { editId, editTitle, newProject, newShot, castOf, castShots, setShots, adopt, keepSpine, findByEdit, TOOL_STEP, settle, setShot, QUICK_RATIOS, quickScenes, quickRenderJobs,
-    TEMPLATE_RATIOS, normalizeBookend, setBookends, episodeTransition, bookendTransition, TRANSITION_SECONDS, bookendTransitionSeconds, joinProblem, bookendJob, bookendKey, bookendState, AUTO_RUN_STEP, autoRunFailure, readStop, normalizeAutoRun, setAutoRun, autoRunNext, current, isStale, shotsSwapped, cutOutdated, staleClip, outputStale, lineage, stepStates, nextAction };
+    TEMPLATE_RATIOS, normalizeBookend, setBookends, episodeTransition, bookendTransition, TRANSITION_SECONDS, bookendTransitionSeconds, ownCuts, cutOf, keepCuts, setCut, renderCuts, DIRECTOR_CUTS, directorCut, joinProblem, bookendJob, bookendKey, bookendState, AUTO_RUN_STEP, autoRunFailure, readStop, normalizeAutoRun, checkLow, checkWhy, setAutoRun, autoRunNext, current, isStale, shotsSwapped, cutOutdated, staleClip, outputStale, lineage, stepStates, nextAction };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.EpisodeSpine = api;
 })(typeof globalThis === "object" ? globalThis : this);

@@ -755,7 +755,8 @@ def compose_base_video(scenes: list, visual_files: list, audio_files: list, out_
 
 # ── Plan U5.4 片頭／片尾接成一支 ──
 # bookends = {"intro": seg | None, "outro": seg | None, "transition": "none" | an FFmpeg xfade transition name,
-# "transition_s": float}; seg = {"title": str, "duration": float} (a title card) or {"asset": local path} (a rendered
+# "transition_s": float, "cuts"?: [{"transition", "transition_s"}] one per cut between shots (card D2; absent = every cut
+# is "transition", as before D2)}; seg = {"title": str, "duration": float} (a title card) or {"asset": local path} (a rendered
 # template video; "duration" is filled by resolve_bookends). bookends None = the old path, untouched (concat only).
 # Card R2: the name is the one the transitions module gives every transition (next-admin
 # public/editor-shared/transitions.js xfade), checked against FFmpeg's own list (xfade_names), so every choice the
@@ -806,15 +807,113 @@ def _stills_tag(windows: list) -> list:
     return ["-metadata", "comment=" + _STILLS_PREFIX + ";".join(f"{a:.3f}-{b:.3f}" for a, b in windows)] if windows else []
 
 
-def still_windows(probe: dict) -> list:
-    """[(start_s, end_s)] read back from a probe that includes format_tags=comment; [] when absent or malformed."""
+def _spans(text: str) -> list:
+    return [(float(a), float(b)) for a, b in (part.split("-") for part in text.split(";"))] if text else []
+
+
+def _tag_fields(probe: dict) -> dict:
+    """The comment tag as {"stills": str, "shots": str, "lufs": str}. Card H1 appends "|shots=...|lufs=-14" after the
+    stills list (master_audio); a tag written before it is the stills list alone."""
     comment = str(((probe.get("format") or {}).get("tags") or {}).get("comment") or "")
     if not comment.startswith(_STILLS_PREFIX):
-        return []
+        return {}
+    stills, *rest = comment[len(_STILLS_PREFIX):].split("|")
+    return {"stills": stills, **dict(part.split("=", 1) for part in rest if "=" in part)}
+
+
+def still_windows(probe: dict) -> list:
+    """[(start_s, end_s)] read back from a probe that includes format_tags=comment; [] when absent or malformed."""
     try:
-        return [(float(a), float(b)) for a, b in (part.split("-") for part in comment[len(_STILLS_PREFIX):].split(";"))]
+        return _spans(_tag_fields(probe).get("stills", ""))
     except ValueError:
         return []
+
+
+def shot_windows(probe: dict) -> list:
+    """Card H1: [(start_s, end_s)] of shot 1..n where its own picture shows (no transition blending in), so the review
+    can name the shot; [] for a render made before H1 (the review then names none)."""
+    try:
+        return _spans(_tag_fields(probe).get("shots", ""))
+    except ValueError:
+        return []
+
+
+def loudness_target(probe: dict) -> "float | None":
+    """The integrated loudness master_audio brought this file to; None = not mastered (the review keeps its wide range)."""
+    try:
+        return float(_tag_fields(probe)["lufs"])
+    except (KeyError, ValueError):
+        return None
+
+
+def _join(spec: dict) -> tuple:
+    """(xfade kind, seconds) of one join -- the bookends' transition or one cut. A plain cut is (None, 0.0): it has no
+    length, so none is read (a bookends dict with transition "none" may carry no transition_s); a transition's length
+    is always read, never defaulted."""
+    kind = xfade_kind(spec.get("transition"))
+    return (kind, float(spec["transition_s"])) if kind else (None, 0.0)
+
+
+def cut_joins(bookends: "dict | None", scene_s: list) -> list:
+    """The join of each cut between shots as the render makes it: [(xfade kind | None = a plain cut, seconds)], one per
+    cut. Card D2: bookends["cuts"] gives each its own; without it every cut is the bookends' transition (as before D2).
+    W18: a transition longer than half the shortest shot is shortened to that; a plain cut lasts 0.
+    The one source for _join_bookends / _xfade_scenes and for the shot spans the review reads (clean_shot_spans)."""
+    b = bookends or {}
+    raw = [_join(c) for c in b["cuts"]] if "cuts" in b else [_join(b)] * (len(scene_s) - 1)
+    half = min(scene_s) / 2 if scene_s else 0.0
+    return [(k, min(t, half) if k else 0.0) for k, t in raw]
+
+
+def clean_shot_spans(shot_s: list, lead_s: float, bookends: "dict | None") -> list:
+    """Card H1: each shot's span on the finished timeline minus the join that blends into it -- its cut (cut_joins: the
+    next shot's first t seconds blend with the held last frame, _xfade_scenes), the intro's transition into shot 1 and
+    the last shot's into the outro (_join_bookends: the bookends' own transition, a plain cut when it has none)."""
+    b = bookends or {}
+    t = _join(b)[1]
+    blend_in = [t if b.get("intro") else 0.0] + [s for _, s in cut_joins(bookends, shot_s)]
+    spans, start = [], lead_s
+    for i, d in enumerate(shot_s):
+        a = start + blend_in[i]
+        end = start + d - (t if i == len(shot_s) - 1 and b.get("outro") else 0.0)
+        spans.append((a, max(a, end)))
+        start += d
+    return spans
+
+
+LOUDNESS_LUFS = -14.0   # card H1: every mastered film lands here (the review fails it outside +-1 LU)
+LOUDNESS_TP = -2.0      # dBTP ceiling for loudnorm; leaves room for AAC so the review's -1 dBTP holds
+
+
+def master_audio(path: str, shots: list) -> str:
+    """Card H1: the finished film's sound brought to LOUDNESS_LUFS (two-pass loudnorm: measured, then applied linearly;
+    loudnorm itself falls back to dynamic when the peak forbids linear), picture copied. The comment tag is rewritten
+    with the stills already in it + shots + lufs, so the review measures against the target only on mastered files.
+    A silent film is left as it is (nothing to normalize) and gets no lufs mark. Replaces path in place."""
+    res = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format_tags=comment", "-of", "json", path],
+                         capture_output=True, text=True, timeout=60)
+    stills = still_windows(json.loads(res.stdout or "{}")) if res.returncode == 0 else []
+    norm = f"loudnorm=I={LOUDNESS_LUFS}:TP={LOUDNESS_TP}:LRA=20"
+    run = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", path, "-map", "0:a:0", "-af", norm + ":print_format=json",
+                          "-f", "null", "-"], capture_output=True, timeout=_FFMPEG_TIMEOUT_S)
+    m = re.search(r"\{[^{}]*\"input_i\"[^{}]*\}", run.stderr.decode("utf-8", "ignore"))
+    measured = json.loads(m.group(0)) if run.returncode == 0 and m else {}
+    try:
+        audible = float(measured.get("input_i", "-inf")) > -60
+    except ValueError:
+        audible = False
+    tag = _STILLS_PREFIX + ";".join(f"{a:.3f}-{b:.3f}" for a, b in stills) + "|shots=" + \
+        ";".join(f"{a:.3f}-{b:.3f}" for a, b in shots) + (f"|lufs={LOUDNESS_LUFS:g}" if audible else "")
+    if audible:
+        keys = ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")
+        norm += ":" + ":".join(f"{k}={measured[v]}" for k, v in zip(("measured_I", "measured_TP", "measured_LRA",
+                                                                       "measured_thresh", "offset"), keys)) + ":linear=true"
+    out = path[:-4] + ".master.mp4"
+    _run_ffmpeg(["ffmpeg", "-y", "-i", path, "-map", "0:v", "-map", "0:a", "-map_metadata", "-1", "-metadata", "comment=" + tag,
+                 "-c:v", "copy", *(["-af", norm + ",aresample=44100"] if audible else []),
+                 "-c:a", "aac", "-b:a", "128k", "-ar", "44100", "-ac", "2", out], "loudness master failed")
+    os.replace(out, path)
+    return path
 
 
 def _media_info(path: str) -> tuple:
@@ -841,8 +940,7 @@ def bookend_lead_s(bookends: "dict | None") -> float:
     seg = (bookends or {}).get("intro")
     if not seg:
         return 0.0
-    t = float(bookends.get("transition_s", 0)) if xfade_kind(bookends.get("transition")) else 0.0
-    return max(0.0, float(seg["duration"]) - t)
+    return max(0.0, float(seg["duration"]) - _join(bookends)[1])
 
 
 def _bookend_segment(seg: dict, name: str, w: int, h: int, fps: int) -> str:
@@ -875,21 +973,26 @@ def _join_bookends(scene_paths: list, scene_s: list, bookends: dict, out_path: s
     intro, outro = bookends.get("intro"), bookends.get("outro")
     parts = ([_bookend_segment(intro, "intro", w, h, fps)] if intro else []) + scene_paths + \
             ([_bookend_segment(outro, "outro", w, h, fps)] if outro else [])
-    kind = xfade_kind(bookends.get("transition"))
+    kind, t = _join(bookends)
     main_s = sum(scene_s)
     planned = (float(intro["duration"]) if intro else 0.0) + main_s + (float(outro["duration"]) if outro else 0.0)
     stills = lambda length: ([(0.0, float(intro["duration"]))] if intro else []) + \
         ([(length - float(outro["duration"]), length)] if outro else [])
-    # The chosen transition joins the shots too (operator 2026-11-30: 轉場就是片子之間), not only 片頭／片尾.
-    between = bool(kind) and len(scene_paths) > 1
+    # Card D2: each cut between shots has its own join; without "cuts" every one is the bookends' transition, which
+    # joins the shots too (operator 2026-11-30: 轉場就是片子之間).
+    cuts = cut_joins(bookends, scene_s)
+    between = any(k for k, _ in cuts)
     if not between and (not kind or not (intro or outro)):
         _concat_uniform(parts, "concat.txt", out_path, _stills_tag(stills(planned)))
         return _check_joined_length(out_path, planned)
-    t = float(bookends["transition_s"])
     if not (intro or outro):
-        return _xfade_scenes(scene_paths, scene_s, kind, t, out_path, fps)
-    main_path = (_xfade_scenes(scene_paths, scene_s, kind, t, str(config.TEMP_DIR / "bookend_main.mp4"), fps) if between
+        return _xfade_scenes(scene_paths, scene_s, cuts, out_path, fps)
+    main_path = (_xfade_scenes(scene_paths, scene_s, cuts, str(config.TEMP_DIR / "bookend_main.mp4"), fps) if between
                  else _concat_uniform(scene_paths, "concat.txt", str(config.TEMP_DIR / "bookend_main.mp4")))
+    if not kind:  # D2: shots joined by their own cuts, 片頭／片尾 by a plain cut (every part has the scenes' encoding)
+        _concat_uniform(parts[:1] * bool(intro) + [main_path] + parts[-1:] * bool(outro), "concat.txt", out_path,
+                        _stills_tag(stills(planned)))
+        return _check_joined_length(out_path, planned)
     main_audio = _concat_audio_exact(scene_paths, scene_s, str(config.TEMP_DIR / "bookend_main_audio.wav"))
     segs = ([(parts[0], float(intro["duration"]), "intro")] if intro else []) + [(main_path, main_s, "main")] + \
            ([(parts[-1], float(outro["duration"]), "outro")] if outro else [])
@@ -917,21 +1020,22 @@ def _join_bookends(scene_paths: list, scene_s: list, bookends: dict, out_path: s
     return _check_joined_length(out_path, planned - t * (len(segs) - 1))
 
 
-def _xfade_scenes(scene_paths: list, scene_s: list, kind: str, t: float, out_path: str, fps: int) -> str:
-    """The shots joined with the chosen xfade transition, without moving the narration: every shot but the last holds its
-    last frame for the transition's length, and the next shot starts at exactly its planned time, so the video lasts
-    sum(scene_s) like the plain concat and the narration (joined exactly, _concat_audio_exact) stays under its shot.
-    A transition longer than half the shortest shot is shortened to that."""
-    t = min(t, min(scene_s) / 2)
+def _xfade_scenes(scene_paths: list, scene_s: list, cuts: list, out_path: str, fps: int) -> str:
+    """The shots joined cut by cut (card D2: cuts = [(xfade kind | None = a plain cut, seconds)], one per cut), without
+    moving the narration: a shot before a transition holds its last frame for that transition's length, and the next
+    shot starts at exactly its planned time, so the video lasts sum(scene_s) like the plain concat and the narration
+    (joined exactly, _concat_audio_exact) stays under its shot. cuts come from cut_joins (the W18 clamp is applied there)."""
     audio = _concat_audio_exact(scene_paths, scene_s, str(config.TEMP_DIR / "scenes_xfade_audio.wav"))
     n = len(scene_paths)
+    pad = [t for _, t in cuts] + [0.0]
     inputs = sum((["-i", p] for p in scene_paths), []) + ["-i", audio]
-    chain = [f"[{i}:v]trim=end={d:.6f},setpts=PTS-STARTPTS,fps={fps},settb=AVTB,format=yuv420p" + (f",tpad=stop_mode=clone:stop_duration={t:.6f}" if i < n - 1 else "") +
+    chain = [f"[{i}:v]trim=end={d:.6f},setpts=PTS-STARTPTS,fps={fps},settb=AVTB,format=yuv420p" + (f",tpad=stop_mode=clone:stop_duration={pad[i]:.6f}" if pad[i] else "") +
              f"[p{i}]" for i, d in enumerate(scene_s)]
-    v, length = "[p0]", scene_s[0] + t
+    v, length = "[p0]", scene_s[0] + pad[0]
     for i in range(1, n):
-        chain.append(f"{v}[p{i}]xfade=transition={kind}:duration={t:.6f}:offset={length - t:.6f}[x{i}]")
-        v, length = f"[x{i}]", length + scene_s[i] + (t if i < n - 1 else 0.0) - t
+        kind, t = cuts[i - 1]
+        chain.append(f"{v}[p{i}]" + (f"xfade=transition={kind}:duration={t:.6f}:offset={length - t:.6f}" if kind else "concat=n=2:v=1:a=0") + f"[x{i}]")
+        v, length = f"[x{i}]", length + scene_s[i] + pad[i] - t
     _run_ffmpeg([
         "ffmpeg", "-y", *inputs, "-filter_complex", ";".join(chain), "-map", v, "-map", f"{n}:a", "-r", str(fps),
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "fast", "-crf", "21",
@@ -1240,6 +1344,7 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
         )
         if music:  # before the clean / captioned split, so both copies carry the same sound
             base_video = _mix_music(base_video, music, base_video[:-4] + ".music.mp4", main_lead, main_s)
+        master_audio(base_video, clean_shot_spans(shot_s, main_lead, bookends))  # card H1: before the split too
         # U5.5: keep the exact already-voiced main cut before its bookends. Rejoining must never call TTS again.
         if main_sink is not None and (bookends is not None or intro_title):
             main_path = str(out_dir / f"{fmt}.main.mp4")
@@ -1247,6 +1352,7 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
             _concat_uniform([str(config.TEMP_DIR / f"scene_{i:03d}.mp4") for i in range(len(scenes))], "main_concat.txt", raw_main)
             if music:
                 raw_main = _mix_music(raw_main, music, raw_main[:-4] + ".music.mp4", 0.0, main_s)
+            master_audio(raw_main, clean_shot_spans(shot_s, 0.0, None))
             if keep_clean:
                 lead = bookend_lead_s(bookends) if bookends is not None else intro_duration if intro_title else 0
                 cues = [{**c, "startMs": max(0, c["startMs"] - round(lead * 1000)),

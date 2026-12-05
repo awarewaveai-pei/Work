@@ -38,6 +38,24 @@ describe("submitRender sound (card W19)", () => {
     expect(old).not.toHaveProperty("native_sound");
   });
 
+  // Card D2: per-cut joins reach only a service that says so (cut_joins); an older one would join every shot alike.
+  it("cuts: sent to a service with cut_joins, refused by one without", async () => {
+    vi.stubEnv("MEDIA_RENDER_AUTH_TOKEN", "t");
+    const healthCuts = (on: boolean) => new Response(JSON.stringify({ ok: true, formats: ["16x9"], capabilities: {
+      native_multiformat: true, format_assets: true, output_dimensions: true, bookends: true, bookend_xfade: true, ...(on ? { cut_joins: true } : {}) } }), { status: 200 });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(healthCuts(true)).mockResolvedValueOnce(new Response(JSON.stringify({ jobId: "j4" }), { status: 202 }))
+      .mockResolvedValueOnce(healthCuts(false));
+    vi.stubGlobal("fetch", fetchMock);
+    const cut = () => submitRender([{ id: 1, narration: "一" }, { id: 2, narration: "二" }], [], "t", "http://quick.test",
+      { formats: ["16x9"], formatAssets: { "16x9": ["https://a.test/a.png", "https://a.test/b.png"] },
+        bookends: { transition: "none", transitionSeconds: 1, cuts: [{ transition: "fadeblack", transitionSeconds: 1 }] } });
+    await expect(cut()).resolves.toMatchObject({ ok: true, jobId: "j4" });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ transition: "none", cuts: [{ transition: "fadeblack", duration: 1 }] });
+    await expect(cut()).resolves.toMatchObject({ ok: false, status: 503 });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
   // 2026-12-03: a shot as long as its clip (shot_length "longer") reaches only a service that says so; older = refused.
   it("shotLength longer: sent to a service with shot_length, refused by one without", async () => {
     vi.stubEnv("MEDIA_RENDER_AUTH_TOKEN", "t");

@@ -27,19 +27,32 @@ function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
       episodes: [{ id: "e1", name: "EP1", shots, steps: [], outputs: [] }] },
   ] };
   Spine.setAutoRun(state.projects, { projectId: "p1", episodeId: "e1", autoRun: { runId: "run-1", until: "video", budgetTwd, fill: "ai", ratios: ["16:9"], motion, prices: { perPictureTwd: 2, perRatioTwd: 10, byShotTwd: {} } } });
-  const jobs = [], sent = [];
+  const jobs = [], sent = [], vendor = new Map(), polls = [];
   let writes = 0;
   const api = createAutoRun({
     dataDir,
     getState: () => state,
     commit(fn) { if (!fn(state)) return false; state = { ...state, revision: state.revision + 1 }; writes++; return true; },
     jobs: () => jobs,
+    // card G1b: the vendor stub answers like api.cjs refreshOnce writes a job (no answer yet = still running)
+    async refresh(job) {
+      polls.push(job.id);
+      const a = vendor.get(job.providerId);
+      if (a === "throw") throw Error("vendor down");
+      if (!a) { job.status = "running"; return job; }
+      job.status = a.status;
+      if (a.error) job.error = a.error;
+      if (a.code) job.errorCode = a.code;
+      if (a.status === "succeeded") job.result = { url: "/generated/" + job.id + ".mp4", kind: "video", origin: { costUsd: 0.45 } };
+      return job;
+    },
     async submit(input, identity) {
       assert.equal(identity.userId, "u1", "every job is sent as the run's owner");
       const dup = jobs.find((j) => j.idempotencyKey === input.idempotencyKey);
       if (dup) return dup;
       const { idempotencyKey, retryOf, ...rest } = input;
       const job = { id: "j" + (jobs.length + 1), type: rest.type, input: rest, status: "queued", createdAt: new Date(Date.now() + jobs.length).toISOString(), idempotencyKey };
+      if (rest.type === "video" && !rest.operation) job.providerId = "pv-" + job.id; // a vendor clip, polled like api.cjs refreshOnce
       jobs.push(job);
       sent.push(rest);
       return job;
@@ -54,12 +67,12 @@ function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
   });
   if (owner) api.recordOwners(state, { userId: "u1", billingOrgId: "00000000-0000-0000-0000-000000000001" });
   const finish = (pred, kind) => {
-    for (const j of jobs.filter((x) => x.status === "queued" && pred(x))) {
+    for (const j of jobs.filter((x) => ["queued", "running"].includes(x.status) && pred(x))) {
       j.status = "succeeded";
       j.result = { url: "/generated/" + j.id + (j.type === "video" ? ".mp4" : ".png"), kind: kind || j.type, origin: { costUsd: j.type === "video" ? 0.45 : 0.04 } };
     }
   };
-  return { api, jobs, sent, finish, get state() { return state; }, get writes() { return writes; }, ep: () => state.projects[0].episodes[0] };
+  return { api, jobs, sent, finish, vendor, polls, get state() { return state; }, get writes() { return writes; }, ep: () => state.projects[0].episodes[0] };
 }
 
 (async () => {
@@ -100,6 +113,52 @@ function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
     await w.api.tick();
     assert.equal(w.sent.length, before);
   }
+  // Card B3: a clip the host's person check calls low (person changed, or a picture in the picture) is made once more
+  // the same way, under the cap, marked with why and its price; the joined shot waits for the new clip; low again stops
+  // the run for a person (never a third clip); 從這裡繼續 keeps that clip and goes on.
+  {
+    const w = world(), low = (shotId, check) => { for (const j of w.jobs) if (j.input.link?.shotId === shotId && j.type === "video" && j.status === "succeeded" && !j.result.personCheck) j.result.personCheck = check; };
+    await w.api.tick();
+    w.finish((j) => j.type === "image");
+    await w.api.tick();
+    w.finish((j) => j.input.link?.shotId === "s1");
+    low("s1", { same: false, pip: false, changes: "髮色變了" });
+    await w.api.tick();
+    const s1 = () => w.jobs.filter((j) => j.type === "video" && j.input.link?.shotId === "s1");
+    assert.equal(s1().length, 2, "one re-make of the low clip");
+    const [first, again] = s1();
+    assert.deepEqual(again.input.regen, { from: first.id, reason: "髮色變了", label: "seedance-2-0-mini", usd: 0.45, estimate: false });
+    assert.match(again.idempotencyKey, /^run-1:regen:s1:/, "its own key: the first clip's key would only return the first clip");
+    assert.deepEqual([again.input.settings, again.input.references], [first.input.settings, first.input.references], "same model, seconds and references");
+    assert.equal(w.ep().shots[1].image, undefined, "s2 (接上一鏡) does not take the low clip's last frame");
+    assert.equal(C.shotJobs(w.jobs, ["s1"]).s1.video.regen.reason, "髮色變了", "the shot card says 自動重生 1 次 and why");
+    assert.equal(runSpent(w.ep().autoRun, w.jobs, 32, models), Math.round((2 * 0.04 * 32 + 2 * 0.45 * 32 + 0.45 * 32) * 100) / 100, "the re-make counts in the run's spend");
+    w.finish((j) => j.id === again.id);
+    low("s1", { same: true, pip: true, changes: "右上角有角色設定圖" });
+    await w.api.tick();
+    const stop = w.ep().autoRun;
+    assert.equal(stop.status, "stopped");
+    assert.match(stop.stop.reason, /第 1 個鏡頭自動重生 1 次後仍不一致：右上角有角色設定圖/);
+    assert.equal(stop.stop.jobId, again.id);
+    assert.equal(s1().length, 2, "never a third clip");
+    Spine.setAutoRun(w.state.projects, { projectId: "p1", episodeId: "e1", autoRun: { ...stop, status: "running", attempt: (stop.attempt || 0) + 1, stop: null } });
+    await w.api.tick();
+    assert.equal(s1().length, 2, "從這裡繼續 keeps the clip");
+    assert.equal(w.ep().shots[1].image, "/generated/frame-of-" + again.id + ".mp4.png", "s2 starts on the kept clip's last frame");
+  }
+  // B3: the re-make is priced against the cap before it is sent: over the cap = stop, nothing sent.
+  {
+    const w = world({ budgetTwd: 40 });
+    await w.api.tick();
+    w.finish((j) => j.type === "image");
+    await w.api.tick();
+    w.finish((j) => j.input.link?.shotId === "s1");
+    w.jobs.find((j) => j.input.link?.shotId === "s1" && j.type === "video").result.personCheck = { same: false, pip: false, changes: "臉變了" };
+    await w.api.tick();
+    assert.equal(w.jobs.filter((j) => j.type === "video" && j.input.link?.shotId === "s1").length, 1, "no re-make past the cap");
+    assert.equal(w.ep().autoRun.status, "stopped");
+    assert.match(w.ep().autoRun.stop.reason, /已到上限 NT\$40，下一步要 NT\$14\.4/);
+  }
   // No owner: the server does not move the run (the page's wake records one).
   {
     const w = world({ owner: false });
@@ -128,21 +187,73 @@ function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
     w.finish((j) => j.type === "image");
     await w.api.tick();
     const s3 = w.jobs.find((j) => j.type === "video" && j.input.link.shotId === "s3");
+    // The stored job = what the real vendor module answers for this failure (the plain sentence and its code).
+    const answer = await require("../backend/replicate-video.cjs").status({ id: "x", model: s3.input.settings.model, env: { REPLICATE_API_TOKEN: "t" },
+      fetchImpl: async () => ({ ok: true, json: async () => ({ status: "failed", error: "The input or output was flagged as sensitive. (E005)" }) }) });
     s3.status = "failed";
-    s3.error = "Replicate: E005 The input or output was flagged as sensitive";
+    s3.error = answer.error;
+    s3.errorCode = answer.code;
     await w.api.tick();
     const retry = w.sent.filter((j) => j.type === "video" && j.link.shotId === "s3");
     assert.equal(retry.length, 2);
     assert.equal(retry[1].settings.model, "kling-v4-flash", "refused model skipped");
     assert.equal(w.ep().autoRun.status, "running");
-    // Any other failure stops the run at that shot, with the job to look at.
+    assert.equal(retry[1].resend.from, "seedance-2-0-mini");
+    assert.equal(retry[1].resend.usd, 0.47, "the new model's price: 0.094 x 5 s");
+    // Once only: the resent clip failing with a known error stops too. Any other failure stops the run at that shot, with the job to look at.
     const k = w.jobs.find((j) => j.input.settings?.model === "kling-v4-flash");
     k.status = "failed";
-    k.error = "timeout";
+    k.error = "refused again";
+    k.errorCode = "refused";
     await w.api.tick();
     assert.equal(w.ep().autoRun.status, "stopped");
     assert.equal(w.ep().autoRun.stop.step, "motion");
     assert.equal(w.ep().autoRun.stop.jobId, k.id);
+  }
+  // G1b: page closed, nobody polls -- the server asks the vendor itself; a clip the vendor finished lands and the run goes on.
+  {
+    const w = world();
+    await w.api.tick();
+    w.finish((j) => j.type === "image");
+    await w.api.tick();
+    const clip = (shotId) => w.jobs.find((j) => j.providerId && j.input.link.shotId === shotId);
+    await w.api.tick();
+    assert.equal(clip("s1").status, "running", "no vendor answer yet: still running, asked again next round");
+    assert.ok(w.polls.includes(clip("s1").id) && w.polls.includes(clip("s3").id), "every unfinished vendor clip of the run is asked");
+    w.vendor.set(clip("s1").providerId, { status: "succeeded" });
+    w.vendor.set(clip("s3").providerId, "throw"); // one vendor answer failing does not stop the round
+    await w.api.tick();
+    assert.equal(clip("s1").status, "succeeded");
+    assert.equal(w.ep().shots[0].video, "/generated/" + clip("s1").id + ".mp4", "the finished clip landed on its shot with no page");
+    assert.equal(w.ep().shots[1].image, "/generated/frame-of-" + clip("s1").id + ".mp4.png", "and the next step ran from it");
+    assert.equal(w.ep().autoRun.status, "running");
+    // only this run's episodes: a job linked to an episode with no running run is the open page's to poll
+    const other = { id: "jx", type: "video", providerId: "pv-x", status: "running", input: { link: { projectId: "p9", episodeId: "e9" } } };
+    w.jobs.push(other);
+    await w.api.tick();
+    assert.ok(!w.polls.includes("jx"));
+  }
+  // G1b + H2: a clip the vendor refused while nobody watched -- its failure (error + errorCode) is read by the server's own
+  // poll and acted on in that same round, before the job is a terminal record any history cleanup could drop.
+  {
+    const w = world();
+    await w.api.tick();
+    w.finish((j) => j.type === "image");
+    await w.api.tick();
+    const s3 = w.jobs.find((j) => j.providerId && j.input.link.shotId === "s3");
+    w.vendor.set(s3.providerId, { status: "failed", error: "這張圖被供應商判為敏感內容（E005）", code: "sensitive" });
+    const sentBefore = w.sent.length;
+    await w.api.tick();
+    assert.equal(s3.status, "failed");
+    assert.equal(s3.errorCode, "sensitive", "the failure was read from the vendor");
+    const resend = w.sent.slice(sentBefore).filter((j) => j.type === "video" && j.link.shotId === "s3");
+    assert.equal(resend.length, 1, "the same round sent the one resend (H2) from it");
+    assert.equal(resend[0].resend.from, "seedance-2-0-mini");
+    // history cleanup drops the failed record afterwards: the decision is already made and is not repeated
+    w.jobs.splice(w.jobs.indexOf(s3), 1);
+    await w.api.tick();
+    assert.equal(w.sent.filter((j) => j.type === "video" && j.link.shotId === "s3").length, 2, "no second resend after cleanup");
+    assert.equal(w.ep().autoRun.status, "running");
   }
   // Budget: a motion step that would pass the limit stops before sending.
   {
@@ -172,7 +283,7 @@ function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
     assert.equal(C.autoMotion(p, e, 1, models, "photo").model.id, "kling-v4-flash", "no cast pictures: start from the picture");
     assert.equal(C.recommendedMotion("drawn", models, "frame").id, "seedance-2-0-mini");
     // L4 筆電 (free, needs a last frame) is never the automatic pick: the runner sets no 尾幀.
-    const laptop = { id: "laptop-wan", firstFrame: true, lastFrame: true, maxImages: 1, available: true, usdPerSec: 0, durations: [5], defaultDurationSec: 5 };
+    const laptop = { id: "laptop-wan", firstFrame: true, lastFrame: true, lastFrameRequired: true, maxImages: 1, available: true, usdPerSec: 0, durations: [5], defaultDurationSec: 5 };
     assert.equal(C.recommendedMotion("drawn", [laptop, ...models], "frame").id, "seedance-2-0-mini");
     assert.equal(C.autoMotion(p, e, 1, [laptop], "drawn"), null, "only a last-frame model: nothing picked");
   }

@@ -11,6 +11,8 @@
  *   - Kling 4.0 Flash: first frame "start_image"; "reference_images", up to 10 counting start_image; 3-20 s; always has
  *     sound (no field); aspect_ratio ignored with start_image; prompt names them @image_1 (start_image first).
  *   - Kling: pictures .jpg/.jpeg/.png only (imageTypes); Seedance names no type limit.
+ *   - Last frame (read 2026-12-04): Seedance 2.0 Mini and Fast "last_frame_image", "Only works if a first frame image is
+ *     also provided. Cannot be combined with reference images."; Kling 4.0 Flash has no end-frame field (start_image only).
  *   - Seedance 2.0 Fast: the same fields as Mini (image / reference_images up to 9 / duration up to 15 / 480p|720p /
  *     generate_audio); a 5 s 720p run with sound billed $0.75 (2026-11-30). Only for 破框 (onlyFor): the one model that
  *     broke cleanly out of the post on 2026-11-15 (tools/ai-models MeasuredRuns breakout-video).
@@ -31,19 +33,26 @@ export type VideoMotionModel =
 
 export interface MotionInputOptions {
   imageUrl?: string;
+  /** The last frame; read only by a model with lastFrame, and only beside imageUrl (never with references). */
+  endImageUrl?: string;
   /** Subject references (2 or more pictures of the characters and props). Only a model with maxReferenceImages > 1 reads it. */
   referenceImageUrls?: readonly string[];
   prompt: string;
   aspectRatio: "16:9" | "9:16";
   durationSec: number;
-  /** Omitted = the model's own default (NA's video pipeline relies on that). */
-  resolution?: "720p";
+  /** Omitted = 720p. Read only by a model whose resolutions list it (Seedance 480p = video-workbench 草稿, card I1). */
+  resolution?: MotionResolution;
   /** false = no sound track (靜音); only a model with canMute reads it. Omitted = with sound. */
   audio?: boolean;
 }
 
+/** Output resolutions this app sends (schema enum; prices: cost-model.ts VIDEO_MOTION_RATES usdPerSec = 720p, lowRes). */
+export type MotionResolution = "480p" | "720p";
+
 export interface MotionConfig {
   slug: string;
+  /** The schema's resolution values, lowest first; ["720p"] = no resolution field (Kling 4.0 Flash). */
+  resolutions: readonly MotionResolution[];
   defaultDurationSec: number;
   /** Durations this app offers (a subset of the schema: only the ones priced in VIDEO_MOTION_RATES). */
   durations: readonly number[];
@@ -57,6 +66,8 @@ export interface MotionConfig {
   imageTypes?: readonly ("png" | "jpeg" | "webp")[];
   /** The output has a sound track (both do). */
   audio: boolean;
+  /** Takes a last frame beside the first one (endImageUrl). */
+  lastFrame: boolean;
   /** The sound track can be switched off (Seedance generate_audio:false); Kling 4.0 Flash has no such field. */
   canMute: boolean;
   /** May run 破框貼文動畫 (see the header). */
@@ -72,34 +83,38 @@ const namePictures = (prompt: string, refs: readonly string[] | undefined, name:
   refs?.length ? `${refs.map((_, i) => name(i + 1)).join(" ")} ${refs.length > 1 ? "are the character reference images" : "is the character reference image"}.\n${prompt}` : prompt;
 
 /** Seedance 2.0 Mini and Fast take the same input. */
-const seedanceInput = ({ imageUrl, referenceImageUrls, prompt, aspectRatio, durationSec, audio }: MotionInputOptions): Record<string, unknown> => ({
-  ...(referenceImageUrls?.length ? { reference_images: [...referenceImageUrls] } : imageUrl ? { image: imageUrl } : {}),
+const seedanceInput = ({ imageUrl, endImageUrl, referenceImageUrls, prompt, aspectRatio, durationSec, resolution, audio }: MotionInputOptions): Record<string, unknown> => ({
+  ...(referenceImageUrls?.length ? { reference_images: [...referenceImageUrls] } : imageUrl ? { image: imageUrl, ...(endImageUrl ? { last_frame_image: endImageUrl } : {}) } : {}),
   prompt: namePictures(prompt, referenceImageUrls, (n) => `[Image${n}]`), aspect_ratio: aspectRatio, duration: durationSec,
-  resolution: "720p", generate_audio: audio !== false,
+  resolution: resolution ?? "720p", generate_audio: audio !== false,
 });
 
 export const MOTION_MODELS: Record<VideoMotionModel, MotionConfig> = {
   // Per-second price at 720p, so every length the schema allows is priced; 4 s is the shortest sent (the schema gives no minimum).
   "seedance-2-0-mini": {
     slug: "bytedance/seedance-2.0-mini",
+    resolutions: ["480p", "720p"],
     defaultDurationSec: 5,
     durations: range(4, 15),
     ratios: ["16:9", "9:16"],
     requiresImage: false,
     maxReferenceImages: 9,
     audio: true,
+    lastFrame: true,
     canMute: true,
     breakout: true,
     buildInput: (opts) => seedanceInput(opts),
   },
   "seedance-2-0-fast": {
     slug: "bytedance/seedance-2.0-fast",
+    resolutions: ["480p", "720p"],
     defaultDurationSec: 5,
     durations: range(4, 15),
     ratios: ["16:9", "9:16"],
     requiresImage: false,
     maxReferenceImages: 9,
     audio: true,
+    lastFrame: true,
     canMute: true,
     breakout: true,
     onlyFor: "breakout",
@@ -107,6 +122,7 @@ export const MOTION_MODELS: Record<VideoMotionModel, MotionConfig> = {
   },
   "kling-v4-flash": {
     slug: "kwaivgi/kling-v4-flash",
+    resolutions: ["720p"],
     defaultDurationSec: 5,
     durations: range(3, 20),
     ratios: ["16:9", "9:16"],
@@ -114,6 +130,7 @@ export const MOTION_MODELS: Record<VideoMotionModel, MotionConfig> = {
     maxReferenceImages: 10,
     imageTypes: ["png", "jpeg"],
     audio: true,
+    lastFrame: false,
     canMute: false,
     breakout: false,
     buildInput: ({ imageUrl, referenceImageUrls, prompt, aspectRatio, durationSec }) => ({

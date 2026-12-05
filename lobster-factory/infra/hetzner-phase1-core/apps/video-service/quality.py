@@ -17,6 +17,11 @@ class Finding:
     evidence: dict[str, Any]
 
 
+LOUDNESS_TOLERANCE_LU = 1.0  # card H1: a mastered film must land within this of its target
+OPENING_BORDER_SHARE = 0.5   # most of a shot's opening frames have a border ...
+LATER_BORDER_SHARE = 0.2     # ... and its later frames almost never (a source letterboxed throughout is not this defect)
+
+
 def evaluate_probe(probe: dict[str, Any], expected_size: tuple[int, int] | None = None) -> dict[str, Any]:
     streams = probe.get("streams")
     format_info = probe.get("format") or {}
@@ -80,11 +85,31 @@ def evaluate_signal_quality(
     has_audio = any(s.get("codec_type") == "audio" for s in probe.get("streams") or [])
     if signal and has_audio and not isinstance(integrated_lufs, (int, float)):
         findings.append(Finding("audio.loudness_unmeasured", "fail", "the output has audio but no loudness was measured", {}))
-    if isinstance(integrated_lufs, (int, float)) and (integrated_lufs < -30 or integrated_lufs > -6):
+    # Card H1: a mastered film (the renderer's master_audio marked its target) is held to that target +-1 LU; anything else
+    # keeps the wide range, so no render fails a target nothing brought it to.
+    target = signal.get("loudnessTarget")
+    if isinstance(integrated_lufs, (int, float)) and isinstance(target, (int, float)):
+        if abs(integrated_lufs - target) > LOUDNESS_TOLERANCE_LU:
+            findings.append(Finding("audio.loudness_target", "fail", f"整片響度 {integrated_lufs:g} LUFS，應為 {target:g} ± {LOUDNESS_TOLERANCE_LU:g}",
+                                    {"integratedLufs": integrated_lufs, "targetLufs": target}))
+    elif isinstance(integrated_lufs, (int, float)) and (integrated_lufs < -30 or integrated_lufs > -6):
         findings.append(Finding("audio.loudness", "fail", "integrated loudness is outside -30 to -6 LUFS", {"integratedLufs": integrated_lufs}))
     true_peak = signal.get("truePeakDb")
     if isinstance(true_peak, (int, float)) and true_peak > -1:
         findings.append(Finding("audio.true_peak", "fail", "true peak exceeds -1 dBTP", {"truePeakDb": true_peak}))
+    # Card H1: tested failure types become machine checks, each naming its shot (server._shot_openings / _captions_outside).
+    for shot in signal.get("shotOpenings") or []:
+        n = shot.get("shot")
+        if shot.get("openingBorder", 0) >= OPENING_BORDER_SHARE and shot.get("laterBorder", 0) < LATER_BORDER_SHARE:
+            findings.append(Finding("picture.opening_border", "fail", f"第 {n} 鏡開頭有黑邊、之後才填滿畫面（參考圖或設定圖殘留）",
+                                    {"shot": n, "openingBorder": shot.get("openingBorder"), "laterBorder": shot.get("laterBorder")}))
+        if isinstance(shot.get("openingCutAt"), (int, float)):
+            findings.append(Finding("picture.opening_cut", "fail", f"第 {n} 鏡開頭幾秒內畫面突然跳換（開頭殘留設定圖）",
+                                    {"shot": n, "atSeconds": shot["openingCutAt"]}))
+    for cue in signal.get("captionsOutside") or []:
+        where = f"第 {cue['shot']} 鏡" if cue.get("shot") else f"第 {cue.get('index', 0) + 1} 句"
+        findings.append(Finding("caption.outside_frame", "fail", f"{where}的字幕超出畫面",
+                                {k: cue.get(k) for k in ("shot", "index", "widthPx", "maxWidthPx", "heightPx", "maxHeightPx")}))
     if captions is not None:
         previous_end = 0
         for index, cue in enumerate(captions):
