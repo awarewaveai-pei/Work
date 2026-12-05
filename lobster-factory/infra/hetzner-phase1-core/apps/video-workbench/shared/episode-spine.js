@@ -259,10 +259,15 @@
   // { intro, outro, transition, transitionSeconds } } } (backend/quick-render.cjs request). A bookend part is
   // { kind: "title", title, seconds } or { kind: "template", url } (the finished remotion-template video of that ratio).
   const QUICK_RATIOS = ["16:9", "9:16", "4:5"];
-  const quickScenes = (episode) => (episode?.shots || []).map((s) => ({ narration: String(s?.line ?? "").trim(), url: s?.video || s?.image || "" }));
+  // Card E3: with the project, a line already spoken in its speaker's voice (StoryCast.spokenLine) carries voiceUrl; the
+  // render service plays it in place of the narrator. No speaker = the scene exactly as before.
+  const quickScenes = (episode, project) => (episode?.shots || []).map((s) => {
+    const voiceUrl = project ? SC().spokenLine(project, episode, s) : null;
+    return { narration: String(s?.line ?? "").trim(), url: s?.video || s?.image || "", ...(voiceUrl ? { voiceUrl } : {}) };
+  });
   const NATIVE_SOUND = ["keep", "off"]; // card W19: a shot clip's own sound kept under the voice, or dropped
   function quickRenderJobs(project, episode, choice) {
-    const scenes = quickScenes(episode),
+    const scenes = quickScenes(episode, project),
       from = (episode.shots || []).filter((s) => s?.id && (s.video || s.image)).map((s) => ({ slot: "shot:" + s.id, key: s.video || s.image }));
     return QUICK_RATIOS.filter((ratio) => (choice.ratios || []).includes(ratio)).map((ratio) => {
       const b = choice.bookends?.[ratio],
@@ -276,6 +281,9 @@
           until: choice.until === "drafts" ? "drafts" : "video", ...(choice.until === "drafts" && choice.embedSiteId ? { embedSiteId: choice.embedSiteId } : {}),
           // Card W19: a library music bed and the shot clips' own sound (backend/quick-render.cjs checks both).
           ...(choice.music?.libraryId ? { music: { libraryId: choice.music.libraryId } } : {}), ...(NATIVE_SOUND.includes(choice.nativeSound) ? { nativeSound: choice.nativeSound } : {}),
+          // Card D3: cuts on the music's beats -- the episode's own setting (its run, normalizeAutoRun), so every sender
+          // carries it; only with music (no beat without one).
+          ...(choice.music?.libraryId && episode.autoRun?.beatSync === true ? { beatSync: true } : {}),
         },
         link: { projectId: project.id, episodeId: episode.id, tool: "quick-render", step: "export", target: "output", from: [...from, ...ends] },
       };
@@ -502,6 +510,7 @@
       ...(v.motion === true ? { motion: true } : {}),
       // Card W19: the render's music bed and the shots' own sound, sent with the cut (quickRenderJobs).
       ...(music ? { music } : {}), ...(NATIVE_SOUND.includes(v.nativeSound) ? { nativeSound: v.nativeSound } : {}),
+      ...(music && v.beatSync === true ? { beatSync: true } : {}), // card D3: 剪輯點對齊配樂節拍 (quickRenderJobs)
       embedSiteId: v.until === "drafts" && typeof v.embedSiteId === "string" && v.embedSiteId ? v.embedSiteId : null,
       prices, status: ["running", "stopped", "done"].includes(v.status) ? v.status : "running",
       stop: readStop(v.stop),

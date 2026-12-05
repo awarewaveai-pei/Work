@@ -1,3 +1,5 @@
+-- RETIRED 2026-12-05: this seed points at Hostinger 191.101.230.176 (retired). DO NOT RUN.
+-- Live soulful = ks-aw-01 145.239.195.47:58122.
 -- seed-soulful-ssh-config-2026-05-08.sql
 -- Add SSH + wave config to Soulful Expression so the web UI "一鍵更新外掛" buttons work.
 --

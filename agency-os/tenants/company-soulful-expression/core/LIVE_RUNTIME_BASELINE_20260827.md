@@ -1,5 +1,7 @@
 # soulfulexpression.org — live runtime baseline (2026-08-27)
 
+> **2026-12-05 退場註記**：`191.101.230.176`（Hostinger）已不是現行主機，**不可 SSH、不可當回滾**。現行 soulful 在 ks-aw-01（`145.239.195.47`，SSH `-p 58122`，使用者 `ubuntu`，容器 `soulful-wp` / `soulful-db`）。以下為歷史記錄。
+
 > **這份是搬遷的建置規格正本，不是參考資料。**
 > 2026-08-27 直接從 live 站 SSH 擷取。**不要用 repo 其他文件當建置依據** —— 它們已經漂移：
 > `SITE_CODE_MANIFEST.md:13,:51` 寫 WP 6.9.6 / fluentform 6.2.11、

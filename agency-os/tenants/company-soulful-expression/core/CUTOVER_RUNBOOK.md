@@ -1,5 +1,7 @@
 # soulfulexpression.org 切換手冊 — Hostinger → ks-aw-01
 
+> **2026-12-05 退場註記**：`191.101.230.176`（Hostinger）已不是現行主機，**不可 SSH、不可當回滾**。現行 soulful 在 ks-aw-01（`145.239.195.47`，SSH `-p 58122`，使用者 `ubuntu`，容器 `soulful-wp` / `soulful-db`）。以下為歷史記錄。
+
 > **狀態（2026-08-28）**：**切換已完成。** 03:02 UTC rehearse-freeze 通過（200→503→200）、
 > 03:04 `--live` 78 秒完成（288 表一致）、03:08:00 UTC DNS PATCH（191.101.230.176 → 前任 `149.202.64.114`；2026-08-31 已再切至 `145.239.195.47`，
 > proxied=true 維持）、03:08 起流量實測走新機（`x-soulful-cache` header）、03:08:57 強制寄信

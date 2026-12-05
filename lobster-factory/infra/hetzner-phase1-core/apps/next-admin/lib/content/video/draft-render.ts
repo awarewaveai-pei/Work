@@ -31,7 +31,8 @@ export async function renderAssetHostError(urls: string[]): Promise<string | nul
 
 export interface DraftRender {
   organizationId: string | null;
-  scenes: { id: number; narration: string }[];
+  /** Card E3: voiceUrl = the scene's line already spoken (an org audio asset's url, host-checked): no TTS for it. */
+  scenes: { id: number; narration: string; voiceUrl?: string }[];
   /** One asset per scene (single set), or one set per format with `formats` (native multi-ratio render). */
   assets?: string[];
   formatAssets?: Record<string, string[]>;
@@ -64,7 +65,7 @@ export async function submitDraftRender(p: DraftRender): Promise<{ ok: true; job
   const render = byId("video/render");
   if (!render) return { ok: false, status: 500, error: "video/render 積木未註冊" };
   const sub = (await render.run({
-    scenes: p.scenes.map((s) => ({ id: s.id, narration: s.narration })),
+    scenes: p.scenes.map((s) => ({ id: s.id, narration: s.narration, ...(s.voiceUrl ? { voiceUrl: s.voiceUrl } : {}) })),
     // 多格式 → 傳 formatAssets+formats（EU 原生多格式）；否則舊單組 assets。
     ...(multi ? { formatAssets: p.formatAssets, formats: p.formats } : { assets: p.assets }),
     title: p.title,

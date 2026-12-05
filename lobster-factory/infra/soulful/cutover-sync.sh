@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# RETIRED 2026-12-05: Hostinger 191.101.230.176 is no longer the host. This cutover script is historical;
+# it must not run. Live soulful = ks-aw-01 145.239.195.47:58122 (ubuntu, container soulful-wp).
+echo 'cutover-sync.sh is retired (2026-12-05); see AWAREWAVE_STACK_QUICKREF.md' >&2; exit 1
 # soulfulexpression.org — final incremental sync before origin cutover.
 #
 # THE INVARIANT THIS SCRIPT EXISTS TO HOLD:

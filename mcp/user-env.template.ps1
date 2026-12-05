@@ -91,11 +91,11 @@ $vars = @{
     GEMINI_API_KEY               = "AIza..."
     HETZNER_API_BASE_URL         = "https://api.hetzner.cloud/v1"
     HETZNER_API_TOKEN            = ""
-    # Hostinger SSH — Soulful Expression (soulfulexpression.org)
+    # RETIRED 2026-12-05: Hostinger SSH removed. Soulful = ks-aw-01 (145.239.195.47:58122, ubuntu).
     # server-ssh MCP passes these at runtime via ssh_connect; stored here for documentation only
-    HOSTINGER_SOULFUL_SSH_HOST   = "191.101.230.176"
-    HOSTINGER_SOULFUL_SSH_PORT   = "65002"
-    HOSTINGER_SOULFUL_SSH_USER   = "u942075013"
+    HOSTINGER_SOULFUL_SSH_HOST   = ""
+    HOSTINGER_SOULFUL_SSH_PORT   = ""
+    HOSTINGER_SOULFUL_SSH_USER   = ""
     # Private key path (machine-local): C:\Users\<you>\.ssh\hostinger_soulful
     #
     # Which back end check-smoke-tests.ps1 queries for the soulful mail check.

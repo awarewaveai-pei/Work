@@ -102,7 +102,7 @@
 | Zone | 狀態 | 說明 |
 |---|---|---|
 | aware-wave.com | 使用中 | 13 筆 A/CNAME，全部指向 SG（4）或 EU（9），見上兩節 |
-| soulfulexpression.org | 使用中 | 指向 Hostinger `191.101.230.176`，待搬遷（見 TASKS.md A 區）|
+| soulfulexpression.org | 使用中 | 指向 ks-aw-01 `145.239.195.47`（2026-08-31 起；Hostinger `191.101.230.176` 已退場，不可用）|
 | hope-flow.org | **零 DNS 記錄** | 保留網域，未建站，不需搬遷 |
 | weartheworld.org | **零 DNS 記錄** | 保留網域，未建站，不需搬遷 |
 | wusheng.foundation | **零 DNS 記錄** | 保留網域（品牌防禦，見 memory `project_content_engine_ssot` WuSheng Healing Module™），未建站，不需搬遷 |
@@ -111,11 +111,11 @@
 
 | Slug | 網站 | SSH |
 |------|------|-----|
-| `soulful` | soulfulexpression.org | 191.101.230.176:65002 / u942075013 |
+| `soulful` | soulfulexpression.org | ks-aw-01 `145.239.195.47:58122` / `ubuntu`（容器 soulful-wp）；Hostinger 191.101.230.176 已退場 |
 | `mongolia` | scenery-travel-mongolia | — |
 | `p1-pilot` | p1-pilot | — |
 
-- WP 路徑（soulful）: `/home/u942075013/domains/soulfulexpression.org/public_html`
+- WP 路徑（soulful）：容器 `soulful-wp` 內 WordPress 根目錄（Hostinger 舊路徑 `/home/u942075013/...` 已退場）
 - 所有客戶 tenant 設定: `agency-os/tenants/<slug>/core/`
 - Staging URL SSOT: `agency-os/tenants/<slug>/core/ENVIRONMENT_REGISTRY.md`
 

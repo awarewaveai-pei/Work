@@ -1,5 +1,7 @@
 # soulfulexpression.org — DNS 遷移對照表（Hostinger → Cloudflare）
 
+> **2026-12-05 退場註記**：`191.101.230.176`（Hostinger）已不是現行主機，**不可 SSH、不可當回滾**。現行 soulful 在 ks-aw-01（`145.239.195.47`，SSH `-p 58122`，使用者 `ubuntu`，容器 `soulful-wp` / `soulful-db`）。以下為歷史記錄。
+
 > **這份是「執行用」文件，只管 DNS 記錄怎麼搬。**
 > 更大的脈絡（主機架構、WPML 多語、CF 快取/APO、Supabase、安全性）在需求 brief：
 > [`../docs/cloudflare-wpml-migration-plan.md`](../docs/cloudflare-wpml-migration-plan.md)

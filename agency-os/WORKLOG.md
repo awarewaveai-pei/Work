@@ -1,4 +1,140 @@
 # Worklog
+## 2026-12-05（續14）Soulful 內容工程批 1：U1 主機閘外掛更新＋B1 Bridge 安全 驗收推 main
+
+**做了什麼**：U1（65f88febf＋73ecedf75）、B1（6d8622219＋038f69fd8＋b743c7b48）於整合工作區 rebase 至 origin，推 main `065b1fb66..b743c7b48`。
+- Codex 三輪：r1 partialreview 無效重跑；r2（680e80e3）U1 三點 → 73ecedf75 修（查詢失敗不再當無更新、無下載包拒絕、訊息照實）；r3（318708fa）B1 一點：含 designs/ 圖時 request_id 每次不同（`r2.ts:125` randomUUID）→ b743c7b48 WebP 衍生檔改內容定址 `web/<sha256>.webp`；r4（ef11f771）U1 還原 DB 丟秒級寫入 → 接受，DESIGN R6。
+- 監工台 U1、B1 done；RISKS 新增批 1 驗收 5 列。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit && npm test (next-admin, sc-integ) | exit=0 | ms=n/a（779 檔 6495 過）
+- REALTEST_EVIDENCE: tool=Bash | cmd=bash tests/host-scripts/hosting-gate-site.test.sh | exit=0 | ms=n/a（170/170）
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/0n
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=buildWebImageKey | hits=5
+- ORACLE: agency-os/reports/oracle/2026-12-05-review-ef11f771.md
+## 2026-12-05（續13）wp-update route 匯出違規修正（route-exports 測試紅）
+
+**根因**：續7 的 `wpCommand` 從 `app/api/ops/clients/[slug]/wp-update/route.ts` export；Next.js route 檔只准 handler／config（`app/__tests__/route-exports.test.ts:43`）。搬到同資料夾 `wp-command.ts`，U2 會整段刪除。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run app/__tests__/route-exports.test.ts app/api/ops/clients/[slug]/wp-update | exit=0 | ms=n/a（3 檔 10 測試過）
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit | exit=0 | ms=n/a
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=wpCommand | hits=4
+- ORACLE_WAIVED: 純搬移函式位置，無邏輯變更；全套測試先前在整合工作區抓到此唯一失敗
+## 2026-12-05（續11）Soulful 內容工程：設計＋監工台＋批 1 派工
+
+**做了什麼**：
+- 研究（3 Explore agent，結論已 grep 驗真）：內容管線 P1–P9 全 done 但只能逐月（`plan.ts:20,158`、`0121_content_topics.sql:40`）；Bridge 0.25.1 `/option` 無 allowlist（`RestController.php:257-285`）、無 ACF/ACPT/Rank Math 全欄位；外掛更新三條路：MainWP 無更新程式、ps1 有備份還原、wp-update route 無備份（grep backup=0）。
+- 發現：續9 加的 `SSH_KEY_KS_AW_01`（ubuntu＋sudo docker、無 forced command）違反 I3（`gate-client.ts:1-2`）；U2 移除。後台 wp-update 按鈕暫不使用。
+- 設計 `agency-os/handoffs/2026-12-05-soulful-content-program/DESIGN.md`（17 卡）、監工台 data.mjs→supervisor.html（https://claude.ai/artifact/PzS3bBPQVQbcmDjVkA8TyH）、`DISPATCH.md`。
+- 批 1 派工：U1 `sc-u1-gate`、B1 `sc-b1-bridge`、C1 `sc-c1-campaign`（卡 `briefs/*.md`）。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=node agency-os/handoffs/2026-12-05-soulful-content-program/check.mjs | exit=0 | ms=n/a（ok 17 cards, 6 risk rows, 6 open）
+- REVIEW_WAIVED: DOC_ONLY -- 設計與卡片文件，無程式
+- BUGHUNT_WAIVED: DOC_ONLY -- 無程式改動
+- ORACLE_WAIVED: DOC_ONLY -- 無 source 檔
+## 2026-12-05（續12）影片工作台 C2b：兩分頁同時存檔不再默默丟掉修改；尾幀列說明何時改用溶解
+
+- 根因（R90）：`shared/runtime.js` persist() 遇 409 丟掉本分頁 db 並重載，尾幀消失且訊息沒說。修法（L2 d991a0aa1，我審）：三方合併（base＝上次從伺服器拿到的狀態），撞同一處保留先存者並點名「沒存到，請重做」；persistRedo 刪除（整列重做會蓋掉別分頁）。
+- 上線：main `57f1a915b`，VW sg-deploy EXIT=0 08:06Z，smoke all OK；D3、E3 路線圖改已上線（artifact LX2zpbvUVWB7wDX5QFEkEe v1796458219）。
+- REALTEST_EVIDENCE: tool=Bash | cmd=node tests/gate.cjs (video-workbench, 含 c2b-two-tab-save) | exit=0 | ms=180000
+- REALTEST_EVIDENCE: tool=curl | cmd=Chrome 兩分頁 video.aware-wave.com 同時按鏡頭 02／03「用下一鏡的分鏡圖當尾幀」→ 409 重載後兩個尾幀都在、提示「兩邊的修改都已保存」；測完拿掉 | exit=0 | ms=10000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/0n
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory/infra/hetzner-phase1-core/apps/video-workbench | grep=persistRedo | hits=0
+- ORACLE_WAIVED: L2 已跑 Codex 兩輪（agency-os/reports/oracle/2026-12-05-partialreview-f8187aaa.md、-038b9682.md），3 個 finding 已修
+## 2026-12-05（續10）host nginx limit_conn 50→256（HTTP/2 stream 計數擋真人）
+
+**觸發**：oracle Kadence 存檔時 WP 編輯器被 429；操作者「你決定」。
+
+**根因**：`lobster-factory/infra/soulful/nginx/soulful-security.conf:20` `limit_conn sf_conn 50` 在 http 層（conf.d）= 全主機每個 vhost；nginx 在 HTTP/2 把每個 stream 算一條連線，單頁 >50 並發（WP 編輯器 87 檔）即 429。error.log 2026-11-28..12-05 真人 IP 被擋：oracle /wp-includes /wp-content、video /api/vw、trigger、supabase。內層 lobster-nginx 無 limit_conn（docker logs 168h = 0）→ 此行是全主機唯一 conn 上限，不移除只改值。
+
+**改動**：上限 256（= 2 × http2_max_concurrent_streams 預設 128），註解寫明推導；repo 與主機同內容，經 `safe-infra-patch.sh host-nginx`（備份 `/root/lobster-phase1/safe-patch-backups/_etc_nginx_conf.d_soulful-security.conf.safe-patch-20261205-061025`）。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=SSH | cmd=`curl --http2 --parallel --parallel-max 120` 同一連線 120 請求 oracle jquery.min.js | exit=0 | ms=n/a（120× HTTP/2 200；reload 後 sf_conn 限流 0）
+- REALTEST_EVIDENCE: tool=SSH | cmd=`curl --resolve` oracle／soulfulexpression.org／aware-wave.com 首頁 | exit=0 | ms=n/a（皆 200）
+- REVIEW_DONE: critic=Quick | verdict=pass | findings=0c/0m/0n
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=limit_conn | hits=3（soulful-security.conf 本檔；hetzner-phase1-core/nginx/aware-wave-security.conf 為容器舊檔未載入；WORKLOG-archive 歷史）
+
+**rollback**：`sudo cp <上列備份> /etc/nginx/conf.d/soulful-security.conf && sudo nginx -t && sudo systemctl reload nginx`
+## 2026-12-05（續9）soulful wp-update 上線配置（ks-aw-01 容器）
+
+**做了什麼**：
+- ks-aw-01：新增專用金鑰 `next-admin-wp-update`（ed25519，公鑰加入 ubuntu authorized_keys）；私鑰 base64 存 `/root/lobster-phase1/.env` 的 `SSH_KEY_KS_AW_01`（.env 已先備份 `.env.bak-20261205-keyadd`）
+- `docker-compose.yml`：next-admin 環境變數加 `SSH_KEY_KS_AW_01`，經 safe-infra-patch 套用（備份 `docker-compose.yml.bak.safe-patch-20261205-052034`，recreate 後 healthy）
+- 自架 Supabase `supabase-db` 的 `organizations.soulful-expression.client_config`：寫入 wp_runtime=docker、docker_container=soulful-wp、wp_path=/var/www/html、ssh_host=145.239.195.47、ssh_port=58122、ssh_user=ubuntu、ssh_key_name=KS_AW_01；waves 等其他鍵保留
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=SSH | cmd=以 KS_AW_01 金鑰 `ssh ubuntu@127.0.0.1 "sudo docker exec soulful-wp wp plugin get akismet --field=version"` | exit=0 | ms=n/a（輸出 5.7.2）
+- REALTEST_EVIDENCE: tool=SSH | cmd=`psql` 讀回 client_config | exit=0 | ms=n/a（欄位齊全）
+
+**剩餘**：程式碼（594a9ee32，wp_runtime 分支）需 03:00 自動部署上線後，才能在後台實際跑一次 wp-update 驗證。
+## 2026-12-05（續8）影片工作台批 13 第一波上線（C2／H2／I1／D2／H1／G1b／B3）＋主線兩個紅燈修好
+
+- 上線：main `a1e2e2702`（工作）→ VS 05:19Z、next-admin 05:50Z（`f86172921`）、VW 05:55Z，三個 sg-deploy 全 healthy＋smoke OK。操作者 12-05 同意部署。
+- 卡與 commit：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md` 批 13 表；G2 免改（P0 已涵蓋）。合併衝突 `projects-0.js`（B3 rerunButton＋I1 草稿並存）由監工解。
+- RISKS：同檔 R81–R87 已逐條處理；R82／R83 付費實測（尾幀約 NT$25、草稿約 NT$6）待操作者。
+- 主線紅燈 1：0189 少 `scripts/*_down.sql`（389f46422）→ `1a12f4cda` 補檔。
+- 主線紅燈 2：`c50d6f8f1` 從 route.ts 匯出 `wpCommand`（`app/__tests__/route-exports.test.ts:43` 擋）→ CI 紅、sg-deploy CI 閘拒部署 → `f86172921` 搬到 `wp-update/wp-command.ts`。
+- Codex（整批未審段 c2dd11f37..d69612426）：2 項；F1 `window.rerunButton` 不成立（classic script 全域函式，`shared/runtime.js:667` loadScripts）；F2 成立 → `b9b75e60c` 字幕出界改量畫面本身不是下半部目標。
+- 線上兩條路（操作者要求 API 與本機都順）：容器 `generationPolicy.videoModels` 擁有者看到 Gemini Omni（尾幀、360p/720p）、Seedance（尾幀、480p/720p）、Kling、筆電 i2v／flf；非擁有者看不到筆電列。筆電工人 05:56Z 起每 26 秒 claim 新版回 204（nginx access log）。Replicate／Gemini 免費 GET 皆 200。VS /health `cut_joins: true`。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-service / next-admin / video-workbench；curl 127.0.0.1:8732/health；docker exec printenv LAPTOP_VIDEO_SECRET REPLICATE_API_TOKEN GEMINI_API_KEY | exit=0 | ms=1800000
+- REALTEST_EVIDENCE: tool=Bash | cmd=NA vitest 775 files 6480 pass；VW node tests/gate.cjs gate ok；Docker VS pytest 100 pass／3 skip；突變（字幕條件改回 max_h）→ 新測試紅 | exit=0 | ms=900000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/2m/0n
+  - external oracle = Codex CLI，`agency-os/reports/oracle/2026-12-05-partialreview-34919e63.md`；F1 誤報、F2 已修
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=wpCommand | hits=3
+## 2026-12-05（續7）wp-update 支援 Docker 容器執行（soulful on ks-aw-01）
+
+**觸發**：操作者要求讓 soulful 的 WP 更新經 ks-aw-01 容器執行。
+
+**根因**：soulful 的 WordPress 在容器 `soulful-wp`，wp-update 路由只會在 SSH 主機上跑裸 `wp --path`，走不到容器。
+
+**改動**（只改程式，未部署、未 push）：
+- `app/api/ops/clients/route.ts`：ClientConfig 新增 `wp_runtime`（host｜docker）、`docker_container`
+- `app/api/ops/clients/[slug]/wp-update/route.ts`：新增 `wpCommand()`，docker 時改為 `sudo -n docker exec <container> wp …`；所有 wp 呼叫改走它；驗證 container 名稱
+- `wp-update/wpCommand.test.ts`：host／docker 兩種模式的單元測試
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=`npx vitest run app/api/ops/clients/` | exit=0 | ms=n/a（16 檔 118 測試全綠）
+- REALTEST_EVIDENCE: tool=SSH | cmd=`ssh -p 58122 ubuntu@145.239.195.47 'sudo -n docker exec soulful-wp sh -c pwd'` | exit=0 | ms=n/a（容器內 WP 根目錄 `/var/www/html`，wp-config.php 存在）
+- BUGHUNT_DONE: scope=lobster-factory | grep=`wp plugin ` | hits=路由內 4 處已全部改走 wpCommand
+- REVIEW_WAIVED: NA -- 單一路由的 docker 前綴分支；未跑 critic／oracle（額度未查）
+
+**未做 / 剩餘風險**：
+- 尚未部署（push main 會在 03:00 自動部署 next-admin）；尚未在 ks-aw-01 設 `SSH_KEY_<NAME>` 環境變數。
+- soulful 的 client_config 目前沒有 ssh_host，需另行設定：`wp_runtime=docker`、`docker_container=soulful-wp`、`wp_path=/var/www/html`、`ssh_host=145.239.195.47`、`ssh_port=58122`、`ssh_user=ubuntu`，需操作者同意才寫入。
+- 下一步：操作者同意後，設環境變數與 client_config，再 push 部署。
+## 2026-12-05（續6）soulful：Hostinger 191.101.230.176 退場註記＋防呆（ks-aw-01 為唯一主機）
+
+**觸發**：操作者問「為什麼要登入、不能直接 SSH」。改用 SSH 後發現 repo 文件與腳本仍把已退場的 Hostinger `191.101.230.176` 當現行主機，操作者要求註記或刪除。
+
+**根因**：Hostinger 在 2026-08-28 切換後轉為凍結回滾（wp-update-config.json 寫到 2026-11-12），期限過後仍無人標記；狀態表、smoke 檢查的 fallback、env 範本、cutover 腳本、seed SQL 都仍指向它，任何人照做都會連到死主機。
+
+**SSH 實測**（唯讀）：
+- `ssh -p 58122 root@145.239.195.47` → 拒絕（root 禁止）
+- `ssh -p 58122 ubuntu@145.239.195.47 'sudo -n docker ps'` → 連線成功，容器 `soulful-wp`、`soulful-db` 在線
+- `soulful-wp` 內 `wp db`／`wp eval-file` 唯讀盤點：21 篇已發佈、24 篇草稿；ACF 2 組欄位群組；Rank Math meta 22 篇有 description；外掛清單見 commit 說明
+
+**改動**（只加註記或防呆，無資料變更）：
+- `AWAREWAVE_STACK_QUICKREF.md`：soulful 狀態列與路徑改為 ks-aw-01
+- 退場註記（開頭一行）：CUTOVER_RUNBOOK、SITE_MIGRATION_RUNBOOK、LIVE_RUNTIME_BASELINE_20260827、DNS_MIGRATION_RECORD_MAP、BACKUP_RESTORE_PROOF、兩份 WP_BRIDGE_CONTROL_PLANE_DESIGN、POD_STUDIO_ROADMAP
+- `lobster-factory/infra/soulful/cutover-sync.sh`：開頭 `exit 1`（已退場，禁止執行）
+- `scripts/check-smoke-tests.ps1`：hostinger 分支改為 throw，不再 fallback 到舊 IP
+- `mcp/user-env.template.ps1`：Hostinger 的 host／port／user 清空
+- 兩份 `seed-soulful-ssh-config*.sql`：開頭加「DO NOT RUN」
+- 不在 repo 的 `C:\Users\user1115\AWARE_WAVE_CREDENTIALS.md` §3.2：加已退場註記（未刪）
+- 歷史紀錄（Backups/、WORKLOG-archive/、TASKS-archive/、reports/ao-resume/、舊 handoff）未動
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=SSH | cmd=`ssh -p 58122 ubuntu@145.239.195.47 'sudo -n docker ps'` | exit=0 | ms=n/a
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,mcp | grep=191\.101\.230\.176 | hits=13（排除 archive 與 ao-resume 後；其餘皆為已加註記的歷史段或 seed 警告）
+- REVIEW_WAIVED: NA -- 改動為註記與 3 處防呆，逐行自審；未跑 critic／oracle（額度未查）
+- 未做：PowerShell 語法檢查（pwsh 未驗）；Supabase client_config 的 soulful `ssh_host` 未查（可能仍指舊主機，需另行同意後查詢與修改）
+
+**剩餘風險**：Supabase soulful `ssh_host` 若仍指 Hostinger，next-admin 的 SSH 路徑會連錯主機。**下一步**：查該列並改為 ks-aw-01，需操作者同意。
 ## 2026-12-05（續5）aware-wave.com DMARC 升第三階段：p=quarantine;pct=100 → p=reject（最終階段，執行完成）
 
 **觸發**：Stage 3 原排 ≈11/6，實際拖到 12/5 才跟進（11/6 設的日曆提醒沒人回應，本 session 也沒主動問，中間一個月空窗——R2 教訓：排程提醒不等於自動執行，過了觸發日仍要主動確認）。

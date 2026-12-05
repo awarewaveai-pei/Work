@@ -271,7 +271,13 @@ def generate_audio(scenes: list, tts_provider: str = "edge", tts_voice: str = ""
     audio_files = []
     for scene in scenes:
         path = str(config.TEMP_DIR / f"audio_{scene['id']}.mp3")
-        if tts_provider == "openai":
+        if scene.get("voice_path"):
+            # Card E3: a line already spoken in its character's voice (server.py materialized voice_url): used as it is,
+            # no TTS; no sentence times come with it, so its captions are spread by character count below.
+            subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", scene["voice_path"], "-vn", "-ac", "1", "-c:a", "libmp3lame",
+                            "-b:a", "128k", path], check=True, capture_output=True, timeout=120)
+            scene_cues = []
+        elif tts_provider == "openai":
             # tts_voice format: "MODEL:VOICE" e.g. "tts-1:nova" or "tts-1-hd:shimmer"
             if ":" in (tts_voice or ""):
                 model, voice_name = tts_voice.split(":", 1)
@@ -553,6 +559,79 @@ def _ffmpeg_t(seconds: float) -> str:
 
 
 _MAX_SLOW = 1.25  # how much a shot's clip may be slowed to fill its voice (_render_scene_ffmpeg)
+
+# ── Card D3 剪輯點對齊音樂節拍: each cut between shots moved onto the music's nearest beat ──
+BEAT_SNAP_S = 0.3          # a cut moves to a beat at most this far away, else it stays where it was
+BEAT_BPM = (60.0, 180.0)   # the tempi looked for (a faster / slower pulse reads as its double / half in this range)
+BEAT_MIN_PULSE = 4.0       # the beat's pulse over chance (noise / an ambient bed measured 1.9-2.9, a steady beat ~ the root
+                           # of its beat count): below this no cut is moved
+BEAT_ANALYSE_S = 90.0      # the track's first seconds read for its tempo and phase (library music keeps one tempo)
+
+
+def music_beat_grid(path: str) -> "tuple | None":
+    """(beat period s, first beat s, track length s) of a steady-tempo track, or None when it has no clear beat. Free and
+    local: the sound decoded by ffmpeg, spectral-flux onsets, tempo from their autocorrelation (weighted toward 120 BPM so
+    a half / double pulse is not taken), then period and phase refined together as the strongest pulse near that tempo
+    (one Fourier coefficient of the onsets per candidate period -- its angle is the phase)."""
+    import numpy as np  # in the image through moviepy (requirements.lock); only beat sync needs it
+    sr, win, hop = 22050, 512, 128
+    res = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-t", f"{BEAT_ANALYSE_S:g}", "-vn", "-ac", "1", "-ar", str(sr),
+                          "-f", "s16le", "-"], capture_output=True, timeout=_FFMPEG_TIMEOUT_S)
+    x = np.frombuffer(res.stdout, dtype="<i2").astype(np.float32) / 32768.0 if res.returncode == 0 else np.zeros(0)
+    if len(x) < sr * 4:  # under 4 s of sound: too few beats to trust
+        return None
+    frames = np.lib.stride_tricks.sliding_window_view(x, win)[::hop] * np.hanning(win).astype(np.float32)
+    mag = np.log1p(100.0 * np.abs(np.fft.rfft(frames, axis=1)))
+    flux = np.maximum(0.0, np.diff(mag, axis=0)).sum(axis=1)
+    k = max(1, int(0.5 * sr / hop))
+    onset = np.maximum(0.0, flux - np.convolve(flux, np.ones(k) / k, mode="same"))
+    if onset.sum() <= 0:
+        return None
+    rate = sr / hop  # onset frames per second; flux i rises into frame i + 1, whose window peaks a quarter in
+    times = (np.arange(len(onset)) + 1) / rate + win / (4 * sr)
+    ac = np.fft.irfft(np.abs(np.fft.rfft(onset - onset.mean(), 2 * len(onset))) ** 2)[: len(onset)]
+    lags = np.arange(int(rate * 60 / BEAT_BPM[1]), int(rate * 60 / BEAT_BPM[0]) + 1)
+    bpm = 60 * rate / lags
+    coarse = 60 / bpm[np.argmax(ac[lags] * np.exp(-0.5 * np.log2(bpm / 120.0) ** 2))]
+    periods = coarse * np.linspace(0.97, 1.03, 241)
+    coef = np.array([np.dot(onset, np.exp(-2j * np.pi * times / p)) for p in periods])
+    best = int(np.argmax(np.abs(coef)))
+    # random onsets sum to about the root of their squares at any period; a real beat adds up in phase, beat after beat
+    if float(np.abs(coef[best]) / np.sqrt((onset ** 2).sum())) < BEAT_MIN_PULSE:
+        return None
+    period = float(periods[best])
+    first = float((-np.angle(coef[best]) / (2 * np.pi) * period) % period)
+    return period, first, _media_info(path)[0]
+
+
+def beat_times(grid: tuple, until_s: float) -> list:
+    """Every beat of the music bed up to until_s on the main video's timeline: the bed starts with the first shot and
+    loops (_mix_music -stream_loop), so the grid restarts each time the track does."""
+    period, first, length = grid
+    out, loop = [], 0.0
+    while loop <= until_s and length > 0:
+        j = 0
+        while first + j * period < length and loop + first + j * period <= until_s:
+            out.append(loop + first + j * period)
+            j += 1
+        loop += length
+    return out
+
+
+def beat_align(shot_s: list, beats: list, shortest: list, longest: list, fps: int) -> list:
+    """Card D3: the shots' lengths with each cut between shots moved to its nearest beat within BEAT_SNAP_S, on the frame
+    grid. A shot takes the move only inside [shortest, longest] (its voice's tail may be trimmed, its clip slowed up to
+    _MAX_SLOW); a cut whose beats all fall outside stays where it was. The last shot keeps its length."""
+    out, start = list(shot_s), 0.0
+    for i in range(len(out) - 1):
+        cut = start + out[i]
+        for b in sorted((b for b in beats if abs(b - cut) <= BEAT_SNAP_S), key=lambda b: abs(b - cut)):
+            d = round((b - start) * fps) / fps
+            if shortest[i] - 1e-9 <= d <= longest[i] + 1e-9:
+                out[i] = d
+                break
+        start += out[i]
+    return out
 
 # ── Card W19 快速輸出的聲音: a shot clip's own sound kept under the narration, and one music bed for the whole film ──
 NATIVE_SOUND_LU = -18.0  # a clip's own sound (steps, ambience) sits this far below the narration's loudness
@@ -858,10 +937,18 @@ def cut_joins(bookends: "dict | None", scene_s: list) -> list:
     """The join of each cut between shots as the render makes it: [(xfade kind | None = a plain cut, seconds)], one per
     cut. Card D2: bookends["cuts"] gives each its own; without it every cut is the bookends' transition (as before D2).
     W18: a transition longer than half the shortest shot is shortened to that; a plain cut lasts 0.
+    Card D3: with bookends["beat_s"] (the music's beat, set only when beat sync is on) a transition lasts 1 or 2 beats,
+    whichever is nearer its chosen length among those within the W18 limit, so it starts and ends on a beat; when not
+    even one beat fits in half the shortest shot, the transition keeps its W18 length (as with beat sync off).
     The one source for _join_bookends / _xfade_scenes and for the shot spans the review reads (clean_shot_spans)."""
     b = bookends or {}
     raw = [_join(c) for c in b["cuts"]] if "cuts" in b else [_join(b)] * (len(scene_s) - 1)
     half = min(scene_s) / 2 if scene_s else 0.0
+    beat = b.get("beat_s")
+    if beat:
+        fits = [m * beat for m in (1, 2) if m * beat <= half + 1e-9]
+        if fits:
+            raw = [(k, min(fits, key=lambda s: abs(s - t)) if k else t) for k, t in raw]
     return [(k, min(t, half) if k else 0.0) for k, t in raw]
 
 
@@ -1259,6 +1346,28 @@ def _caption_result(sink: "dict | None", scene_cues: list, audio_files: list, in
     sink.update({"cues": cues, "srt": caption_utils.to_srt(cues), "vtt": caption_utils.to_vtt(cues)})
 
 
+def _beat_sync(shot_s: list, music: str, audio_files: list, visuals: list, bookends: "dict | None") -> tuple:
+    """Card D3: (shot lengths with every cut between shots on a beat of the music bed, bookends with beat_s so cut_joins
+    makes each transition 1 or 2 beats). A shot is shortened at most into its voice's tail (never the words) and
+    lengthened only while its clip -- in every ratio -- stays within _MAX_SLOW; a track with no steady beat changes
+    nothing. visuals[i] = shot i's asset in every ratio."""
+    grid = music_beat_grid(music)
+    if grid is None:
+        print("   配樂沒有穩定節拍：剪輯點不移動")
+        return shot_s, bookends
+    shortest = [_scene_seconds(a, config.FPS) - caption_utils.SCENE_TAIL_S for a in audio_files]
+    longest = []
+    for d, files in zip(shot_s, visuals):
+        clips = [_picture_seconds(v) for v in files if os.path.splitext(v)[1].lower() in _VIDEO_EXTS]
+        # never past SHOT_CLIP_MAX_S either: a long clip is cut there (_shot_seconds), a beat may not stretch it on
+        longest.append(max(d, min(min(clips) * _MAX_SLOW, SHOT_CLIP_MAX_S)) if clips else math.inf)
+    # each cut may sit up to a snap (plus half a frame) past where it was, and the shifts add up shot after shot
+    reach = sum(shot_s) + (BEAT_SNAP_S + 1 / config.FPS) * len(shot_s)
+    aligned = beat_align(shot_s, beat_times(grid, reach), shortest, longest, config.FPS)
+    print(f"   剪輯點對齊配樂節拍（{60 / grid[0]:.1f} BPM）")
+    return aligned, ({**bookends, "beat_s": grid[0]} if bookends is not None else None)
+
+
 def render_video(scenes: list, visual_files: list, out_name: str,
                  tts_provider: str = "edge", tts_voice: str = "",
                  intro_title: str = "", intro_duration: float = 3.0, caption_sink: "dict | None" = None):
@@ -1290,7 +1399,7 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
                              intro_title: str = "", intro_duration: float = 3.0, caption_sink: "dict | None" = None,
                              clean_sink: "dict | None" = None, bookends: "dict | None" = None,
                              main_sink: "dict | None" = None, music: "str | None" = None, native_sound: bool = False,
-                             shot_length: str = "voice"):
+                             shot_length: str = "voice", beat_sync: bool = False):
     """多格式「原生」輸出：每個比例用『自己那組視覺素材』+『自己的目標尺寸』各跑一次 compose
     （per-scene cover-fit/zoompan 直接填滿目標比例）→ 無 export_all_formats 的 pad letterbox、無黑邊。
 
@@ -1300,7 +1409,8 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
     回 (outputs: {fmt: path}, out_dir)。呼叫端負責 cleanup()。
     W19: music = a local audio file laid under the main video (_mix_music); native_sound = keep shot clips' own sound
     (_render_scene_ffmpeg). Both off = the sound exactly as before. shot_length "longer" = a shot lasts the longer of its
-    voice and its clip (_shot_seconds); "voice" = as before."""
+    voice and its clip (_shot_seconds); "voice" = as before. beat_sync (card D3, needs music) = cuts on the music's beats
+    (_beat_sync); False = the timeline exactly as before."""
     import shutil
     formats = list(format_assets.keys())
     if not formats:
@@ -1321,6 +1431,8 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
     resolve_bookends(bookends)
     # one length per shot for every ratio: the longest clip of that shot across the ratios, or its voice
     shot_s = [_shot_seconds(a, [format_assets[f][i] for f in formats], config.FPS, shot_length) for i, a in enumerate(audio_files)]
+    if beat_sync and music:
+        shot_s, bookends = _beat_sync(shot_s, music, audio_files, [[format_assets[f][i] for f in formats] for i in range(len(scenes))], bookends)
     _caption_result(caption_sink, scene_cues, audio_files, intro_title, intro_duration,
                     lead_s=bookend_lead_s(bookends) if bookends is not None else None, shot_seconds=shot_s)
 

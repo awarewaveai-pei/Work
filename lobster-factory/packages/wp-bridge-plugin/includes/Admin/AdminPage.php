@@ -14,6 +14,7 @@ use AwareWave\WpBridge\Auth\NonceCache;
 use AwareWave\WpBridge\Auth\SignatureVerifier;
 use AwareWave\WpBridge\Auth\WpdbKeyStore;
 use AwareWave\WpBridge\Auth\WpdbNonceStore;
+use AwareWave\WpBridge\Http\OptionAllowlist;
 use AwareWave\WpBridge\Http\RequestAuthenticator;
 use AwareWave\WpBridge\Http\SignedRequest;
 
@@ -110,6 +111,17 @@ final class AdminPage {
 			echo '</tbody></table>';
 		}
 
+		// --- Option allowlist (POST /option/{name}) ---
+		$stored = OptionAllowlist::parse( get_option( OptionAllowlist::ADMIN_OPTION, array() ) );
+		echo '<h2>Options the AI may change</h2>';
+		echo '<p>A signed key can change only these options through <code>/option/{name}</code>. Always allowed: <code>' . esc_html( implode( ', ', OptionAllowlist::DEFAULTS ) ) . '</code>. Add more below, one per line. Names starting with <code>' . esc_html( OptionAllowlist::RESERVED_PREFIX ) . '</code> (the bridge&#8217;s own settings) are never allowed.</p>';
+		echo '<form method="post">';
+		wp_nonce_field( 'awbridge_allowlist' );
+		echo '<input type="hidden" name="awbridge_action" value="allowlist">';
+		echo '<textarea name="option_allowlist" rows="5" class="large-text code" style="max-width:640px">' . esc_textarea( implode( PHP_EOL, $stored ) ) . '</textarea>';
+		submit_button( 'Save allowed options', 'secondary' );
+		echo '</form>';
+
 		// --- Self test ---
 		echo '<h2>Live self-test</h2>';
 		echo '<p>Runs a real signed request through the full pipeline (key → Ed25519 signature → nonce → authorize) as a <b>dry-run</b> (nothing on your site is changed). Proves the bridge actually works on this host.</p>';
@@ -136,6 +148,12 @@ final class AdminPage {
 		if ( $action === 'revoke' ) {
 			check_admin_referer( 'awbridge_revoke' );
 			return $this->revokeKey();
+		}
+		if ( $action === 'allowlist' ) {
+			check_admin_referer( 'awbridge_allowlist' );
+			$names = OptionAllowlist::parse( (string) wp_unslash( $_POST['option_allowlist'] ?? '' ) );
+			update_option( OptionAllowlist::ADMIN_OPTION, $names, false );
+			return array( 'type' => 'success', 'html' => 'Allowed options saved (' . count( $names ) . ' added to the defaults).' );
 		}
 		if ( $action === 'selftest' ) {
 			check_admin_referer( 'awbridge_selftest' );

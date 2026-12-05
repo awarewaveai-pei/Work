@@ -126,6 +126,17 @@ export function buildWebImageKey(now: Date = new Date()): string {
   return `web/${yyyy}-${mm}/${randomUUID()}.webp`;
 }
 
+/**
+ * web/<sha256>.webp -- a CONTENT-ADDRESSED display derivative: `sha256Hex` covers the source bytes and the encode settings
+ * (wp-web-image normalizeForWp), so the same picture always gets the same URL. The bridge /post request_id is a hash of the
+ * body sent (wordpress-core bridgePublishRequestId); a random name per publish made every second click a new body, so a
+ * new post. Same bucket and prefix as buildWebImageKey; older web/YYYY-MM/<uuid>.webp objects are left as they are.
+ */
+export function buildContentWebImageKey(sha256Hex: string): string {
+  if (!/^[0-9a-f]{64}$/.test(sha256Hex)) throw new Error("buildContentWebImageKey: sha256 hex expected");
+  return `web/${sha256Hex}.webp`;
+}
+
 /** Parse a base64 data URL into mime + buffer. Returns null when malformed or unsupported. */
 export function parseImageDataUrl(dataUrl: string): { mime: string; buffer: Buffer } | null {
   const m = /^data:(image\/(?:png|jpeg|webp));base64,(.+)$/.exec(dataUrl);
@@ -322,9 +333,10 @@ export async function r2ListObjects(
   return { ok: true, objects };
 }
 
-const DESIGN_KEY_RE = /^(designs|web)\/\d{4}-\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|jpeg|webp)$/;
+const DESIGN_KEY_RE =
+  /^(?:(designs|web)\/\d{4}-\d{2}\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(png|jpg|jpeg|webp)|web\/[0-9a-f]{64}\.webp)$/;
 
-/** True iff `url` is a public designs-bucket object under a key buildDesignKey / buildWebImageKey mint (DESIGN_KEY_RE):
+/** True iff `url` is a public designs-bucket object under a key buildDesignKey / buildWebImageKey / buildContentWebImageKey mint (DESIGN_KEY_RE):
  *  what getDesignObjectByUrl will read. G2: an article handed in from outside may name only such pictures. */
 export function isMintedDesignUrl(url: unknown): url is string {
   return isDesignsAsset(url) && DESIGN_KEY_RE.test(url.slice(getDesignsPublicBase().length + 1).split(/[?#]/)[0]);

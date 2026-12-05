@@ -1,3 +1,5 @@
+-- RETIRED 2026-12-05: this seed points at Hostinger 191.101.230.176 (retired). DO NOT RUN.
+-- Live soulful = ks-aw-01 145.239.195.47:58122.
 -- seed-soulful-ssh-config-FINAL-2026-05-08.sql
 -- Fills in real SSH + wave values for Soulful Expression
 -- from agency-os/tenants/company-soulful-expression/core/wp-update-config.json

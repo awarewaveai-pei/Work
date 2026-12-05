@@ -1,0 +1,52 @@
+{
+  "批10": {
+    "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/g2-read-no-write.cjs",
+    "ranAt": "2026-12-05T08:26:35.354Z",
+    "exit": 0
+  },
+  "C2": {
+    "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/c2-last-frame.cjs",
+    "ranAt": "2026-12-05T08:26:35.523Z",
+    "exit": 0
+  },
+  "H2": {
+    "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/replicate-video.cjs",
+    "ranAt": "2026-12-05T08:26:39.719Z",
+    "exit": 0
+  },
+  "I1": {
+    "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/i1-draft.cjs",
+    "ranAt": "2026-12-05T08:26:39.885Z",
+    "exit": 0
+  },
+  "D2": {
+    "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/d2-cut-joins.cjs",
+    "ranAt": "2026-12-05T08:26:39.994Z",
+    "exit": 0
+  },
+  "G1b": {
+    "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/g1b-history-keeps-run.cjs",
+    "ranAt": "2026-12-05T08:26:40.229Z",
+    "exit": 0
+  },
+  "B3": {
+    "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/p0-auto-run.cjs",
+    "ranAt": "2026-12-05T08:26:40.394Z",
+    "exit": 0
+  },
+  "D3": {
+    "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/d3-beat-sync.cjs",
+    "ranAt": "2026-12-05T08:26:40.493Z",
+    "exit": 0
+  },
+  "E3": {
+    "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/e3-character-voice.cjs",
+    "ranAt": "2026-12-05T08:26:40.637Z",
+    "exit": 0
+  },
+  "C2b": {
+    "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/c2b-two-tab-save.cjs",
+    "ranAt": "2026-12-05T08:26:40.731Z",
+    "exit": 0
+  }
+}

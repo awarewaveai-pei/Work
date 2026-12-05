@@ -32,7 +32,7 @@ export const BRIDGE_KEY_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,190}$/; // = aw-hos
 export const BRIDGE_PUBKEY_RE = /^[A-Za-z0-9+/]{43}=$/; // = aw-hosting-gate.sh PUBKEY_RE (32-byte Ed25519 public key)
 const GATE_TIMEOUT_MS = 90_000; // under Cloudflare's ~100 s; anything longer is a background job
 
-export const WP_SUBVERBS = ["install", "plugins", "open", "close", "set-mainwp-id", "put-bridge-pubkey", "reset-admin-password", "set-oracle-engine-url"] as const;
+export const WP_SUBVERBS = ["install", "plugins", "open", "close", "set-mainwp-id", "put-bridge-pubkey", "reset-admin-password", "set-oracle-engine-url", "plugin-update"] as const;
 export type WpSubverb = (typeof WP_SUBVERBS)[number];
 
 export interface GateTransport {

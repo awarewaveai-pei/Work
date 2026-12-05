@@ -211,6 +211,8 @@ describe("site-flow gate-client → aw-hosting-gate site-* grammar", () => {
     await c.wp("put-bridge-pubkey", ["aw-next-admin-1", PUBKEY]);
     await c.wp("reset-admin-password");
     await c.wp("set-oracle-engine-url", ["http://oracle-web:3000"]);
+    await c.wp("plugin-update", ["mainwp-child"]);
+    await c.wp("plugin-update", ["seo-by-rank-math-pro", "license-gated"]);
     return seen;
   }
 
@@ -245,6 +247,9 @@ describe("site-flow gate-client → aw-hosting-gate site-* grammar", () => {
     ["release URL outside the org", "site-wp client-1 plugins https://github.com/someone/x/releases/download/v1/x.zip"],
     ["release URL with ..", "site-wp client-1 plugins https://github.com/awarewaveai-pei/x/releases/download/../../x.zip"],
     ["open with an argument", "site-wp client-1 open now"],
+    ["plugin-update without a plugin", "site-wp client-1 plugin-update"],
+    ["plugin-update with two plugins", "site-wp client-1 plugin-update akismet mainwp-child"],
+    ["plugin-update with a release URL", "site-wp client-1 plugin-update https://github.com/awarewaveai-pei/x/releases/download/v1/x.zip"],
     ["malformed job id", "site-job sj-1"],
     ["site-create without a domain", "site-create client-1"],
   ])("DENY: %s", (_name, cmd) => {
