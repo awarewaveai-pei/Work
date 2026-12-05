@@ -152,14 +152,15 @@ function capability(env, at) {
 }
 // Answers { audio, ext, usage, model: the row that spoke, fallbackFrom? }. A call that failed because the service did (the
 // connector marks error.fallback, or the network threw) is tried once on the row's fallback when it is live and configured,
-// never for a refused request or a cancelled job; the caller labels and charges `model`.
-async function synthesize(model, { text, voice, style, env, fetchImpl, signal, at }) {
+// never for a refused request or a cancelled job; the caller labels and charges `model`. fixed = a character's own voice
+// (card E3): another row's clip would not be that voice, so the failure stands (nothing charged; the person retries).
+async function synthesize(model, { text, voice, style, env, fetchImpl, signal, at, fixed = false }) {
   const once = (m) => { const credential = key(m, env); return m.call({ model: m.id, text, voice: voiceFor(m, voice), style: style || DEFAULT_STYLE, apiKey: credential, credential, fetchImpl, signal }); };
   try {
     return { ...(await once(model)), model };
   } catch (error) {
     const serviceFailed = error?.fallback === true || error?.status === undefined;
-    const backup = model.fallback && serviceFailed && !signal?.aborted && live(at).find((m) => m.id === model.fallback && m.credential(env));
+    const backup = !fixed && model.fallback && serviceFailed && !signal?.aborted && live(at).find((m) => m.id === model.fallback && m.credential(env));
     if (!backup) throw error;
     return { ...(await once(backup)), model: backup, fallbackFrom: model.id };
   }

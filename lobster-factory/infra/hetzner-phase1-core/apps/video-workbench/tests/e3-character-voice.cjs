@@ -96,5 +96,12 @@ const pic = (n) => "/generated/shot-" + n + ".png", VOICE = "/generated/voice-am
   // A voice that is not registered yet is listed before sending, never sent without its asset.
   delete assets[VOICE];
   assert.ok(quick.problems(scenes, main, () => 1).includes("第 2 個鏡頭的角色配音還沒登記到主系統，請稍後再試"));
+  // A character's own voice is never replaced: Edge failing (5xx) fails the line instead of having Gemini speak it, since
+  // spokenLine would take that clip as the character's voice (settings.voiceKey names the row asked for, not the one that spoke).
+  const edgeEnv = { VW_TTS_SERVICE_URL: "http://video-service:8732", VW_TTS_SERVICE_TOKEN: "t", GEMINI_API_KEY: "k" }, called = [];
+  const down = async (url) => { called.push(String(url)); return Response.json({ error: "edge_tts_failed" }, { status: 502 }); };
+  const edgeRow = speech.pick("edge-tts", edgeEnv);
+  await assert.rejects(speech.synthesize(edgeRow, { text: "你回來了", voice: "zh-TW-HsiaoChenNeural", env: edgeEnv, fetchImpl: down, fixed: true }));
+  assert.deepEqual(called, ["http://video-service:8732/tts"], "a fixed voice never falls back to another row");
   console.log("e3-character-voice ok");
 })().catch((e) => { console.error(e); process.exit(1); });
