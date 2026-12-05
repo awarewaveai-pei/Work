@@ -46,7 +46,7 @@ export const STEPS = [
   { n: 7, code: 'B3', group: 'B', title: 'Bridge 回報站上有哪些欄位', plain: '站上有哪些文章類型、分類、ACF 欄位、ACPT 欄位、Rank Math 欄位，由外掛自己回報；任何網站都適用，不寫死 soulful。', gate: '在 soulful 回報的欄位與清點結果一致（ACF 11 欄、ACPT 11 欄、14 個分類）。', risk: 'Low', model: 'Opus 5.5', status: 'not_started', commit: null, depends: ['B2'] },
   { n: 8, code: 'B4', group: 'B', title: 'Bridge 寫入所有欄位', plain: '既有文章可以改標題、摘要、發佈狀態、分類、精選圖、自訂文章類型、ACF、ACPT、Rank Math 全部欄位；只准寫 B3 回報的欄位。', gate: '一篇草稿全欄位寫入後讀回一致，再還原回原樣。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', commit: null, depends: ['B3'] },
   { n: 9, code: 'B5', group: 'B', title: 'Bridge 發新版並裝到 soulful', plain: '照既有發版流程發新版，先在 aware-wave.com 試，再裝到 soulful。', gate: 'soulful 健康檢查回報新版本，既有功能不變。', risk: 'High（正式站）', model: 'Opus 5.5', status: 'not_started', commit: null, depends: ['B4'], before: '待決 3（裝到 soulful）' },
-  { n: 10, code: 'C1', group: 'C', title: '內容活動：一個月、一季或一年', plain: '設定一次活動（網站、期間、主題、每月幾篇），系統逐月提題目；原本每月的題目表不改。每月題數目前寫死在程式裡，改成活動的設定。', gate: '一季活動產出三個月的題目，全部掛在同一個活動下。', risk: 'Medium（新增資料表）', model: 'Opus 5.5', status: 'in_progress', commit: null, depends: [], card: 'briefs/C1.md' },
+  { n: 10, code: 'C1', group: 'C', title: '內容活動：一個月、一季或一年', plain: '設定一次活動（網站、期間、主題、每月幾篇），系統逐月提題目；原本每月的題目表不改。每月題數目前寫死在程式裡，改成活動的設定。', gate: '一季活動產出三個月的題目，全部掛在同一個活動下。', risk: 'Medium（新增資料表）', model: 'Opus 5.5', status: 'done', commit: 'c9c2a291a', depends: [], card: 'briefs/C1.md', verify: { cmd: 'cd lobster-factory/infra/hetzner-phase1-core/apps/next-admin && npx vitest run app/api/content/topics lib/content/topics' } },
   { n: 11, code: 'C2', group: 'C', title: '提題目前先做市場研究', plain: '活動開始時做一次市場研究，結果存起來，每個月提題目時參考。', gate: '提題目的提示裡看得到市場研究結果；同一活動只研究一次。', risk: 'Low', model: 'Opus 5.5', status: 'not_started', commit: null, depends: ['C1'] },
   { n: 12, code: 'C3', group: 'C', title: '標題挑最好的一個', plain: '每個題目產生幾個標題，評分後選最吸引人的。', gate: '每題留下評分紀錄與選中的標題。', risk: 'Low', model: 'Sonnet 5.5', status: 'not_started', commit: null, depends: ['C1'] },
   { n: 13, code: 'C4', group: 'C', title: 'AI 搜尋（GEO）也要過關', plain: '審核時除了 SEO 綠燈，AI 搜尋的三項檢查也要過，才能發佈。', gate: 'GEO 沒過的文章停在審核，不會發佈。', risk: 'Low', model: 'Sonnet 5.5', status: 'not_started', commit: null, depends: [] },
@@ -90,6 +90,11 @@ export const RISKS = [
     { card: 'B4', risk: '改到已發佈文章就是改正式內容。', act: 'B2 先記原本的值；G1 只產草稿，不改既有文章。' },
     { card: 'U1', risk: '需要授權的外掛用指令更新會靜默失敗。', act: 'U1 直接拒絕並回報，改由你在 WordPress 後台手動更新。' },
     { card: 'C6', risk: '排名第一無法保證。', act: '能保證的是 SEO 與 GEO 檢查全過，加上用 GSC 追蹤排名。' },
+  ] },
+  { batch: '批 1 驗收 C1（2026-12-05，0190 已套用正式資料庫，main f2c0f2784）', rows: [
+    { card: 'C1', risk: '某月已有一般提案時，活動不會覆蓋該月。', act: '建立活動時明確拒絕已提案的月份並說明原因（268e47242），不動已審資料。' },
+    { card: 'C1', risk: '同時建立重疊活動沒有鎖；每月 60 題可能超過 100 秒；費用標示固定以 28 題計。', act: 'C2 接手時一併處理費用標示；重疊與逾時列入 C2 驗收。' },
+    { card: 'C1', risk: '活動面板尚未在瀏覽器實際看過。', act: '今晚部署後用瀏覽器在 /tools/content 讀回。' },
   ] },
   { batch: '批 1 驗收 U1＋B1（2026-12-05，已推 main b743c7b48）', rows: [
     { card: 'U1', risk: '更新失敗還原資料庫時，備份後到還原前這幾秒的新寫入（表單、留言）會被蓋掉；既有 site-wp plugins 同一取捨。', act: '接受：更新中的外掛 WordPress 會進維護模式擋訪客，實際窗口只有幾秒；閘口回報寫明還原到備份時間點。' },

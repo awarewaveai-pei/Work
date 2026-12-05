@@ -1,4 +1,16 @@
 # Worklog
+## 2026-12-05（續18）Soulful 內容工程 C1 內容活動：0190 套用正式資料庫＋推 main
+
+**做了什麼**：操作者同意後以 `node scripts/apply-db-migration.mjs 0190_content_campaigns.sql` 套用自架 supabase-db（APPLY_OK 1/1；`--status` 0190 applied，共 190）；前置唯讀確認 `wp_sites (id, organization_id)` UNIQUE 存在、ledger 停在 0189。C1（c9c2a291a＋268e47242）推 main `a2ada6564..f2c0f2784`。
+- Codex e110fc9c 兩點 → 268e47242：已提案月份不被活動覆蓋（建立時拒絕並說明）、切站取消舊讀取。Codex ecd0573d（C1+B2 合審）C1 無 finding；B2 兩點退回工人。
+- postgres MCP 驗證時卡住（DSN 127.0.0.1:5432 經 SSH 通道、無逾時）→ 卡片移除該 MCP，正式資料庫只走 apply-db-migration.mjs。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=SSH | cmd=node scripts/apply-db-migration.mjs --status | exit=0 | ms=n/a（0190 applied）
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit && npm test (next-admin, sc-integ C1+B2) | exit=0 | ms=n/a（783 檔 6509 過）
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/2m/0n
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=content_campaigns | hits=7
+- ORACLE: agency-os/reports/oracle/2026-12-05-review-ecd0573d.md
 ## 2026-12-05（續17）aware-wave.com Falang F1：產生器一次產出各語言頁面（字典套用）
 
 - [決策] 操作者定第 3 種語言＝日文（`FALANG-PLAN.md` 開頭）。
