@@ -1,4 +1,18 @@
 # Worklog
+## 2026-12-05（續26）影片工作台「故事片人物一致」批 14 六張併入並上線（B4／D4／E3b／R35／I3／R30）
+
+- **併入 main**：I3 bc5b374ed、B4 88f3fff65、E3b 375cfc6b0（配音成為 runLedger 的「配台詞」列）、R30 db7174eee、R35 73d260185（圖庫補位＋草稿檢查改在主機跑，next-admin 新增 internal `stock`／`run-status` 路由）、D4 bea91ff58（每個接點旁白 同步／J／L 0.3 s）。每張監工讀 diff＋重跑 VW gate；R35／D4 另跑 NA tsc＋完整 npm test（785 檔綠）。
+- **部署** VS → NA → VW（sg-deploy）：VS 12:11Z EXIT=0（138 tests OK，health capabilities 含 `color_match`、`speech_cuts`）；NA 12:19Z EXIT=0 smoke 全 OK；VW 12:35Z EXIT=0（healthz 200、/login 200、api 401）。NA internal `stock`／`scene-image` 無密鑰回 401、`run-status` POST 405（只收 GET）＝路由已上線。
+- **實走**：正式站鏡頭卡出現「旁白 同步／早進 0.3 秒（J）／晚進 0.3 秒（L）」；設 J 後寫入 state.json（`"speech":"J"`，12:38Z）。按快速輸出時工作台登出、aware-wave.com 要本人登入，快速輸出與圖庫補位一鍵成片未實走（待操作者登入）。
+- **發現 m1**：VS 部署測試閘 1570 s，其中 `tests/test_h1_review.py` 單檔 1214 s（主機 --cpus 2；疑 `:94` lavfi mandelbrot 全尺寸）→ 派 L3 卡 T1（斷言不放鬆，目標整套 < 5 分）。
+- **發現 m2**：VW 部署第一次被 `/run/lock/sg-deploy-run.lock` 擋（另一 session 12:21Z 自開 next-admin 部署）；我的等待迴圈 `pgrep -f sg-deploy.sh` 比對到自己 → 停掉改直接送。
+- **fal.ai**：餘額 US$5.05；Seedance 2.0 Mini 480p 4 s 實測可用（約 NT$9），只驗通道、對人物一致無幫助；以後以筆電本地端為主（I2 降序）。
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-service / next-admin / video-workbench + curl 127.0.0.1:8732/health + curl 127.0.0.1:3002/api/internal/video/workbench/{stock,run-status} | exit=0 | ms=3060000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/0n（監工逐張讀 diff；各卡 Codex／critic 結果在 commit 訊息；R30／R35 第二輪 Codex 額度用完改 critic／自審）
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=speechCuts | hits=9
+- ORACLE_WAIVED: R30 第二輪與 R35 Codex 額度用完（20:35 恢復），改 critic 深審＋突變（R30 三處拔掉測試紅）；見各 commit 訊息
+- **退回**：各服務 `sg-deploy.sh` 自動快照（VS `lobster-video-service:rollback-20261205-114446`）；程式 revert 上列 commit。
+
 ## 2026-12-05（續16）— 管理主選單與客戶欄可獨立收合
 
 - MobileShell / PlatformFrame：主選單上方提供收起／展開按鈕，桌面收起時 main 只留 36px 按鈕空間；手機沿用「更多」。
