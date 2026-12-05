@@ -52,66 +52,66 @@ a { color: var(--accent); }
     <h2>工作卡（下一批，照順序做）</h2>
     <p class="lead">一張卡做完、上線、在網站上看過，才算完成。開發費是估算；「使用」是之後每次用要不要花錢。</p>
     <div class="item">
-      <div class="head"><span class="chip todo">還沒做</span><span class="id">D2</span><strong>每個接點各自選硬切、溶解或黑場</strong></div>
+      <div class="head"><span class="chip done">已上線 12-05</span><span class="id">D2</span><strong>每個接點各自選硬切、溶解或黑場</strong></div>
       <p><span class="k">現在</span>一集只有一種轉場，全片同一種溶解。</p>
       <p><span class="k">做法</span>連續動作硬切，換時間、換地點溶解，段落結束黑場；AI 分鏡先填好，每個接點都可以改。</p>
       <p><span class="k">為什麼</span>全片同一種溶解，是「不夠順」的主因之一。</p>
       <p class="money"><span class="k">費用</span>開發約 NT$400；使用不花錢。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
     </div>
     <div class="item">
-      <div class="head"><span class="chip todo">還沒做</span><span class="id">D3</span><strong>剪接點對齊音樂拍點</strong></div>
+      <div class="head"><span class="chip todo">做到一半</span><span class="id">D3</span><strong>剪接點對齊音樂拍點</strong></div>
       <p><span class="k">做法</span>讀配樂的拍子，每個剪接點移到最近的拍上（前後 0.3 秒內），轉場長度取 1 或 2 拍。</p>
       <p><span class="k">為什麼</span>觀眾覺得「順」，多半是剪在拍子上。</p>
       <p class="money"><span class="k">費用</span>開發約 NT$400；使用不花錢。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
     </div>
     <div class="item">
-      <div class="head"><span class="chip todo">還沒做</span><span class="id">A3</span><strong>同一場景幾個鏡頭一次生成 30 秒</strong></div>
+      <div class="head"><span class="chip todo">等付費實測</span><span class="id">A3</span><strong>同一場景幾個鏡頭一次生成 30 秒</strong></div>
       <p><span class="k">做法</span>同場景 3–6 鏡打包成一段有時間點的描述，一次生 30 秒，再照時間切回各鏡；單鏡仍可重生。</p>
       <p><span class="k">為什麼</span>同一次生成，人物、光線、空間天然一致。</p>
       <p><span class="k">已知</span>12-03 已實測 Kling 4.0 一次 30 秒（NT$151）：人物一致，照時間切在 6.9／13.9／22.9 秒（要求 7／14／22）；剪紙風只到背景。</p>
       <p class="money"><span class="k">費用</span>開發約 NT$500；使用每 30 秒約 NT$150。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
     </div>
     <div class="item">
-      <div class="head"><span class="chip todo">還沒做</span><span class="id">C2</span><strong>尾幀也指定</strong></div>
+      <div class="head"><span class="chip done">已上線 12-05</span><span class="id">C2</span><strong>尾幀也指定</strong></div>
       <p><span class="k">做法</span>下一鏡的畫面當這一鏡的最後一格，跟「接上一鏡」一頭一尾互補。</p>
       <p class="money"><span class="k">費用</span>開發約 NT$300；使用同一般生成。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
     </div>
     <div class="item">
-      <div class="head"><span class="chip todo">還沒做</span><span class="id">B3</span><strong>人物不一致就自動重生一次</strong></div>
+      <div class="head"><span class="chip done">已上線 12-05</span><span class="id">B3</span><strong>人物不一致就自動重生一次</strong></div>
       <p><span class="k">現在</span>每支片生完會比對人物，但只報告。</p>
       <p><span class="k">做法</span>分數低於門檻，在花費上限內自動重生一次；第二次還不對才停下給你看。</p>
       <p class="money"><span class="k">費用</span>開發約 NT$300；重生＝一支鏡頭費。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
     </div>
     <div class="item">
-      <div class="head"><span class="chip todo">還沒做</span><span class="id">H1</span><strong>成片前自動審片再加四項</strong></div>
+      <div class="head"><span class="chip done">已上線 12-05</span><span class="id">H1</span><strong>成片前自動審片再加四項</strong></div>
       <p><span class="k">做法</span>參考圖被畫成牆上的畫、開頭殘留設定圖或黑邊、字幕超出畫面、音量不對；不過就停在審片，指出哪一鏡。</p>
       <p><span class="k">為什麼</span>實測過的失敗都變成機器檢查，不靠人看。</p>
       <p class="money"><span class="k">費用</span>開發約 NT$400；每支約 NT$1。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
     </div>
     <div class="item">
-      <div class="head"><span class="chip todo">還沒做</span><span class="id">H2</span><strong>已知錯誤自動換模型重送</strong></div>
+      <div class="head"><span class="chip done">已上線 12-05</span><span class="id">H2</span><strong>已知錯誤自動換模型重送</strong></div>
       <p><span class="k">做法</span>版權音訊被拒、E005 這類已知錯誤，自動換第二個模型重送一次。</p>
       <p class="money"><span class="k">費用</span>開發約 NT$150；重送＝一支鏡頭費。<span class="k" style="margin-left:10px">建議模型</span>Sonnet（卡寫死）</p>
     </div>
     <div class="item">
-      <div class="head"><span class="chip todo">還沒做</span><span class="id">E3</span><strong>每個角色固定聲線</strong></div>
+      <div class="head"><span class="chip todo">做到一半</span><span class="id">E3</span><strong>每個角色固定聲線</strong></div>
       <p><span class="k">做法</span>角色卡綁聲音（含 ElevenLabs），台詞照角色念，旁白另一條。</p>
       <p class="money"><span class="k">費用</span>開發約 NT$300；ElevenLabs 免費額度內不花錢。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
     </div>
     <div class="item">
-      <div class="head"><span class="chip todo">還沒做</span><span class="id">I1</span><strong>先低畫質看動作，再正式生</strong></div>
+      <div class="head"><span class="chip done">已上線 12-05</span><span class="id">I1</span><strong>先低畫質看動作，再正式生</strong></div>
       <p><span class="k">為什麼</span>省下約一半的重生費。</p>
       <p class="money"><span class="k">費用</span>開發約 NT$200。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
     </div>
     <div class="item">
-      <div class="head"><span class="chip todo">還沒做</span><span class="id">I2</span><strong>不只靠 Replicate</strong></div>
+      <div class="head"><span class="chip todo">等你開帳號</span><span class="id">I2</span><strong>不只靠 Replicate</strong></div>
       <p><span class="k">做法</span>同一個模型接第二家供應商，自動走便宜又有餘額的。</p>
       <p><span class="k">為什麼</span>Replicate 沒錢時，全部生成會停擺。</p>
       <p class="wait"><span class="k">要你決定</span>要開新的供應商帳號（BytePlus 或 fal）。輪到這張卡時再問你。</p>
       <p class="money"><span class="k">費用</span>開發約 NT$500。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
     </div>
     <div class="item">
-      <div class="head"><span class="chip todo">還沒做</span><span class="id">G2</span><strong>一鍵從大綱到成片，含「動起來」</strong></div>
+      <div class="head"><span class="chip done">已完成（P0 做到了）</span><span class="id">G2</span><strong>一鍵從大綱到成片，含「動起來」</strong></div>
       <p><span class="k">做法</span>一鍵成片連影片也照順序生，在花費上限內。</p>
       <p class="money"><span class="k">費用</span>開發約 NT$400；每鏡 5 秒約 NT$15。<span class="k" style="margin-left:10px">建議模型</span>Opus 5.5</p>
     </div>
