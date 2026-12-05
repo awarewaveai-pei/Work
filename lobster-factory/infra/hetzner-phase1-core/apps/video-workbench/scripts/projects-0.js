@@ -201,6 +201,7 @@ function wakeNotes(models) {
 // the next shot's storyboard picture, taken with one click; the button shows only while the next shot has a picture. The
 // URL is kept as taken: a later new picture on the next shot is said, never swapped in silently. The models in that row
 // that take no last frame are named (their clip is sent without it).
+const END_FRAME_HINT = "尾幀只適合同一場景的連續動作；兩鏡畫面差很多時，請改用接法「溶解」（免費）。";
 function endFrameRow(e, s, i, frame) {
   if (!frame.some((r) => r.model.lastFrame)) return "";
   const next = StoryCast.nextFrame(e, i), end = s.endFrame?.url ? s.endFrame : null,
@@ -211,7 +212,8 @@ function endFrameRow(e, s, i, frame) {
     ? `<img src="${esc(end.url)}" alt="尾幀" style="width:96px;max-height:60px;object-fit:contain"><span class="tiny">尾幀：${from >= 0 ? name(from) + " 的分鏡圖" : "已刪除鏡頭的分鏡圖"}${next && from === next.index && next.image !== end.url ? "（那一鏡的畫面換過了，再按一次換成新的）" : ""}</span><button class="btn small outline" data-action="clearEndFrame" data-index="${i}">拿掉尾幀</button>`
     : `<span class="tiny">${frame.some((r) => r.model.lastFrameRequired) ? "首尾幀要有尾幀" : "尾幀（選填）：這鏡結尾停在下一鏡的畫面"}${next ? "" : "：下一鏡有分鏡圖後才能帶入"}</span>`;
   const without = frame.filter((r) => !r.model.lastFrame).map((r) => r.model.label);
-  return `<div class="row" role="group" aria-label="尾幀">${take}${now}</div>${without.length ? `<p class="tiny">${esc(without.join("、"))} 不收尾幀：用它${end ? "不會帶上這張尾幀" : "時沒有尾幀"}。</p>` : ""}`;
+  // C2b, paid + laptop checks 12-05 (DISPATCH R88/R92): across two very different pictures the style drifts or the clip jumps.
+  return `<div class="row" role="group" aria-label="尾幀">${take}${now}</div><p class="tiny">${END_FRAME_HINT}</p>${without.length ? `<p class="tiny">${esc(without.join("、"))} 不收尾幀：用它${end ? "不會帶上這張尾幀" : "時沒有尾幀"}。</p>` : ""}`;
 }
 // Card W5: a picture taken from a shot's last frame says so under the shot's picture (it was not generated).
 function frameNote(e, s) {

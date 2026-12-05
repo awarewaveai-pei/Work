@@ -74,6 +74,7 @@ const tests = [
   "w7-video-frames",
   "l4-laptop-ui",
   "c2-last-frame",
+  "c2b-two-tab-save",
   "i1-draft",
   "p0-auto-run",
   "g1b-history-keeps-run",
