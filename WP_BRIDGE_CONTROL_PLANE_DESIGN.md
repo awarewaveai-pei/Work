@@ -1,5 +1,7 @@
 # aware-wave-wp-bridge — 讓 AI 完整、順暢、快速控制整個 WordPress 的控制平面（設計 SSOT）
 
+> **2026-12-05 退場註記**：`191.101.230.176`（Hostinger）已不是現行主機，**不可 SSH、不可當回滾**。現行 soulful 在 ks-aw-01（`145.239.195.47`，SSH `-p 58122`，使用者 `ubuntu`，容器 `soulful-wp` / `soulful-db`）。以下為歷史記錄。
+
 > **這份是跨機同步的設計 SSOT（git-tracked）。** 筆電本機的
 > `~/.claude/plans/https-github-com-jonjonesai-claude-wp-sequential-clock.md` 是不同步的鏡像，
 > 以本檔為準。換機（公司桌機）`git pull` 即取得。

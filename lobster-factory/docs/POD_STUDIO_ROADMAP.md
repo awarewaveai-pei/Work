@@ -1,5 +1,7 @@
 # POD Studio Roadmap — 設計生成 → 印刷 → 上架賣貨（30 年架構計畫）
 
+> **2026-12-05 退場註記**：`191.101.230.176`（Hostinger）已不是現行主機，**不可 SSH、不可當回滾**。現行 soulful 在 ks-aw-01（`145.239.195.47`，SSH `-p 58122`，使用者 `ubuntu`，容器 `soulful-wp` / `soulful-db`）。以下為歷史記錄。
+
 > 範本參考：同事 Jon Jones 的 MEGA「Mass E-commerce Generator & Automator」。
 > 終點：在 **app.aware-wave.com** 自建一套 POD 流水線，把 AI 設計印成商品、上架到**操作者自己的店**（Hostinger 新子站 `shop.soulfulexpression.org`）販售。
 > 建立：2026-06-06。狀態：規劃。SSOT = 本檔。

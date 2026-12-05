@@ -1,4 +1,32 @@
 # Worklog
+## 2026-12-05（續6）soulful：Hostinger 191.101.230.176 退場註記＋防呆（ks-aw-01 為唯一主機）
+
+**觸發**：操作者問「為什麼要登入、不能直接 SSH」。改用 SSH 後發現 repo 文件與腳本仍把已退場的 Hostinger `191.101.230.176` 當現行主機，操作者要求註記或刪除。
+
+**根因**：Hostinger 在 2026-08-28 切換後轉為凍結回滾（wp-update-config.json 寫到 2026-11-12），期限過後仍無人標記；狀態表、smoke 檢查的 fallback、env 範本、cutover 腳本、seed SQL 都仍指向它，任何人照做都會連到死主機。
+
+**SSH 實測**（唯讀）：
+- `ssh -p 58122 root@145.239.195.47` → 拒絕（root 禁止）
+- `ssh -p 58122 ubuntu@145.239.195.47 'sudo -n docker ps'` → 連線成功，容器 `soulful-wp`、`soulful-db` 在線
+- `soulful-wp` 內 `wp db`／`wp eval-file` 唯讀盤點：21 篇已發佈、24 篇草稿；ACF 2 組欄位群組；Rank Math meta 22 篇有 description；外掛清單見 commit 說明
+
+**改動**（只加註記或防呆，無資料變更）：
+- `AWAREWAVE_STACK_QUICKREF.md`：soulful 狀態列與路徑改為 ks-aw-01
+- 退場註記（開頭一行）：CUTOVER_RUNBOOK、SITE_MIGRATION_RUNBOOK、LIVE_RUNTIME_BASELINE_20260827、DNS_MIGRATION_RECORD_MAP、BACKUP_RESTORE_PROOF、兩份 WP_BRIDGE_CONTROL_PLANE_DESIGN、POD_STUDIO_ROADMAP
+- `lobster-factory/infra/soulful/cutover-sync.sh`：開頭 `exit 1`（已退場，禁止執行）
+- `scripts/check-smoke-tests.ps1`：hostinger 分支改為 throw，不再 fallback 到舊 IP
+- `mcp/user-env.template.ps1`：Hostinger 的 host／port／user 清空
+- 兩份 `seed-soulful-ssh-config*.sql`：開頭加「DO NOT RUN」
+- 不在 repo 的 `C:\Users\user1115\AWARE_WAVE_CREDENTIALS.md` §3.2：加已退場註記（未刪）
+- 歷史紀錄（Backups/、WORKLOG-archive/、TASKS-archive/、reports/ao-resume/、舊 handoff）未動
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=SSH | cmd=`ssh -p 58122 ubuntu@145.239.195.47 'sudo -n docker ps'` | exit=0 | ms=n/a
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,mcp | grep=191\.101\.230\.176 | hits=13（排除 archive 與 ao-resume 後；其餘皆為已加註記的歷史段或 seed 警告）
+- REVIEW_WAIVED: NA -- 改動為註記與 3 處防呆，逐行自審；未跑 critic／oracle（額度未查）
+- 未做：PowerShell 語法檢查（pwsh 未驗）；Supabase client_config 的 soulful `ssh_host` 未查（可能仍指舊主機，需另行同意後查詢與修改）
+
+**剩餘風險**：Supabase soulful `ssh_host` 若仍指 Hostinger，next-admin 的 SSH 路徑會連錯主機。**下一步**：查該列並改為 ks-aw-01，需操作者同意。
 ## 2026-12-05（續5）aware-wave.com DMARC 升第三階段：p=quarantine;pct=100 → p=reject（最終階段，執行完成）
 
 **觸發**：Stage 3 原排 ≈11/6，實際拖到 12/5 才跟進（11/6 設的日曆提醒沒人回應，本 session 也沒主動問，中間一個月空窗——R2 教訓：排程提醒不等於自動執行，過了觸發日仍要主動確認）。

@@ -358,9 +358,8 @@ password=%s
                          "INNER"
         }
         "hostinger" {
-            $mailHost = $env:HOSTINGER_SOULFUL_SSH_HOST; if (-not $mailHost) { $mailHost = "191.101.230.176" }
-            $mailPort = $env:HOSTINGER_SOULFUL_SSH_PORT; if (-not $mailPort) { $mailPort = "65002" }
-            $mailUser = $env:HOSTINGER_SOULFUL_SSH_USER; if (-not $mailUser) { $mailUser = "u942075013" }
+            # RETIRED 2026-12-05: Hostinger is gone. No fallback host; fail loudly if this branch is still selected.
+            throw "hostinger branch retired (2026-12-05): soulful lives on ks-aw-01 (145.239.195.47:58122); switch the mail-check host to ks-aw-01"
             $mailKey  = Join-Path $env:USERPROFILE ".ssh\hostinger_soulful"
             $remoteCmd = "cd domains/soulfulexpression.org/public_html && wp db query " + [char]34 + $sql + [char]34 + " --skip-column-names"
         }
