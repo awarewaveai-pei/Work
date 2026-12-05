@@ -13,6 +13,8 @@ import { grantFor } from "@/lib/entitlements/grant";
 interface RenderScene {
   id: number;
   narration: string;
+  /** Card E3: the line already spoken in its character's voice (video-service capability scene_voice): no TTS for it. */
+  voice_url?: string;
 }
 
 /** /render 成功回應的 outputs 結構（各平台輸出路徑）。 */
@@ -42,6 +44,8 @@ export interface VideoServiceCapability {
   audio_mix?: boolean;
   /** 2026-12-03: shot_length "longer" -- a shot lasts the longer of its voice and its clip (pipeline.py _shot_seconds). */
   shot_length?: boolean;
+  /** Card E3: scenes[].voice_url -- a scene voiced from a given file instead of TTS (video-service pipeline.py generate_audio). */
+  scene_voice?: boolean;
   /** Card D2: "cuts" -- one join per cut between shots (video-service server.py _validate_bookends). */
   cut_joins?: boolean;
   formats: string[];
@@ -96,7 +100,7 @@ async function assertNativeMultiformat(base: string, formats: string[]): Promise
     });
     const body = (await r.json().catch(() => ({}))) as {
       ok?: boolean;
-      capabilities?: { native_multiformat?: boolean; format_assets?: boolean; output_dimensions?: boolean; openai_tts?: boolean; bookends?: boolean; bookend_xfade?: boolean; audio_mix?: boolean; shot_length?: boolean; cut_joins?: boolean };
+      capabilities?: { native_multiformat?: boolean; format_assets?: boolean; output_dimensions?: boolean; openai_tts?: boolean; bookends?: boolean; bookend_xfade?: boolean; audio_mix?: boolean; shot_length?: boolean; cut_joins?: boolean; scene_voice?: boolean };
       formats?: string[];
     };
     const serviceFormats = new Set(body.formats ?? []);
@@ -120,6 +124,7 @@ async function assertNativeMultiformat(base: string, formats: string[]): Promise
           audio_mix: body.capabilities?.audio_mix === true,
           shot_length: body.capabilities?.shot_length === true,
           cut_joins: body.capabilities?.cut_joins === true,
+          scene_voice: body.capabilities?.scene_voice === true,
           formats: body.formats ?? [],
         },
       };
@@ -204,10 +209,16 @@ export async function submitRender(
     if (!old) return { ok: false, status: 503, error: "video-service 尚未部署全部轉場的片頭接合版本（/health 需回報 bookend_xfade）；請先更新 video-service，或改用無、溶解、黑場。" };
     bookends = { ...bookends, transition: old };
   }
+  // Card E3: an older service would speak a voiced scene with TTS again, silently -- refused.
+  const voiced = scenes.filter((s) => s.voice_url).length;
+  if (voiced && !(useMulti && serviceCapability?.scene_voice)) {
+    return { ok: false, status: 503, error: "video-service 尚未部署「角色配音」版本（/health 需回報 scene_voice）；請先更新 video-service。" };
+  }
   // OpenAI narration is the paid voice (video-cost.ts "openai"); video-service calls it out of process, behind no
   // in-process seam, so the render asks here and meters when it submits (like a seam: reaching the paid work counts).
+  // Card E3: a render whose every line is already spoken has no narration to pay for.
   let ttsGrant: Grant | null = null;
-  if (opts?.ttsProvider === "openai") {
+  if (opts?.ttsProvider === "openai" && voiced < scenes.length) {
     try { ttsGrant = await grantFor("video.tts"); } catch (e) {
       if (e instanceof EntitlementRequired) return { ok: false, status: 403, error: e.message };
       throw e;

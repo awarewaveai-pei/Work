@@ -43,11 +43,13 @@ function problems(scenes, main, sizeOf, toBeMade = false) {
     else if (sizeOf(url) > MAX_ASSET_BYTES) out.push(n + "的素材超過 200 MB");
     if (!narration) out.push(n + "沒有旁白（快速輸出的鏡頭至少要跟旁白一樣長）");
     else if (narration.length > 2000) out.push(n + "的旁白超過 2000 字");
+    // Card E3: the line's character voice (StoryCast.spokenLine) goes to the route as an asset id, like the picture.
+    if (shot?.voiceUrl != null && !main.assetOf(String(shot.voiceUrl))) out.push(n + "的角色配音還沒登記到主系統，請稍後再試");
   });
   return out;
 }
 
-// settings { ratio, title, scenes: [{ narration, url }], tts?: { provider, voice }, bookends?: { intro?, outro?,
+// settings { ratio, title, scenes: [{ narration, url, voiceUrl? }], tts?: { provider, voice }, bookends?: { intro?, outro?,
 // transition, transitionSeconds, cuts?: [{ transition, transitionSeconds }] one per cut between scenes (card D2) }, until?: "video" | "drafts", embedSiteId?, music?: null | { libraryId },
 // nativeSound?: "keep" | "off" } (EpisodeSpine.quickRenderJobs) + input.link
 // (the episode it belongs to) -> the route's body. A shot's url and a template bookend's url must be files this workbench
@@ -101,7 +103,10 @@ function request(input, main, sizeOf) {
   if (!title || title.length > 180) throw fail("片名要有 1 到 180 字", 400);
   const bad = problems(s.scenes, main, sizeOf);
   if (bad.length) throw fail(bad[0] + (bad.length > 1 ? "（另有 " + (bad.length - 1) + " 個問題）" : ""), 400);
-  const scenes = s.scenes.map((shot) => ({ narration: String(shot.narration).trim(), assetId: main.assetOf(String(shot.url)) }));
+  // Card E3: voiceAssetId = the line already spoken (and charged) in its character's voice; the route checks it is this
+  // org's audio and the render service plays it instead of the narrator. A scene without one is sent exactly as before.
+  const scenes = s.scenes.map((shot) => ({ narration: String(shot.narration).trim(), assetId: main.assetOf(String(shot.url)),
+    ...(shot.voiceUrl != null ? { voiceAssetId: main.assetOf(String(shot.voiceUrl)) } : {}) }));
   const tts = { provider: s.tts?.provider ?? "edge", voice: s.tts?.voice ?? "" };
   if (!["edge", "openai"].includes(tts.provider) || typeof tts.voice !== "string" || !VOICE.test(tts.voice)) throw fail("聲線無效", 400);
   const until = s.until ?? "video";
@@ -125,7 +130,7 @@ function request(input, main, sizeOf) {
     ...(music ? { music } : {}), ...(s.nativeSound !== undefined ? { nativeSound } : {}), shotLength: "longer" };
 }
 
-// The dialog's numbers: { problems, voices, lines, perRatioUsd, perRatioTwd, fill, totalUsd, totalTwd, sites }, priced by
+// The dialog's numbers: { problems, voiced (lines in a character voice, E3), voices, lines, perRatioUsd, perRatioTwd, fill, totalUsd, totalTwd, sites }, priced by
 // the main system (computeVideoCost, /quick-render/quote; plan §13 C4: the whole run, never summed here); this file only
 // counts the narration it would speak and the pictures missing. settings { scenes, ratios, tts?, fill?: "ai" |
 // "stock-video" | "stock-photo" } -- with fill, a shot without a picture is to be made, not a problem. imageModel = the
@@ -135,7 +140,10 @@ async function quote(settings, main, sizeOf, imageModel) {
   const s = settings || {}, scenes = Array.isArray(s.scenes) ? s.scenes : [];
   const ratios = [...new Set(Array.isArray(s.ratios) ? s.ratios : [])].map((r) => RATIOS[r]);
   if (!ratios.length || ratios.some((r) => !r)) throw fail("請選 16:9、9:16、4:5 其中至少一個比例", 400);
-  const chars = scenes.reduce((n, shot) => n + Math.min(2000, String(shot?.narration ?? "").trim().length), 0);
+  // Card E3: a line with its character voice was charged when that voice was made (its own audio job), so only the
+  // narrator's lines are priced here -- the same lines the render speaks.
+  const narrated = scenes.filter((shot) => shot?.voiceUrl == null),
+    chars = narrated.reduce((n, shot) => n + Math.min(2000, String(shot?.narration ?? "").trim().length), 0);
   const r = await main.call(ROUTE + "/quote", {
     method: "POST",
     body: {
@@ -151,7 +159,7 @@ async function quote(settings, main, sizeOf, imageModel) {
   // 一鍵到草稿 (scriptPlan): typicalTwd / maxTwd are the only numbers shown (a customer reads typicalCredits / maxCredits,
   // each charge rounded up on its own); runQuote = the main system's signed maxTwd, which its script route checks the cap
   // against before the run starts (passed through untouched).
-  return { problems: problems(scenes, main, sizeOf, !!s.fill), voices, lines, perRatioUsd, perRatioTwd, fill, draftsUsd, ...(scriptUpperTwd !== undefined ? { scriptUpperTwd, typicalTwd, maxTwd, typicalCredits, maxCredits, runQuote } : {}), totalUsd, totalTwd, sites: sites || [] };
+  return { problems: problems(scenes, main, sizeOf, !!s.fill), voiced: scenes.length - narrated.length, voices, lines, perRatioUsd, perRatioTwd, fill, draftsUsd, ...(scriptUpperTwd !== undefined ? { scriptUpperTwd, typicalTwd, maxTwd, typicalCredits, maxCredits, runQuote } : {}), totalUsd, totalTwd, sites: sites || [] };
 }
 
 // Submits, polls until the main system recorded the video, downloads it into the media store. Answers the job result.

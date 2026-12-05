@@ -76,6 +76,7 @@ const tests = [
   "i1-draft",
   "p0-auto-run",
   "g1b-history-keeps-run",
+  "e3-character-voice",
   "r42-camera",
 ];
 const checks = [

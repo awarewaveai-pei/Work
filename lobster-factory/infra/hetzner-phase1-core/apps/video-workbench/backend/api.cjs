@@ -899,8 +899,8 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
       persist();
       if (type === "audio") {
         // backend/speech.cjs: the job's model row (input.speechModel; none = default), its voice and its call.
-        const spoken = await speech.synthesize(speech.pick(input.speechModel, env), { text: prompt, voice: input.voice, style: input.instructions || input.settings?.voiceEmotion, env, fetchImpl, signal }),
-          model = spoken.model; // the row that spoke: Edge, or Gemini when Edge failed (speech.cjs fallback)
+        const spoken = await speech.synthesize(speech.pick(input.speechModel, env), { text: prompt, voice: input.voice, style: input.instructions || input.settings?.voiceEmotion, env, fetchImpl, signal, fixed: !!input.settings?.voiceKey }),
+          model = spoken.model; // the row that spoke: Edge, or Gemini when Edge failed (speech.cjs fallback; never for a voiceKey line, E3)
         job.speech = { model: model.id, provider: model.vendor, ...(spoken.fallbackFrom ? { fallbackFrom: spoken.fallbackFrom } : {}) };
         if (spoken.ext === "mp3") job.result = { url: output(spoken.audio, "mp3") };
         else {
