@@ -1,4 +1,13 @@
 # Worklog
+## 2026-12-05（續23）aware-wave.com Falang F4：聯絡、試用表單一語一份＋語言標籤＋試用信一語一份
+
+- [步驟] `apply-theme.php` 兩段幾乎相同的建表單程式合併為 `$aw_form()`；Falang 啟用時每語言各建聯絡／試用表單（option `aw_brand_{contact,trial}_form_<locale>`）、FluentCRM feed 同名單＋標籤 `語言 <locale>`、試用後信件自動化一語一份（草稿，信中 `https://aware-wave.com/` 連結改 `/<slug>/`）。`write-pages.php` `$aw_resolve($node,$locale)` 各語言頁引用自己的表單。`copy.json` 聯絡表單欄位字、`frame.form_required`「請填寫{label}」從程式移進文案；`build-specs.mjs` 一起翻表單與試用信（點數快用完信不翻：觸發是標籤，FALANG-PLAN §3）；en.json +30 條（Codex inspect-d58af049 譯），951 條。
+- [發現] F1 既有中文試用信第一封連 `/start/`（舊頁；腳本不覆蓋既有自動化）→ 列入 F8 正式站核對（草稿未寄）。F2 critic：rollback 後重跑只重新發布表單、沒記回 backup → 第二次 rollback 漏取消發布 → 已修並實測；翻譯缺 `form_required` 會建出空錯誤訊息 → 已改為錯誤停止；CRM 標籤／feed 不回收 → rollback 訊息寫明保留。
+- [驗證] 新程式建的中文表單 form_fields 與舊表單 byte 相同（formSettings 只差後來改的文案）；本機 Falang `/en/contact/`、`/en/trial/` 英文欄位與按鈕，瀏覽器實送英文試用表單 → 轉 `/en/get-started/`，聯絡人標籤 潛在客戶／試用申請／語言 en_US，英文信 0 中文字、連結 `/en/`；apply→rollback→apply→rollback 表單皆取消發布；TranslatePress 路徑不建翻譯表單。本機已還原 TranslatePress。
+- REALTEST_EVIDENCE: tool=Bash | cmd=docker compose exec cli wp eval-file apply-theme.php / write-pages.php publish (Falang) + browser submit /en/trial/ + crm.php + formcmp.php + node --test build-specs.test.mjs (10/10; mutation drop email key -> 8/10) | exit=0 | ms=300000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/3n -- critic subagent（Codex 額度用完至 20:35）；3 條全處理
+- ORACLE_WAIVED: Codex usage limit until 20:35 (oracle-quota set); critic subagent independent review + mutation evidence (dictionary key removed -> test red) + byte comparison of the refactored forms
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=aw_brand_contact_form|aw_brand_trial_form | hits=4 -- apply-theme.php、write-pages.php（選項名兩邊一致）、FALANG-PLAN.md、DESIGN.md（中文表單選項名不變，仍正確）
 ## 2026-12-05（續21）aware-wave.com Falang F3：apply-theme 設三語、選單、頁首頁尾字串、切換器、WooCommerce 頁名
 
 - [步驟] `copy.json` 新 `frame`（選單、頁首按鈕、WooCommerce 四頁名）→ `build-specs.mjs` 一起翻成 `pages.json` `translations.<locale>.frame`（en.json +`結帳`）。`apply-theme.php` 新 Falang 分支（TranslatePress 分支保留；兩者同時啟用 → 錯誤停止）：加 zh_TW（預設）／en_US／ja、post/page/nav_menu_item/product/product_variation/product_cat 開翻譯、各外掛語言包一外掛一指令、頁首按鈕／頁尾／標語寫 `falang_mo`、選單項 `_<locale>_post_title`、`#falang_switcher` 切換器、WooCommerce 頁名。rollback：刪本腳本建的語言、還原字串庫與 WooCommerce 頁譯名 meta。

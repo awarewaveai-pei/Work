@@ -29,7 +29,8 @@
    "cart": "購物車",
    "checkout": "結帳",
    "my-account": "我的帳號"
-  }
+  },
+  "form_required": "請填寫{label}"
  },
  "home": {
   "hero": {
@@ -1522,6 +1523,14 @@
    "其他合作需求"
   ],
   "after": "已收到你的需求說明。Aware Wave 會依你留下的電子郵件回覆。",
+  "fields": {
+   "name": "姓名",
+   "email": "Email",
+   "website": "公司或網站（選填）",
+   "topics": "想了解的項目",
+   "message": "需求說明"
+  },
+  "submit": "送出",
   "receive": {
    "title": "送出後會怎麼進行",
    "items": [

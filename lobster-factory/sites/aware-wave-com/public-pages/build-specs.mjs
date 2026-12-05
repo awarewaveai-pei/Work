@@ -351,7 +351,7 @@ export function buildSpecs(catalog, copy, prices = []) {
     { path: '/get-started/', title: c.start.hero.title, description: c.start.hero.sub, blocks: start(c, list) },
   ];
   const trial_form = { options: list.map(p => (p.status ? `${p.name}（${p.status}）` : p.name)), fields: k_trial.fields, consent_option: k_trial.consent_option, submit: k_trial.submit, after: k_trial.after, after_cta: k_trial.after_cta, after_link: ACCOUNT, redirect: '/get-started/', emails: trialEmails(c, list), low_points_email: c.low_points_email };
-  return { contact_form: { options: c.contact.options, after: c.contact.after }, trial_form, pages, account: { blocks: account(c) } };
+  return { contact_form: { options: c.contact.options, after: c.contact.after, fields: c.contact.fields, submit: c.contact.submit }, trial_form, pages, account: { blocks: account(c) } };
 }
 
 // ---- other languages (FALANG-PLAN.md F1). Chinese is the only source; a language is a dictionary file whose keys are
@@ -397,13 +397,15 @@ export async function generate(catalogPath = catalogFile, targetPath = outputFil
   const specs = buildSpecs(JSON.parse(readFileSync(catalogPath, 'utf8')), copy, prices);
   const missing = linksWithoutNewTab([specs.pages, specs.account]);
   if (missing.length) throw new Error(`Links without new_tab: ${missing.join(', ')}`);
-  // The forms (contact_form / trial_form) are not translated here: FALANG-PLAN.md F4. `frame` = what apply-theme.php
-  // writes around the pages (menus, header button, footer line, tagline, WooCommerce page titles).
+  // `frame` = what apply-theme.php writes around the pages (menus, header button, footer line, tagline, WooCommerce
+  // page titles, the forms' "please fill in" line). The forms and the trial emails get one copy per language
+  // (FALANG-PLAN.md F4); the low-points email is not translated (its trigger is a tag, not a form: §3).
   const frame = { ...copy.frame, footer_blurb: copy.site.footer_blurb, tagline: copy.site.tagline };
+  const { low_points_email, ...trial_form } = specs.trial_form;
   specs.translations = {};
   for (const { locale, dictionary } of LANGUAGES) {
     const lacking = new Set();
-    specs.translations[locale] = translateSpecs({ pages: specs.pages, account: specs.account, frame }, JSON.parse(readFileSync(resolve(here, dictionary), 'utf8')), lacking);
+    specs.translations[locale] = translateSpecs({ pages: specs.pages, account: specs.account, frame, contact_form: specs.contact_form, trial_form }, JSON.parse(readFileSync(resolve(here, dictionary), 'utf8')), lacking);
     if (lacking.size) throw new Error(`${dictionary} lacks ${lacking.size} text(s): ${[...lacking].map(s => JSON.stringify(s)).join(', ')}`);
   }
   const result = JSON.stringify(specs, null, 1) + '\n';

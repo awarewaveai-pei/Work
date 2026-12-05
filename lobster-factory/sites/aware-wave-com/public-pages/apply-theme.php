@@ -32,6 +32,8 @@ $aw_frame = $aw_copy['frame'];
 // Other languages: Falang (FALANG-PLAN.md) or, until the switch, TranslatePress. Never both (each rewrites the URLs).
 $aw_falang = class_exists( '\Falang\Model\Falang_Model' );
 $aw_tr     = (array) ( $aw_spec['translations'] ?? array() );
+// Falang language name, URL slug and flag code per locale (the default zh_TW has no URL slug).
+$aw_languages = array( 'zh_TW' => array( '繁體中文', 'zh', 'tw' ), 'en_US' => array( 'English', 'en', 'us' ), 'ja' => array( '日本語', 'ja', 'jp' ) );
 if ( $aw_falang && class_exists( 'TRP_Translate_Press' ) ) {
 	WP_CLI::error( 'Falang and TranslatePress are both active: deactivate one; nothing changed.' );
 }
@@ -167,11 +169,15 @@ if ( in_array( 'rollback', $aw_args, true ) ) {
 			null === $v ? delete_post_meta( (int) $id, $key ) : update_post_meta( (int) $id, $key, wp_slash( $v ) );
 		}
 	}
+	$made_forms = (array) ( $bk['forms_created'] ?? array() ); // form_created / trial_form_created: backups of older runs
 	foreach ( array( 'form_created', 'trial_form_created' ) as $made ) {
 		if ( ! empty( $bk[ $made ] ) ) {
-			global $wpdb;
-			$wpdb->update( $wpdb->prefix . 'fluentform_forms', array( 'status' => 'unpublished' ), array( 'id' => (int) $bk[ $made ] ) );
+			$made_forms[] = $bk[ $made ];
 		}
+	}
+	foreach ( $made_forms as $fid ) {
+		global $wpdb;
+		$wpdb->update( $wpdb->prefix . 'fluentform_forms', array( 'status' => 'unpublished' ), array( 'id' => (int) $fid ) );
 	}
 	foreach ( (array) ( $bk['funnels_created'] ?? array() ) as $fid ) {
 		global $wpdb;
@@ -198,7 +204,7 @@ if ( in_array( 'rollback', $aw_args, true ) ) {
 		}
 	}
 	delete_option( AW_BRAND_BACKUP );
-	WP_CLI::success( 'Site frame rolled back (the contact and trial forms are kept, unpublished; the email automations are kept as drafts).' );
+	WP_CLI::success( 'Site frame rolled back (the contact and trial forms are kept, unpublished; the email automations are kept as drafts; FluentCRM lists, tags and form feeds are kept).' );
 	return;
 }
 
@@ -267,13 +273,28 @@ if ( $logo && $icon ) {
 	WP_CLI::warning( 'Logo / icon not in the media library yet: run import-assets.php, then this script again.' );
 }
 
-// ---- contact form (Fluent Forms): field shapes are copied from the site's own form 3 so they match this
-// Fluent Forms version; labels and choices are ours. Created once; later runs leave the form alone.
+// ---- the contact and trial forms (Fluent Forms), one per language (FALANG-PLAN.md F4): field shapes are copied from
+// the site's own form 3 so they match this Fluent Forms version; labels, choices and messages come from pages.json
+// (`contact_form`, `trial_form`; other languages from `translations.<locale>`). Each is created once -- option
+// aw_brand_contact_form / aw_brand_trial_form, `_<locale>` appended for other languages -- and later runs leave it
+// alone (edit it in Fluent Forms) except to publish it again (a rollback leaves it unpublished). Nothing here sends mail.
 global $wpdb;
-$form_id = (int) get_option( AW_BRAND_FORM_OPTION, 0 );
-$forms   = $wpdb->prefix . 'fluentform_forms';
-$fmeta   = $wpdb->prefix . 'fluentform_form_meta';
-if ( $form_id <= 0 || ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $forms WHERE id = %d", $form_id ) ) ) {
+$forms       = $wpdb->prefix . 'fluentform_forms';
+$fmeta       = $wpdb->prefix . 'fluentform_form_meta';
+$aw_lang_url = function ( string $locale, string $path ) use ( $aw_languages ): string { // '' = the default language
+	return home_url( ( '' === $locale ? '' : '/' . $aw_languages[ $locale ][1] ) . $path );
+};
+$aw_form = function ( string $kind, array $spec, string $required, string $locale ) use ( $wpdb, $forms, $fmeta, &$bk, $aw_lang_url ): int {
+	$option = ( 'contact' === $kind ? AW_BRAND_FORM_OPTION : 'aw_brand_trial_form' ) . ( '' === $locale ? '' : '_' . $locale );
+	$have   = (int) get_option( $option, 0 );
+	if ( $have > 0 && $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $forms WHERE id = %d", $have ) ) ) {
+		$wpdb->update( $forms, array( 'status' => 'published' ), array( 'id' => $have ) );
+		if ( ! in_array( $have, (array) ( $bk['forms_created'] ?? array() ), true ) ) { // a rollback dropped the backup: the next one must unpublish it again
+			$bk['forms_created'][] = $have;
+			update_option( AW_BRAND_BACKUP, $bk, false );
+		}
+		return $have;
+	}
 	$src = json_decode( (string) $wpdb->get_var( "SELECT form_fields FROM $forms WHERE id = 3" ), true );
 	$tpl = array();
 	foreach ( (array) ( $src['fields'] ?? array() ) as $f ) {
@@ -284,148 +305,110 @@ if ( $form_id <= 0 || ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $forms W
 	}
 	foreach ( array( 'input_text', 'input_email', 'input_checkbox', 'textarea' ) as $need ) {
 		if ( ! isset( $tpl[ $need ] ) ) {
-			WP_CLI::error( "Form 3 has no $need field to copy the shape from; contact form not created." );
+			WP_CLI::error( "Form 3 has no $need field to copy the shape from; $kind form not created." );
 		}
 	}
-	$field = function ( string $element, string $name, string $label, bool $required, array $choices = array() ) use ( $tpl ): array {
+	$L     = (array) ( $spec['fields'] ?? array() );
+	$label = function ( string $name ) use ( $L, $kind, $locale ): string {
+		if ( ! is_string( $L[ $name ] ?? null ) || '' === $L[ $name ] ) {
+			WP_CLI::error( "pages.json $kind form ($locale) has no label for $name: rebuild it with build-specs.mjs." );
+		}
+		return $L[ $name ];
+	};
+	$id_prefix = 'contact' === $kind ? 'aw_' : 'aw_trial_';
+	$field     = function ( string $element, string $name, bool $required_field, array $choices = array() ) use ( $tpl, $id_prefix, $required, $label ): array {
+		$text                               = $label( $name );
 		$f                                  = $tpl[ $element ];
 		$f['attributes']['name']            = $name;
-		$f['attributes']['id']              = 'fluentform_aw_' . $name;
+		$f['attributes']['id']              = 'fluentform_' . $id_prefix . $name;
 		$f['attributes']['placeholder']     = '';
 		$f['attributes']['value']           = $element === 'input_checkbox' ? array() : '';
-		$f['settings']['label']             = $label;
+		$f['settings']['label']             = $text;
 		$f['settings']['admin_field_label'] = $name;
 		$f['settings']['help_message']      = '';
-		$f['settings']['validation_rules']['required'] = array( 'value' => $required, 'message' => '請填寫' . $label );
+		$f['settings']['validation_rules']['required'] = array( 'value' => $required_field, 'message' => str_replace( '{label}', $text, $required ) );
 		if ( isset( $f['settings']['conditional_logics'] ) ) {
 			$f['settings']['conditional_logics'] = array( 'type' => 'any', 'status' => false, 'conditions' => array( array( 'field' => '', 'value' => '', 'operator' => '' ) ) );
 		}
 		if ( $choices ) {
 			$f['settings']['advanced_options'] = array_map( function ( $c ) { return array( 'label' => $c, 'value' => $c, 'calc_value' => '' ); }, $choices );
 		}
-		$f['editor_options']['title'] = $label;
-		$f['uniqElKey']               = 'el_aw_' . $name;
+		$f['editor_options']['title'] = $text;
+		$f['uniqElKey']               = 'el_' . $id_prefix . $name;
 		return $f;
 	};
-	$fields = array(
-		$field( 'input_text', 'name', '姓名', true ),
-		$field( 'input_email', 'email', 'Email', true ),
-		$field( 'input_text', 'website', '公司或網站（選填）', false ),
-		$field( 'input_checkbox', 'topics', '想了解的項目', false, array_values( (array) ( $aw_spec['contact_form']['options'] ?? array() ) ) ),
-		$field( 'textarea', 'message', '需求說明', true ),
-	);
-	foreach ( $fields as $i => $f ) {
-		$fields[ $i ]['index'] = $i;
-	}
-	$submit                               = $src['submitButton'];
-	$submit['settings']['btn_text']       = '送出';
-	$submit['settings']['button_ui']      = array( 'type' => 'default', 'text' => '送出', 'img_url' => '' );
-	$submit['settings']['button_style']   = '';
-	$submit['settings']['background_color'] = 'var(--global-palette1)';
-	$submit['settings']['color']          = 'var(--global-palette9)';
-	$now = current_time( 'mysql' );
-	$wpdb->insert( $forms, array( 'title' => 'Aware Wave 聯絡表單', 'status' => 'published', 'form_fields' => wp_json_encode( array( 'fields' => $fields, 'submitButton' => $submit ) ), 'has_payment' => 0, 'type' => 'form', 'created_by' => get_current_user_id(), 'created_at' => $now, 'updated_at' => $now ) );
-	$form_id = (int) $wpdb->insert_id;
-	if ( $form_id <= 0 ) {
-		WP_CLI::error( 'Contact form insert failed: ' . $wpdb->last_error );
-	}
-	$settings = json_decode( (string) $wpdb->get_var( "SELECT value FROM $fmeta WHERE form_id = 3 AND meta_key = 'formSettings'" ), true );
-	if ( is_array( $settings ) ) {
-		$settings['confirmation']['messageToShow'] = (string) ( $aw_spec['contact_form']['after'] ?? '' );
-		$wpdb->insert( $fmeta, array( 'form_id' => $form_id, 'meta_key' => 'formSettings', 'value' => wp_json_encode( $settings ) ) );
-	}
-	$wpdb->insert( $fmeta, array( 'form_id' => $form_id, 'meta_key' => '_primary_email_field', 'value' => 'email' ) );
-	update_option( AW_BRAND_FORM_OPTION, $form_id, false );
-	$bk['form_created'] = $form_id;
-	update_option( AW_BRAND_BACKUP, $bk, false );
-	WP_CLI::log( "contact form $form_id created" );
-} else {
-	$wpdb->update( $forms, array( 'status' => 'published' ), array( 'id' => $form_id ) ); // a rollback leaves it unpublished
-}
-
-// ---- trial application form (Fluent Forms): same recipe as the contact form above. The FluentCRM feed is added
-// below for both forms; nothing here sends mail. Created once; later runs leave the form alone (edit it in Fluent Forms).
-$trial_id   = (int) get_option( 'aw_brand_trial_form', 0 );
-$trial_spec = (array) ( $aw_spec['trial_form'] ?? array() );
-if ( $trial_spec && ( $trial_id <= 0 || ! $wpdb->get_var( $wpdb->prepare( "SELECT id FROM $forms WHERE id = %d", $trial_id ) ) ) ) {
-	$src = json_decode( (string) $wpdb->get_var( "SELECT form_fields FROM $forms WHERE id = 3" ), true );
-	$tpl = array();
-	foreach ( (array) ( $src['fields'] ?? array() ) as $f ) {
-		$key = ( $f['element'] ?? '' ) === 'input_checkbox' ? ( ( $f['attributes']['name'] ?? '' ) === 'pages_needed' ? 'input_checkbox' : '' ) : ( $f['element'] ?? '' );
-		if ( $key !== '' && ! isset( $tpl[ $key ] ) ) {
-			$tpl[ $key ] = $f;
-		}
-	}
-	foreach ( array( 'input_text', 'input_email', 'input_checkbox', 'textarea' ) as $need ) {
-		if ( ! isset( $tpl[ $need ] ) ) {
-			WP_CLI::error( "Form 3 has no $need field to copy the shape from; trial form not created." );
-		}
-	}
-	$L     = (array) ( $trial_spec['fields'] ?? array() );
-	$field = function ( string $element, string $name, string $label, bool $required, array $choices = array() ) use ( $tpl ): array {
-		$f                                  = $tpl[ $element ];
-		$f['attributes']['name']            = $name;
-		$f['attributes']['id']              = 'fluentform_aw_trial_' . $name;
-		$f['attributes']['placeholder']     = '';
-		$f['attributes']['value']           = $element === 'input_checkbox' ? array() : '';
-		$f['settings']['label']             = $label;
-		$f['settings']['admin_field_label'] = $name;
-		$f['settings']['help_message']      = '';
-		$f['settings']['validation_rules']['required'] = array( 'value' => $required, 'message' => '請填寫' . $label );
-		if ( isset( $f['settings']['conditional_logics'] ) ) {
-			$f['settings']['conditional_logics'] = array( 'type' => 'any', 'status' => false, 'conditions' => array( array( 'field' => '', 'value' => '', 'operator' => '' ) ) );
-		}
-		if ( $choices ) {
-			$f['settings']['advanced_options'] = array_map( function ( $c ) { return array( 'label' => $c, 'value' => $c, 'calc_value' => '' ); }, $choices );
-		}
-		$f['editor_options']['title'] = $label;
-		$f['uniqElKey']               = 'el_aw_trial_' . $name;
-		return $f;
-	};
-	$fields = array(
-		$field( 'input_text', 'name', (string) ( $L['name'] ?? '姓名' ), true ),
-		$field( 'input_email', 'email', (string) ( $L['email'] ?? 'Email' ), true ),
-		$field( 'input_text', 'brand', (string) ( $L['brand'] ?? '品牌或公司' ), false ),
-		$field( 'input_checkbox', 'tools', (string) ( $L['tools'] ?? '想試用的工具' ), true, array_values( (array) ( $trial_spec['options'] ?? array() ) ) ),
-		$field( 'textarea', 'goal', (string) ( $L['goal'] ?? '想解決的事' ), false ),
-		$field( 'input_checkbox', 'consent', (string) ( $L['consent'] ?? '訂閱' ), true, array( (string) ( $trial_spec['consent_option'] ?? '訂閱電子報' ) ) ),
+	$options = array_values( (array) ( $spec['options'] ?? array() ) );
+	$fields  = 'contact' === $kind ? array(
+		$field( 'input_text', 'name', true ),
+		$field( 'input_email', 'email', true ),
+		$field( 'input_text', 'website', false ),
+		$field( 'input_checkbox', 'topics', false, $options ),
+		$field( 'textarea', 'message', true ),
+	) : array(
+		$field( 'input_text', 'name', true ),
+		$field( 'input_email', 'email', true ),
+		$field( 'input_text', 'brand', false ),
+		$field( 'input_checkbox', 'tools', true, $options ),
+		$field( 'textarea', 'goal', false ),
+		$field( 'input_checkbox', 'consent', true, array( (string) ( $spec['consent_option'] ?? '' ) ) ),
 	);
 	foreach ( $fields as $i => $f ) {
 		$fields[ $i ]['index'] = $i;
 	}
 	$submit                                 = $src['submitButton'];
-	$submit['settings']['btn_text']         = (string) ( $trial_spec['submit'] ?? '送出' );
+	$submit['settings']['btn_text']         = (string) ( $spec['submit'] ?? '' );
 	$submit['settings']['button_ui']        = array( 'type' => 'default', 'text' => $submit['settings']['btn_text'], 'img_url' => '' );
 	$submit['settings']['button_style']     = '';
 	$submit['settings']['background_color'] = 'var(--global-palette1)';
 	$submit['settings']['color']            = 'var(--global-palette9)';
-	$now = current_time( 'mysql' );
-	$wpdb->insert( $forms, array( 'title' => 'Aware Wave 免費試用申請', 'status' => 'published', 'form_fields' => wp_json_encode( array( 'fields' => $fields, 'submitButton' => $submit ) ), 'has_payment' => 0, 'type' => 'form', 'created_by' => get_current_user_id(), 'created_at' => $now, 'updated_at' => $now ) );
-	$trial_id = (int) $wpdb->insert_id;
-	if ( $trial_id <= 0 ) {
-		WP_CLI::error( 'Trial form insert failed: ' . $wpdb->last_error );
-	}
 	$settings = json_decode( (string) $wpdb->get_var( "SELECT value FROM $fmeta WHERE form_id = 3 AND meta_key = 'formSettings'" ), true );
 	if ( ! is_array( $settings ) ) { // Fluent Forms shows nothing for a form that has no settings row
-		$wpdb->delete( $forms, array( 'id' => $trial_id ) );
-		WP_CLI::error( 'Form 3 has no formSettings to copy; trial form not created.' );
+		WP_CLI::error( "Form 3 has no formSettings to copy; $kind form not created." );
 	}
-	if ( is_array( $settings ) ) {
-		if ( ! empty( $trial_spec['redirect'] ) ) { // after submit the applicant lands on the 新手開始 page
+	if ( 'contact' === $kind ) {
+		$settings['confirmation']['messageToShow'] = (string) ( $spec['after'] ?? '' );
+	} else {
+		if ( ! empty( $spec['redirect'] ) ) { // after submit the applicant lands on the 新手開始 page
 			$settings['confirmation']['redirectTo'] = 'customUrl';
-			$settings['confirmation']['customUrl']  = home_url( (string) $trial_spec['redirect'] );
+			$settings['confirmation']['customUrl']  = $aw_lang_url( $locale, (string) $spec['redirect'] );
 		}
-		$settings['confirmation']['messageToShow'] = '<p>' . esc_html( (string) ( $trial_spec['after'] ?? '' ) ) . '</p><p><a class="button" href="' . esc_url( home_url( (string) ( $trial_spec['after_link'] ?? '/my-account/' ) ) ) . '">' . esc_html( (string) ( $trial_spec['after_cta'] ?? '建立帳號' ) ) . '</a></p>';
-		$wpdb->insert( $fmeta, array( 'form_id' => $trial_id, 'meta_key' => 'formSettings', 'value' => wp_json_encode( $settings ) ) );
+		$settings['confirmation']['messageToShow'] = '<p>' . esc_html( (string) ( $spec['after'] ?? '' ) ) . '</p><p><a class="button" href="' . esc_url( $aw_lang_url( $locale, (string) ( $spec['after_link'] ?? '/my-account/' ) ) ) . '">' . esc_html( (string) ( $spec['after_cta'] ?? '' ) ) . '</a></p>';
 	}
-	$wpdb->insert( $fmeta, array( 'form_id' => $trial_id, 'meta_key' => '_primary_email_field', 'value' => 'email' ) );
-	update_option( 'aw_brand_trial_form', $trial_id, false );
-	$bk['trial_form_created'] = $trial_id;
+	$title = ( 'contact' === $kind ? 'Aware Wave 聯絡表單' : 'Aware Wave 免費試用申請' ) . ( '' === $locale ? '' : ' · ' . $locale );
+	$now   = current_time( 'mysql' );
+	$wpdb->insert( $forms, array( 'title' => $title, 'status' => 'published', 'form_fields' => wp_json_encode( array( 'fields' => $fields, 'submitButton' => $submit ) ), 'has_payment' => 0, 'type' => 'form', 'created_by' => get_current_user_id(), 'created_at' => $now, 'updated_at' => $now ) );
+	$id = (int) $wpdb->insert_id;
+	if ( $id <= 0 ) {
+		WP_CLI::error( "$title insert failed: " . $wpdb->last_error );
+	}
+	$wpdb->insert( $fmeta, array( 'form_id' => $id, 'meta_key' => 'formSettings', 'value' => wp_json_encode( $settings ) ) );
+	$wpdb->insert( $fmeta, array( 'form_id' => $id, 'meta_key' => '_primary_email_field', 'value' => 'email' ) );
+	update_option( $option, $id, false );
+	$bk['forms_created'][] = $id;
 	update_option( AW_BRAND_BACKUP, $bk, false );
-	WP_CLI::log( "trial form $trial_id created" );
-} elseif ( $trial_id > 0 ) {
-	$wpdb->update( $forms, array( 'status' => 'published' ), array( 'id' => $trial_id ) );
+	WP_CLI::log( "$title: form $id created" );
+	return $id;
+};
+$trial_spec = (array) ( $aw_spec['trial_form'] ?? array() );
+$aw_forms   = array( '' => array(
+	'contact' => $aw_form( 'contact', (array) ( $aw_spec['contact_form'] ?? array() ), (string) $aw_frame['form_required'], '' ),
+	'trial'   => $aw_form( 'trial', $trial_spec, (string) $aw_frame['form_required'], '' ),
+	'spec'    => $trial_spec,
+) );
+if ( $aw_falang ) { // TranslatePress translates the one form in place; Falang shows each language its own (write-pages.php)
+	foreach ( $aw_tr as $locale => $t ) {
+		if ( ! isset( $aw_languages[ $locale ] ) || ! is_array( $t['contact_form'] ?? null ) || ! is_array( $t['trial_form'] ?? null ) || ! is_string( $t['frame']['form_required'] ?? null ) || '' === $t['frame']['form_required'] ) {
+			WP_CLI::error( "pages.json translations.$locale lacks the forms, or \$aw_languages lacks $locale: rebuild pages.json." );
+		}
+		$aw_forms[ $locale ] = array(
+			'contact' => $aw_form( 'contact', $t['contact_form'], (string) $t['frame']['form_required'], $locale ),
+			'trial'   => $aw_form( 'trial', $t['trial_form'], (string) $t['frame']['form_required'], $locale ),
+			'spec'    => $t['trial_form'],
+		);
+	}
 }
+$form_id  = $aw_forms['']['contact'];
+$trial_id = $aw_forms['']['trial'];
 
 // ---- FluentCRM feed of both forms: FluentCRM's own Fluent Forms integration reads one `fluentcrm_feeds` meta row
 // per feed (FluentCRM app/Services/ExternalIntegrations/FluentForm/Bootstrap.php). The older `_fluentform_fluentcrm_feeds`
@@ -440,10 +423,14 @@ if ( function_exists( 'FluentCrmApi' ) ) {
 		return $ids;
 	};
 	$list = $crm_ids( 'lists', array( array( 'title' => '潛在客戶', 'slug' => 'aw-prospects' ) ) );
-	foreach ( array(
-		array( $form_id, 'Aware Wave 聯絡表單', array( array( 'title' => '潛在客戶', 'slug' => 'prospect' ), array( 'title' => '網站詢問', 'slug' => 'website-inquiry' ) ) ),
-		array( $trial_id, 'Aware Wave 免費試用申請', array( array( 'title' => '潛在客戶', 'slug' => 'prospect' ), array( 'title' => '試用申請', 'slug' => 'trial-applicant' ) ) ),
-	) as $one ) {
+	$feeds = array();
+	foreach ( $aw_forms as $locale => $made ) { // a contact from another language's form also gets that language's tag
+		$lang_tag = '' === $locale ? array() : array( array( 'title' => '語言 ' . $locale, 'slug' => 'aw-lang-' . strtolower( str_replace( '_', '-', $locale ) ) ) );
+		$suffix   = '' === $locale ? '' : ' · ' . $locale;
+		$feeds[]  = array( $made['contact'], 'Aware Wave 聯絡表單' . $suffix, array_merge( array( array( 'title' => '潛在客戶', 'slug' => 'prospect' ), array( 'title' => '網站詢問', 'slug' => 'website-inquiry' ) ), $lang_tag ) );
+		$feeds[]  = array( $made['trial'], 'Aware Wave 免費試用申請' . $suffix, array_merge( array( array( 'title' => '潛在客戶', 'slug' => 'prospect' ), array( 'title' => '試用申請', 'slug' => 'trial-applicant' ) ), $lang_tag ) );
+	}
+	foreach ( $feeds as $one ) {
 		list( $fid, $feed_name, $tags ) = $one;
 		if ( $fid <= 0 ) {
 			continue;
@@ -508,8 +495,14 @@ if ( function_exists( 'FluentCrmApi' ) ) {
 	if ( ! class_exists( '\FluentCampaign\App\Services\Funnel\Conditions\FunnelCondition' ) ) {
 		WP_CLI::warning( 'FluentCRM Pro is not active: the two email automations are not created.' );
 	} else {
-		$emails = (array) ( $trial_spec['emails'] ?? array() );
-		if ( $emails && $trial_id > 0 ) {
+		foreach ( $aw_forms as $locale => $made ) { // one per language: the trigger takes one form
+		$emails = (array) ( $made['spec']['emails'] ?? array() );
+		if ( '' !== $locale ) { // the emails link to aware-wave.com pages: send other languages to their own
+			foreach ( $emails as $k => $e ) {
+				$emails[ $k ]['body_html'] = str_replace( 'href="https://aware-wave.com/', 'href="https://aware-wave.com/' . $aw_languages[ $locale ][1] . '/', (string) $e['body_html'] );
+			}
+		}
+		if ( $emails && $made['trial'] > 0 ) {
 			$steps = array();
 			$id    = 0;
 			$last  = count( $emails ) - 1;
@@ -525,12 +518,13 @@ if ( function_exists( 'FluentCrmApi' ) ) {
 					$steps[] = $email_step( ++$id, $e );
 				}
 			}
-			$import_funnel( 'aw_brand_trial_funnel', array(
-				'title'        => 'Aware Wave 試用申請後信件',
+			$import_funnel( 'aw_brand_trial_funnel' . ( '' === $locale ? '' : '_' . $locale ), array(
+				'title'        => 'Aware Wave 試用申請後信件' . ( '' === $locale ? '' : ' · ' . $locale ),
 				'trigger_name' => 'fluentform_submission_inserted',
-				'settings'     => array( 'form_id' => (string) $trial_id, 'primary_fields' => array( 'first_name' => '{inputs.name}', 'last_name' => '', 'email' => '{inputs.email}' ), 'other_fields' => array( array( 'field_key' => '', 'field_value' => '' ) ), 'subscription_status' => 'subscribed' ),
+				'settings'     => array( 'form_id' => (string) $made['trial'], 'primary_fields' => array( 'first_name' => '{inputs.name}', 'last_name' => '', 'email' => '{inputs.email}' ), 'other_fields' => array( array( 'field_key' => '', 'field_value' => '' ) ), 'subscription_status' => 'subscribed' ),
 				'conditions'   => array( 'update_type' => 'update', 'run_only_one' => 'yes' ),
 			), $steps );
+		}
 		}
 		$low = (array) ( $trial_spec['low_points_email'] ?? array() );
 		if ( $low ) {
@@ -555,7 +549,6 @@ $aw_lang_item = 0;
 // `translations` key. Pages are written by write-pages.php; this sets the languages, what Falang may translate, the
 // WordPress language packs (WooCommerce, Fluent Forms, Kadence speak the visitor's language through them) and the
 // string translations of the header button, the footer line and the tagline. Menus and WooCommerce titles: below.
-$aw_languages = array( 'zh_TW' => array( '繁體中文', 'zh', 'tw' ), 'en_US' => array( 'English', 'en', 'us' ), 'ja' => array( '日本語', 'ja', 'jp' ) );
 if ( $aw_falang ) {
 	// WPLANG is not backed up: activating Falang already set it to English before this runs, and the site's language
 	// is Chinese in every state; update_default_lang() below sets it back to zh_TW.

@@ -100,12 +100,13 @@ test('a language is the dictionary applied to every text piece; a missing piece 
   assert.throws(() => translateSpecs({ t: '關於' }, { '關於': 'Q&A' }), /contains & < or >/);
 });
 
-test('every configured language covers every page and the account page, with no Chinese left', () => {
+test('every configured language covers every page, the account page, the frame, both forms and the trial emails, with no Chinese left', () => {
   const specs = JSON.parse(readFileSync(join(here, 'pages.json'), 'utf8'));
   for (const { locale, dictionary } of LANGUAGES) {
     const missing = new Set();
     const frame = { ...copy.frame, footer_blurb: copy.site.footer_blurb, tagline: copy.site.tagline };
-    const t = translateSpecs({ pages: specs.pages, account: specs.account, frame }, JSON.parse(readFileSync(join(here, dictionary), 'utf8')), missing);
+    const { low_points_email, ...trial_form } = specs.trial_form; // its trigger is a tag, not a form: stays Chinese (FALANG-PLAN §3)
+    const t = translateSpecs({ pages: specs.pages, account: specs.account, frame, contact_form: specs.contact_form, trial_form }, JSON.parse(readFileSync(join(here, dictionary), 'utf8')), missing);
     assert.deepEqual([...missing], [], locale);
     assert.deepEqual(specs.translations[locale], t, `${locale}: pages.json is stale`);
     // Chinese may remain only as these exact names of things that really are Chinese (the verification email's subject
@@ -113,5 +114,7 @@ test('every configured language covers every page and the account page, with no 
     const KEEP = ['請確認你的 AwareWave 帳號信箱', '信箱已確認'];
     assert.doesNotMatch(KEEP.reduce((s, k) => s.split(`“${k}`).join('“'), JSON.stringify(t)), /[一-鿿]/, locale);
     assert.deepEqual(t.pages.map(p => p.path), specs.pages.map(p => p.path));
+    assert.equal(t.trial_form.emails.length, specs.trial_form.emails.length, `${locale}: trial emails`);
+    assert.equal(t.contact_form.fields.name === specs.contact_form.fields.name, false, `${locale}: contact form labels`);
   }
 });

@@ -27,7 +27,7 @@
 | F1 ✅ 2026-12-05 | `translateSpecs(specs, dict)`：走訪 pages.json 每個字串葉節點，字典精確對應；網址／數字／純符號跳過；回傳缺字清單 | `public-pages/build-specs.mjs`（`generate()` 在 :367）＋`build-specs.test.mjs` | 測試：en.json 套上現 specs 缺字 = 0。現 909 條有 108 條不是 pages.json 的字串（實測），先分類到 F3／F4／目錄來源，不得用部分比對硬套 | Opus |
 | F2 ✅ 2026-12-05 | write-pages 寫每語言：頁面 `_<locale>_post_title/_post_content/_post_excerpt/_published`，帳號頁同（:259-285）；記「上次寫入」option，站上值不同 → 保留＋警告 | `public-pages/write-pages.php`（存檔 :238、帳號頁 :259） | 本機：`/en/` 每頁 0 中文字（排除語言切換）、中文頁 byte 不變；手改一頁英文後重跑不被蓋 | Opus |
 | F3 ✅ 2026-12-05 | apply-theme 改 Falang：WooCommerce 四頁標題（:604，含「我的帳號」：F2 只寫帳號頁內容）與首頁分頁標題（站名＋標語）譯名；語言（zh_TW 預設、en_US、`<lang>`）、`post_type`/`taxonomy` 開啟、選單項譯名寫 nav_menu_item meta、頁首按鈕／頁尾／站名／標語寫 `falang_mo`；`@language` 改 Falang 語言切換器選單項（:583-585；取代 TranslatePress 段 :513-556）；裝各語言 WooCommerce／Fluent Forms／Kadence 語言包 | `public-pages/apply-theme.php` | 本機三語頁首、頁尾、選單、切換器正確；rollback 還原 `falang` option | Opus |
-| F4 | 表單一語一份：聯絡、試用兩表單各語言各建一份（欄位字、送出後訊息、確認信），各語言頁面內容引用自己那份 form id（F2 寫的是每語言完整內容，天然支援）；FluentCRM 聯絡人加語言標籤 | `apply-theme.php`（表單 :234-392）、`write-pages.php` `$aw_resolve`（:84-99） | 本機 `/en/contact/` 欄位英文、送出存進同一 FluentCRM 名單且帶語言標籤 | Opus |
+| F4 ✅ 2026-12-05 | 表單一語一份：聯絡、試用兩表單各語言各建一份（欄位字、送出後訊息、確認信），各語言頁面內容引用自己那份 form id（F2 寫的是每語言完整內容，天然支援）；FluentCRM 聯絡人加語言標籤 | `apply-theme.php`（表單 :234-392）、`write-pages.php` `$aw_resolve`（:84-99） | 本機 `/en/contact/` 欄位英文、送出存進同一 FluentCRM 名單且帶語言標籤 | Opus |
 | F5 | 商品：點數包標題／描述寫 `_<locale>_post_title` 等（write-pages 已找得到每個 pack，:180-212） | `write-pages.php` | `/en/pricing/`、`/en/cart/` 商品名英文 | Sonnet（卡已寫死） |
 | F6 | 商店外掛字可翻：寫死的中文包 `__( '…', 'aware-wave-store' )`，中文為 msgid；`languages/aware-wave-store-<locale>.po/.mo` 由字典產生；含 MyAccountDoors／CreditsPage／AccountMenu／CheckoutGate；照外掛發版流程升版 | `lobster-factory/packages/aware-wave-store-plugin/` | 本機登入會員 `/en/my-account/` 點數紀錄、按鈕英文；中文不變 | Opus |
 | F7 | 第 3 語字典 `<lang>.json`：GPT 依 en.json 鍵翻（頁面文字由 GPT 寫），逐條抽查；`translate-en.php` 改通用 `translate.php <lang>`（pending/pull 保留，改讀 Falang meta） | `public-pages/` | F1 缺字 = 0；她看過第 3 語首頁 | 卡寫死後 Sonnet；語言她定 |
@@ -40,11 +40,14 @@ F2 結果：`write-pages.php` `aw_public_translate()`；Falang 未啟用時只�
 
 F3 結果：`apply-theme.php` Falang 分支（TranslatePress 分支原樣保留，兩者同時啟用 = 錯誤停止）；`copy.json` 新 `frame`（選單、頁首按鈕、WooCommerce 頁名）由 build-specs 一起翻成 `translations.<locale>.frame`。本機：`/en/` 剩「繁體中文」切換字與商品名（F5）；rollback 刪本腳本建的語言、還原字串庫與 WooCommerce 頁譯名（實測預設值回來、原本沒有的刪掉）。**WPLANG 不備份**：rollback 後站語言留 zh_TW（Falang 啟用時自動改英文，那不是站的真實語言；Codex df3f0daa F2 判定 by design）。
 
+F4 結果：`apply-theme.php` `$aw_form()` 一個建表單函式（原聯絡／試用兩段幾乎相同的程式合併；中文表單欄位 byte 相同，實比）；Falang 啟用時每語言各建聯絡、試用表單（option `aw_brand_contact_form_<locale>`／`aw_brand_trial_form_<locale>`）、FluentCRM 同名單＋標籤 `語言 <locale>`、試用後信件自動化一語一份（草稿；信中 aware-wave.com 連結改到 `/<slug>/`）；`write-pages.php` 各語言頁引用自己那份表單。`copy.json` 聯絡表單欄位字與「請填寫{label}」從程式移進文案。本機：`/en/contact/`、`/en/trial/` 英文欄位，實送一筆 → 轉 `/en/get-started/`、聯絡人帶 `語言 en_US`。沒帶語言標籤的聯絡人＝中文。**另發現**：既有中文試用信第一封連 `/start/`（舊頁），因腳本不覆蓋既有自動化而留著 → F8 巡檢時在正式站核對並手改（自動化是草稿，未寄出）。
+
 ## 3. 不做／延後
 
 - WooCommerce 寄給客人的信多語：Falang Pro 才有；商店未開（藍新未接）→ 開店時另議：依訂單語言 `switch_to_locale()` 寄信（WooCommerce 介面字有語言包），或買 Pro。
 - 網址 slug 翻譯：免費版有，但會讓現有 `/en/…` 連結失效，不開。
 - oracle.aware-wave.com：中英兩語，TranslatePress 夠用，不動。
+- 「點數快用完」信：觸發是標籤不是表單，一份中文；要多語時依 `語言 <locale>` 標籤分支（FluentCRM Pro 條件）。
 
 ## 4. 風險
 

@@ -7,7 +7,7 @@
  * Every page is composed and checked by KadenceValidator before anything is written. Only pages carrying the
  * _aw_public_pages marker are ever updated; an unmarked page at the same address stops the run.
  * Pictures: {media: "<name>"} = the media-library item import-assets.php stored under that name.
- * {type: "contact_form"} = the Fluent Forms form apply-theme.php created (option aw_brand_contact_form).
+ * {type: "contact_form"} / {type: "trial_form"} = the Fluent Forms form apply-theme.php created for that language.
  */
 if ( ! defined( 'ABSPATH' ) || ! class_exists( 'WP_CLI' ) ) {
 	exit( 1 );
@@ -120,25 +120,21 @@ if ( ! is_array( $data ) || ! isset( $data['pages'] ) || ! is_array( $data['page
 	aw_public_fail( 'pages.json missing or invalid.' );
 }
 
-/** Named pictures -> media-library url + id; the contact_form placeholder -> the Fluent Forms brick. */
+/** Named pictures -> media-library url + id; the contact_form / trial_form placeholders -> the Fluent Forms brick of
+ * that language's form (apply-theme.php makes one per language: option aw_brand_contact_form[_<locale>]). */
 $aw_media   = array();
-$aw_form_id = (int) get_option( AW_BRAND_FORM_OPTION, 0 );
-$aw_resolve = function ( $node ) use ( &$aw_resolve, &$aw_media, $aw_form_id ) {
+$aw_resolve = function ( $node, string $locale = '' ) use ( &$aw_resolve, &$aw_media ) {
 	if ( ! is_array( $node ) ) {
 		return $node;
 	}
-	if ( ( $node['type'] ?? '' ) === 'contact_form' ) {
-		if ( $aw_form_id <= 0 ) {
-			aw_public_fail( 'Contact form missing: run apply-theme.php first.' );
+	$kind = $node['type'] ?? '';
+	if ( 'contact_form' === $kind || 'trial_form' === $kind ) {
+		$option = ( 'contact_form' === $kind ? AW_BRAND_FORM_OPTION : 'aw_brand_trial_form' ) . ( '' === $locale ? '' : '_' . $locale );
+		$id     = (int) get_option( $option, 0 );
+		if ( $id <= 0 ) {
+			aw_public_fail( "Form $option missing: run apply-theme.php first." );
 		}
-		return array( 'type' => 'form', 'form_id' => $aw_form_id );
-	}
-	if ( ( $node['type'] ?? '' ) === 'trial_form' ) {
-		$trial = (int) get_option( 'aw_brand_trial_form', 0 );
-		if ( $trial <= 0 ) {
-			aw_public_fail( 'Trial form missing: run apply-theme.php first.' );
-		}
-		return array( 'type' => 'form', 'form_id' => $trial );
+		return array( 'type' => 'form', 'form_id' => $id );
 	}
 	if ( isset( $node['media'] ) && is_string( $node['media'] ) ) {
 		$name = $node['media'];
@@ -154,7 +150,7 @@ $aw_resolve = function ( $node ) use ( &$aw_resolve, &$aw_media, $aw_form_id ) {
 		$node['id']  = $aw_media[ $name ]['id'];
 	}
 	foreach ( $node as $k => $v ) {
-		$node[ $k ] = $aw_resolve( $v );
+		$node[ $k ] = $aw_resolve( $v, $locale );
 	}
 	return $node;
 };
@@ -237,7 +233,7 @@ if ( ! empty( $data['translations'] ) && $aw_falang ) {
 			if ( ! is_string( $page['title'] ?? null ) || ! is_array( $page['blocks'] ?? null ) ) {
 				aw_public_fail( "Translation $locale {$page['path']}: invalid spec." );
 			}
-			$built = $library->composePage( $aw_resolve( $page['blocks'] ) );
+			$built = $library->composePage( $aw_resolve( $page['blocks'], $locale ) );
 			$checked = empty( $built['unknown'] ) ? $validator->validate( parse_blocks( $built['content'] ) ) : null;
 			if ( ! $checked || ! $checked->isValid() ) {
 				aw_public_fail( "Translation $locale {$page['path']}: " . ( $checked ? wp_json_encode( $checked->toArray() ) : 'unknown brick ' . implode( ', ', $built['unknown'] ) ) );
@@ -245,7 +241,7 @@ if ( ! empty( $data['translations'] ) && $aw_falang ) {
 			$planned[ $by_path[ $page['path'] ] ]['tr'][ $locale ] = array( 'title' => $page['title'], 'excerpt' => (string) ( $page['description'] ?? '' ), 'content' => $built['content'] );
 		}
 		if ( $aw_account ) {
-			$built = $library->composePage( $aw_resolve( (array) ( $tr['account']['blocks'] ?? array() ) ) );
+			$built = $library->composePage( $aw_resolve( (array) ( $tr['account']['blocks'] ?? array() ), $locale ) );
 			$checked = empty( $built['unknown'] ) ? $validator->validate( parse_blocks( $built['content'] ) ) : null;
 			if ( ! $checked || ! $checked->isValid() || substr_count( $built['content'], '[woocommerce_my_account]' ) !== 1 ) {
 				aw_public_fail( "Translation $locale account: invalid, or not carrying [woocommerce_my_account] exactly once." );
