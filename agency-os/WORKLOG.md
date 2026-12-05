@@ -1,4 +1,13 @@
 # Worklog
+## 2026-12-05（續17）aware-wave.com Falang F1：產生器一次產出各語言頁面（字典套用）
+
+- [決策] 操作者定第 3 種語言＝日文（`FALANG-PLAN.md` 開頭）。
+- [步驟] `public-pages/build-specs.mjs` 加 `LANGUAGES`／`translateSpecs()`：每個文字葉節點以 HTML 標籤切段、解 entity 後整段查字典；缺字 → `generate()` 丟錯不寫檔；譯文含 `& < >` → 丟錯。`pages.json` 多 `translations.en_US`（中文 pages／account／forms 與前版 JSON 相同，實比）。
+- [發現] F1 現 en.json 909 條套上頁面只缺 11 條：首頁 `<title>`、meta description、9 張工具圖 alt（TranslatePress 免費版不翻）。組合字串機械拼出、description 由 Codex 譯（`reports/oracle/2026-12-05-inspect-22040de4.md`），en.json 920 條。F2 另 108 條 en.json 不在 pages.json＝目錄、頁尾、表單、法律頁字，F3–F5 用，不是缺口。
+- [剩餘] `translate-en.php pending` 在 TranslatePress 仍啟用期間會把這 11 條列為未上站（F8 切換後消失）。write-pages.php 尚未讀 `translations`（F2），正式站行為不變。
+- REALTEST_EVIDENCE: tool=Bash | cmd=node --test build-specs.test.mjs (10/10) + mutation: drop en.json key -> 8/10 + build throws "en.json lacks 1"; dict value with quoted 中文 -> 9/10 | exit=0 | ms=4000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/0n -- Codex partialreview-c22255c2 M1（引號內中文全放行）已修為精確白名單並突變驗紅；partialreview-f12fba02 M1（reduce 永遠回空字串）實測為誤報：`KEEP.reduce(fn, JSON.stringify(t))` 第二參數是初值，`node -e` 輸出仍含「中文」
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=pages\.json | hits=11 -- 消費者只有 write-pages.php（不讀 translations，行為不變）與文件
 ## 2026-12-05（續15）aware-wave.com 第 3 種語言：Falang／WP Multilang 本機實測 → Falang 改裝計畫
 
 - [根因] 操作者要第 3 種語言且不付費；TranslatePress 免費版只到 2 語、Business 約 €199/年、WPML CMS 約 €99/年。

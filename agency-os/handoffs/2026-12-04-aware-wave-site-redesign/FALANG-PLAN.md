@@ -1,6 +1,6 @@
 # aware-wave.com：TranslatePress → Falang（第 3 種語言）
 
-操作者 2026-12-05 定案：要第 3 種語言、不付費 →「排 Falang 計畫」。第 3 種語言＝**未定**（本機測試用日文 `ja`）；計畫一律以 `<lang>` 參數寫，F7 前要她給語言。oracle.aware-wave.com 不在範圍（仍 TranslatePress 中英）。
+操作者 2026-12-05 定案：要第 3 種語言、不付費 →「排 Falang 計畫」。第 3 種語言＝**日文 `ja`**（操作者 2026-12-05 定）；程式仍以 `<lang>` 參數寫。oracle.aware-wave.com 不在範圍（仍 TranslatePress 中英）。
 
 ## 0. 本機實測結論（2026-12-05，`D:\tmp\awlocal`，測後已還原）
 
@@ -24,7 +24,7 @@
 
 | 卡 | 做什麼 | 檔案 | 驗收 | 建議模型 |
 |---|---|---|---|---|
-| F1 | `translateSpecs(specs, dict)`：走訪 pages.json 每個字串葉節點，字典精確對應；網址／數字／純符號跳過；回傳缺字清單 | `public-pages/build-specs.mjs`（`generate()` 在 :367）＋`build-specs.test.mjs` | 測試：en.json 套上現 specs 缺字 = 0。現 909 條有 108 條不是 pages.json 的字串（實測），先分類到 F3／F4／目錄來源，不得用部分比對硬套 | Opus |
+| F1 ✅ 2026-12-05 | `translateSpecs(specs, dict)`：走訪 pages.json 每個字串葉節點，字典精確對應；網址／數字／純符號跳過；回傳缺字清單 | `public-pages/build-specs.mjs`（`generate()` 在 :367）＋`build-specs.test.mjs` | 測試：en.json 套上現 specs 缺字 = 0。現 909 條有 108 條不是 pages.json 的字串（實測），先分類到 F3／F4／目錄來源，不得用部分比對硬套 | Opus |
 | F2 | write-pages 寫每語言：頁面 `_<locale>_post_title/_post_content/_post_excerpt/_published`，帳號頁同（:259-285）；記「上次寫入」option，站上值不同 → 保留＋警告 | `public-pages/write-pages.php`（存檔 :238、帳號頁 :259） | 本機：`/en/` 每頁 0 中文字（排除語言切換）、中文頁 byte 不變；手改一頁英文後重跑不被蓋 | Opus |
 | F3 | apply-theme 改 Falang：語言（zh_TW 預設、en_US、`<lang>`）、`post_type`/`taxonomy` 開啟、選單項譯名寫 nav_menu_item meta、頁首按鈕／頁尾／站名／標語寫 `falang_mo`；`@language` 改 Falang 語言切換器選單項（:583-585；取代 TranslatePress 段 :513-556）；裝各語言 WooCommerce／Fluent Forms／Kadence 語言包 | `public-pages/apply-theme.php` | 本機三語頁首、頁尾、選單、切換器正確；rollback 還原 `falang` option | Opus |
 | F4 | 表單一語一份：聯絡、試用兩表單各語言各建一份（欄位字、送出後訊息、確認信），各語言頁面內容引用自己那份 form id（F2 寫的是每語言完整內容，天然支援）；FluentCRM 聯絡人加語言標籤 | `apply-theme.php`（表單 :234-392）、`write-pages.php` `$aw_resolve`（:84-99） | 本機 `/en/contact/` 欄位英文、送出存進同一 FluentCRM 名單且帶語言標籤 | Opus |
@@ -33,6 +33,8 @@
 | F7 | 第 3 語字典 `<lang>.json`：GPT 依 en.json 鍵翻（頁面文字由 GPT 寫），逐條抽查；`translate-en.php` 改通用 `translate.php <lang>`（pending/pull 保留，改讀 Falang meta） | `public-pages/` | F1 缺字 = 0；她看過第 3 語首頁 | 卡寫死後 Sonnet；語言她定 |
 | F8 | 正式站切換：DB 備份 → `translate-en.php pull` 先把她在 TranslatePress 改過的英文收回 en.json → 裝 Falang → apply-theme → write-pages → 停 TranslatePress → 全頁巡檢 → 刪 `aw-trp-document-title` mu-plugin（Falang 自己翻標題） | 正式 `lobster-wordpress` | 26 頁 × 三語 200、英文頁 0 中文字、中文頁不變、結帳頁與會員頁三語、rollback 實跑一次 | Opus |
 | F9 | 文件：`HOW-TO-RUN.md` §3/§4 改 Falang；`WP_CLIENT_PLUGIN_STACK.md:142,211-215,246` 加「3 語以上 → Falang；不可與 TranslatePress／WPML 同時啟用」；DESIGN.md 多語列 | 文件 | `verify-governance-pointers.mjs` 綠 | Sonnet |
+
+F1 結果：`build-specs.mjs` `LANGUAGES`／`translateSpecs`，`pages.json` 多 `translations.<locale>`（中文部分 byte 不變）；字典鍵 = 頁面上一段文字的全文，HTML 標籤切開逐段查。108 條不在 pages.json 的不是缺口（目錄、頁尾、表單、法律頁字，F3–F5 用）；真正缺的 11 條（首頁 `<title>`、meta description、9 張工具圖 alt：TranslatePress 不翻這三種）已補進 en.json（composed 者機械組合，description 由 Codex inspect-22040de4 譯）。副作用：TranslatePress 還在時 `translate-en.php pending` 會把這 11 條列為未上站，F8 後消失。
 
 ## 3. 不做／延後
 
