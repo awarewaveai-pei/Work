@@ -45,7 +45,7 @@ export const NOW = [
   { what: '生圖、批次生成、一致性比對花錢前標價並在頁內確認。', state: 'yes', ev: '線上看過：四張總價約 NT$2.55，按取消沒扣錢。' },
   { what: '側欄「使用教學」兩支教學片，按章節直接跳。', state: 'yes', ev: '線上兩支都能播、章節跳對時間。' },
   { what: '同場景幾個鏡頭一次生成 30 秒。', state: 'no', ev: '還沒做：要先付費實測（見「要你做的事」）。' },
-  { what: 'Replicate 沒錢時改走第二家供應商。', state: 'no', ev: '還沒做：要你先開帳號（見「要你做的事」）。' },
+  { what: 'Replicate 沒錢時改走第二家供應商。', state: 'no', ev: '還沒做：第二家用 fal.ai（已有帳號），等你看餘額（見「要你做的事」）。' },
   { what: '環繞、升降。', state: 'no', ev: '沒有模型實測做得到，按鈕標「需實測」；你 12-03 決定不花錢測。' },
 ];
 
@@ -86,18 +86,17 @@ export const STEPS = [
   // 下一批（12-05 你提的，排在批 14 之後；都不花錢，除了標明的實測）
   { n: 30, code: 'W1', group: 'G17', title: '換裝送進鏡頭', plain: '角色頁「服裝與配件」存的衣服送進專案：每套衣服各出一張三視圖，每個鏡頭可選這個角色穿哪一套，就把那套的圖送出去；裝備當道具鎖定外觀。', gate: '測試：選了第二套衣服的鏡頭，送出的參考圖是那套的三視圖；沒選的照主圖。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md' },
   { n: 31, code: 'S1', group: 'G17', title: '場景定裝圖（多角度）', plain: '每個場景出一張多角度圖（正、背、左、右加俯視配置），每一鏡依鏡頭方向送對應那一面，家具位置比較不會跑。', gate: '測試：不同景別與方向的鏡頭送出對應的那一面；舊場景沒有定裝圖時照舊。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md' },
-  { n: 32, code: 'S2', group: 'G17', title: '3D 場景原型', plain: '用塔羅牌專案的房間試做：每件家具用筆電 Z-Image 免費畫一張剪紙風的圖，筆電轉成 3D 模型，在 Blender 房間裡照配置圖擺好，渲染三個角度給你看。全程 NT$0。', gate: '你看過三個角度的渲染，家具位置、大小三張一致。', risk: 'Low', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md', before: '待決 3' },
+  { n: 32, code: 'S2', group: 'G17', title: '3D 場景原型', plain: '用塔羅牌專案的房間試做：每件家具用筆電 Z-Image 免費畫一張剪紙風的圖，筆電轉成 3D 模型，在 Blender 房間裡照配置圖擺好，渲染三個角度；再用筆電 Qwen 改圖（或 Codex）免費把渲染重畫成剪紙風、位置不動。全程 NT$0。', gate: '你看過三個角度的渲染和重畫後的圖，家具位置、大小三張一致。', risk: 'Low', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md' },
   { n: 33, code: 'L9d', group: 'G17', title: '筆電模型帶角色圖', plain: '鏡頭卡用筆電 Klein 時送角色圖（引擎收得下兩張），Qwen 改圖也出現在鏡頭卡；再在正式站工作台用筆電模型實畫一張分鏡圖驗收（另一個監工台的 L9c）。', gate: '測試：Klein 送出角色圖、Qwen 沒參考圖時不給按鈕；正式站畫出一張，帳本 NT$0。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md' },
   // 第二波
   { n: 34, code: 'A3', group: 'G15', title: '同場景一次生成 30 秒', plain: '同場景三到六鏡打包成一段有時間點的描述，一次生 30 秒，再照時間切回各鏡；單鏡仍可重生。', gate: '付費實測一支，人物、光線一致，切點對。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: C, before: '待決 1', waitFor: '等你批准付費實測' },
-  { n: 35, code: 'I2', group: 'G15', title: '第二家供應商', plain: '同一個模型接第二家供應商，Replicate 沒錢時自動走便宜又有餘額的。', gate: '關掉 Replicate 時同一顆按鈕照樣出片，價錢照實記。', risk: 'High', model: 'Opus 5.5', status: 'not_started', depends: [], card: C, before: '待決 2', waitFor: '等你開帳號' },
+  { n: 35, code: 'I2', group: 'G15', title: '第二家供應商', plain: '同一個模型接第二家供應商（fal.ai：已有帳號、金鑰在筆電設定裡，12-03 用它跑過 Kling 30 秒），Replicate 沒錢時自動走便宜又有餘額的。', gate: '關掉 Replicate 時同一顆按鈕照樣出片，價錢照實記。', risk: 'High', model: 'Opus 5.5', status: 'not_started', depends: [], card: C, before: '待決 2', waitFor: '等你看 fal 餘額' },
 ];
 
 const ASK = (yes, no) => [{ k: '同意', t: yes, pick: true }, { k: '先不要', t: no }];
 export const OPEN = [
   { n: 1, what: '要不要付費實測 A3（同場景一次生 30 秒）？', before: 'A3', src: 'ROADMAP.md A3', options: ASK('實測一支約 NT$150，看人物與切點；開發約 NT$500。', '先不做，維持一鏡一鏡生。') },
-  { n: 2, what: '開第二家供應商帳號（BytePlus 或 fal）。', before: 'I2', src: 'ROADMAP.md I2', options: ASK('你開好帳號、把金鑰放進設定，監工接手。', '先只用 Replicate；沒錢時生成會停。') },
-  { n: 3, what: '3D 場景原型看完後：要不要把渲染重畫成專案畫風做一次付費實測？', before: 'S2', src: '12-05 對話', options: ASK('約 NT$5，幾張，看家具位置能不能保住。', '不重畫，只用 3D 渲染當構圖參考。') },
+  { n: 2, what: '第二家供應商用 fal.ai（你買過約 US$10，12-03 跑 Kling 30 秒用掉約 US$4.7）：到 fal.ai 後台看一下餘額，告訴監工。', before: 'I2', src: '12-05 對話', options: ASK('用 fal 當第二家；餘額不夠再儲值。', '先只用 Replicate；沒錢時生成會停。') },
 ];
 
 export const SAFE = [

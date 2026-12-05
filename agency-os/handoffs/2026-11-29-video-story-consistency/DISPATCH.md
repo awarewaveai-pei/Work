@@ -223,7 +223,7 @@
 | L1 輸出 | vw-p1-render | D2 → D3 → E3 | VW `shared/episode-spine.js`、`backend/quick-render.cjs`、⑤ 接法 UI、AI 分鏡接法欄；VS `pipeline.py`、`server.py` `_validate_*`；NA quick-render route | Opus |
 | L2 生成 | vw-p1-gen | C2 → H2 → I1 | VW `backend/generation-policy.cjs`、`backend/replicate-video.cjs`、`scripts/projects-0.js` 動起來區；NA `lib/ai/video-motion-models.ts` | Opus（H2 Sonnet） |
 | L3 審片 | vw-p1-qc | H1 → B3 | VS `server.py` 審片函式（`:263-291` 一帶）；VW `scripts/projects-bible.js`、`backend/auto-run.cjs` | Opus |
-第二波（第一波部署後）：A3、G2（動 `auto-run.cjs`＋`projects-0.js`，等 L2/L3 合併）、I2（等操作者開供應商帳號）。
+第二波（第一波部署後）：A3、G2（動 `auto-run.cjs`＋`projects-0.js`，等 L2/L3 合併）、I2（第二家用 fal.ai，已有帳號與金鑰，等操作者看餘額）。
 
 | 卡 | 狀態 |
 |---|---|
@@ -247,7 +247,7 @@
 | L2 生成 | vw-p1-gen | E3b → R35 | E3b 240ebf5ab 審過但要返工：I3 把 runSpent 換成 runLedger，配音花費改寫成 runLedger 一列（step voice）再合併 |
 | L3 審片 | vw-p1-qc | I3 → R30 | I3 併入 main bc5b374ed（gate 綠，未部署）；R30 派出 |
 
-下一批（操作者 12-05 提，排在批 14 後，卡片待寫）：W1 換裝送進鏡頭（角色頁 wardrobe 已存但專案沒讀：`scripts/characters-0.js:506`）；S1 場景定裝圖多角度；S2 3D 場景原型（Z-Image 畫家具 → `backend/sf3d-local.cjs` 轉 3D → `backend/blender/render.py` 擺房間渲染三角度，NT$0；重畫成畫風約 NT$5 待決 3）；L9d 鏡頭卡筆電 Klein 送角色圖、Qwen 出現（`next-admin/public/editor-shared/image-models.js:98`）＋正式站實畫（local-video 監工台 L9c）。
+下一批（操作者 12-05 提，排在批 14 後，卡片待寫）：W1 換裝送進鏡頭（角色頁 wardrobe 已存但專案沒讀：`scripts/characters-0.js:506`）；S1 場景定裝圖多角度；S2 3D 場景原型（Z-Image 畫家具 → `backend/sf3d-local.cjs` 轉 3D → `backend/blender/render.py` 擺房間渲染三角度，NT$0；重畫成畫風改用筆電 Qwen 改圖或 Codex，免費）；L9d 鏡頭卡筆電 Klein 送角色圖、Qwen 出現（`next-admin/public/editor-shared/image-models.js:98`）＋正式站實畫（local-video 監工台 L9c）。
 
 ## RISKS 紀錄
 ### 批 13 第一波（2026-12-05）
