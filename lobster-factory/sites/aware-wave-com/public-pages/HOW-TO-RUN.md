@@ -12,6 +12,8 @@ Sources: `copy.json` (every sentence, written by the copy model), next-admin `li
    `wp eval-file translate-en.php apply --user=<admin>` writes `en.json`. Then open every `/en/...` page once and run
    `wp eval-file translate-en.php pending --user=<admin>`: it must print `[]`; anything it lists goes into `en.json`
    and `apply` runs again. A changed Chinese sentence is a new string, so rerun both after every `copy.json` change.
+   `pending` also lists en.json strings the site does not show yet (run `apply`) and ones a person changed in
+   TranslatePress' editor: `apply` keeps those, `pull` prints them, copy them into `en.json` (the site's wording wins).
    `pending` covers page text only; plugin text (WooCommerce buttons...) is English at source. The final check is the
    rendered `/en/` pages themselves: no Chinese characters outside proper names.
    Tab titles (`<title>`): free TranslatePress skips them; the mu-plugin `aw-trp-document-title.php` translates each

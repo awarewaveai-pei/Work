@@ -39,7 +39,7 @@
   - **提醒已建**：peijingartstudio 日曆 2026-11-01 09:00（前一天彈窗＋當天 email），勿重複建立。
   - **證據**：監工台 https://claude.ai/artifact/RbxhBAEU7KsaxuJ9zKeJL6 C6；WORKLOG 2026-10-24 續46／49／53／54。
 
-- [ ] **【≈2026-11-06 觸發】aware-wave.com DMARC 升級第三階段（p=quarantine → p=reject）** — 決策正本 [`reports/decisions/2026-09-10-dmarc-enforcement-timeline.md`](reports/decisions/2026-09-10-dmarc-enforcement-timeline.md) 同款檢查：10-23 起的 rua 報表寄 `dmarc@aware-wave.com` → 轉寄 awarewaveai（Gmail 連線器可讀；10-22 前的舊報表在 peijingartstudio），零未解釋失敗才改。**提醒已建**：peijingartstudio 日曆 2026-11-06 09:00（前一天彈窗＋當天 email），勿重複建立。
+- [x] **✅ 2026-12-05 完成｜階段 3（最終）** aware-wave.com DMARC：`p=quarantine;pct=100` → `p=reject` — 抽查 3 份橫跨整個觀察期的報表（11/3、11/8、12/2）零失敗，已執行並 CF API 覆查。DMARC 三階段時程至此全部完成，不再有下一步排程。細節見 `WORKLOG.md` 2026-12-05「DMARC 升第三階段」條目、決策正本 [`reports/decisions/2026-09-10-dmarc-enforcement-timeline.md`](reports/decisions/2026-09-10-dmarc-enforcement-timeline.md)（已同步更新執行紀錄）。
 
 #### B. 🔒 卡在你（你動手才會動，我做不了）
 
