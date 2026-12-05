@@ -1,0 +1,510 @@
+{
+  "schema": "ziwei-report-slots/1",
+  "report_schema": "ziwei-deep/1",
+  "slots": [
+    {
+      "key": "overview.one_line",
+      "title": "一句話",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "overview.why",
+      "title": "為什麼",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "overview.strengths",
+      "title": "你最強的三個面向",
+      "format": "cards_3",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "overview.struggles",
+      "title": "你最吃力的三個面向",
+      "format": "cards_3",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "overview.sha_ji",
+      "title": "煞星與化忌集中在哪裡",
+      "format": "cards_n",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.ming.conclusion",
+      "title": "命宮｜先說結論",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.ming.why",
+      "title": "命宮｜為什麼這樣說",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.ming.struggle",
+      "title": "命宮｜吃力的地方，和怎麼用",
+      "format": "paragraph_list",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.fude.conclusion",
+      "title": "福德｜先說結論",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.fude.why",
+      "title": "福德｜為什麼這樣說",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.fude.struggle",
+      "title": "福德｜吃力的地方，和怎麼用",
+      "format": "paragraph_list",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.fuqi.conclusion",
+      "title": "夫妻｜先說結論",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.fuqi.why",
+      "title": "夫妻｜為什麼這樣說",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.fuqi.struggle",
+      "title": "夫妻｜吃力的地方，和怎麼用",
+      "format": "paragraph_list",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.guanlu.conclusion",
+      "title": "官祿｜先說結論",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.guanlu.why",
+      "title": "官祿｜為什麼這樣說",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.guanlu.struggle",
+      "title": "官祿｜吃力的地方，和怎麼用",
+      "format": "paragraph_list",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.caibo.conclusion",
+      "title": "財帛｜先說結論",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.caibo.why",
+      "title": "財帛｜為什麼這樣說",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.caibo.struggle",
+      "title": "財帛｜吃力的地方，和怎麼用",
+      "format": "paragraph_list",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.tianzhai.conclusion",
+      "title": "田宅｜先說結論",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.tianzhai.why",
+      "title": "田宅｜為什麼這樣說",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.tianzhai.struggle",
+      "title": "田宅｜吃力的地方，和怎麼用",
+      "format": "paragraph_list",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.qianyi.conclusion",
+      "title": "遷移｜先說結論",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.qianyi.why",
+      "title": "遷移｜為什麼這樣說",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.qianyi.struggle",
+      "title": "遷移｜吃力的地方，和怎麼用",
+      "format": "paragraph_list",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.puyi.conclusion",
+      "title": "僕役｜先說結論",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.puyi.why",
+      "title": "僕役｜為什麼這樣說",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.puyi.struggle",
+      "title": "僕役｜吃力的地方，和怎麼用",
+      "format": "paragraph_list",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.xiongdi.conclusion",
+      "title": "兄弟｜先說結論",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.xiongdi.why",
+      "title": "兄弟｜為什麼這樣說",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.xiongdi.struggle",
+      "title": "兄弟｜吃力的地方，和怎麼用",
+      "format": "paragraph_list",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.fumu.conclusion",
+      "title": "父母｜先說結論",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.fumu.why",
+      "title": "父母｜為什麼這樣說",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.fumu.struggle",
+      "title": "父母｜吃力的地方，和怎麼用",
+      "format": "paragraph_list",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.zinv.conclusion",
+      "title": "子女｜先說結論",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.zinv.why",
+      "title": "子女｜為什麼這樣說",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.zinv.struggle",
+      "title": "子女｜吃力的地方，和怎麼用",
+      "format": "paragraph_list",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.jie.conclusion",
+      "title": "疾厄｜先說結論",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.jie.why",
+      "title": "疾厄｜為什麼這樣說",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "palace.jie.struggle",
+      "title": "疾厄｜吃力的地方，和怎麼用",
+      "format": "paragraph_list",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "decade.timeline",
+      "title": "你的一生大運",
+      "format": "list",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "decade.now.title",
+      "title": "現在這十年",
+      "format": "line",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "decade.now.career",
+      "title": "現在這十年｜事業",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "decade.now.wealth",
+      "title": "現在這十年｜財富",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "decade.now.love",
+      "title": "現在這十年｜感情",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "decade.now.people",
+      "title": "現在這十年｜人和",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "decade.now.timing",
+      "title": "現在這十年｜天時",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "decade.next",
+      "title": "下一個十年，先知道",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "year.theme",
+      "title": "今年的主題",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "year.grab",
+      "title": "今年可以把握的三件事",
+      "format": "cards_3",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "year.watch",
+      "title": "今年要留心的三件事",
+      "format": "cards_3",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "month.1",
+      "title": "農曆一月",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "month.2",
+      "title": "農曆二月",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "month.3",
+      "title": "農曆三月",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "month.4",
+      "title": "農曆四月",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "month.5",
+      "title": "農曆五月",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "month.6",
+      "title": "農曆六月",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "month.7",
+      "title": "農曆七月",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "month.8",
+      "title": "農曆八月",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "month.9",
+      "title": "農曆九月",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "month.10",
+      "title": "農曆十月",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "month.11",
+      "title": "農曆十一月",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "month.12",
+      "title": "農曆十二月",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "month.leap",
+      "title": "農曆閏月",
+      "format": "paragraph",
+      "required": false,
+      "source": "model"
+    },
+    {
+      "key": "lists.must",
+      "title": "躲不掉的功課",
+      "format": "list_1_3",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "lists.adjust",
+      "title": "可以調整的做法",
+      "format": "list_1_3",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "lists.not_worth",
+      "title": "不值得硬拚的事",
+      "format": "list_1_3",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "lists.leverage",
+      "title": "應該借力的方向",
+      "format": "list_1_3",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "letter",
+      "title": "給你的一封信",
+      "format": "paragraph",
+      "required": true,
+      "source": "model"
+    },
+    {
+      "key": "appendix.minor",
+      "title": "雜曜神煞一覽",
+      "format": "program",
+      "required": true,
+      "source": "program"
+    },
+    {
+      "key": "glossary",
+      "title": "名詞小辭典",
+      "format": "program",
+      "required": true,
+      "source": "program"
+    }
+  ]
+}

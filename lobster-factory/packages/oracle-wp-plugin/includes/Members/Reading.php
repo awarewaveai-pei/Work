@@ -117,11 +117,12 @@ final class Reading {
 
 	/**
 	 * Valid UTF-8, line breaks as \n, control characters other than \n and \t out, not empty, at most TEXT_MAX.
-	 * Nothing else is changed: "<script>" stays the seven characters it is.
+	 * Nothing else is changed: "<script>" stays the seven characters it is. Also the rule for each slot of a deep
+	 * report (Report\DeepReport).
 	 *
 	 * @param mixed $v
 	 */
-	private static function text( $v ): ?string {
+	public static function text( $v ): ?string {
 		if ( ! is_string( $v ) || strlen( $v ) > self::TEXT_MAX * 4 || ! preg_match( '//u', $v ) ) {
 			return null;
 		}
