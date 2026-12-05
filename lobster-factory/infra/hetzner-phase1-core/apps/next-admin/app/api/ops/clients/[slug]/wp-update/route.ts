@@ -25,6 +25,7 @@ import { beginOpsActionRun, finishOpsActionRun } from "../../../../../../lib/ops
 import { checkProductionChangeAllowed } from "../../../../../../lib/system-modes/production-change-gate";
 import { blockedChangeResponse } from "../../../../../../lib/system-modes/blocked-change";
 import type { ClientConfig } from "../../../../../../app/api/ops/clients/route";
+
 import { wpCommand } from "./wp-command";
 
 export const dynamic = "force-dynamic";
@@ -130,7 +131,6 @@ async function checkHealth(url: string): Promise<{ ok: boolean; status: number |
 }
 
 // ── Plugin version query ───────────────────────────────────────────────────────
-
 
 async function getPluginVersion(
   conn: SshClient,

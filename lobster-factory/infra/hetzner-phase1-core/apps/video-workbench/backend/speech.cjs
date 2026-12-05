@@ -106,9 +106,9 @@ const MODELS = Object.freeze([
   Object.freeze({ id: "edge-tts", vendor: "Microsoft Edge", label: "Edge 免費語音", credentialName: "VW_TTS_SERVICE_URL / VW_TTS_SERVICE_TOKEN", credential: edgeService, voices: EDGE_VOICES, toVoice: TO_EDGE, call: edge,
     fallback: "gemini-3.8-flash-lite-tts",
     note: "免費、台灣腔繁中；女聲中英夾雜念得清楚，男聲的英文較弱；語氣描述不生效。非官方介面，微軟可能隨時擋：擋了自動改用 Gemini，照 Gemini 收費。" }),
-  Object.freeze({ id: "gemini-3.8-flash-lite-tts", vendor: "Google", label: "Gemini 語音", credentialName: "GEMINI_API_KEY", credential: keyed("GEMINI_API_KEY"), voices: GEMINI_VOICES, toVoice: TO_GEMINI, call: gemini,
+  Object.freeze({ id: "gemini-3.8-flash-lite-tts", vendor: "Google", label: "Gemini 語音", credentialName: "GEMINI_API_KEY", credential: keyed("GEMINI_API_KEY"), voices: GEMINI_VOICES, toVoice: TO_GEMINI, call: gemini, styled: true,
     note: "30 種聲線、繁中自然、語氣用一句話描述；長數字可能逐位念。2027 起價格加倍。" }),
-  Object.freeze({ id: "gpt-4o-mini-tts", vendor: "OpenAI", label: "OpenAI 語音", credentialName: "OPENAI_API_KEY", credential: keyed("OPENAI_API_KEY"), voices: OPENAI_VOICES, toVoice: TO_OPENAI, call: openai,
+  Object.freeze({ id: "gpt-4o-mini-tts", vendor: "OpenAI", label: "OpenAI 語音", credentialName: "OPENAI_API_KEY", credential: keyed("OPENAI_API_KEY"), voices: OPENAI_VOICES, toVoice: TO_OPENAI, call: openai, styled: true,
     note: "英文最自然、7 種聲線；繁中腔調偏大陸。OpenAI 2027-01-06 停止服務。" }),
   Object.freeze({ id: "eleven_multilingual_v2", vendor: "ElevenLabs", label: "ElevenLabs 語音", credentialName: "ELEVENLABS_API_KEY", credential: elevenlabs.keyOf, voices: ELEVEN_VOICES, toVoice: TO_ELEVEN, call: eleven,
     // Last: on a paid plan its per-character price is above Gemini's; on the free plan providers.cjs puts it right after Edge.
@@ -142,23 +142,25 @@ function key(model, env) {
 // An ElevenLabs row's note ends with the free credits left this month (backend/elevenlabs.cjs, cached plan).
 const withCredits = (m) => (m.vendor === "ElevenLabs" && elevenlabs.creditsNote() ? m.note + " " + elevenlabs.creditsNote() : m.note);
 // /capabilities: the live rows in providers.cjs order; price = provider-cost.cjs speechPrice (same rule as the charge).
+// styled = the row speaks a 語氣 description (Gemini, OpenAI); Edge and ElevenLabs read the text as it is (card E3).
 function capability(env, at) {
   const list = rows(env, at);
   return {
     defaultModel: providers.choose(list, vwEnv(env, "TTS_MODEL"))?.id,
-    models: providers.order(list).map(({ m, available, free, price }) => ({ id: m.id, vendor: m.vendor, label: m.label, note: withCredits(m), retireOn: retireOn(m.id), available, free, voices: m.voices, defaultVoice: m.voices[0].id, price })),
+    models: providers.order(list).map(({ m, available, free, price }) => ({ id: m.id, vendor: m.vendor, label: m.label, note: withCredits(m), retireOn: retireOn(m.id), available, free, voices: m.voices, defaultVoice: m.voices[0].id, price, styled: !!m.styled })),
   };
 }
 // Answers { audio, ext, usage, model: the row that spoke, fallbackFrom? }. A call that failed because the service did (the
 // connector marks error.fallback, or the network threw) is tried once on the row's fallback when it is live and configured,
-// never for a refused request or a cancelled job; the caller labels and charges `model`.
-async function synthesize(model, { text, voice, style, env, fetchImpl, signal, at }) {
+// never for a refused request or a cancelled job; the caller labels and charges `model`. fixed = a character's own voice
+// (card E3): another row's clip would not be that voice, so the failure stands (nothing charged; the person retries).
+async function synthesize(model, { text, voice, style, env, fetchImpl, signal, at, fixed = false }) {
   const once = (m) => { const credential = key(m, env); return m.call({ model: m.id, text, voice: voiceFor(m, voice), style: style || DEFAULT_STYLE, apiKey: credential, credential, fetchImpl, signal }); };
   try {
     return { ...(await once(model)), model };
   } catch (error) {
     const serviceFailed = error?.fallback === true || error?.status === undefined;
-    const backup = model.fallback && serviceFailed && !signal?.aborted && live(at).find((m) => m.id === model.fallback && m.credential(env));
+    const backup = !fixed && model.fallback && serviceFailed && !signal?.aborted && live(at).find((m) => m.id === model.fallback && m.credential(env));
     if (!backup) throw error;
     return { ...(await once(backup)), model: backup, fallbackFrom: model.id };
   }
