@@ -1,4 +1,15 @@
 # Worklog
+## 2026-12-05（續22）— 側欄部署前整合與回滾副本補齊
+
+- 操作者明示「去部署」，授權此次側欄正式部署。整合側欄 15a6d237d 與 origin/main；不變更共用工作目錄內別人的 staged 刪檔。
+- 發布驗證發現上游 a975b1c88 遺漏 db/scripts/0190_content_campaigns_down.sql；直接複製既有 migrations/0190_content_campaigns.down.sql，內容完全相同，不執行 SQL。
+- REALTEST_EVIDENCE: tool=Bash | cmd=node --test scripts/__tests__/down-migration-copies.test.mjs | exit=0 | ms=197
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n
+- Oracle：agency-os/reports/oracle/2026-12-05-review-7d1ec296.md（完整快照）；已讀回確認複本等同原檔。
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=0190_content_campaigns | hits=16
+- 隔離版本 tsc 通過、LobsterOnly 來源／Compose gate 通過。完整 verify 的 327/328 通過，唯一失敗為 linked worktree 無本機 Claude junction／MCP；該項改在 D:/Work 真正工作目錄跑 check-claude-sync 與 verify-shared-ai-governance，均 PASS，未豁免／修改檢查。完整 Vitest 進行中，之後由部署紀錄補上。
+- 先前三檔失敗用 native Git Bash 重跑：57/57 PASS；完整測試減少 workers 避免資源競爭，未改 timeout。
+- Risk / rollback：此次新增檔僅既有回滾腳本的配對副本；移除新增副本即可還原。部署仍走 sg-deploy.sh，失敗自動回復。
 ## 2026-12-05（續16）— 管理主選單與客戶欄可獨立收合
 
 - MobileShell / PlatformFrame：主選單上方提供收起／展開按鈕，桌面收起時 main 只留 36px 按鈕空間；手機沿用「更多」。
