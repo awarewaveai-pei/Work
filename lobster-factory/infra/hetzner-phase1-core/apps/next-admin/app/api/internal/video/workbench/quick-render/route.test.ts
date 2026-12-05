@@ -134,6 +134,19 @@ describe("POST /api/internal/video/workbench/quick-render", () => {
     for (const [arg] of submitDraftRender.mock.calls) expect(arg).not.toHaveProperty("sound");
   });
 
+  // Card D4: speechCuts, one per cut between scenes; anything else is refused, absent sends nothing.
+  it("speechCuts: sent with one offset per cut; refused with a wrong count or a value out of range", async () => {
+    const three = { scenes: [{ narration: "一", assetId: mine }, { narration: "二", assetId: mine }, { narration: "三", assetId: mine }] };
+    expect((await call(mine, { ...three, speechCuts: [-0.3, 0.3] })).status).toBe(202);
+    expect(submitDraftRender).toHaveBeenCalledWith(expect.objectContaining({ speechCuts: [-0.3, 0.3] }));
+    submitDraftRender.mockClear();
+    for (const bad of [[-0.3], [-0.3, 0, 0], [-1.5, 0], ["0.3", 0], [null, 0], -0.3])
+      expect((await call(mine, { ...three, speechCuts: bad })).status).toBe(400);
+    expect(submitDraftRender).not.toHaveBeenCalled();
+    expect((await call(mine)).status).toBe(202);
+    expect(submitDraftRender.mock.calls[0][0]).not.toHaveProperty("speechCuts");
+  });
+
   // Card B4: colorMatch names a scene by its index; anything else is refused, absent sends nothing.
   it("colorMatch: sent as colorMatch with a scene index; refused out of range or not an integer", async () => {
     const two = { scenes: [{ narration: "一", assetId: mine }, { narration: "二", assetId: mine }] };

@@ -300,6 +300,8 @@
           ...(choice.music?.libraryId && episode.autoRun?.beatSync === true ? { beatSync: true } : {}),
           // Card B4: the episode's own setting (step ⑤), so every sender (快速輸出, 一鍵成片 on the host) carries it.
           ...(colorReference(episode) !== null ? { colorMatch: { reference: colorReference(episode) } } : {}),
+          // Card D4: the shots' own J/L choices (shot.speech), on every path.
+          ...(renderSpeechCuts(episode) ? { speechCuts: renderSpeechCuts(episode) } : {}),
         },
         link: { projectId: project.id, episodeId: episode.id, tool: "quick-render", step: "export", target: "output", from: [...from, ...ends] },
       };
@@ -421,6 +423,27 @@
     shot.cut = Transitions.name(cut);
     return true;
   }
+  // Card D4 J-cut／L-cut: shot.speech (a shot after the first) = how its narration meets the picture cut into it -- "J" =
+  // SPEECH_CUT_S before the cut, "L" = that long after it (the shot before's sound running on); absent = 同步 (every
+  // episode saved before D4). video-service shortens one that does not fit the words (pipeline.speech_offsets).
+  const SPEECH_CUT_S = 0.3;
+  const SPEECH_CUTS = [["同步", "和畫面同時換"], ["J", "下一鏡的旁白比畫面早 " + SPEECH_CUT_S + " 秒進來"], ["L", "上一鏡的聲音延到畫面換了 " + SPEECH_CUT_S + " 秒後才換旁白"]];
+  const speechOf = (episode, i) => (i > 0 && ["J", "L"].includes(episode?.shots?.[i]?.speech) ? episode.shots[i].speech : "同步");
+  function setSpeech(episode, index, v) {
+    const shot = episode?.shots?.[index];
+    if (!(index > 0) || !shot || !SPEECH_CUTS.some(([id]) => id === v)) return false;
+    if (v === "同步") delete shot.speech;
+    else shot.speech = v;
+    return true;
+  }
+  // What the render gets: one signed offset per cut (< 0 = J), or null when every cut is 同步 (nothing sent, as before).
+  const renderSpeechCuts = (episode) => {
+    const shots = episode?.shots || [], cuts = shots.slice(1).map((s, i) => ({ J: -SPEECH_CUT_S, L: SPEECH_CUT_S })[speechOf(episode, i + 1)] ?? 0);
+    return cuts.some((x) => x !== 0) ? cuts : null;
+  };
+  // AI 分鏡's choice for its shot i (its prompt lists SPEECH_CUTS); anything else = 同步.
+  const DIRECTOR_SPEECH = SPEECH_CUTS.map(([id, when]) => id + "＝" + when).join("、");
+  const directorSpeech = (s, i) => (i > 0 && ["J", "L"].includes(s?.speech) ? { speech: s.speech } : {});
   // What the render gets: one { transition, transitionSeconds } per cut, or null for an episode saved before D2 (its
   // shots are joined by its episode transition, as before).
   const renderCuts = (episode) => (ownCuts(episode) ? episode.shots.slice(1).map((s, i) => ({ transition: cutOf(episode, i + 1), transitionSeconds: bookendTransitionSeconds(episode) })) : null);
@@ -906,7 +929,7 @@
     return { key: "done", label: "完成", target: "done" };
   }
 
-  const api = { NEW_COLOR_MATCH, colorReference, editId, editTitle, newProject, newShot, castOf, castShots, setShots, adopt, keepSpine, findByEdit, TOOL_STEP, settle, setShot, QUICK_RATIOS, quickScenes, quickRenderJobs,
+  const api = { NEW_COLOR_MATCH, colorReference, SPEECH_CUT_S, SPEECH_CUTS, speechOf, setSpeech, renderSpeechCuts, DIRECTOR_SPEECH, directorSpeech, editId, editTitle, newProject, newShot, castOf, castShots, setShots, adopt, keepSpine, findByEdit, TOOL_STEP, settle, setShot, QUICK_RATIOS, quickScenes, quickRenderJobs,
     TEMPLATE_RATIOS, normalizeBookend, setBookends, episodeTransition, bookendTransition, TRANSITION_SECONDS, bookendTransitionSeconds, ownCuts, cutOf, keepCuts, setCut, renderCuts, DIRECTOR_CUTS, directorCut, joinProblem, bookendJob, bookendKey, bookendState, AUTO_RUN_STEP, autoRunFailure, readStop, normalizeAutoRun, runLedger, checkLow, checkWhy, setAutoRun, autoRunNext, current, isStale, shotsSwapped, cutOutdated, staleClip, outputStale, lineage, stepStates, nextAction };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.EpisodeSpine = api;

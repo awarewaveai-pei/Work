@@ -53,6 +53,7 @@ register({
         ...(ctx.bookends ? { bookends: ctx.bookends as RenderBookends } : {}),
         ...(ctx.sound ? { sound: ctx.sound as RenderSound } : {}),
         ...(ctx.colorMatch ? { colorMatch: ctx.colorMatch as RenderColorMatch } : {}),
+        ...(ctx.speechCuts ? { speechCuts: ctx.speechCuts as number[] } : {}),
         ...(useMulti ? { formats, formatAssets } : {}),
       },
     );

@@ -2138,7 +2138,8 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
             " 個鏡頭。僅輸出 JSON：shots 陣列，每個元素含 text（繁體中文，具體畫面與動作）、seconds（數字秒數）、line（繁體中文，這一鏡要念的旁白一句，可空）、shotSize（只能是 " +
             Object.keys(StoryCast.SHOT_SIZES).join("、") + " 之一）、camera（運鏡，只能是 " + Object.keys(StoryCast.CAMERA).join("、") +
             " 之一）、continuity（「接上一鏡」= 同一動作或同一地點連續、畫面直接接上一鏡最後一格；「新場景」= 換地點、換時間或換主體；第一鏡一定是新場景）、cut（和上一鏡的接法，只能是 " +
-            EpisodeSpine.DIRECTOR_CUTS + "；第一鏡不填）。不可宣稱已生成圖片。",
+            EpisodeSpine.DIRECTOR_CUTS + "；第一鏡不填）、speech（這一鏡的旁白和上一鏡畫面換鏡的關係，只能是 " +
+            EpisodeSpine.DIRECTOR_SPEECH + "；第一鏡不填）。不可宣稱已生成圖片。",
           input,
           true,
         );
@@ -2152,6 +2153,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
             line: String(s.line || ""),
             ...StoryCast.directorPicks(s, i), // card P0-A2: 景別／運鏡／接法 chips filled, only known values
             ...EpisodeSpine.directorCut(s, i), // card D2
+            ...EpisodeSpine.directorSpeech(s, i), // card D4
           })),
         });
         return true;

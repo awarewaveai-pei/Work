@@ -52,6 +52,8 @@ export interface VideoServiceCapability {
   beat_sync?: boolean;
   /** Card B4: "color_match" -- every shot colour-matched to one shot before the cut (video-service pipeline.py color_grades). */
   color_match?: boolean;
+  /** Card D4: "speech_cuts" -- J-cut／L-cut per cut between shots (video-service pipeline.py speech_offsets). */
+  speech_cuts?: boolean;
   formats: string[];
 }
 
@@ -110,7 +112,7 @@ async function assertNativeMultiformat(base: string, formats: string[]): Promise
     });
     const body = (await r.json().catch(() => ({}))) as {
       ok?: boolean;
-      capabilities?: { native_multiformat?: boolean; format_assets?: boolean; output_dimensions?: boolean; openai_tts?: boolean; bookends?: boolean; bookend_xfade?: boolean; audio_mix?: boolean; shot_length?: boolean; cut_joins?: boolean; scene_voice?: boolean; beat_sync?: boolean; color_match?: boolean };
+      capabilities?: { native_multiformat?: boolean; format_assets?: boolean; output_dimensions?: boolean; openai_tts?: boolean; bookends?: boolean; bookend_xfade?: boolean; audio_mix?: boolean; shot_length?: boolean; cut_joins?: boolean; scene_voice?: boolean; beat_sync?: boolean; color_match?: boolean; speech_cuts?: boolean };
       formats?: string[];
     };
     const serviceFormats = new Set(body.formats ?? []);
@@ -137,6 +139,7 @@ async function assertNativeMultiformat(base: string, formats: string[]): Promise
           scene_voice: body.capabilities?.scene_voice === true,
           beat_sync: body.capabilities?.beat_sync === true,
           color_match: body.capabilities?.color_match === true,
+          speech_cuts: body.capabilities?.speech_cuts === true,
           formats: body.formats ?? [],
         },
       };
@@ -174,6 +177,8 @@ export interface RenderOpts {
   sound?: RenderSound;
   /** Card B4 全片色調統一; multi-format only, and only to a service that says it grades. */
   colorMatch?: RenderColorMatch;
+  /** Card D4 J-cut／L-cut: one offset per cut between scenes (< 0 the next narration before the cut, > 0 after it). */
+  speechCuts?: number[];
 }
 
 export async function submitRender(
@@ -219,6 +224,11 @@ export async function submitRender(
   const colorMatch = opts?.colorMatch;
   if (colorMatch && !(useMulti && serviceCapability?.color_match)) {
     return { ok: false, status: 503, error: "video-service 尚未部署「全片色調統一」版本（/health 需回報 color_match）；請先更新 video-service，或關掉色調統一先出片。" };
+  }
+  // Card D4: same invariant -- an older service would start every narration at its picture cut, silently.
+  const speechCuts = opts?.speechCuts?.some((x) => x !== 0) ? opts.speechCuts : undefined;
+  if (speechCuts && !(useMulti && serviceCapability?.speech_cuts)) {
+    return { ok: false, status: 503, error: "video-service 尚未部署「旁白 J-cut／L-cut」版本（/health 需回報 speech_cuts）；請先更新 video-service，或把旁白接點改回同步先出片。" };
   }
   // Card R2: the transition is now an FFmpeg xfade name. A video-service from before (this app deploys every night, it
   // does not) knows only its old names: the ones it has get them (the transitions module's old names, read back), the
@@ -278,6 +288,7 @@ export async function submitRender(
         ...(longer && { shot_length: "longer" }),
         ...(beatSync && { beat_sync: true }),
         ...(colorMatch && { color_match: { reference: colorMatch.reference } }),
+        ...(speechCuts && { speech_cuts: speechCuts }),
       }),
       signal: AbortSignal.timeout(30_000),
     });

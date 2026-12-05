@@ -43,6 +43,8 @@ export const dynamic = "force-dynamic";
  * (video-service capability beat_sync).
  * Card B4: colorMatch? {reference: scene index} = every other shot colour-matched to that shot before the cut; missing =
  * no grading (as before). Sent as colorMatch (video-service capability color_match).
+ * Card D4: speechCuts? = one number per cut between scenes (scenes - 1), seconds the next scene's narration starts off
+ * the picture cut (< 0 = before it, J-cut; > 0 = after it, L-cut; |x| <= 1); missing = as before (capability speech_cuts).
  */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF = /^[A-Za-z0-9._:-]{1,200}$/;
@@ -69,6 +71,7 @@ type Parsed = {
   shotLength: "voice" | "longer";
   beatSync: boolean;
   colorReference: number | null;
+  speechCuts: number[] | null;
 };
 function bookend(v: unknown): Bookend | string {
   const o = obj(v);
@@ -152,9 +155,13 @@ function parse(b: Body | null): Parsed | string {
   const colorReference = cm === null ? null : cm?.reference;
   if (b.colorMatch !== undefined && b.colorMatch !== null && !(Number.isInteger(colorReference) && (colorReference as number) >= 0 && (colorReference as number) < scenes.length))
     return "colorMatch.reference must be a scene index";
+  const speechCuts = b.speechCuts === undefined || b.speechCuts === null ? null : b.speechCuts;
+  if (speechCuts !== null && !(Array.isArray(speechCuts) && speechCuts.length === scenes.length - 1 &&
+      speechCuts.every((x) => typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= 1)))
+    return "speechCuts must have one number (-1 to 1 seconds) per cut between scenes";
   return { organizationId, sourceRef, title, ratio, scenes, tts: { provider, voice }, intro, autonomy, actor: "video:" + (b.userId ?? "workbench"), bookends, embedSiteId, autoBudget,
     musicAssetId: music ? String(music.assetId) : null, nativeSound, shotLength, beatSync,
-    colorReference: colorReference === null ? null : (colorReference as number) };
+    colorReference: colorReference === null ? null : (colorReference as number), speechCuts: speechCuts as number[] | null };
 }
 
 export async function POST(req: Request): Promise<Response> {
@@ -214,6 +221,7 @@ export async function POST(req: Request): Promise<Response> {
     ...(p.bookends ? { bookends: { intro: seg(p.bookends.intro), outro: seg(p.bookends.outro), transition: p.bookends.transition, transitionSeconds: p.bookends.transitionSeconds, ...(p.bookends.cuts ? { cuts: p.bookends.cuts } : {}) } } : {}),
     ...(p.musicAssetId || p.nativeSound === "keep" || p.shotLength === "longer" ? { sound: { ...(p.musicAssetId ? { musicUrl: urlOf(p.musicAssetId) } : {}), nativeSound: p.nativeSound, ...(p.shotLength === "longer" ? { shotLength: "longer" as const } : {}), ...(p.beatSync ? { beatSync: true } : {}) } } : {}),
     ...(p.colorReference !== null ? { colorMatch: { reference: p.colorReference } } : {}),
+    ...(p.speechCuts ? { speechCuts: p.speechCuts } : {}),
     r2Keys: [],
     rightsSources,
     projectId,

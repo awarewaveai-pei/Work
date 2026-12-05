@@ -48,6 +48,8 @@ export interface DraftRender {
   sound?: RenderSound;
   /** Card B4: every other shot colour-matched to one shot (multi-format only). */
   colorMatch?: RenderColorMatch;
+  /** Card D4: one J/L offset per cut between scenes (multi-format only). */
+  speechCuts?: number[];
   /** Input objects deleted once the render finished (finalize.ts); [] = delete nothing. */
   r2Keys: string[];
   rightsSources: RightsSource[];
@@ -79,6 +81,7 @@ export async function submitDraftRender(p: DraftRender): Promise<{ ok: true; job
     ...(p.bookends ? { bookends: p.bookends } : {}),
     ...(p.sound ? { sound: p.sound } : {}),
     ...(p.colorMatch ? { colorMatch: p.colorMatch } : {}),
+    ...(p.speechCuts ? { speechCuts: p.speechCuts } : {}),
   })) as
     | { ok: true; jobId: string; serviceCapability?: VideoServiceCapability }
     | { ok: false; status: number; error: string };

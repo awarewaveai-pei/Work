@@ -56,6 +56,25 @@ describe("submitRender sound (card W19)", () => {
     expect(JSON.parse(fetchMock.mock.calls[4][1].body)).not.toHaveProperty("beat_sync");
   });
 
+  // Card D4: J/L offsets reach only a service that says so (speech_cuts); all 0 is the old request.
+  it("speechCuts: sent to a service with speech_cuts, refused by one without; all 0 sends nothing", async () => {
+    vi.stubEnv("MEDIA_RENDER_AUTH_TOKEN", "t");
+    const healthSpeech = (on: boolean) => new Response(JSON.stringify({ ok: true, formats: ["16x9"], capabilities: {
+      native_multiformat: true, format_assets: true, output_dimensions: true, ...(on ? { speech_cuts: true } : {}) } }), { status: 200 });
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(healthSpeech(true)).mockResolvedValueOnce(new Response(JSON.stringify({ jobId: "j9" }), { status: 202 }))
+      .mockResolvedValueOnce(healthSpeech(false))
+      .mockResolvedValueOnce(healthSpeech(false)).mockResolvedValueOnce(new Response(JSON.stringify({ jobId: "j10" }), { status: 202 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const render = (speechCuts?: number[]) => submitRender([{ id: 1, narration: "一" }, { id: 2, narration: "二" }], [], "t", "http://quick.test",
+      { formats: ["16x9"], formatAssets: { "16x9": ["https://a.test/a.png", "https://a.test/b.png"] }, ...(speechCuts ? { speechCuts } : {}) });
+    await expect(render([-0.3])).resolves.toMatchObject({ ok: true, jobId: "j9" });
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toMatchObject({ speech_cuts: [-0.3] });
+    await expect(render([-0.3])).resolves.toMatchObject({ ok: false, status: 503 });
+    await expect(render([0])).resolves.toMatchObject({ ok: true, jobId: "j10" });
+    expect(JSON.parse(fetchMock.mock.calls[4][1].body)).not.toHaveProperty("speech_cuts");
+  });
+
   // Card B4: colour matching reaches only a service that says so (color_match); an older one would leave every shot's colour.
   it("colorMatch: sent to a service with color_match, refused by one without", async () => {
     vi.stubEnv("MEDIA_RENDER_AUTH_TOKEN", "t");

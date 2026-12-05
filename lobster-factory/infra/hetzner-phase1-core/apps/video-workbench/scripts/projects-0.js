@@ -31,13 +31,18 @@ function shotControls(p, s, i) {
     `<div class="row" role="group" aria-label="運鏡"><span class="tiny">運鏡</span>${Object.keys(StoryCast.CAMERA).map((k) => chip("shotCamera", k, k, s.camera === k)).join("")}</div>` +
     // Card P0-A1: how this shot joins the one before. 接上一鏡 = 一鍵成片 starts it on that shot's last frame (動作接得上).
     timeLightRow(p, s, i) +
-    (i > 0 ? `<div class="row" role="group" aria-label="和上一鏡"><span class="tiny">和上一鏡</span>${StoryCast.CONTINUITY.map((k) => chip("shotContinuity", k, k, (s.continuity || "新場景") === k)).join("")}</div>` + cutRow(i) : "");
+    (i > 0 ? `<div class="row" role="group" aria-label="和上一鏡"><span class="tiny">和上一鏡</span>${StoryCast.CONTINUITY.map((k) => chip("shotContinuity", k, k, (s.continuity || "新場景") === k)).join("")}</div>` + cutRow(i) + speechRow(i) : "");
 }
 // Card D2: how the cut into shot i is made, one button each (Transitions.CUTS); an older episode's own transition, when it
 // is none of them, is shown pressed beside them.
 function cutRow(i) {
   const now = EpisodeSpine.cutOf(ep(), i), ids = [...new Set([...Transitions.CUTS.map(([id]) => id), now])];
   return `<div class="row" role="group" aria-label="接法"><span class="tiny">接法</span>${ids.map((id) => `<button class="btn small ${id === now ? "primary" : "outline"}" data-action="shotCut" data-index="${i}" data-value="${esc(id)}" aria-pressed="${id === now}"${Transitions.offered(id) ? "" : " disabled"}>${esc(id === "無" ? "直接切" : Transitions.label(id) ?? id)}</button>`).join("")}</div>`;
+}
+// Card D4: how this shot's narration meets the cut into it (EpisodeSpine.SPEECH_CUTS); 同步 = as before.
+function speechRow(i) {
+  const now = EpisodeSpine.speechOf(ep(), i), label = { 同步: "同步", J: "早進 " + EpisodeSpine.SPEECH_CUT_S + " 秒（J）", L: "晚進 " + EpisodeSpine.SPEECH_CUT_S + " 秒（L）" };
+  return `<div class="row" role="group" aria-label="旁白接點"><span class="tiny">旁白</span>${EpisodeSpine.SPEECH_CUTS.map(([id, when]) => `<button class="btn small ${id === now ? "primary" : "outline"}" data-action="shotSpeech" data-index="${i}" data-value="${esc(id)}" aria-pressed="${id === now}" title="${esc(when)}">${esc(label[id])}</button>`).join("")}</div>`;
 }
 // Card G5: 時間與光線 of one shot -- 照場景 (the scene's, said here) or its own: a few chips (a flashback by day, ...) or free
 // text (data-bind shot.N.light). The line under it is the one its picture and video prompts send (StoryCast.timeLight).
@@ -1466,6 +1471,11 @@ async function action(a, button) {
     }
     case "shotCut":
       if (!EpisodeSpine.setCut(ep(), index, button.dataset.value)) break;
+      save();
+      renderWorkbench();
+      break;
+    case "shotSpeech": // card D4
+      if (!EpisodeSpine.setSpeech(ep(), index, button.dataset.value)) break;
       save();
       renderWorkbench();
       break;

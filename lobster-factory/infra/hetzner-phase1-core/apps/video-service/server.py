@@ -531,8 +531,24 @@ def _validate_color_match(payload: dict, n_scenes: int, multiformat: bool):
     return ref
 
 
+def _validate_speech_cuts(payload: dict, n_scenes: int, multiformat: bool):
+    """Card D4: speech_cuts = one number per cut between shots, seconds the next shot's narration starts off the picture
+    cut (< 0 before it = J-cut, > 0 after it = L-cut, |x| <= pipeline.SPEECH_CUT_MAX_S); missing = the sound as before.
+    Native multi-format only: anywhere else refused, never dropped silently."""
+    cuts = payload.get("speech_cuts")
+    if cuts is None:
+        return None
+    if not isinstance(cuts, list) or len(cuts) != n_scenes - 1 or not all(
+            isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and abs(x) <= pipeline.SPEECH_CUT_MAX_S for x in cuts):
+        raise ValueError(f"speech_cuts 必須是 {n_scenes - 1} 個 ±{pipeline.SPEECH_CUT_MAX_S:g} 秒內的數字（每兩個鏡頭之間一個）")
+    if not multiformat:
+        raise ValueError("旁白 J-cut／L-cut 只支援多比例原生輸出（format_assets）")
+    return [float(x) for x in cuts]
+
+
 def _do_render(scenes, assets, out_name, tts_provider="edge", tts_voice="",
-               intro_title="", intro_duration=3.0, multiformat=False, bookends=None, sound=None, color_match=None) -> dict:
+               intro_title="", intro_duration=3.0, multiformat=False, bookends=None, sound=None, color_match=None,
+               speech_cuts=None) -> dict:
     """重活：序列化 materialize+render+R2 上傳。回 {outputs,out_dir,storage}。
     multiformat=True：assets 為 {fmt:[urls]}，每格式各 materialize 後走 render_video_multiformat
     （原生比例、無 pad）；False：assets 為單組，走舊 render_video（base+pad export）。"""
@@ -563,7 +579,7 @@ def _do_render(scenes, assets, out_name, tts_provider="edge", tts_voice="",
                     clean_sink=clean_sink, bookends=_materialize_bookends(bookends, _idx), main_sink=main_sink,
                     music=music, native_sound=bool(sound.get("native_sound")),
                     shot_length=sound.get("shot_length") or "voice",
-                    beat_sync=bool(sound.get("beat_sync")), color_match=color_match,
+                    beat_sync=bool(sound.get("beat_sync")), color_match=color_match, speech_cuts=speech_cuts,
                 )
             else:
                 visual_files = [_materialize_asset(a, i) for i, a in enumerate(assets)]
@@ -636,12 +652,13 @@ def _prune_jobs():
 
 def _run_job(job_id: str, scenes, assets, out_name,
              tts_provider="edge", tts_voice="", intro_title="", intro_duration=3.0,
-             multiformat=False, bookends=None, sound=None, color_match=None):
+             multiformat=False, bookends=None, sound=None, color_match=None, speech_cuts=None):
     try:
         result = _do_render(scenes, assets, out_name,
                             tts_provider=tts_provider, tts_voice=tts_voice,
                             intro_title=intro_title, intro_duration=intro_duration,
-                            multiformat=multiformat, bookends=bookends, sound=sound, color_match=color_match)
+                            multiformat=multiformat, bookends=bookends, sound=sound, color_match=color_match,
+                            speech_cuts=speech_cuts)
         with _jobs_lock:
             _JOBS[job_id] = {"status": "done", **result, "ts": time.time()}
     except Exception as e:  # noqa: BLE001
@@ -668,13 +685,14 @@ def submit_render(payload: dict) -> str:
     bookends = _validate_bookends(payload)
     sound = _validate_sound(payload, multiformat)
     color_match = _validate_color_match(payload, len(scenes), multiformat)
+    speech_cuts = _validate_speech_cuts(payload, len(scenes), multiformat)
     job_id = uuid.uuid4().hex
     with _jobs_lock:
         _prune_jobs()
         _JOBS[job_id] = {"status": "running", "ts": time.time()}
     threading.Thread(
         target=_run_job,
-        args=(job_id, scenes, assets, out_name, tts_provider, tts_voice, intro_title, intro_duration, multiformat, bookends, sound, color_match),
+        args=(job_id, scenes, assets, out_name, tts_provider, tts_voice, intro_title, intro_duration, multiformat, bookends, sound, color_match, speech_cuts),
         daemon=True,
     ).start()
     return job_id
@@ -1044,6 +1062,8 @@ class _Handler(BaseHTTPRequestHandler):
                     "beat_sync": True,
                     # card B4: "color_match" (every shot matched to one shot's colour); next-admin sends it only to a service that says so
                     "color_match": True,
+                    # card D4: "speech_cuts" (J-cut／L-cut per join); next-admin sends them only to a service that says so
+                    "speech_cuts": True,
                 },
                 "formats": list(config.FORMATS.keys()),
             })  # healthcheck 免認證
