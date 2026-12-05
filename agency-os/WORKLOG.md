@@ -1,4 +1,15 @@
 # Worklog
+## 2026-12-05（續15）aware-wave.com 第 3 種語言：Falang／WP Multilang 本機實測 → Falang 改裝計畫
+
+- [根因] 操作者要第 3 種語言且不付費；TranslatePress 免費版只到 2 語、Business 約 €199/年、WPML CMS 約 €99/年。
+- [步驟] `D:\tmp\awlocal` 備份 DB（`pre-i18n-test.sql`）→ 停 TranslatePress → Falang 1.4.9 加 zh_TW/en_US/ja、樣本翻譯（頁、商品、選單、頁首按鈕、頁尾、標語）→ 還原 → WP Multilang 2.4.36 同測 → 還原、刪兩外掛。
+- [發現] F1 Falang 可行：三語網址、slug、標題、選單、字串、商品可翻；WooCommerce／Kadence 介面字靠免費語言包。F2 Falang 免費版翻不到 Fluent Forms 欄位與 WooCommerce 寄信（Pro）。F3 `aware-wave-store` 中文寫死（`includes/CreditsPage.php:43-55`、`includes/AccountMenu.php:24`），非 TranslatePress 的外掛都翻不到。F4 WP Multilang 把各語言塞同一欄 `[:zh]…[:ja]…[:]`，排除。F5 `falang` option 的 post_type 寫 `1` 不生效，要 `['translatable'=>true]`。
+- [產出] 計畫 `agency-os/handoffs/2026-12-04-aware-wave-site-redesign/FALANG-PLAN.md`（F1–F9，第 3 語未定）。
+- [驗證] 還原後本機 `/`、`/en/`、`/about/`、`/en/about/`、`/my-account/` 全 200、英文標題回來。
+- REALTEST_EVIDENCE: tool=Bash | cmd=curl -s http://localhost:8791/ja/cart/ (Falang) + /en/about/ (restored) | exit=0 | ms=900
+- REVIEW_WAIVED: DOC_ONLY -- plan document only, no code changed
+- BUGHUNT_WAIVED: DOC_ONLY -- plan document only, no code changed
+- ORACLE_WAIVED: plan document only, no source files
 ## 2026-12-05（續14）Soulful 內容工程批 1：U1 主機閘外掛更新＋B1 Bridge 安全 驗收推 main
 
 **做了什麼**：U1（65f88febf＋73ecedf75）、B1（6d8622219＋038f69fd8＋b743c7b48）於整合工作區 rebase 至 origin，推 main `065b1fb66..b743c7b48`。
