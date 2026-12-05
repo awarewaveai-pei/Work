@@ -9,9 +9,10 @@
  * 契約 SSOT：`lib/content/blocks/README.md`。本檔不做角色閘（role gate 屬 HTTP 殼，留在 route）；
  * 不依賴 `Request`/`NextResponse` → 可被任何 Node runtime 呼叫、可單獨測試、可整段移植。
  */
+import { createHash } from "node:crypto";
 import { resolveWpSite, getWpSites, wpAuthHeader } from "@/lib/content/wp-sites";
 import { OrgAccessError } from "@/lib/tenant-guard";
-import { BRIDGE_ONLY_SITE_ERROR, bridgeClientForSiteWithRegistered, createPost } from "@/lib/payments/woo";
+import { BRIDGE_ONLY_SITE_ERROR, bridgeClientForSiteWithRegistered, createPost, readBridgePost, type BridgePostSpec } from "@/lib/payments/woo";
 import { markdownToBlocks } from "@/lib/content/markdown-to-blocks";
 import { decodeWpEntities } from "@/lib/content/wp-entities";
 import { normalizeManyForWp } from "@/lib/studio/wp-web-image";
@@ -40,6 +41,30 @@ export interface WordPressPublishInput {
   internalLinkKeywords?: unknown;
   /** "draft" (default) | "publish" (immediate) | "future" (scheduled — requires scheduleDate). */
   publishStatus?: unknown;
+}
+
+/**
+ * The bridge /post request_id: a hash of the exact body sent to this site, so a second click that sends the same body
+ * gets the first post back instead of a second one (plugin 0.26.0+; older plugins ignore it; ids kept 7 days).
+ * Hashed AFTER image re-encoding on purpose: the plugin refuses a known id with a different body (409 request_id_reused),
+ * and a re-encode names a new file each time -- a hash of the pre-encode article would lock that article out for 7 days.
+ */
+export function bridgePublishRequestId(site: string, spec: BridgePostSpec): string {
+  return createHash("sha256").update(JSON.stringify({ site: site.toLowerCase(), spec })).digest("hex");
+}
+
+/**
+ * Create the bridge post with the body-derived request_id. A replay that points at a post since deleted or trashed in
+ * WordPress is not a success: the post is created again under a fresh id (otherwise the operator would get a dead link).
+ */
+export async function createBridgePost(site: string, spec: BridgePostSpec, clientId: string) {
+  const result = await createPost(spec, clientId, bridgePublishRequestId(site, spec));
+  if (!result.ok || !result.value.idempotent_replay || typeof result.value.post_id !== "number") return result;
+  const still = await readBridgePost(result.value.post_id, clientId);
+  const gone = still.ok
+    ? still.value.post_status === "trash"
+    : (still as { ok: false; error: string }).error === "post_not_found";
+  return gone ? createPost(spec, clientId) : result;
 }
 
 export interface WordPressPublishSuccess {
@@ -432,7 +457,7 @@ export async function publishToWordPress(
       typeof body.featuredImageAlt === "string" && body.featuredImageAlt.trim() ? body.featuredImageAlt.trim() : undefined;
     const internalLinkKeywords = (Array.isArray(body.internalLinkKeywords) ? body.internalLinkKeywords : [])
       .map(k => String(k).trim()).filter(Boolean);
-    const result = await createPost({
+    const result = await createBridgePost(base, {
       title,
       blocks,
       status: publishStatus === "publish" ? "publish" : "draft",

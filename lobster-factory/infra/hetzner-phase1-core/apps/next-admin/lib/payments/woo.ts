@@ -484,6 +484,8 @@ export interface BridgePostResponse {
   edit_url?: string;
   /** Did the featured image (hero) land? Best-effort on the plugin side — false ≠ post failed. */
   featured_set?: boolean;
+  /** Plugin 0.26.0+: this answer is the stored result of an earlier call with the same request_id. */
+  idempotent_replay?: boolean;
   reason?: string;
   detail?: unknown;
 }
@@ -511,21 +513,17 @@ export interface BridgePostSpec {
  * created+assigned — all atomic with read-back verify + rollback on the plugin side.
  * ⚠ ALWAYS a real write (no dry-run for /post). Defaults to status:"draft".
  *
- * Idempotent (plugin 0.26.0+): every call carries a request_id, and a lost answer (timeout / network error) is retried
- * once with the SAME body and request_id, so the plugin answers the first result instead of creating a second post
- * (a twin still running answers request_in_progress). Plugins before 0.26.0 ignore the field.
+ * request_id (plugin 0.26.0+): the same id sent again gets the first result instead of a second post. Pass an id derived
+ * from the body sent (wordpress-core bridgePublishRequestId) so an operator's second click reuses it; no id = a random
+ * one (no dedupe across calls).
+ * No automatic resend here: plugins before 0.26.0 ignore the field, so a resend there would create a second post.
  */
-export async function createPost(
+export function createPost(
   spec: BridgePostSpec,
   clientId?: string,
   requestId: string = randomUUID(),
 ): Promise<BridgeResult<BridgePostResponse>> {
-  const payload = { status: "draft", ...spec, request_id: requestId };
-  const first = await bridgePost<BridgePostResponse>("/post", payload, { timeoutMs: 90_000, clientId });
-  // tsconfig strict:false: `!first.ok` does not narrow the union, so read the error arm by cast.
-  const error = first.ok ? null : (first as { ok: false; error: string }).error;
-  if (error !== "bridge_timeout" && error !== "bridge_network_error") return first;
-  return bridgePost<BridgePostResponse>("/post", payload, { timeoutMs: 90_000, clientId });
+  return bridgePost<BridgePostResponse>("/post", { status: "draft", ...spec, request_id: requestId }, { timeoutMs: 90_000, clientId });
 }
 
 /** A blog post as the bridge's /post/read returns it (plugin 0.22.0, DraftPostEditor); content_sha256 is the
