@@ -678,13 +678,73 @@ def _mix_music(video_path: str, music_path: str, out_path: str, start_s: float, 
     return out_path
 
 
+# ── Card B4 全片色調統一 ──
+# Each shot's picture is moved onto a reference shot's colour before the cut: per Y', Cb, Cr plane its mean and spread
+# (Reinhard-style transfer in the video's own BT.709 TV-range YCbCr, one lutyuv, no RGB round trip). A spread is scaled
+# at most COLOR_SPREAD_LIMIT either way, so a near-flat shot (a dark room, a sky) is never blown into noise.
+COLOR_SPREAD_LIMIT = 1.5
+_STATS_W = 160  # the picture is measured this wide (its rendered framing, scaled down): enough for a mean and a spread
+
+
+def picture_stats(path: str, w: int, h: int, seconds: float = SHOT_CLIP_MAX_S) -> "tuple | None":
+    """((mean, sd) of Y', (mean, sd) of Cb, (mean, sd) of Cr) of a shot's picture as the render frames it (cover-fit to
+    w:h; a clip through _fit_bt709, at 2 frames a second over its first `seconds` = what the shot shows of it: a clip
+    plays from its start and is cut at the shot's end, never sped up), 8-bit codes; None = no frame read."""
+    import numpy as np
+    sw = _STATS_W
+    sh = max(2, round(_STATS_W * h / w / 2) * 2)
+    if os.path.splitext(path)[1].lower() in _VIDEO_EXTS:
+        cmd = ["ffmpeg", "-v", "error", "-t", f"{max(0.5, min(seconds, SHOT_CLIP_MAX_S)):.3f}", "-i", path, "-vf", f"{_fit_bt709(path, sw, sh, 2)},format=yuv420p"]
+    else:  # a still: as _render_scene_ffmpeg frames it before its zoompan
+        cmd = ["ffmpeg", "-v", "error", "-i", path, "-frames:v", "1",
+               "-vf", f"scale={sw}:{sh}:force_original_aspect_ratio=increase,crop={sw}:{sh},format=yuv420p"]
+    res = subprocess.run(cmd + ["-an", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-"], capture_output=True, timeout=300)
+    if res.returncode != 0:
+        raise RuntimeError(f"color stats failed ({os.path.basename(path)}): {res.stderr.decode('utf-8', 'ignore')[-300:]}")
+    luma, chroma = sw * sh, (sw // 2) * (sh // 2)
+    n = len(res.stdout) // (luma + 2 * chroma)
+    if n == 0:
+        return None
+    frames = np.frombuffer(res.stdout[: n * (luma + 2 * chroma)], dtype=np.uint8).reshape(n, luma + 2 * chroma).astype(np.float64)
+    planes = (frames[:, :luma], frames[:, luma:luma + chroma], frames[:, luma + chroma:])
+    return tuple((float(p.mean()), float(p.std())) for p in planes)
+
+
+def color_grade(src: tuple, ref: tuple) -> "str | None":
+    """The filter moving a picture of stats src onto ref (picture_stats), or None when it is already there (within half
+    a code and 1 % spread: a graph with nothing to do is left out)."""
+    exprs, moved = [], False
+    for name, (ms, ss), (mr, sr), top in zip("yuv", src, ref, (235, 240, 240)):
+        k = 1.0 if ss < 1.0 else min(COLOR_SPREAD_LIMIT, max(1 / COLOR_SPREAD_LIMIT, sr / ss))
+        moved |= abs(k - 1) > 0.01 or abs(mr - ms) > 0.5
+        exprs.append(f"{name}='clip((val-{ms:.3f})*{k:.4f}+{mr:.3f},16,{top})'")
+    # 8-bit first: lutyuv's codes are 8-bit ones (a 10-bit clip would read 4x); the BT.709 tags set again after it
+    return f"format=yuv420p,lutyuv={':'.join(exprs)},{_BT709_TAG}" if moved else None
+
+
+def color_grades(visual_files: list, reference: int, w: int, h: int, shot_s: list) -> list:
+    """Card B4: one entry per shot -- the grade onto shot `reference`'s colour (color_grade), None for the reference itself,
+    a shot already on it, or a picture with no readable frame (left as it is). Per ratio: each framing is measured, each
+    clip over the part its shot shows (shot_s = the shots' lengths; Codex 2026-12-05: a long clip's unseen tail skewed it)."""
+    ref = picture_stats(visual_files[reference], w, h, shot_s[reference])
+    if ref is None:
+        print("   色調統一：參考鏡頭讀不到畫面，全片不調色")
+        return [None] * len(visual_files)
+    out = []
+    for i, path in enumerate(visual_files):
+        src = None if i == reference else picture_stats(path, w, h, shot_s[i])
+        out.append(color_grade(src, ref) if src is not None else None)
+    return out
+
+
 def _render_scene_ffmpeg(asset_path, narration, audio_path, duration, out_path, w, h, fps, scene_id=0, burn_captions=True,
-                         native_sound=False, voice_s=None):
+                         native_sound=False, voice_s=None, grade=None):
     """單場景 → 統一參數 mp4。字幕改用 drawtext+textfile（timed per segment，取代 PIL PNG overlay）。
     native_sound=True: a video clip's own sound track is mixed under the narration (NATIVE_SOUND_LU), slowed with the
     picture (atempo = the setpts factor) so sound and picture stay together; False = the narration only (as before).
     voice_s = the voice's own length when the shot is longer (a clip longer than its voice, _shot_seconds): captions
-    follow the voice, the picture plays on to its end; None = the shot is the voice's length."""
+    follow the voice, the picture plays on to its end; None = the shot is the voice's length.
+    grade = card B4's colour grade (color_grades) put on the picture before its fades and captions; None = as before."""
     # Split narration into timed segments
     segments = _split_narration(narration)
     n = len(segments)
@@ -726,14 +786,14 @@ def _render_scene_ffmpeg(asset_path, narration, audio_path, duration, out_path, 
         slow = min(_MAX_SLOW, duration / clip_s) if 0 < clip_s < duration else 1.0
         native_gain = _native_gain_db(asset_path, audio_path) if native_sound and clip_audio else None
         inputs = ["-i", asset_path, "-i", audio_path]
-        vchain = (f"[0:v]setpts={slow:.6f}*PTS,{_fit_bt709(asset_path, w, h, fps)},"
+        vchain = (f"[0:v]setpts={slow:.6f}*PTS,{_fit_bt709(asset_path, w, h, fps)},{grade + ',' if grade else ''}"
                   f"tpad=stop_mode=clone:stop_duration={duration:.3f}[bg0]")
     else:
         native_gain = None
         inputs = ["-loop", "1", "-i", asset_path, "-i", audio_path]
         vchain = (f"[0:v]scale={w * 2}:{h * 2}:force_original_aspect_ratio=increase,crop={w * 2}:{h * 2},"
                   f"zoompan=z='{kb_z}':d={frames}:"
-                  f"x='{kb_x}':y='{kb_y}':s={w}x{h}:fps={fps},format=yuv420p,{_BT709_TAG},"
+                  f"x='{kb_x}':y='{kb_y}':s={w}x{h}:fps={fps},format=yuv420p,{_BT709_TAG},{grade + ',' if grade else ''}"
                   f"fade=t=in:st=0:d={fade_dur:.3f},"
                   f"fade=t=out:st={fade_out_st:.3f}:d={fade_dur:.3f}[bg0]")
 
@@ -794,9 +854,9 @@ def compose_base_video(scenes: list, visual_files: list, audio_files: list, out_
                        w: "int | None" = None, h: "int | None" = None, fps: "int | None" = None,
                        intro_title: str = "", intro_duration: float = 3.0, burn_captions: bool = True,
                        bookends: "dict | None" = None, native_sound: bool = False,
-                       shot_seconds: "list | None" = None) -> str:
+                       shot_seconds: "list | None" = None, grades: "list | None" = None) -> str:
     """shot_seconds = each shot's length (_shot_seconds over every ratio, so all ratios share one timeline); None = each
-    shot's voice (as before).
+    shot's voice (as before). grades = card B4's colour grade per shot (color_grades); None = no grading (as before).
     純 ffmpeg 合成：每場景獨立 render 成統一參數 mp4，再 concat demuxer (-c copy) 秒級合併。
     靜圖走 zoompan Ken Burns、實拍走 cover-fit；混合由 _render_scene_ffmpeg 依副檔名派發。
     w/h/fps 省略 → config 預設（BASE_WIDTH/HEIGHT/FPS）= 舊單格式行為；多格式入口傳各格式尺寸，
@@ -819,7 +879,8 @@ def compose_base_video(scenes: list, visual_files: list, audio_files: list, out_
         duration = shot_seconds[i] if shot_seconds is not None else _scene_seconds(audio_path, fps)
         sp = str(config.TEMP_DIR / f"scene_{i:03d}.mp4")
         _render_scene_ffmpeg(asset_path, scene["narration"], audio_path, duration, sp, w, h, fps, scene_id=i, burn_captions=burn_captions,
-                             native_sound=native_sound, voice_s=_scene_seconds(audio_path, fps))
+                             native_sound=native_sound, voice_s=_scene_seconds(audio_path, fps),
+                             grade=grades[i] if grades else None)
         scene_paths.append(sp)
         scene_s.append(duration)
         print(f"   scene {scene.get('id', i)} ({duration:.1f}s)")
@@ -1399,7 +1460,7 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
                              intro_title: str = "", intro_duration: float = 3.0, caption_sink: "dict | None" = None,
                              clean_sink: "dict | None" = None, bookends: "dict | None" = None,
                              main_sink: "dict | None" = None, music: "str | None" = None, native_sound: bool = False,
-                             shot_length: str = "voice", beat_sync: bool = False):
+                             shot_length: str = "voice", beat_sync: bool = False, color_match: "int | None" = None):
     """多格式「原生」輸出：每個比例用『自己那組視覺素材』+『自己的目標尺寸』各跑一次 compose
     （per-scene cover-fit/zoompan 直接填滿目標比例）→ 無 export_all_formats 的 pad letterbox、無黑邊。
 
@@ -1410,7 +1471,8 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
     W19: music = a local audio file laid under the main video (_mix_music); native_sound = keep shot clips' own sound
     (_render_scene_ffmpeg). Both off = the sound exactly as before. shot_length "longer" = a shot lasts the longer of its
     voice and its clip (_shot_seconds); "voice" = as before. beat_sync (card D3, needs music) = cuts on the music's beats
-    (_beat_sync); False = the timeline exactly as before."""
+    (_beat_sync); False = the timeline exactly as before. color_match (card B4) = the index of the shot every other shot
+    is colour-matched to, measured per ratio (color_grades); None = no grading, the graph exactly as before."""
     import shutil
     formats = list(format_assets.keys())
     if not formats:
@@ -1421,6 +1483,8 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
         if not isinstance(files, list) or len(files) != len(scenes):
             n = len(files) if isinstance(files, list) else "N/A"
             raise ValueError(f"format_assets[{fmt}] 長度（{n}）須等於 scenes（{len(scenes)}）")
+    if color_match is not None and not (isinstance(color_match, int) and 0 <= color_match < len(scenes)):
+        raise ValueError(f"color_match 須是 0–{len(scenes) - 1} 的鏡頭序號")
     safe_name = re.sub(r"[^\w一-鿿]", "_", out_name)[:40] or "video"
     out_dir = config.OUTPUT_DIR / safe_name
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -1453,6 +1517,7 @@ def render_video_multiformat(scenes: list, format_assets: dict, out_name: str,
             scenes, format_assets[fmt], audio_files, f"{safe_name}_{fmt}", w, h, config.FPS,
             intro_title=intro_title, intro_duration=intro_duration, burn_captions=not keep_clean,
             bookends=bookends, native_sound=native_sound, shot_seconds=shot_s,
+            grades=color_grades(format_assets[fmt], color_match, w, h, shot_s) if color_match is not None else None,
         )
         if music:  # before the clean / captioned split, so both copies carry the same sound
             base_video = _mix_music(base_video, music, base_video[:-4] + ".music.mp4", main_lead, main_s)

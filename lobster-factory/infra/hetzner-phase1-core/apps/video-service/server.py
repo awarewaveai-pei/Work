@@ -516,8 +516,23 @@ def _materialize_bookends(bookends, first_idx: int):
     return out
 
 
+def _validate_color_match(payload: dict, n_scenes: int, multiformat: bool):
+    """Card B4: color_match = {"reference": shot index} -> every other shot colour-matched to that one before the cut
+    (pipeline.color_grades); missing = no grading, the render exactly as before. Native multi-format only: anywhere else
+    refused, never dropped silently."""
+    cm = payload.get("color_match")
+    if cm is None:
+        return None
+    ref = cm.get("reference") if isinstance(cm, dict) else None
+    if not isinstance(ref, int) or isinstance(ref, bool) or not 0 <= ref < n_scenes:
+        raise ValueError(f"color_match.reference 必須是 0–{n_scenes - 1} 的鏡頭序號")
+    if not multiformat:
+        raise ValueError("全片色調統一只支援多比例原生輸出（format_assets）")
+    return ref
+
+
 def _do_render(scenes, assets, out_name, tts_provider="edge", tts_voice="",
-               intro_title="", intro_duration=3.0, multiformat=False, bookends=None, sound=None) -> dict:
+               intro_title="", intro_duration=3.0, multiformat=False, bookends=None, sound=None, color_match=None) -> dict:
     """重活：序列化 materialize+render+R2 上傳。回 {outputs,out_dir,storage}。
     multiformat=True：assets 為 {fmt:[urls]}，每格式各 materialize 後走 render_video_multiformat
     （原生比例、無 pad）；False：assets 為單組，走舊 render_video（base+pad export）。"""
@@ -548,7 +563,7 @@ def _do_render(scenes, assets, out_name, tts_provider="edge", tts_voice="",
                     clean_sink=clean_sink, bookends=_materialize_bookends(bookends, _idx), main_sink=main_sink,
                     music=music, native_sound=bool(sound.get("native_sound")),
                     shot_length=sound.get("shot_length") or "voice",
-                    beat_sync=bool(sound.get("beat_sync")),
+                    beat_sync=bool(sound.get("beat_sync")), color_match=color_match,
                 )
             else:
                 visual_files = [_materialize_asset(a, i) for i, a in enumerate(assets)]
@@ -621,12 +636,12 @@ def _prune_jobs():
 
 def _run_job(job_id: str, scenes, assets, out_name,
              tts_provider="edge", tts_voice="", intro_title="", intro_duration=3.0,
-             multiformat=False, bookends=None, sound=None):
+             multiformat=False, bookends=None, sound=None, color_match=None):
     try:
         result = _do_render(scenes, assets, out_name,
                             tts_provider=tts_provider, tts_voice=tts_voice,
                             intro_title=intro_title, intro_duration=intro_duration,
-                            multiformat=multiformat, bookends=bookends, sound=sound)
+                            multiformat=multiformat, bookends=bookends, sound=sound, color_match=color_match)
         with _jobs_lock:
             _JOBS[job_id] = {"status": "done", **result, "ts": time.time()}
     except Exception as e:  # noqa: BLE001
@@ -652,13 +667,14 @@ def submit_render(payload: dict) -> str:
     intro_duration = min(intro_duration, 15.0)  # cap at 15s to prevent runaway renders
     bookends = _validate_bookends(payload)
     sound = _validate_sound(payload, multiformat)
+    color_match = _validate_color_match(payload, len(scenes), multiformat)
     job_id = uuid.uuid4().hex
     with _jobs_lock:
         _prune_jobs()
         _JOBS[job_id] = {"status": "running", "ts": time.time()}
     threading.Thread(
         target=_run_job,
-        args=(job_id, scenes, assets, out_name, tts_provider, tts_voice, intro_title, intro_duration, multiformat, bookends, sound),
+        args=(job_id, scenes, assets, out_name, tts_provider, tts_voice, intro_title, intro_duration, multiformat, bookends, sound, color_match),
         daemon=True,
     ).start()
     return job_id
@@ -1026,6 +1042,8 @@ class _Handler(BaseHTTPRequestHandler):
                     "scene_voice": True,
                     # card D3: "beat_sync" (cuts on the music's beats); next-admin sends it only to a service that says so
                     "beat_sync": True,
+                    # card B4: "color_match" (every shot matched to one shot's colour); next-admin sends it only to a service that says so
+                    "color_match": True,
                 },
                 "formats": list(config.FORMATS.keys()),
             })  # healthcheck 免認證

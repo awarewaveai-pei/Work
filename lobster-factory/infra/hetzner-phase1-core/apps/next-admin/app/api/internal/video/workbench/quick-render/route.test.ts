@@ -134,6 +134,19 @@ describe("POST /api/internal/video/workbench/quick-render", () => {
     for (const [arg] of submitDraftRender.mock.calls) expect(arg).not.toHaveProperty("sound");
   });
 
+  // Card B4: colorMatch names a scene by its index; anything else is refused, absent sends nothing.
+  it("colorMatch: sent as colorMatch with a scene index; refused out of range or not an integer", async () => {
+    const two = { scenes: [{ narration: "一", assetId: mine }, { narration: "二", assetId: mine }] };
+    expect((await call(mine, { ...two, colorMatch: { reference: 1 } })).status).toBe(202);
+    expect(submitDraftRender).toHaveBeenCalledWith(expect.objectContaining({ colorMatch: { reference: 1 } }));
+    submitDraftRender.mockClear();
+    for (const bad of [{ reference: 2 }, { reference: -1 }, { reference: 0.5 }, { reference: "0" }, {}, true])
+      expect((await call(mine, { ...two, colorMatch: bad })).status).toBe(400);
+    expect(submitDraftRender).not.toHaveBeenCalled();
+    expect((await call(mine)).status).toBe(202);
+    expect(submitDraftRender.mock.calls[0][0]).not.toHaveProperty("colorMatch");
+  });
+
   // Card D3: beatSync rides with the music only; anything but a boolean, or without music, is refused.
   it("beatSync: sent as sound.beatSync with music; refused without music or when not a boolean", async () => {
     expect((await call(mine, { music: { assetId: myMusic }, beatSync: true })).status).toBe(202);

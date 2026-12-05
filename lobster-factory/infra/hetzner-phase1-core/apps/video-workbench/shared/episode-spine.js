@@ -11,8 +11,10 @@
   // Plan U5.3: intro / outro / autoRun are spine fields too (written only by the top page: spine-set-bookends,
   // spine-set-auto-run), so a child's stale whole-list write can never undo a choice or a run's progress.
   // Card W17: join = the episode's one transition (between shots and to its 片頭／片尾), set with the bookends.
-  const SPINE = ["edit", "steps", "outputs", "intro", "outro", "join", "autoRun"],
+  // Card B4: colorMatch = the episode's 全片色調統一 (step ⑤), set with the bookends too.
+  const SPINE = ["edit", "steps", "outputs", "intro", "outro", "join", "colorMatch", "autoRun"],
     SHOT_SPINE = ["image", "video"];
+  const NEW_COLOR_MATCH = Object.freeze({ ref: null }); // card B4: a new episode's colour matching (colorReference)
   const newId = () => globalThis.crypto.randomUUID();
   // The editor's rows keep their id inside native (shared/project-envelope.js wrap); a Craft engine's row carries
   // its own id outside (scripts/tools-engine-host.js engineSaveProject), and its native is the engine's own document.
@@ -37,7 +39,7 @@
       id, title, type: "single", ratio, style: 8, customStyle: "", createdAt: Date.now(), cover: "", assets,
       settings: { model: "", lockModel: true, videoPrompt: "" }, // "" = the default video model (shared/models.js get)
       ...extra,
-      episodes: [{ name: title, outline: "", shots: [], steps: [], outputs: [], ...episode }],
+      episodes: [{ name: title, outline: "", shots: [], steps: [], outputs: [], colorMatch: { ...NEW_COLOR_MATCH }, ...episode }],
     };
   }
   // Card U3: a shot from a script scene, with a new id. Its picture is never taken from the caller: settle and setShot
@@ -266,6 +268,18 @@
     return { narration: String(s?.line ?? "").trim(), url: s?.video || s?.image || "", ...(voiceUrl ? { voiceUrl } : {}) };
   });
   const NATIVE_SOUND = ["keep", "off"]; // card W19: a shot clip's own sound kept under the voice, or dropped
+  // Card B4 全片色調統一: episode.colorMatch = { ref: a shot id, or null = the first shot with a video clip (none: the first
+  // shot) } -> every other shot is colour-matched to that one before the cut. Absent = off: every episode saved before B4
+  // renders as it did; a new episode starts on (NEW_COLOR_MATCH). A ref whose shot is gone or has no picture = the default.
+  // The render gets the shot's index (video-service color_match.reference); null = no grading.
+  function colorReference(episode) {
+    if (!episode?.colorMatch) return null;
+    const shots = episode.shots || [], has = (s) => !!(s?.video || s?.image),
+      chosen = episode.colorMatch.ref ? shots.findIndex((s) => s?.id === episode.colorMatch.ref && has(s)) : -1;
+    if (chosen >= 0) return chosen;
+    const moving = shots.findIndex((s) => s?.video);
+    return moving >= 0 ? moving : 0;
+  }
   function quickRenderJobs(project, episode, choice) {
     const scenes = quickScenes(episode, project),
       from = (episode.shots || []).filter((s) => s?.id && (s.video || s.image)).map((s) => ({ slot: "shot:" + s.id, key: s.video || s.image }));
@@ -284,6 +298,8 @@
           // Card D3: cuts on the music's beats -- the episode's own setting (its run, normalizeAutoRun), so every sender
           // carries it; only with music (no beat without one).
           ...(choice.music?.libraryId && episode.autoRun?.beatSync === true ? { beatSync: true } : {}),
+          // Card B4: the episode's own setting (step ⑤), so every sender (快速輸出, 一鍵成片 on the host) carries it.
+          ...(colorReference(episode) !== null ? { colorMatch: { reference: colorReference(episode) } } : {}),
         },
         link: { projectId: project.id, episodeId: episode.id, tool: "quick-render", step: "export", target: "output", from: [...from, ...ends] },
       };
@@ -326,9 +342,12 @@
   // episodeTransition; a bookend's own transition is a copy kept equal to it. `transition` given = that one; else a
   // bookend written here brings its own (the editor's 片頭 pane and 編輯片頭 send one); else it stays.
   // transitionSeconds (one of TRANSITION_SECONDS) goes with `transition`; absent = 0.5, as before it could be chosen.
-  function setBookends(projects, { projectId, episodeId, intro, outro, transition, transitionSeconds }, templates) {
+  // Card B4: colorMatch undefined = left as it is; null / false = off; { ref: a shot id of this episode | null } = on.
+  function setBookends(projects, { projectId, episodeId, intro, outro, transition, transitionSeconds, colorMatch }, templates) {
     const episode = (projects || []).find((p) => p.id === projectId)?.episodes?.find((e) => e.id === episodeId);
     if (!episode) return false;
+    const ref = colorMatch?.ref ?? null;
+    if (colorMatch && (typeof colorMatch !== "object" || (ref !== null && !(episode.shots || []).some((s) => s?.id === ref)))) return false;
     const next = {};
     for (const [k, v] of [["intro", intro], ["outro", outro]]) {
       if (v === undefined) continue;
@@ -352,6 +371,7 @@
       j = join || episode.join || episodeTransition(episode);
     if (joinProblem(after, j.transition, j.transitionSeconds)) return false;
     for (const [k, b] of Object.entries(next)) b ? (episode[k] = b) : delete episode[k];
+    if (colorMatch !== undefined) colorMatch ? (episode.colorMatch = { ref }) : delete episode.colorMatch;
     if (join) {
       episode.join = join;
       for (const k of ["intro", "outro"]) if (episode[k]) Object.assign(episode[k], join);
@@ -838,7 +858,7 @@
     return { key: "done", label: "完成", target: "done" };
   }
 
-  const api = { editId, editTitle, newProject, newShot, castOf, castShots, setShots, adopt, keepSpine, findByEdit, TOOL_STEP, settle, setShot, QUICK_RATIOS, quickScenes, quickRenderJobs,
+  const api = { NEW_COLOR_MATCH, colorReference, editId, editTitle, newProject, newShot, castOf, castShots, setShots, adopt, keepSpine, findByEdit, TOOL_STEP, settle, setShot, QUICK_RATIOS, quickScenes, quickRenderJobs,
     TEMPLATE_RATIOS, normalizeBookend, setBookends, episodeTransition, bookendTransition, TRANSITION_SECONDS, bookendTransitionSeconds, ownCuts, cutOf, keepCuts, setCut, renderCuts, DIRECTOR_CUTS, directorCut, joinProblem, bookendJob, bookendKey, bookendState, AUTO_RUN_STEP, autoRunFailure, readStop, normalizeAutoRun, runLedger, checkLow, checkWhy, setAutoRun, autoRunNext, current, isStale, shotsSwapped, cutOutdated, staleClip, outputStale, lineage, stepStates, nextAction };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.EpisodeSpine = api;

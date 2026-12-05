@@ -4,7 +4,7 @@
  * The caller authorizes the org, validates the scenes and decides which input objects may be deleted afterwards;
  * this module checks the asset hosts and submits. Finishing is /api/video/status -> finalize.ts (job-store row).
  */
-import type { RenderBookends, RenderSound, VideoServiceCapability } from "./render-client";
+import type { RenderBookends, RenderColorMatch, RenderSound, VideoServiceCapability } from "./render-client";
 import type { RightsSource } from "./asset-origin";
 
 /**
@@ -46,6 +46,8 @@ export interface DraftRender {
   bookends?: RenderBookends;
   /** Card W19: music bed + shot clips' own sound (multi-format only); the music url already host-checked. */
   sound?: RenderSound;
+  /** Card B4: every other shot colour-matched to one shot (multi-format only). */
+  colorMatch?: RenderColorMatch;
   /** Input objects deleted once the render finished (finalize.ts); [] = delete nothing. */
   r2Keys: string[];
   rightsSources: RightsSource[];
@@ -76,6 +78,7 @@ export async function submitDraftRender(p: DraftRender): Promise<{ ok: true; job
     introDuration: p.introDuration,
     ...(p.bookends ? { bookends: p.bookends } : {}),
     ...(p.sound ? { sound: p.sound } : {}),
+    ...(p.colorMatch ? { colorMatch: p.colorMatch } : {}),
   })) as
     | { ok: true; jobId: string; serviceCapability?: VideoServiceCapability }
     | { ok: false; status: number; error: string };

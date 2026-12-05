@@ -273,6 +273,7 @@ function makeEpisode(n, title = "") {
     name: title || `第 ${n} 集`,
     outline: "",
     shots: [],
+    colorMatch: { ...EpisodeSpine.NEW_COLOR_MATCH }, // card B4: a new episode starts with 全片色調統一 on
   };
 }
 let state = {
@@ -289,8 +290,8 @@ const spineSignature = (s) =>
     s?.open ?? 0,
     (s?.projects || []).flatMap((p) =>
       (p.episodes || [])
-        .map((e) => [p.id, e.id, e.edit ?? null, e.steps ?? null, e.outputs ?? null, (e.shots || []).filter((x) => x?.image || x?.video).map((x) => [x.id, x.image ?? null, x.video ?? null]), e.intro ?? null, e.outro ?? null, e.autoRun ?? null])
-        .filter(([, , edit, steps, outputs, pictures, intro, outro, run]) => edit || steps || outputs || pictures.length || intro || outro || run),
+        .map((e) => [p.id, e.id, e.edit ?? null, e.steps ?? null, e.outputs ?? null, (e.shots || []).filter((x) => x?.image || x?.video).map((x) => [x.id, x.image ?? null, x.video ?? null]), e.intro ?? null, e.outro ?? null, e.autoRun ?? null, e.colorMatch ?? null])
+        .filter(([, , edit, steps, outputs, pictures, intro, outro, run, color]) => edit || steps || outputs || pictures.length || intro || outro || run || color),
     ),
   ]);
 let spineSeen = "";
@@ -1157,7 +1158,20 @@ function bookendControls(d) {
     attrs: (id) => `data-action="bookendTransition" data-value="${esc(id)}"`, look: (on) => "btn small " + (on ? "primary" : "outline") }) +
     // operator 2026-11-30: 0.5 s dissolves felt abrupt -- the length is chosen here (video-service keeps it under half the shortest shot)
     // card D2: a cut between shots that is a transition takes this length too, so it is chosen even with 無 here
-    (d.transition === "無" && !EpisodeSpine.renderCuts(ep())?.some((c) => c.transition !== "無") ? "" : `<label>轉場長度</label><div class="row" role="group" aria-label="轉場長度">${EpisodeSpine.TRANSITION_SECONDS.map((v) => chip("bookendTransitionSeconds", String(v), v + " 秒", d.transitionSeconds === v)).join("")}</div>`);
+    (d.transition === "無" && !EpisodeSpine.renderCuts(ep())?.some((c) => c.transition !== "無") ? "" : `<label>轉場長度</label><div class="row" role="group" aria-label="轉場長度">${EpisodeSpine.TRANSITION_SECONDS.map((v) => chip("bookendTransitionSeconds", String(v), v + " 秒", d.transitionSeconds === v)).join("")}</div>`) +
+    colorControls(d);
+}
+// Card B4 全片色調統一: on/off and the shot every other shot is matched to (EpisodeSpine.colorReference), saved with the bookends.
+function colorControls(d) {
+  const all = ep()?.shots || [],
+    shots = all.map((s, i) => [s, i]).filter(([s]) => s?.id && (s.video || s.image)),
+    auto = EpisodeSpine.colorReference({ shots: all, colorMatch: { ref: null } }),
+    picked = d.colorMatch && shots.some(([s]) => s.id === d.colorMatch.ref) ? d.colorMatch.ref : null;
+  return `<label>全片色調</label><div class="row" role="group" aria-label="全片色調">${chip("colorMatch", "on", "統一", !!d.colorMatch)}${chip("colorMatch", "off", "各鏡照原樣", !d.colorMatch)}</div>` +
+    (d.colorMatch
+      ? `<label>對齊哪個鏡頭</label><div class="row" role="group" aria-label="色調對齊的鏡頭">${chip("colorRef", "", `自動（第 ${auto + 1} 鏡）`, !picked)}${shots.map(([s, i]) => chip("colorRef", s.id, `第 ${i + 1} 鏡`, picked === s.id)).join("")}</div>` +
+        `<p class="tiny">輸出前把每個鏡頭的亮度和顏色調成跟這個鏡頭一致，換鏡時顏色不會忽冷忽暖。自動＝第一個有影片的鏡頭，沒有影片就用第一鏡。免費。</p>`
+      : "");
 }
 function embedControls(d) {
   const sites = d.quote?.sites || [];
@@ -1190,7 +1204,8 @@ function bookendProblems(d) {
 // Card W17: the episode's one bookend setting as a dialog draft (快速輸出, 一鍵成片 and step ⑤ all start from it).
 function bookendDraft(e) {
   const draft = (b) => (b ? structuredClone(b) : { kind: "none" });
-  return { intro: draft(e.intro), outro: draft(e.outro), transition: EpisodeSpine.episodeTransition(e).transition, transitionSeconds: EpisodeSpine.bookendTransitionSeconds(e) };
+  return { intro: draft(e.intro), outro: draft(e.outro), transition: EpisodeSpine.episodeTransition(e).transition, transitionSeconds: EpisodeSpine.bookendTransitionSeconds(e),
+    colorMatch: e.colorMatch ? { ref: e.colorMatch.ref ?? null } : null }; // card B4
 }
 // The ratio step ⑤ checks and previews in: the one 快速輸出 starts with.
 const bookendRatio = (p) => (EpisodeSpine.QUICK_RATIOS.includes(p.ratio) ? p.ratio : "16:9");
@@ -1778,7 +1793,7 @@ async function action(a, button) {
       const d = dialog, e = ep();
       d.busy = button.disabled = true;
       try {
-        await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro"), transition: d.transition, transitionSeconds: d.transitionSeconds });
+        await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro"), transition: d.transition, transitionSeconds: d.transitionSeconds, colorMatch: d.colorMatch });
         closeDialog();
         notify("片頭片尾已儲存；快速輸出和一鍵成片會帶入。");
       } catch (err) {
@@ -1861,6 +1876,14 @@ async function action(a, button) {
       dialog.transitionSeconds = Number(button.dataset.value);
       renderDialog();
       break;
+    case "colorMatch": // card B4
+      dialog.colorMatch = button.dataset.value === "on" ? { ref: dialog.colorMatch?.ref ?? null } : null;
+      renderDialog();
+      break;
+    case "colorRef":
+      dialog.colorMatch = { ref: button.dataset.value || null };
+      renderDialog();
+      break;
     case "quickMusicGenre":
       dialog.musicGenre = button.dataset.value;
       renderDialog();
@@ -1900,7 +1923,7 @@ async function action(a, button) {
       closeDialog();
       notify(d.oneClick ? "一鍵成片送出中…" : "快速輸出送出中…");
       try {
-        await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro"), transition: d.transition, transitionSeconds: d.transitionSeconds });
+        await VideoWorkbench.spine.setBookends({ projectId: p.id, episodeId: e.id, intro: savedBookend(d, "intro"), outro: savedBookend(d, "outro"), transition: d.transition, transitionSeconds: d.transitionSeconds, colorMatch: d.colorMatch });
         await VideoWorkbench.spine.setAutoRun({
           projectId: p.id,
           episodeId: e.id,
