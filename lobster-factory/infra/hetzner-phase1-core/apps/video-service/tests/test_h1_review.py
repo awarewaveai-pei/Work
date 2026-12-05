@@ -156,6 +156,17 @@ class RealRender(unittest.TestCase):
         outside = server._captions_outside(cues, (self.w, self.h), shots)
         self.assertEqual([(c["index"], c["shot"]) for c in outside], [(1, 2)])
 
+    def test_a_caption_over_the_lower_half_but_inside_the_frame_is_not_outside(self):
+        # Codex 2026-12-05: max_h (lower half) is the layout's aim, not the frame edge.
+        st = pipeline._text_box("caption", self.w, self.h)
+        n, height = 10, 0
+        while height <= st["max_h"]:
+            n += 10
+            lines, size = pipeline._fit_text("字" * n, st["size"], st["max_w"], st["max_h"])
+            height = pipeline._text_height(len(lines), pipeline._font(size), size)
+        self.assertLess(height, self.h - st["bottom"] - 2 * st["box"])
+        self.assertEqual(server._captions_outside([{"start_ms": 0, "end_ms": 1000, "text": "字" * n}], (self.w, self.h), [(0.0, 3.0)]), [])
+
 
 if __name__ == "__main__":
     unittest.main()

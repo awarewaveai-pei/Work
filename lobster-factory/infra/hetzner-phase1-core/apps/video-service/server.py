@@ -293,18 +293,21 @@ def _shot_at(seconds: float, shots: list) -> "int | None":
 
 def _captions_outside(burned: list, size: tuple, shots: list) -> list:
     """Card H1: each burned caption laid out exactly as pipeline._drawtext lays it (_text_box + _fit_text, same font);
-    the ones whose text box is wider or taller than the room the frame gives it. burned = [{start_ms, end_ms, text}]."""
+    the ones whose drawn box (text + boxborderw) leaves the frame: wider than it, or taller than the room above the
+    caption's bottom margin. max_h (lower half) is only the size the layout aims for, not the frame's edge -- a caption
+    over it is shrunk, still in the picture. burned = [{start_ms, end_ms, text}]."""
     w, h = size
     st = pipeline._text_box("caption", w, h)
+    room_w, room_h = w - 2 * st["box"], h - st["bottom"] - 2 * st["box"]
     out = []
     for i, cue in enumerate(burned):
         lines, font_size = pipeline._fit_text(cue["text"], st["size"], st["max_w"], st["max_h"])
         font = pipeline._font(font_size)
         width = max((font.getlength(line) for line in lines), default=0)
         height = pipeline._text_height(len(lines), font, font_size) if lines else 0
-        if width > st["max_w"] or height > st["max_h"]:
+        if width > room_w or height > room_h:
             out.append({"index": i, "shot": _shot_at((cue["start_ms"] + cue["end_ms"]) / 2000, shots),
-                        "widthPx": round(width), "heightPx": height, "maxWidthPx": st["max_w"], "maxHeightPx": st["max_h"]})
+                        "widthPx": round(width), "heightPx": height, "maxWidthPx": room_w, "maxHeightPx": room_h})
     return out
 
 
