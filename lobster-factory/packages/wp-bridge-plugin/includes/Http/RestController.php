@@ -501,6 +501,12 @@ final class RestController {
 		return new \WP_REST_Response( $out['body'], $out['status'] );
 	}
 
+	/** Whether the bridge may write this event's object today (same allowlist rule as /option and /revert). */
+	public function mayWriteEventObject( array $event ): bool {
+		return $event['object_type'] !== 'option'
+			|| OptionAllowlist::fromStored( get_option( OptionAllowlist::ADMIN_OPTION, array() ) )->allows( (string) $event['object_id'] );
+	}
+
 	/** One object's write events, newest first. Signed read. */
 	public function listEvents( $request ) {
 		$auth = $this->authenticate( $request, KeyRecord::SCOPE_READ );
@@ -519,7 +525,7 @@ final class RestController {
 		} catch ( \AwareWave\WpBridge\Events\EventLogUnavailable $e ) {
 			return new \WP_REST_Response( array( 'ok' => false, 'error' => 'event_log_unavailable' ), 503 );
 		}
-		return new \WP_REST_Response( array( 'ok' => true, 'object' => $object, 'events' => EventView::forScope( $events, (string) $auth->scope() ) ), 200 );
+		return new \WP_REST_Response( array( 'ok' => true, 'object' => $object, 'events' => EventView::forScope( $events, (string) $auth->scope(), array( $this, 'mayWriteEventObject' ) ) ), 200 );
 	}
 
 	/** The site's newest not-live posts (draft, pending). Signed read. */

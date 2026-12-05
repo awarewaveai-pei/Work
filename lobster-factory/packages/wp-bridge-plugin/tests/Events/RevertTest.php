@@ -239,6 +239,34 @@ final class RevertTest extends TestCase {
 		$this->assertSame( 'old-secret', $write[0]['before']['value'] );
 	}
 
+	/** A write key gets no values for an option the bridge may no longer write (taken off the allowlist since). */
+	public function test_write_key_does_not_get_values_of_an_option_no_longer_writable(): void {
+		$this->store->objects['option:secret_opt'] = array( 'value' => 'old-secret' );
+		( new RecordedWrite( $this->log, $this->store ) )->record(
+			'k-write',
+			'/aware-wave-bridge/v1/option/secret_opt',
+			null,
+			'option',
+			'secret_opt',
+			function () {
+				$this->store->write( 'option', 'secret_opt', array( 'value' => 'new-secret' ) );
+				return array( 'status' => 200, 'body' => array( 'ok' => true ) );
+			},
+			null,
+			1000
+		);
+		$allowlist = static function ( array $e ): bool {
+			return $e['object_type'] !== 'option' || $e['object_id'] !== 'secret_opt';
+		};
+
+		$view = EventView::forScope( $this->log->forObject( 'option', 'secret_opt', 50 ), KeyRecord::SCOPE_WRITE, $allowlist );
+
+		$this->assertTrue( $view[0]['values_hidden'] );
+		$this->assertArrayNotHasKey( 'before', $view[0] );
+		$this->assertArrayNotHasKey( 'after', $view[0] );
+		$this->assertSame( '/aware-wave-bridge/v1/option/secret_opt', $view[0]['route'] );
+	}
+
 	public function test_unsigned_revert_is_refused_and_nothing_changes(): void {
 		if ( ! extension_loaded( 'sodium' ) ) {
 			$this->markTestSkipped( 'ext-sodium not loaded' );
