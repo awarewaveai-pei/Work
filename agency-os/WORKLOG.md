@@ -1,4 +1,16 @@
 # Worklog
+## 2026-12-05（續14）Soulful 內容工程批 1：U1 主機閘外掛更新＋B1 Bridge 安全 驗收推 main
+
+**做了什麼**：U1（65f88febf＋73ecedf75）、B1（6d8622219＋038f69fd8＋b743c7b48）於整合工作區 rebase 至 origin，推 main `065b1fb66..b743c7b48`。
+- Codex 三輪：r1 partialreview 無效重跑；r2（680e80e3）U1 三點 → 73ecedf75 修（查詢失敗不再當無更新、無下載包拒絕、訊息照實）；r3（318708fa）B1 一點：含 designs/ 圖時 request_id 每次不同（`r2.ts:125` randomUUID）→ b743c7b48 WebP 衍生檔改內容定址 `web/<sha256>.webp`；r4（ef11f771）U1 還原 DB 丟秒級寫入 → 接受，DESIGN R6。
+- 監工台 U1、B1 done；RISKS 新增批 1 驗收 5 列。
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx tsc --noEmit && npm test (next-admin, sc-integ) | exit=0 | ms=n/a（779 檔 6495 過）
+- REALTEST_EVIDENCE: tool=Bash | cmd=bash tests/host-scripts/hosting-gate-site.test.sh | exit=0 | ms=n/a（170/170）
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/1m/0n
+- BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=buildWebImageKey | hits=5
+- ORACLE: agency-os/reports/oracle/2026-12-05-review-ef11f771.md
 ## 2026-12-05（續13）wp-update route 匯出違規修正（route-exports 測試紅）
 
 **根因**：續7 的 `wpCommand` 從 `app/api/ops/clients/[slug]/wp-update/route.ts` export；Next.js route 檔只准 handler／config（`app/__tests__/route-exports.test.ts:43`）。搬到同資料夾 `wp-command.ts`，U2 會整段刪除。
