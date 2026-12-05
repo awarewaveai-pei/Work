@@ -98,7 +98,7 @@ async function decodePng({ file, what, ffmpeg, signal }) {
 // margin from the photo, so a model redrawing the photo a pixel or two off never reaches a held pixel. The rows of a post
 // cover well under half the frame; a mask asking for more is refused, so the per-frame work stays bounded (LOCK_MAX_AREA).
 const LOCK_MAX_AREA = 0.6;
-const LOCK = Object.freeze({ changed: 60, margin: 2, tile: 32, sameFirstFrame: 60 });
+const LOCK = Object.freeze({ changed: 60, margin: 2, tile: 32, body: 3, redraw: 10, sameFirstFrame: 60 });
 function lockPixels(gray, w, h) {
   const r = LOCK.margin, row = new Uint8Array(w * h), held = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) // horizontal pass: white across [x - r, x + r]
@@ -131,7 +131,9 @@ function lockPixels(gray, w, h) {
 // the frame edge; or a cell already open): the changed pixels on that border form one connected run of at least half a
 // tile. The interface is drawn in strokes far thinner (icons 3 px, text, a progress bar a model adds), so an icon or a
 // bar the model redraws does not open a cell; a body does. Opening repeats within the frame (a fast subject crosses rows).
-// An open cell shows the video as made from then on; every held cell is the first frame in its band's tone, whole.
+// An open cell shows the video as made from then on (the subject may cover it in colours close to the interface's: a light
+// sweater over a light row), except what the model redrew there that is not the subject (lockRedraws, card R30); every
+// held cell is the first frame in its band's tone, whole.
 /**
  * cells: held pixel indices per cell; borders: per cell, flat [pixel, k, label1..labelk] for its border pixels, label =
  * the neighbouring cell or -1 (not held, or the frame edge); band: per cell, its tile row.
@@ -158,7 +160,33 @@ function lockGrid(held, w, h, tile = LOCK.tile) {
     }
     return Int32Array.from(b);
   });
-  return { cells: lists.map((l) => Int32Array.from(l)), borders, band: Int32Array.from(band), bands: Math.ceil(h / tile), tile, w };
+  return { cells: lists.map((l) => Int32Array.from(l)), borders, band: Int32Array.from(band), bands: Math.ceil(h / tile), tile, w, h, held };
+}
+/** Square max filter of radius r, separable, O(w*h) whatever r; a pixel beyond the frame counts as `edge`. */
+function dilate(m, w, h, r, edge = 0) {
+  const line = (src, horiz) => {
+    const out = new Uint8Array(w * h), len = horiz ? w : h, lines = horiz ? h : w, step = horiz ? 1 : w;
+    for (let l = 0; l < lines; l++) {
+      const base = horiz ? l * w : l, get = (j) => (j < 0 || j >= len ? edge : src[base + j * step]);
+      let ones = 0; // ones in the window [i - r, i + r]
+      for (let j = -r; j < r; j++) ones += get(j);
+      for (let i = 0; i < len; i++) {
+        ones += get(i + r);
+        out[base + i * step] = ones > 0 ? 1 : 0;
+        ones -= get(i - r);
+      }
+    }
+    return out;
+  };
+  return line(line(m, true), false);
+}
+/** Square min filter of radius r; a pixel beyond the frame counts as `edge`. */
+function erode(m, w, h, r, edge = 0) {
+  const inv = new Uint8Array(w * h);
+  for (let p = 0; p < w * h; p++) inv[p] = m[p] ? 0 : 1;
+  const d = dilate(inv, w, h, r, 1 - edge);
+  for (let p = 0; p < w * h; p++) d[p] = d[p] ? 0 : 1;
+  return d;
 }
 // The video's first frame is held only when it IS the post the page sent: compared on the held pixels (the mask's text
 // rows), mean RGB difference per channel. Measured on real vendor clips: Grok 1.1, Luma 1.8, Seedance 16.0 unregistered
@@ -291,11 +319,95 @@ function lockFrame(frame, ref, grid, open) {
     });
   }
   tone = lockTone(frame, ref, grid, open);
-  let restored = 0;
+  let restored = lockRedraws(frame, ref, grid, open, changed, target);
   grid.cells.forEach((pixels, c) => {
     if (open[c]) return;
     for (const p of pixels) {
       if (changed(p)) restored++;
+      const i = p * 3;
+      frame[i] = target(p, 0);
+      frame[i + 1] = target(p, 1);
+      frame[i + 2] = target(p, 2);
+    }
+  });
+  return restored;
+}
+
+// Card R30: in an open cell the video shows, but a model also redraws the interface there (Seedance, job 159f9465: the bag
+// icon turned into a heart, a progress bar drawn along the nav, where the legs had passed). Invariant: inside an open cell
+// only the subject shows. The subject starts where changed pixels survive a (2*LOCK.body+1)-square erosion (a body is
+// thick; redrawn icons, text and a progress bar are strokes thinner than that) where a subject comes from (not held: the
+// photo, outside the post; or the frame edge), and is every changed pixel joined (8-way) to that, so a thin finger on the
+// body stays (Codex R30 r1), grown by LOCK.body. A stroke apart from it is not the subject. A redraw = a changed pixel that is not
+// the subject where the first frame is plain background (the band's own colour: something drawn on it); it and
+// LOCK.redraw around it (the icon it replaced) are put back. Only a stroke counts (darker than the background, or coloured
+// on it): a light sweater over a light row differs from it only where its text was and is never put back. The changed
+// pixels are closed by LOCK.body before the erosion: dark legs over text are unchanged on the strokes, which would cut them up.
+const plainOf = new WeakMap(); // grid -> 1 per pixel where the first frame is its band's background colour
+function plainPixels(ref, grid) {
+  let plain = plainOf.get(grid);
+  if (plain) return plain;
+  plain = new Uint8Array(grid.w * grid.h);
+  const byBand = Array.from({ length: grid.bands }, () => [[], [], []]);
+  grid.cells.forEach((pixels, c) => { for (const p of pixels) for (let ch = 0; ch < 3; ch++) byBand[grid.band[c]][ch].push(ref[p * 3 + ch]); });
+  const bg = byBand.map((chs) => chs.map((v) => (v.length ? v.sort((a, b) => a - b)[v.length >> 1] : 0)));
+  grid.cells.forEach((pixels, c) => {
+    const [r, g, b] = bg[grid.band[c]];
+    for (const p of pixels) plain[p] = Math.abs(ref[p * 3] - r) + Math.abs(ref[p * 3 + 1] - g) + Math.abs(ref[p * 3 + 2] - b) <= LOCK.changed ? 1 : 0;
+  });
+  plainOf.set(grid, plain);
+  return plain;
+}
+function lockRedraws(frame, ref, grid, open, changed, target) {
+  if (!open.some((v) => v)) return 0;
+  const { w, h, held } = grid, plain = plainPixels(ref, grid), moved = new Uint8Array(w * h), body = new Uint8Array(w * h);
+  grid.cells.forEach((pixels) => { for (const p of pixels) moved[p] = changed(p) ? 1 : 0; });
+  // the subject goes on where nothing is held (the photo, outside the post) and beyond the frame edge: counted as set there,
+  // so a subject just coming in is as thick as it is. Closed first: dark legs over text are unchanged on the strokes
+  // (dark on dark), which would cut them in pieces.
+  for (let p = 0; p < w * h; p++) body[p] = held[p] ? moved[p] : 1;
+  const close = dilate(body, w, h, LOCK.body, 1);
+  for (let p = 0; p < w * h; p++) if (!held[p]) close[p] = 1;
+  const core = erode(erode(close, w, h, LOCK.body, 1), w, h, LOCK.body, 1), keep = new Uint8Array(w * h), stack = [];
+  const edge = (p) => p < w || p >= w * (h - 1) || p % w === 0 || p % w === w - 1;
+  for (let p = 0; p < w * h; p++) if (core[p] && (!held[p] || edge(p))) (keep[p] = 1), stack.push(p);
+  while (stack.length) {
+    const p = stack.pop(), x = p % w;
+    for (let dy = -w; dy <= w; dy += w)
+      for (let dx = -1; dx <= 1; dx++) {
+        const q = p + dy + dx;
+        if ((dx === -1 && x === 0) || (dx === 1 && x === w - 1) || q < 0 || q >= w * h || keep[q] || !close[q]) continue;
+        keep[q] = 1;
+        stack.push(q);
+      }
+  }
+  const subject = dilate(keep, w, h, LOCK.body), drawn = new Uint8Array(w * h);
+  // a stroke: darker than the background there, or coloured on it (a light surface over the row is not one)
+  const ink = (p) => {
+    const i = p * 3, r = frame[i], g = frame[i + 1], b = frame[i + 2], tr = target(p, 0), tg = target(p, 1), tb = target(p, 2);
+    return (tr * 77 + tg * 150 + tb * 29 - (r * 77 + g * 150 + b * 29)) >> 8 > LOCK.changed / 2 || Math.max(r, g, b) - Math.min(r, g, b) > LOCK.changed + Math.max(tr, tg, tb) - Math.min(tr, tg, tb);
+  };
+  // drawn on an interface still there: at least half the pixels around it unchanged (a redrawn icon, a bar on the row). A
+  // speck in a region the breakout tore or darkened has changed pixels all around it and stays as made.
+  const R = LOCK.redraw, sum = new Uint32Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++)
+    for (let x = 0, row = 0; x < w; x++) (row += moved[y * w + x]), (sum[(y + 1) * (w + 1) + x + 1] = sum[y * (w + 1) + x + 1] + row);
+  const movedAround = (p) => {
+    const x = p % w, y = (p - x) / w, x0 = Math.max(0, x - R), y0 = Math.max(0, y - R), x1 = Math.min(w, x + R + 1), y1 = Math.min(h, y + R + 1);
+    return (sum[y1 * (w + 1) + x1] - sum[y0 * (w + 1) + x1] - sum[y1 * (w + 1) + x0] + sum[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+  };
+  let any = false;
+  grid.cells.forEach((pixels, c) => {
+    if (open[c]) for (const p of pixels) if (moved[p] && plain[p] && !subject[p] && ink(p) && movedAround(p) <= 0.5) (drawn[p] = 1), (any = true);
+  });
+  if (!any) return 0;
+  const back = dilate(drawn, w, h, LOCK.redraw);
+  let restored = 0;
+  grid.cells.forEach((pixels, c) => {
+    if (!open[c]) return;
+    for (const p of pixels) {
+      if (!back[p] || subject[p]) continue;
+      if (moved[p]) restored++;
       const i = p * 3;
       frame[i] = target(p, 0);
       frame[i + 1] = target(p, 1);
@@ -347,7 +459,8 @@ async function finishHere({ src, frameFile, maskFile, dst, settings, ffmpeg, sig
   const rate = info.probe?.avgFrameRate || info.probe?.frameRate, // media-inspect rational { num, den }
     fps = rate?.num > 0 && rate?.den > 0 ? `${rate.num}/${rate.den}` : "24",
     crop = outH < H ? `crop=${W}:${outH}:0:${Math.floor((H - outH) / 4) * 2},` : "",
-    out = ["-map", "0:v", "-c:v", "libx264", "-crf", "18", ...TAGS, "-c:a", "copy", "-movflags", "+faststart", dst];
+    video = ["-c:v", "libx264", "-crf", "18", ...TAGS],
+    out = ["-map", "0:v", ...video, "-c:a", "copy", "-movflags", "+faststart", dst];
   if (!mask) {
     // nothing to hold: one ffmpeg crop straight from the file (no rgb round trip)
     await run(ffmpeg, ["-y", "-v", "error", "-i", src, "-map", "0:a?", "-vf", crop + "format=yuv420p", ...out], signal, { stdout: false }).done;
@@ -370,13 +483,16 @@ async function finishHere({ src, frameFile, maskFile, dst, settings, ffmpeg, sig
   const grid = lockGrid(held, W, H),
     open = new Uint8Array(grid.cells.length);
   const decoder = run(ffmpeg, ["-v", "error", "-noautorotate", "-i", src, "-vf", TO_RGB, "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], signal);
-  const encoder = run(ffmpeg, ["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${W}x${H}`, "-r", fps, "-i", "-", "-i", src,
-    "-map", "1:a?", "-vf", crop + TO_YUV, "-shortest", ...out], signal, { stdout: false });
+  // Picture first, then the sound copied on and cut at the picture's length: -shortest with the frame pipe cut the last 2 of
+  // 121 frames, and with neither a longer sound track would run on past the last frame (Codex R30 r1).
+  const pictures = dst + ".picture.mp4";
+  const encoder = run(ffmpeg, ["-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${W}x${H}`, "-r", fps, "-i", "-",
+    "-vf", crop + TO_YUV, ...video, pictures], signal, { stdout: false });
   encoder.child.stdin.on("error", () => {}); // a dead encoder is reported by its own close
   // Frames are assembled in one reused buffer (no growing concat per chunk); a frame is written as a copy so the
   // encoder pipe never sees a buffer that is being refilled.
   const frame = Buffer.alloc(size);
-  let filled = 0, restored = 0;
+  let filled = 0, restored = 0, frames = 0;
   decoder.child.stdout.removeAllListeners("data"); // run() collected stdout; here it streams instead
   decoder.child.stdout.on("data", (chunk) => {
     for (let at = 0; at < chunk.length; ) {
@@ -387,6 +503,7 @@ async function finishHere({ src, frameFile, maskFile, dst, settings, ffmpeg, sig
       if (filled === size) {
         restored += lockFrame(frame, ref, grid, open);
         filled = 0;
+        frames++;
         if (!encoder.child.stdin.write(Buffer.from(frame))) {
           decoder.child.stdout.pause();
           encoder.child.stdin.once("drain", () => decoder.child.stdout.resume());
@@ -397,12 +514,17 @@ async function finishHere({ src, frameFile, maskFile, dst, settings, ffmpeg, sig
   decoder.child.stdout.on("end", () => encoder.child.stdin.end());
   try {
     await Promise.all([decoder.done, encoder.done]);
+    if (filled) throw Error("影片解碼後剩下不完整的畫格");
+    const [num, den] = rate?.num > 0 && rate?.den > 0 ? [rate.num, rate.den] : [24, 1];
+    await run(ffmpeg, ["-y", "-v", "error", "-i", pictures, "-i", src, "-map", "0:v", "-map", "1:a?", "-c", "copy",
+      "-t", ((frames * den) / num).toFixed(6), "-movflags", "+faststart", dst], signal, { stdout: false }).done;
   } catch (e) {
     decoder.child.kill();
     encoder.child.kill();
     throw e;
+  } finally {
+    fs.rmSync(pictures, { force: true });
   }
-  if (filled) throw Error("影片解碼後剩下不完整的畫格");
   return { ratio, restored, opened: open.reduce((n, v) => n + v, 0) };
 }
 
@@ -460,4 +582,4 @@ if (!isMainThread && workerData?.breakoutFinish) {
     .finally(() => parentPort.close());
 }
 
-module.exports = { prepare, finish, finishHere, fileRatio, firstFrameError, register, warp, lockFrame, lockGrid, lockPixels, lockMaskPixels, decodePng, readMask, pngSize, maskPath, LOCK, LOCK_MAX_AREA, MASK_MAX_BYTES, FINISH_TIMEOUT_MS };
+module.exports = { prepare, finish, finishHere, fileRatio, firstFrameError, register, warp, lockFrame, lockGrid, dilate, erode, lockPixels, lockMaskPixels, decodePng, readMask, pngSize, maskPath, LOCK, LOCK_MAX_AREA, MASK_MAX_BYTES, FINISH_TIMEOUT_MS };
