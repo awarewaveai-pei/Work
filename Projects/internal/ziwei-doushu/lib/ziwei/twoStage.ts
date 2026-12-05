@@ -2,9 +2,9 @@ import type { IFunctionalAstrolabe } from 'iztro/lib/astro/FunctionalAstrolabe';
 import { computeChart, computeHoroscope, type ChartRequest } from '@/lib/ziwei';
 import { analyzeZiwei } from './analyze';
 import { computeZiweiDeepFacts, type ZiweiDeepFacts, type ZiweiFact } from './deep';
-import { deepChapters, minorStarsAppendix, paidListFromChapters, palaceLayout, ZIWEI_GLOSSARY } from './deepChapters';
+import { minorStarsAppendix, paidListFromUnits, palaceLayout, REPORT_SCHEMA, REPORT_SLOTS, reportUnits, ZIWEI_GLOSSARY } from './deepUnits';
 import { toContext } from '@/lib/divination/systems/ziwei';
-import type { Fact, HookItem, ReadingChapter, ReadingPlan } from '@/lib/ai/twoStage/types';
+import type { Fact, HookItem, ReadingPlan, ReportUnit } from '@/lib/ai/twoStage/types';
 import type { Vocabulary } from '@/lib/ai/twoStage/factCheck';
 import { STAR_PROFILES } from './stars';
 import { SIX_LUCKY, SIX_UNLUCKY } from './brightness';
@@ -13,7 +13,7 @@ import { SHADOW_NAMES } from './shadowStars';
 
 /**
  * 紫微兩段式解讀的確定性部分(卡 Z2;SPEC §8):簡批要給模型的 facts、免費附贈段、
- * 結尾鉤子、「付費可得知的內容」清單、深度報告各章的 facts。全部由程式從
+ * 結尾鉤子、「付費可得知的內容」清單、深度報告各組格子的 facts。全部由程式從
  * Z1 facts(computeZiweiDeepFacts)與既有簡批 facts(toContext)挑出,AI 不參與。
  * 決定論:同 (出生資料, today) 輸出相同。只支援 zh-TW(Z1 facts 是中文)。
  */
@@ -72,7 +72,7 @@ export function pickBonus(deep: ZiweiDeepFacts, month: ZiweiFact | null): { head
 export function selectHooks(
   deep: ZiweiDeepFacts,
   exclude: readonly string[] = [],
-  chapters: readonly ReadingChapter[] = [],
+  units: readonly ReportUnit[] = [],
 ): HookItem[] {
   const ranked = deep.facts
     .map((f, i) => ({ f, i }))
@@ -84,9 +84,9 @@ export function selectHooks(
     const g = hookGroup(f);
     if (seen.has(g)) continue;
     seen.add(g);
-    // 取最後一個含此 fact 的一般章:運限四化會同時出現在宮位章與運限章,懸念屬於運限章
-    const chapter = [...chapters].reverse().find((c) => c.kind === 'normal' && c.facts.some((x) => x.id === f.id))?.title ?? null;
-    out.push({ key: `H${out.length + 1}`, factId: f.id, fact: f.text, chapter });
+    // 取最後一個含此 fact 的一般組:運限四化會同時出現在宮位組與運限組,懸念屬於運限組
+    const part = [...units].reverse().find((c) => c.kind === 'normal' && c.facts.some((x) => x.id === f.id))?.title ?? null;
+    out.push({ key: `H${out.length + 1}`, factId: f.id, fact: f.text, part });
     if (out.length === 4) break;
   }
   return out;
@@ -106,8 +106,8 @@ export function planZiweiReading(birth: Omit<ChartRequest, 'locale'>, today: str
 
   const month = currentMonthFact(astro, deep);
   const bonus = pickBonus(deep, month);
-  const chapters = deepChapters(deep);
-  const hooks = selectHooks(deep, bonus?.facts.map((f) => f.id) ?? [], chapters);
+  const units = reportUnits(deep);
+  const hooks = selectHooks(deep, bonus?.facts.map((f) => f.id) ?? [], units);
   const yearly = deep.facts.filter((f) => f.id === 'yearly:命宮' || f.category === 'yearly_mutagen');
   const hookFacts = hooks.map((h) => deep.facts.find((f) => f.id === h.factId)!);
   // 簡批 facts:既有簡批 facts + 今年流年(第六段「今年運勢」的依據)+ 免費段 + 鉤子對應的 fact;id 去重保序
@@ -135,10 +135,15 @@ export function planZiweiReading(birth: Omit<ChartRequest, 'locale'>, today: str
     briefFacts,
     bonus: bonus ? { heading: bonus.heading, factIds: bonus.facts.map((f) => f.id) } : null,
     hooks,
-    paidList: paidListFromChapters(chapters, deep),
-    chapters,
+    paidList: paidListFromUnits(units, deep),
+    report: {
+      schema: REPORT_SCHEMA,
+      slots: REPORT_SLOTS,
+      units,
+      codeSlots: { 'appendix.minor': minorStarsAppendix(astro) },
+      meta: { lunar_year: deep.lunarYear },
+    },
     vocab: { ...ZIWEI_VOCAB, layout: palaceLayout(astro), claims: axisClaims(deep) },
-    appendix: minorStarsAppendix(astro),
     glossary: ZIWEI_GLOSSARY,
   };
 }
@@ -170,7 +175,7 @@ export const ZIWEI_VOCAB: Vocabulary = {
     { re: /吉凶(?!並見)/, label: '吉凶' },
     { re: /(?<![時氣])走運(?!動)/, label: '走運' },
   ],
-  // 主結論依據:每個小節至少點名一顆主星或一個四化
+  // 主結論依據:每一格至少點名一顆主星或一個四化
   anchor: new RegExp(`(?:${MAJORS.join('|')})|化[祿權科忌]`),
   // 煞星與化忌一律成對寫低階與高階(操作者 2026-11-29);落陷主星只在提示詞要求,核對器不查(見 RISKS)
   paired: { names: SHADOW_NAMES },

@@ -5,7 +5,7 @@ import { AiCallError, AiNotConfiguredError } from '@/lib/ai/errors';
 import { openaiComplete } from '@/lib/ai/providers/openai';
 import { makeSubscriptionLlm } from '@/lib/ai/providers/subscription';
 import { chainLlm, textChannel } from '@/lib/ai/twoStage/channel';
-import { costNtd, generateBrief, generateDeepReport, type GenerateResult } from '@/lib/ai/twoStage/generate';
+import { costNtd, generateBrief, generateDeepReport, type DeepResult, type GenerateResult } from '@/lib/ai/twoStage/generate';
 import { TWO_STAGE } from '@/lib/ai/twoStage/registry';
 import type { Llm } from '@/lib/ai/twoStage/types';
 import { INTERPRET_RULE, hit, rateLimited } from '@/lib/http/rateLimit';
@@ -19,10 +19,11 @@ import { chartKey, verifyPurchaseTicket } from '@/lib/sites/purchase';
  * POST {systemId, stage:'brief'|'deep', input:<出生資料,同 /api/v1>, today:'YYYY-M-D'(訪客當地今天)}
  * - brief:免費簡批 + 程式產生的「付費可得知的內容」+ chartKey(Z3 購買時記下)。會員票(aud=ticket)可選,帶了就計每日次數。
  * - deep:必須帶購買票(aud=report,票上 report 與 chart 要對上這張盤),否則 401/403,不呼叫 AI、不回任何深度內容。
+ *   成功回 {report, chartKey}:report = 固定格子的報告 JSON(契約 agency-os/handoffs/2026-12-05-ziwei-fixed-slots/CONTRACT.md §2)。
  * 生成結果過結構驗證與事實核對;不過就 502,不給半份、不退回舊版。
  */
 export const dynamic = 'force-dynamic';
-/** 深度報告分章平行產生,單章最長 180 秒(lib/ai/providers/openai.ts openaiComplete) */
+/** 深度報告分組平行產生,單次呼叫最長 180 秒(lib/ai/providers/openai.ts openaiComplete) */
 export const maxDuration = 300;
 
 const DAY_MS = 86_400_000;
@@ -50,13 +51,13 @@ function validToday(s: unknown, now: number): s is string {
   return Math.abs(t - now) <= 2 * DAY_MS;
 }
 
-/** 每次生成記一行用量與成本(只有型號與 token 數,不含出生資料與內容),供成本監看。 */
-function logUsage(stage: string, r: GenerateResult) {
+/** 每次生成記一行用量與成本(只有型號、token 數與不過的原因,不含出生資料與內容),供成本監看與查不出貨的原因。 */
+function logUsage(stage: string, r: GenerateResult | DeepResult) {
   const cost = r.usage.reduce((sum, u) => sum + (costNtd(u) ?? 0), 0);
-  console.info(`[reading] ${stage} ok=${r.ok} calls=${r.usage.length} models=${[...new Set(r.usage.map((u) => u.model))].join(',')} in=${r.usage.reduce((s, u) => s + u.input, 0)} out=${r.usage.reduce((s, u) => s + u.output, 0)} ntd=${cost.toFixed(3)}`);
+  console.info(`[reading] ${stage} ok=${r.ok} calls=${r.usage.length} models=${[...new Set(r.usage.map((u) => u.model))].join(',')} in=${r.usage.reduce((s, u) => s + u.input, 0)} out=${r.usage.reduce((s, u) => s + u.output, 0)} ntd=${cost.toFixed(3)}${r.ok ? '' : ` failed=${r.detail.join('|').slice(0, 800)}`}`);
 }
 
-function failed(r: Extract<GenerateResult, { ok: false }>) {
+function failed(r: Extract<GenerateResult | DeepResult, { ok: false }>) {
   // detail 只含段名與星曜、格局等詞,不含出生資料
   return NextResponse.json({ error: r.error, detail: r.detail }, { status: 502 });
 }
@@ -113,7 +114,7 @@ export async function POST(request: Request) {
     if (b.stage === 'deep') {
       const r = await generateDeepReport(plan, llm);
       logUsage('deep', r);
-      return r.ok ? NextResponse.json({ text: r.text, chartKey: key }) : failed(r);
+      return r.ok ? NextResponse.json({ report: r.report, chartKey: key }) : failed(r);
     }
     const r = await generateBrief(plan, llm);
     logUsage('brief', r);
