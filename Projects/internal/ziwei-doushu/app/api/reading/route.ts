@@ -3,6 +3,8 @@ import { parseInput } from '@/lib/divination/input';
 import { SYSTEM_IDS, type SystemId } from '@/lib/divination/types';
 import { AiCallError, AiNotConfiguredError } from '@/lib/ai/errors';
 import { openaiComplete } from '@/lib/ai/providers/openai';
+import { makeSubscriptionLlm } from '@/lib/ai/providers/subscription';
+import { chainLlm, textChannel } from '@/lib/ai/twoStage/channel';
 import { costNtd, generateBrief, generateDeepReport, type GenerateResult } from '@/lib/ai/twoStage/generate';
 import { TWO_STAGE } from '@/lib/ai/twoStage/registry';
 import type { Llm } from '@/lib/ai/twoStage/types';
@@ -26,8 +28,12 @@ export const maxDuration = 300;
 const DAY_MS = 86_400_000;
 const TODAY = /^(\d{4})-(\d{1,2})-(\d{1,2})$/;
 
-/** 模型呼叫一律 OpenAI(SPEC §8);測試以 vi.mock 換掉 openaiComplete。 */
-const llm: Llm = (req) => openaiComplete(req);
+/**
+ * 寫字的管道由 ORACLE_TEXT_CHANNEL 決定(twoStage/channel.ts):api(預設)、codex+api(先訂閱再 API)、codex(只訂閱)。
+ * 每次請求讀一次 env,改設定不必改程式;測試以 vi.mock 換掉兩個 provider。
+ */
+const llm: Llm = (req) =>
+  chainLlm(textChannel(), makeSubscriptionLlm(), (r) => openaiComplete(r))(req);
 
 function bad(detail: string | string[]) {
   return NextResponse.json({ error: 'invalid_request', detail }, { status: 400 });
