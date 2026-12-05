@@ -26,6 +26,22 @@
 - REALTEST_EVIDENCE: tool=SSH | cmd=`psql` 讀回 client_config | exit=0 | ms=n/a（欄位齊全）
 
 **剩餘**：程式碼（594a9ee32，wp_runtime 分支）需 03:00 自動部署上線後，才能在後台實際跑一次 wp-update 驗證。
+## 2026-12-05（續8）影片工作台批 13 第一波上線（C2／H2／I1／D2／H1／G1b／B3）＋主線兩個紅燈修好
+
+- 上線：main `a1e2e2702`（工作）→ VS 05:19Z、next-admin 05:50Z（`f86172921`）、VW 05:55Z，三個 sg-deploy 全 healthy＋smoke OK。操作者 12-05 同意部署。
+- 卡與 commit：`agency-os/handoffs/2026-11-29-video-story-consistency/DISPATCH.md` 批 13 表；G2 免改（P0 已涵蓋）。合併衝突 `projects-0.js`（B3 rerunButton＋I1 草稿並存）由監工解。
+- RISKS：同檔 R81–R87 已逐條處理；R82／R83 付費實測（尾幀約 NT$25、草稿約 NT$6）待操作者。
+- 主線紅燈 1：0189 少 `scripts/*_down.sql`（389f46422）→ `1a12f4cda` 補檔。
+- 主線紅燈 2：`c50d6f8f1` 從 route.ts 匯出 `wpCommand`（`app/__tests__/route-exports.test.ts:43` 擋）→ CI 紅、sg-deploy CI 閘拒部署 → `f86172921` 搬到 `wp-update/wp-command.ts`。
+- Codex（整批未審段 c2dd11f37..d69612426）：2 項；F1 `window.rerunButton` 不成立（classic script 全域函式，`shared/runtime.js:667` loadScripts）；F2 成立 → `b9b75e60c` 字幕出界改量畫面本身不是下半部目標。
+- 線上兩條路（操作者要求 API 與本機都順）：容器 `generationPolicy.videoModels` 擁有者看到 Gemini Omni（尾幀、360p/720p）、Seedance（尾幀、480p/720p）、Kling、筆電 i2v／flf；非擁有者看不到筆電列。筆電工人 05:56Z 起每 26 秒 claim 新版回 204（nginx access log）。Replicate／Gemini 免費 GET 皆 200。VS /health `cut_joins: true`。
+
+[驗證結果]
+- REALTEST_EVIDENCE: tool=SSH | cmd=sg-deploy.sh video-service / next-admin / video-workbench；curl 127.0.0.1:8732/health；docker exec printenv LAPTOP_VIDEO_SECRET REPLICATE_API_TOKEN GEMINI_API_KEY | exit=0 | ms=1800000
+- REALTEST_EVIDENCE: tool=Bash | cmd=NA vitest 775 files 6480 pass；VW node tests/gate.cjs gate ok；Docker VS pytest 100 pass／3 skip；突變（字幕條件改回 max_h）→ 新測試紅 | exit=0 | ms=900000
+- REVIEW_DONE: critic=Deep | verdict=warn | findings=0c/2m/0n
+  - external oracle = Codex CLI，`agency-os/reports/oracle/2026-12-05-partialreview-34919e63.md`；F1 誤報、F2 已修
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=wpCommand | hits=3
 ## 2026-12-05（續7）wp-update 支援 Docker 容器執行（soulful on ks-aw-01）
 
 **觸發**：操作者要求讓 soulful 的 WP 更新經 ks-aw-01 容器執行。
