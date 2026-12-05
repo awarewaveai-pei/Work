@@ -102,3 +102,31 @@ describe("「更多」 covers the page for the keyboard too", () => {
     expect([...container.querySelectorAll("[inert]")].map((e) => e.className)).toEqual(["door-content"]);
   });
 });
+
+describe("staff sidebar collapse", () => {
+  afterEach(cleanup);
+
+  it("can collapse and reopen without remounting the page or its client selection", () => {
+    const { container } = render(
+      <MobileShell items={[]} collapsibleSidebar>
+        <nav id="staff-sidebar" className="sidebar"><a href="/x">選單</a></nav>
+        <main className="main"><input aria-label="客戶搜尋" defaultValue="Oracle" /></main>
+      </MobileShell>,
+    );
+    const search = screen.getByRole("textbox", { name: "客戶搜尋" });
+    fireEvent.click(screen.getByRole("button", { name: "收起側邊欄" }));
+    expect(container.querySelector(".shell")?.getAttribute("data-sidebar-collapsed")).toBe("true");
+    const expand = screen.getByRole("button", { name: "展開側邊欄" });
+    expect(expand.getAttribute("aria-expanded")).toBe("false");
+    expect(expand.getAttribute("aria-controls")).toBe("staff-sidebar");
+    fireEvent.click(expand);
+    expect(container.querySelector(".shell")?.hasAttribute("data-sidebar-collapsed")).toBe(false);
+    expect(screen.getByRole("textbox", { name: "客戶搜尋" })).toBe(search);
+    expect((search as HTMLInputElement).value).toBe("Oracle");
+  });
+
+  it("does not add a staff sidebar toggle to product doors", () => {
+    render(<MobileShell items={[]}><main>產品</main></MobileShell>);
+    expect(screen.queryByRole("button", { name: "收起側邊欄" })).toBeNull();
+  });
+});

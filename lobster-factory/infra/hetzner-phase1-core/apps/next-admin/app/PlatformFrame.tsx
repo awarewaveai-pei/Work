@@ -98,8 +98,8 @@ async function StaffFrame({ navLayout, internalOrgId, sitesPath, visible, inboxB
 
   return (
     <ClientContextProvider {...contextProps(h, false, internalOrgId, sitesPath)}>
-      <MobileShell items={bottomItems({ kind: "staff", visible })}>
-        <nav className="sidebar">
+      <MobileShell items={bottomItems({ kind: "staff", visible })} collapsibleSidebar>
+        <nav id="staff-sidebar" className="sidebar">
           <div className="sidebar-logo">
             <div className="sidebar-logo-mark">L</div>
             <div>

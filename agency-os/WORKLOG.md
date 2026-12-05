@@ -1,4 +1,16 @@
 # Worklog
+## 2026-12-05（續16）— 管理主選單與客戶欄可獨立收合
+
+- MobileShell / PlatformFrame：主選單上方提供收起／展開按鈕，桌面收起時 main 只留 36px 按鈕空間；手機沿用「更多」。
+- ClientSidebar：客戶管理 ClientPanelNav 與工具 ClientRail 共用收合容器，桌面收起留 36px 展開鈕，保留已掛載搜尋／客戶／編輯狀態；手機不套收起樣式。僅 theme tokens。
+- 驗證：app/__tests__/ClientSidebar.render.test.tsx:12（搜尋保留）、:30（兩欄獨立）；BottomBar.render.test.tsx:108 與 ClientRail.render.test.tsx 原流程。
+- REALTEST_EVIDENCE: tool=Bash | cmd=npx vitest run app/__tests__/ClientSidebar.render.test.tsx app/__tests__/ClientRail.render.test.tsx app/__tests__/BottomBar.render.test.tsx app/__tests__/sidebar-coverage.test.ts app/__tests__/sidebar-layout-merge.test.ts app/__tests__/sidebar-active-link.test.ts | exit=0 | ms=2820
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/0m/0n
+- Oracle：agency-os/reports/oracle/2026-12-05-partialreview-cd3b580c.md，whole repo tree snapshot 含全部 8 個 UI 檔；首輪把手遮擋已修正。npx tsc --noEmit exit 0；最後 6 檔 46 tests pass（2820ms）。
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory | grep=MobileShell|ClientPanelNav|ClientRail | hits=120
+- 上次完整 npm test：773 檔通過、3 檔失敗（repair-center autorepair gate、video one-click drafts 等），37 個失敗；未將全套宣稱通過。紀錄於本機 TEMP/sidebar-full-vitest-20261205.log。此次不推送／不部署。
+- 瀏覽器：Chrome 連線不可用，IAB attach timeout；native browser URL 無法確認而工具停止，未宣稱畫面驗收通過。
+- BOM audit：201 個 memory md 中 61 個既有缺 BOM，本次只改 repo 文件，不改外部記憶。Rollback：還原本次八個 UI 改檔。
 ## 2026-12-05（續13）wp-update route 匯出違規修正（route-exports 測試紅）
 
 **根因**：續7 的 `wpCommand` 從 `app/api/ops/clients/[slug]/wp-update/route.ts` export；Next.js route 檔只准 handler／config（`app/__tests__/route-exports.test.ts:43`）。搬到同資料夾 `wp-command.ts`，U2 會整段刪除。
