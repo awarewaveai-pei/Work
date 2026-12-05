@@ -1,4 +1,16 @@
 # Worklog
+## 2026-12-05（續9）soulful wp-update 上線配置（ks-aw-01 容器）
+
+**做了什麼**：
+- ks-aw-01：新增專用金鑰 `next-admin-wp-update`（ed25519，公鑰加入 ubuntu authorized_keys）；私鑰 base64 存 `/root/lobster-phase1/.env` 的 `SSH_KEY_KS_AW_01`（.env 已先備份 `.env.bak-20261205-keyadd`）
+- `docker-compose.yml`：next-admin 環境變數加 `SSH_KEY_KS_AW_01`，經 safe-infra-patch 套用（備份 `docker-compose.yml.bak.safe-patch-20261205-052034`，recreate 後 healthy）
+- 自架 Supabase `supabase-db` 的 `organizations.soulful-expression.client_config`：寫入 wp_runtime=docker、docker_container=soulful-wp、wp_path=/var/www/html、ssh_host=145.239.195.47、ssh_port=58122、ssh_user=ubuntu、ssh_key_name=KS_AW_01；waves 等其他鍵保留
+
+**驗證**：
+- REALTEST_EVIDENCE: tool=SSH | cmd=以 KS_AW_01 金鑰 `ssh ubuntu@127.0.0.1 "sudo docker exec soulful-wp wp plugin get akismet --field=version"` | exit=0 | ms=n/a（輸出 5.7.2）
+- REALTEST_EVIDENCE: tool=SSH | cmd=`psql` 讀回 client_config | exit=0 | ms=n/a（欄位齊全）
+
+**剩餘**：程式碼（594a9ee32，wp_runtime 分支）需 03:00 自動部署上線後，才能在後台實際跑一次 wp-update 驗證。
 ## 2026-12-05（續7）wp-update 支援 Docker 容器執行（soulful on ks-aw-01）
 
 **觸發**：操作者要求讓 soulful 的 WP 更新經 ks-aw-01 容器執行。
