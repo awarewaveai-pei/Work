@@ -11,7 +11,7 @@ export const META = {
   self: 'agency-os/handoffs/2026-11-22-platform-membership-ux/',
 };
 
-// 卡的階段：todo 未開始｜doing 進行中｜review 待驗收｜done 完成（已併 main；要同時在 COMMITS 填 commit）。沒寫＝todo。
+// 卡的階段：todo 未開始｜doing 進行中｜review 待驗收｜done 完成（已併 main；要同時在 COMMITS 填 commit）｜dropped 操作者取消（不填 commit，不算進完成數的分母）。沒寫＝todo。
 export const PROGRESS = {
   K1: 'done',
   K2: 'done',
@@ -72,6 +72,7 @@ export const PROGRESS = {
   U29: 'done',
   U35: 'done',
   U30: 'done',
+  U34: 'dropped',
 };
 export const COMMITS = {
   U30: '7c9a5fb5d',
@@ -442,7 +443,7 @@ export const COPY = {
   open: { h: '等你決定', lead: '高風險的卡驗收過後，推上線前會停在這裡等你說可以。', none: '目前沒有要你點頭的卡。', count: '{n} 項', before: '{code} 上線前', src: '出處' },
   risks: { h: '風險', lead: '工人交回時回報的風險，以及怎麼處理。', none: '目前沒有回報的風險。' },
   label: {
-    todo: '未開始', doing: '進行中', review: '待驗收', done: '完成', risk: '風險',
+    todo: '未開始', doing: '進行中', review: '待驗收', done: '完成', dropped: '已取消', risk: '風險',
     High: '高', Medium: '中', Low: '低',
     seen: '上線後你會看到', accept: '怎麼驗收', rollback: '要退回時', details: '細節',
     after: '要先完成', model: '建議模型', none: '沒有', commit: '完成於', go: '可以併入正式版嗎',
@@ -612,7 +613,7 @@ export const BATCHES = [
     ] },
 ];
 
-const STAGE_TO_STATUS = { todo: 'not_started', doing: 'in_progress', review: 'in_progress', done: 'done' };
+const STAGE_TO_STATUS = { todo: 'not_started', doing: 'in_progress', review: 'in_progress', done: 'done', dropped: 'not_started' }; // dropped：kit 只認三種 status；本頁 build.mjs 依 stage 另外顯示與排除
 
 // 給 kit 的 STEPS：一張卡一步（進度條、完成數都按卡算）。title／gate 是 kit 必填欄，這裡填卡號與所屬批的驗收。
 export const STEPS = BATCHES.flatMap((b) => b.cards.map((c) => ({ ...c, batch: b.code })))

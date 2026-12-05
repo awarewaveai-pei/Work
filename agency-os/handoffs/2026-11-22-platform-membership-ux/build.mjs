@@ -7,13 +7,16 @@ import { esc, t, page, section } from '../../../scripts/supervisor-kit/build.mjs
 import { META, COPY, STEPS, BATCHES, GO, RISKS, DECIDE } from './data.mjs';
 
 const L = COPY.label;
-const ST = { todo: [L.todo, 'todo'], doing: [L.doing, 'doing'], review: [L.review, 'review'], done: [L.done, 'done'] };
+const ST = { todo: [L.todo, 'todo'], doing: [L.doing, 'doing'], review: [L.review, 'review'], done: [L.done, 'done'], dropped: [L.dropped, 'dropped'] };
 const RISK = { High: 'high', Medium: 'med', Low: 'low' };
 const byId = new Map(STEPS.map((s) => [s.code, s]));
 const inBatch = (b) => b.cards.map((c) => byId.get(c.id));
 const count = (arr, stage) => arr.filter((s) => s.stage === stage).length;
+// 取消的卡照樣列出，但不算進「完成數／總數」的分母
+const live = (arr) => arr.filter((s) => s.stage !== 'dropped');
 
 const CSS = `.st-review{color:var(--accent)} .step.review .n{background:var(--accent)}
+.st-dropped{color:var(--muted)} .step.dropped .plain{color:var(--muted);text-decoration:line-through}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:0 0 14px}
 .stats div{background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
 .stats b{display:block;font-size:22px;font-family:var(--display)} .stats span{color:var(--muted);font-size:13.5px}
@@ -46,7 +49,8 @@ function cardLi(s) {
 
 function batchBody(b) {
   const cs = inBatch(b);
-  const prog = `<p class="bprog"><span>${t('{done}／{n} 完成', { done: count(cs, 'done'), n: cs.length })}</span><span>${t('進行中 {n}', { n: count(cs, 'doing') })}</span><span>${t('待驗收 {n}', { n: count(cs, 'review') })}</span></p>`;
+  const dropped = count(cs, 'dropped');
+  const prog = `<p class="bprog"><span>${t('{done}／{n} 完成', { done: count(cs, 'done'), n: live(cs).length })}</span><span>${t('進行中 {n}', { n: count(cs, 'doing') })}</span><span>${t('待驗收 {n}', { n: count(cs, 'review') })}</span>${dropped ? `<span>${t('已取消 {n}', { n: dropped })}</span>` : ''}</p>`;
   const seen = `<p class="seen"><b>${esc(L.seen)}：</b>${esc(b.seen)}</p>`;
   const list = `<ol class="steps">${cs.map(cardLi).join('')}</ol>`;
   const more = `<details class="bd"><summary>${esc(L.accept)}與${esc(L.rollback)}</summary><p><b>${esc(L.accept)}：</b>${esc(b.accept)}</p><p><b>${esc(L.rollback)}：</b>${esc(b.rollback)}</p></details>`;
@@ -55,10 +59,10 @@ function batchBody(b) {
 
 function nowBody() {
   const done = count(STEPS, 'done');
-  const cur = BATCHES.find((b) => inBatch(b).some((s) => s.stage !== 'done'));
+  const cur = BATCHES.find((b) => live(inBatch(b)).some((s) => s.stage !== 'done'));
   const active = STEPS.filter((s) => s.stage === 'doing' || s.stage === 'review');
   const stats = `<div class="stats">
-    <div><b>${t('{done}／{total}', { done, total: STEPS.length })}</b><span>張卡完成</span></div>
+    <div><b>${t('{done}／{total}', { done, total: live(STEPS).length })}</b><span>張卡完成</span></div>
     <div><b>${t('{n}', { n: count(STEPS, 'doing') })}</b><span>張進行中</span></div>
     <div><b>${t('{n}', { n: count(STEPS, 'review') })}</b><span>張待驗收</span></div>
     <div><b>${t('{n}', { n: GO.length })}</b><span>項等你決定</span></div>
@@ -92,14 +96,14 @@ function risksBody() {
 
 export function render() {
   const counts = { now: '', open: t(COPY.open.count, { n: GO.length }), risks: t(COPY.open.count, { n: RISKS.length }) };
-  for (const b of BATCHES) { const cs = inBatch(b); counts[b.code] = t('{done}／{n}', { done: count(cs, 'done'), n: cs.length }); }
+  for (const b of BATCHES) { const cs = inBatch(b); counts[b.code] = t('{done}／{n}', { done: count(cs, 'done'), n: live(cs).length }); }
   const body = [
     section('now', COPY.now, nowBody()),
     section('open', COPY.open, openBody()),
     ...BATCHES.map((b) => section(b.code, { h: `${b.no}：${b.title}` }, batchBody(b))),
     section('risks', COPY.risks, risksBody()),
   ].join('\n\n');
-  return page({ META, COPY, STEPS, OPEN: [], counts, body, css: CSS });
+  return page({ META, COPY, STEPS: live(STEPS), OPEN: [], counts, body, css: CSS });
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
