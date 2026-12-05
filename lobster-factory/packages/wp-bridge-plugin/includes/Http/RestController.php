@@ -31,6 +31,10 @@ use AwareWave\WpBridge\Newsletter\NewsletterCreator;
 use AwareWave\WpBridge\Crm\ContactUpserter;
 use AwareWave\WpBridge\Woo\ShippingProfileManager;
 use AwareWave\WpBridge\Validation\ContentGate;
+use AwareWave\WpBridge\Events\RecordedWrite;
+use AwareWave\WpBridge\Events\Reverter;
+use AwareWave\WpBridge\Events\WpdbEventLog;
+use AwareWave\WpBridge\Events\WpObjectStore;
 use AwareWave\WpBridge\Idempotency\IdempotentWrite;
 use AwareWave\WpBridge\Idempotency\WpdbRequestLedger;
 use AwareWave\WpBridge\Transaction\Impl\HttpRenderer;
@@ -148,6 +152,29 @@ final class RestController {
 			)
 		);
 
+		// B2: put one recorded write's object back to its before state (signed write; 409 when changed since).
+		register_rest_route(
+			AWBRIDGE_REST_NAMESPACE,
+			'/revert/(?P<event>\d+)',
+			array(
+				'methods'             => 'POST',
+				'permission_callback' => '__return_true',
+				'callback'            => array( $this, 'revertEvent' ),
+			)
+		);
+
+		// B2: one object's write history, newest first (signed read). ?object=post:123 | option:<name>. The query string
+		// is not covered by the signature: it only filters what a read key may read anyway.
+		register_rest_route(
+			AWBRIDGE_REST_NAMESPACE,
+			'/events',
+			array(
+				'methods'             => 'GET',
+				'permission_callback' => '__return_true',
+				'callback'            => array( $this, 'listEvents' ),
+			)
+		);
+
 		// Read-only: which posts still contain a file URL (the controller asks before deleting a stored image or
 		// video). Signed with any active key (read scope); POST because the needles travel in the signed body.
 		register_rest_route(
@@ -231,6 +258,7 @@ final class RestController {
 					'keys_ok'   => $keyStore->hasExpectedColumns(),
 					'nonces_pk' => $nonceStore->hasPrimaryKeyOnNonce(),
 					'requests_pk' => ( new WpdbRequestLedger( $wpdb ) )->hasPrimaryKey(),
+					'events_pk'   => ( new WpdbEventLog( $wpdb ) )->hasPrimaryKey(),
 				),
 			),
 			200
@@ -281,15 +309,18 @@ final class RestController {
 		$op     = new SetOptionOperation( $name, $payload['value'], $affected );
 		$dryRun = ( $request->get_param( 'dry_run' ) === 'true' );
 
-		$tx     = new WriteTransaction( new OptionSnapshotter(), new HttpRenderer(), new NullCachePurger() );
-		$result = $tx->execute( $op, $dryRun );
-
-		$this->audit(
-			'option_write',
-			array( 'key' => $auth->keyId(), 'option' => $name, 'status' => $result->status(), 'reason' => $result->reason() )
-		);
-
-		return new \WP_REST_Response( $this->envelope( $result ), $this->statusFor( $result ) );
+		$tx   = new WriteTransaction( new OptionSnapshotter(), new HttpRenderer(), new NullCachePurger() );
+		$work = function () use ( $tx, $op, $dryRun, $auth, $name ) {
+			$result = $tx->execute( $op, $dryRun );
+			$this->audit(
+				'option_write',
+				array( 'key' => $auth->keyId(), 'option' => $name, 'status' => $result->status(), 'reason' => $result->reason() )
+			);
+			return array( 'status' => $this->statusFor( $result ), 'body' => $this->envelope( $result ) );
+		};
+		// A dry run writes nothing, so it leaves no event.
+		$out = $dryRun ? $work() : $this->recorded( $request, $auth->keyId(), $payload, 'option', $name, $work, null );
+		return new \WP_REST_Response( $out['body'], $out['status'] );
 	}
 
 	/** Create a full blog post draft (content + categories + tags + SEO + excerpt), atomic + verified. */
@@ -307,8 +338,10 @@ final class RestController {
 
 		// request_id: a retry of the same write returns the first answer instead of creating a second post. Claimed
 		// before the image sideload, so a retry does not upload the pictures twice either.
-		$out = $this->idempotent( $request, $auth->keyId(), $spec, function () use ( $spec, $auth ) {
-			return $this->createPostOnce( $spec, $auth->keyId() );
+		$out = $this->idempotent( $request, $auth->keyId(), $spec, function () use ( $request, $spec, $auth ) {
+			return $this->recorded( $request, $auth->keyId(), $spec, 'post', null, function () use ( $spec, $auth ) {
+				return $this->createPostOnce( $spec, $auth->keyId() );
+			}, self::idFrom( 'post_id' ) );
 		} );
 		return new \WP_REST_Response( $out['body'], $out['status'] );
 	}
@@ -386,6 +419,96 @@ final class RestController {
 		return $out;
 	}
 
+	/**
+	 * Record a write route's work in awbridge_events (see RecordedWrite): no record, no write.
+	 *
+	 * @param mixed                                  $payload decoded body (its request_id is recorded).
+	 * @param callable():array{status:int,body:array} $work
+	 * @return array{status:int,body:array}
+	 */
+	private function recorded( $request, string $keyId, $payload, string $objectType, ?string $objectId, callable $work, ?callable $idFromResult ): array {
+		$out = $this->recorder()->record( $keyId, (string) $request->get_route(), RecordedWrite::requestId( $payload ), $objectType, $objectId, $work, $idFromResult, time() );
+		if ( ( $out['body']['error'] ?? '' ) === 'event_log_unavailable' || ( $out['body']['event_complete'] ?? true ) === false ) {
+			$this->audit( 'event_log', array( 'key' => $keyId, 'route' => (string) $request->get_route(), 'status' => $out['status'], 'event_id' => $out['body']['event_id'] ?? null, 'error' => $out['body']['error'] ?? 'event_incomplete' ) );
+		}
+		return $out;
+	}
+
+	private function recorder(): RecordedWrite {
+		global $wpdb;
+		return new RecordedWrite( new WpdbEventLog( $wpdb ), new WpObjectStore() );
+	}
+
+	/** Object id from a committed create's body field (an int id). */
+	private static function idFrom( string $field ): callable {
+		return static function ( array $body ) use ( $field ): ?string {
+			$v = $body[ $field ] ?? null;
+			return ( is_int( $v ) || is_string( $v ) ) && (string) $v !== '' ? (string) $v : null;
+		};
+	}
+
+	/** Revert one event (see Reverter). Signed write; a request_id makes a retry return the first answer. */
+	public function revertEvent( $request ) {
+		global $wpdb;
+		$eventId = (int) $request->get_param( 'event' );
+		$raw     = (string) $request->get_body();
+		$payload = $raw === '' ? array() : json_decode( $raw, true );
+		$out     = SignedRoute::run(
+			$this->authenticator(),
+			$this->signedRequest( $request ),
+			KeyRecord::SCOPE_WRITE,
+			time(),
+			function ( string $keyId ) use ( $request, $payload, $eventId, $wpdb ) {
+				if ( ! is_array( $payload ) ) {
+					return array( 'status' => 400, 'body' => array( 'ok' => false, 'error' => 'invalid_payload' ) );
+				}
+				return $this->idempotent( $request, $keyId, $payload, function () use ( $request, $payload, $eventId, $keyId, $wpdb ) {
+					$out = ( new Reverter( new WpdbEventLog( $wpdb ), new WpObjectStore() ) )->revert(
+						$eventId,
+						$keyId,
+						(string) $request->get_route(),
+						RecordedWrite::requestId( $payload ),
+						time(),
+						static function ( array $event ): ?array {
+							// An option taken off the allowlist since the event cannot be written through the bridge, a revert included.
+							if ( $event['object_type'] === 'option' && ! OptionAllowlist::fromStored( get_option( OptionAllowlist::ADMIN_OPTION, array() ) )->allows( (string) $event['object_id'] ) ) {
+								return array( 'status' => 403, 'body' => array( 'ok' => false, 'error' => 'option_not_allowed', 'reason' => 'option_not_allowed', 'option' => (string) $event['object_id'] ) );
+							}
+							return null;
+						}
+					);
+					$this->audit( 'revert', array( 'key' => $keyId, 'event' => $eventId, 'status' => $out['status'], 'error' => $out['body']['error'] ?? null ) );
+					return $out;
+				} );
+			}
+		);
+		if ( ! $out['auth']->authenticated() ) {
+			$this->audit( 'auth_denied', array( 'reason' => $out['auth']->auditReason() ) );
+		}
+		return new \WP_REST_Response( $out['body'], $out['status'] );
+	}
+
+	/** One object's write events, newest first. Signed read. */
+	public function listEvents( $request ) {
+		$auth = $this->authenticate( $request, KeyRecord::SCOPE_READ );
+		if ( ! $auth->authenticated() ) {
+			$this->audit( 'auth_denied', array( 'reason' => $auth->auditReason() ) );
+			return new \WP_REST_Response( array( 'ok' => false, 'error' => $auth->reason() ), $auth->httpStatus() );
+		}
+		$object = (string) $request->get_param( 'object' );
+		if ( ! preg_match( '/^([a-z_]{1,32}):(.{1,191})$/s', $object, $m ) ) {
+			return new \WP_REST_Response( array( 'ok' => false, 'error' => 'object_required', 'hint' => 'object=post:<id> or option:<name>' ), 400 );
+		}
+		$limit = (int) ( $request->get_param( 'limit' ) ?? 50 );
+		global $wpdb;
+		try {
+			$events = ( new WpdbEventLog( $wpdb ) )->forObject( $m[1], $m[2], $limit > 0 ? $limit : 50 );
+		} catch ( \AwareWave\WpBridge\Events\EventLogUnavailable $e ) {
+			return new \WP_REST_Response( array( 'ok' => false, 'error' => 'event_log_unavailable' ), 503 );
+		}
+		return new \WP_REST_Response( array( 'ok' => true, 'object' => $object, 'events' => $events ), 200 );
+	}
+
 	/** The site's newest not-live posts (draft, pending). Signed read. */
 	public function listDrafts( $request ) {
 		$auth = $this->authenticate( $request, KeyRecord::SCOPE_READ );
@@ -435,10 +558,13 @@ final class RestController {
 				return new \WP_REST_Response( $refusal, 422 );
 			}
 		}
-		$result = $this->draftEditor()->update( $postId, $payload['content'] ?? null, $payload['expect_sha256'] ?? null );
-		$this->audit( 'draft_update', array( 'key' => $auth->keyId(), 'post_id' => $postId, 'status' => $result['status'], 'reason' => $result['reason'] ) );
-		$result['ok'] = ( $result['status'] === 'committed' );
-		return new \WP_REST_Response( $result, $result['ok'] ? 200 : $this->draftErrorStatus( $result['reason'] ) );
+		$out = $this->recorded( $request, $auth->keyId(), $payload, 'post', (string) $postId, function () use ( $payload, $postId, $auth ) {
+			$result = $this->draftEditor()->update( $postId, $payload['content'] ?? null, $payload['expect_sha256'] ?? null );
+			$this->audit( 'draft_update', array( 'key' => $auth->keyId(), 'post_id' => $postId, 'status' => $result['status'], 'reason' => $result['reason'] ) );
+			$result['ok'] = ( $result['status'] === 'committed' );
+			return array( 'status' => $result['ok'] ? 200 : $this->draftErrorStatus( $result['reason'] ), 'body' => $result );
+		}, null );
+		return new \WP_REST_Response( $out['body'], $out['status'] );
 	}
 
 	private function draftEditor(): DraftPostEditor {
@@ -526,16 +652,13 @@ final class RestController {
 			$spec['description'] = $composed['content'];
 		}
 
-		$result = ( new ProductCreator() )->create( $spec );
-
-		$this->audit( 'product_create', array( 'key' => $auth->keyId(), 'status' => $result['status'], 'product_id' => $result['product_id'] ?? null ) );
-
-		if ( $result['status'] === 'committed' ) {
-			$result['ok'] = true;
-			return new \WP_REST_Response( $result, 201 );
-		}
-		$result['ok'] = false;
-		return new \WP_REST_Response( $result, $this->productErrorStatus( $result['reason'] ?? '' ) );
+		$out = $this->recorded( $request, $auth->keyId(), $spec, 'product', null, function () use ( $spec, $auth ) {
+			$result = ( new ProductCreator() )->create( $spec );
+			$this->audit( 'product_create', array( 'key' => $auth->keyId(), 'status' => $result['status'], 'product_id' => $result['product_id'] ?? null ) );
+			$result['ok'] = ( $result['status'] === 'committed' );
+			return array( 'status' => $result['ok'] ? 201 : $this->productErrorStatus( $result['reason'] ?? '' ), 'body' => $result );
+		}, self::idFrom( 'product_id' ) );
+		return new \WP_REST_Response( $out['body'], $out['status'] );
 	}
 
 	/** Apply WooCommerce shipping zones/classes from a declarative POD profile. Signed write only. */
@@ -551,20 +674,16 @@ final class RestController {
 			return new \WP_REST_Response( array( 'ok' => false, 'error' => 'invalid_payload' ), 400 );
 		}
 
-		$result = ( new ShippingProfileManager() )->apply( $spec );
-
-		$this->audit(
-			'woo_shipping_profile_apply',
-			array( 'key' => $auth->keyId(), 'status' => $result['status'], 'profile' => $result['profile'] ?? null, 'reason' => $result['reason'] ?? null )
-		);
-
-		if ( $result['status'] === 'committed' ) {
-			$result['ok'] = true;
-			return new \WP_REST_Response( $result, 200 );
-		}
-
-		$result['ok'] = false;
-		return new \WP_REST_Response( $result, $this->shippingProfileErrorStatus( $result['reason'] ?? '' ) );
+		$out = $this->recorded( $request, $auth->keyId(), $spec, 'shipping_profile', null, function () use ( $spec, $auth ) {
+			$result = ( new ShippingProfileManager() )->apply( $spec );
+			$this->audit(
+				'woo_shipping_profile_apply',
+				array( 'key' => $auth->keyId(), 'status' => $result['status'], 'profile' => $result['profile'] ?? null, 'reason' => $result['reason'] ?? null )
+			);
+			$result['ok'] = ( $result['status'] === 'committed' );
+			return array( 'status' => $result['ok'] ? 200 : $this->shippingProfileErrorStatus( $result['reason'] ?? '' ), 'body' => $result );
+		}, self::idFrom( 'profile' ) );
+		return new \WP_REST_Response( $out['body'], $out['status'] );
 	}
 
 	/**
@@ -583,20 +702,16 @@ final class RestController {
 			return new \WP_REST_Response( array( 'ok' => false, 'error' => 'invalid_payload' ), 400 );
 		}
 
-		$result = ( new NewsletterCreator() )->create( $spec );
-
-		$this->audit(
-			'newsletter_draft_create',
-			array( 'key' => $auth->keyId(), 'status' => $result['status'], 'campaign_id' => $result['campaign_id'] ?? null )
-		);
-
-		if ( $result['status'] === 'committed' ) {
-			$result['ok'] = true;
-			return new \WP_REST_Response( $result, 201 );
-		}
-
-		$result['ok'] = false;
-		return new \WP_REST_Response( $result, $this->newsletterErrorStatus( $result['reason'] ?? '' ) );
+		$out = $this->recorded( $request, $auth->keyId(), $spec, 'newsletter', null, function () use ( $spec, $auth ) {
+			$result = ( new NewsletterCreator() )->create( $spec );
+			$this->audit(
+				'newsletter_draft_create',
+				array( 'key' => $auth->keyId(), 'status' => $result['status'], 'campaign_id' => $result['campaign_id'] ?? null )
+			);
+			$result['ok'] = ( $result['status'] === 'committed' );
+			return array( 'status' => $result['ok'] ? 201 : $this->newsletterErrorStatus( $result['reason'] ?? '' ), 'body' => $result );
+		}, self::idFrom( 'campaign_id' ) );
+		return new \WP_REST_Response( $out['body'], $out['status'] );
 	}
 
 	/** Upsert a FluentCRM contact. Signed write (SCOPE_WRITE). Never starts a sequence or sends mail. */
@@ -612,31 +727,31 @@ final class RestController {
 			return new \WP_REST_Response( array( 'ok' => false, 'error' => 'invalid_payload' ), 400 );
 		}
 
-		$result = ( new ContactUpserter() )->upsert( $spec );
-
-		$this->audit(
-			'fluentcrm_contact_upsert',
-			array( 'key' => $auth->keyId(), 'status' => $result['status'], 'contact_id' => $result['contact_id'] ?? null, 'reason' => $result['reason'] ?? null )
-		);
-
-		if ( $result['status'] === 'committed' ) {
-			$result['ok'] = true;
-			return new \WP_REST_Response( $result, 200 );
-		}
-
-		$result['ok'] = false;
-		switch ( $result['reason'] ?? '' ) {
-			case 'fluentcrm_not_active':
-				$code = 422; // dependency missing
-				break;
-			case 'email_required':
-			case 'bad_status':
-				$code = 400; // bad input
-				break;
-			default: // create_failed / upsert_failed
-				$code = 409;
-		}
-		return new \WP_REST_Response( $result, $code );
+		$out = $this->recorded( $request, $auth->keyId(), $spec, 'fluentcrm_contact', null, function () use ( $spec, $auth ) {
+			$result = ( new ContactUpserter() )->upsert( $spec );
+			$this->audit(
+				'fluentcrm_contact_upsert',
+				array( 'key' => $auth->keyId(), 'status' => $result['status'], 'contact_id' => $result['contact_id'] ?? null, 'reason' => $result['reason'] ?? null )
+			);
+			if ( $result['status'] === 'committed' ) {
+				$result['ok'] = true;
+				return array( 'status' => 200, 'body' => $result );
+			}
+			$result['ok'] = false;
+			switch ( $result['reason'] ?? '' ) {
+				case 'fluentcrm_not_active':
+					$code = 422; // dependency missing
+					break;
+				case 'email_required':
+				case 'bad_status':
+					$code = 400; // bad input
+					break;
+				default: // create_failed / upsert_failed
+					$code = 409;
+			}
+			return array( 'status' => $code, 'body' => $result );
+		}, self::idFrom( 'contact_id' ) );
+		return new \WP_REST_Response( $out['body'], $out['status'] );
 	}
 
 	/** Map a NewsletterCreator failure reason to an HTTP status. */
@@ -721,14 +836,20 @@ final class RestController {
 	}
 
 	private function authenticate( $request, string $requiredScope ): AuthResult {
+		return $this->authenticator()->authenticate( $this->signedRequest( $request ), $requiredScope, time() );
+	}
+
+	private function authenticator(): RequestAuthenticator {
 		global $wpdb;
-		$authenticator = new RequestAuthenticator(
+		return new RequestAuthenticator(
 			new WpdbKeyStore( $wpdb ),
 			new SignatureVerifier(),
 			new NonceCache( new WpdbNonceStore( $wpdb ) )
 		);
+	}
 
-		$req = new SignedRequest(
+	private function signedRequest( $request ): SignedRequest {
+		return new SignedRequest(
 			(string) $request->get_header( 'x_awbridge_key_id' ),
 			(string) $request->get_method(),
 			(string) $request->get_route(),
@@ -738,8 +859,6 @@ final class RestController {
 			(string) $request->get_header( 'x_awbridge_signature' ),
 			$this->clientIp()
 		);
-
-		return $authenticator->authenticate( $req, $requiredScope, time() );
 	}
 
 	/** Verified peer address. CONTRACT: never trust a raw client header here (see SignedRequest). */
