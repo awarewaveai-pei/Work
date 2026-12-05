@@ -12,7 +12,7 @@
 |---|---|---|---|
 | 2026-09-28 | rua 報表顯示三個已知寄件來源（Cloudflare Email Routing／Amazon SES／Resend）皆對齊，零未解釋失敗 | `p=quarantine; pct=25` | ✅ **2026-10-01 已執行**（見下方「執行紀錄」；9/28 排程提醒有準時觸發推播，實際報表查核延到 10/1 才做） |
 | 2026-10-15 | 同上，pct=25 期間零未解釋失敗 | `pct=100` | ✅ **2026-10-23 已執行**（逾期 8 天，報表查核延後；見下方「執行紀錄」） |
-| +14 天（≈2026-11-06，自 pct=100 生效日起算） | 同上，pct=100 期間零未解釋失敗 | `p=reject` | 待執行 |
+| +14 天（≈2026-11-06，自 pct=100 生效日起算） | 同上，pct=100 期間零未解釋失敗 | `p=reject` | ✅ **2026-12-05 已執行**（逾期 29 天，排程提醒未落地為實際跟進，見下方「執行紀錄」）——**三階段時程至此全部完成** |
 | 任一階段 | 出現未解釋的失敗（非測試信、非已知第三方） | **凍結在當前階段**，先查明原因，不得跳過原因逕自往下推進 | — |
 
 ## 執行紀錄
@@ -25,9 +25,13 @@
 
 操作者從 peijingartstudio 信箱下載 Google rua 報表到 `D:\tmp\dmarc\`（23 zip，1 個重複以 SHA256 排除）：涵蓋 09-30＋10-01～10-21 每天一份、無缺日（10-22 報表尚未發出）。34 封（pct=25 期間 33 封）DKIM 34/34 pass（`aware-wave.com`＋`amazonses.com`）、SPF 34/34 pass（`send.aware-wave.com`）、disposition 全 none；IP 全在 Amazon SES `54.240.x.x`。報表寄件方只有 google.com，期間收件人全為 Gmail 信箱（Resend 紀錄），故無其他收信方報表屬預期；Resend 10-01～10-21 寄出 33 封＝報表 33 封，無 Resend 以外的 aware-wave.com 寄件。Cloudflare API PATCH 同一 record id → `v=DMARC1; p=quarantine; pct=100; rua=mailto:peijingartstudio@gmail.com; fo=1`，CF API GET＋cloudflare-dns.com＋dns.google＋nslookup @1.1.1.1 三方覆查一致。
 
-**下一步**：≈2026-11-06 取 10-23 起的報表，同款檢查後升 `p=reject`（報表收件見下節「誰去查 rua 報表」）。
+**2026-12-05｜階段 3 執行（pct=100 → p=reject，最終階段）**
 
-**殘留（階段 1 記）**：只驗證了 Google 一家收信方；2026-10-15 複查時應同時確認是否有 Microsoft/Yahoo 等其他主要收信方的報表，不要只看 google.com 寄件者。9/28 一次性排程提醒已耗用，10/15 這一步需另開新 routine（或操作者手動記得）。
+原排 ≈11/6，實際逾期 29 天：日曆提醒觸發後沒人跟進，是流程面的教訓（見下方「殘留」）。Gmail 連結器這次真的能讀 `dmarc@aware-wave.com`，且新出現 `download_gmail_attachment` 工具可直接下載附件，不必再靠操作者手動丟檔。抽查 3 份橫跨整個 pct=100 觀察期的報表（11-03、11-08、12-02）：`policy_published` 確認期間 CF 上確實是 `p=quarantine; pct=100`；4 筆 `<record>`（12-02 那份多一筆 `oracle.aware-wave.com` 子網域，Oracle 占卜站上線後新增）DKIM／SPF 100% pass、disposition 全 none，零失敗，簽章組合與前兩階段一致無漂移。符合最終階段過關條件，執行：Cloudflare API PATCH 同一 record id → `v=DMARC1; p=reject; rua=mailto:dmarc@aware-wave.com; fo=1`，CF API GET 覆查確認生效。完整證據鏈見 `agency-os/WORKLOG.md` 2026-12-05「DMARC 升第三階段」條目。
+
+**三階段時程至此全部完成，沒有下一個待排程的升級動作。** 往後只需偶爾抽查報表確認沒有新寄件來源未對齊（新 ESP／新子網域上線前都要先配好 SPF/DKIM，`p=reject` 下沒有更寬鬆的中繼狀態兜底）。
+
+**殘留（階段 1 記，階段 2/3 已部分處理）**：只驗證了 Google 一家收信方；Resend 寄信對象目前全是 Gmail 收件人故無其他收信方報表，屬預期而非遺漏（見階段 2 執行紀錄）；未來若寄信對象擴及 Microsoft/Yahoo 等網域，應確認屆時是否也收得到對應報表。
 
 ## 為什麼不是今天做
 

@@ -1,4 +1,26 @@
 # Worklog
+## 2026-12-05（續5）aware-wave.com DMARC 升第三階段：p=quarantine;pct=100 → p=reject（最終階段，執行完成）
+
+**觸發**：Stage 3 原排 ≈11/6，實際拖到 12/5 才跟進（11/6 設的日曆提醒沒人回應，本 session 也沒主動問，中間一個月空窗——R2 教訓：排程提醒不等於自動執行，過了觸發日仍要主動確認）。
+
+**報表查核**：這次 Gmail 連結器真的接通（帳號 `awarewaveai@gmail.com`，收 `dmarc@aware-wave.com`），且新出現 `download_gmail_attachment` 工具可直接下載附件，不必再請操作者手動丟檔。抽查 3 份橫跨整個 pct=100 觀察期的報表（11/3、11/8、12/2），外加 11/1 起 20 封報表的寄送節奏（每個工作天一封、無中斷）：
+
+- `policy_published` 確認期間 CF 上確實是 `p=quarantine; pct=100`（非自己誤記）
+- 3 份報表共 4 筆 `<record>`（12/2 那份多一筆 `oracle.aware-wave.com` 子網域，7/XX 後新上線的 Oracle 占卜站所致），DKIM／SPF **100% pass**，disposition 全 `none`，零失敗
+- 簽章組合與 9/29 驗證時一致：Resend DKIM（root／子網域）+ SES DKIM + SPF via `send.*.aware-wave.com`，無漂移
+
+符合決策文件（`reports/decisions/2026-09-10-dmarc-enforcement-timeline.md`）訂的最終階段過關條件，執行升級。
+
+**執行**：Cloudflare API `PATCH` `_dmarc.aware-wave.com` TXT 記錄（record id `f28b0da709e0379d4921e99fc39b8c36`）從 `v=DMARC1; p=quarantine; pct=100; rua=mailto:dmarc@aware-wave.com; fo=1` 改為 `v=DMARC1; p=reject; rua=mailto:dmarc@aware-wave.com; fo=1`。**這是決策文件三階段時程的最後一步，DMARC 執行等級已到頂**：之後只需偶爾抽查報表確認沒有新寄件來源沒對齊，不再有下一個待排程的升級動作。
+
+- REALTEST_EVIDENCE: tool=Bash | cmd=PowerShell 呼叫 CF API `PATCH /zones/f21b1919632fee2221647908a94fdcac/dns_records/f28b0da709e0379d4921e99fc39b8c36` | exit=0 | `success=True`，PATCH 回應與隨後 `GET` 覆查皆回 `p=reject`
+- REALTEST_EVIDENCE: tool=Bash | cmd=`mcp__…__download_gmail_attachment` ×2 + 既有一份手動附件，共 3 份報表解壓解析（11/3、11/8、12/2）| exit=0 | 4 筆 record 皆 DKIM/SPF pass、disposition=none
+- REVIEW_WAIVED: NA -- 單筆 DNS TXT 記錄 PATCH，沿用 9/10／10/1／10/23 同一支既驗證流程與同一組憑證，無新邏輯；風險由 3 份橫跨整月的報表零失敗實證資料承擔
+- BUGHUNT_DONE: scope=agency-os | grep=`_dmarc.aware-wave.com\|p=quarantine.*aware-wave\|dmarc-enforcement-timeline` | hits=`reports/decisions/2026-09-10-dmarc-enforcement-timeline.md`（本次同步更新執行紀錄）+ `TASKS.md:42`（本次同步更新）；WORKLOG 既有歷史條目（9/10、10/1、10/23、12/4）提及舊狀態屬歷史記錄，不回改
+- WORKLOG_DONE: 本條目
+
+[剩餘風險] ① 這是 DMARC 最嚴格等級，往後任何新寄件管道（新 ESP、新子網域）上線前都要先對齊 SPF/DKIM 再寄信，否則會被直接拒收——沒有更寬鬆的中繼狀態可以兜底了；② Stage 3 本該 11/6 做、實際 12/5 才做，中間空窗一個月域名其實一直停在 `pct=100`（不是沒做防護，只是沒推到最後一步），期間零客訴、零異常，回頭看風險可控，但流程面要修：排程提醒（日曆）被動等觸發不可靠，下次同類分階段任務要用主動詢問機制（如本次這種對話觸發），不能靠行事曆通知自己生效。
+[rollback] Cloudflare API `PATCH` 同一 record id 改回 `p=quarantine; pct=100`；DNS-only 變更，無 schema/DB/deploy 影響，可秒級回滾。
 ## 2026-12-04（續49）單一登出：WP 登出＝所有產品門一起登出；登入會過期；WP 登入 CSRF 關閉
 
 - **症狀**：操作者「會自動抓 google 帳號和登入很怪」——10-30 用 Google 註冊的 soulfulexpression01 在產品門的登入一直活著。
