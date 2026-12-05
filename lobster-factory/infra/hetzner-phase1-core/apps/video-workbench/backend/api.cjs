@@ -1641,6 +1641,29 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   const styleCatalog = require("./visual-styles.cjs").catalog;
   const styleRowOf = (p) => styleCatalog.find((s) => (typeof (p.styleId ?? p.style) === "number" ? s.legacyIndex === (p.styleId ?? p.style) : s.id === (p.styleId ?? p.style))) || null;
   const styleTextOf = (p) => String(p.customStyle ?? "").trim() || styleRowOf(p)?.prompt || "";
+  // POST /stock/import, and 一鍵成片's 圖庫 fill on the host (card R35): one stock file fetched from the stock hosts only and
+  // stored like an upload. Card B25: checkFreeze = a clip with a frozen stretch answers { frozen, freeze, kind } and is NOT
+  // stored (the caller asks for the next candidate); one that passes keeps its record on the asset's origin.
+  async function importStock(input) {
+    const got = await urlImport.fetchMedia(input?.url, { kinds: ["image", "video"], hosts: urlImport.stockHosts() });
+    let freeze;
+    if (input.checkFreeze === true && got.kind === "video") {
+      freeze = await stockFreeze.measure(got.bytes);
+      if (StockPick.isFrozen(freeze)) return { frozen: true, freeze, kind: got.kind };
+    }
+    return storeUpload({ type: got.type, buffer: got.bytes, size: got.bytes.length, name: String(input.name || "圖庫素材").slice(0, 120),
+      origin: { kind: "pexels", sourceRef: String(input.url), ...(freeze ? { freeze } : {}) } });
+  }
+  // Card R35: the main system's answers 一鍵成片 needs with no page open (next-admin api/internal/video/workbench/stock and
+  // run-status; workbench token, this org). A refusal keeps the main system's own words for the stop sentence.
+  // route(org) builds the path and options from this org: no main system = the 503 sentence, never a TypeError.
+  async function mainAsk(route, said = "") {
+    if (!main) throw Object.assign(Error("圖庫補畫面與草稿需要連上主系統"), { status: 503 });
+    const [url, options] = route(main.organizationId());
+    const r = await main.call(url, options);
+    if (!r.ok || r.value?.ok !== true) throw Object.assign(Error(said + String(r.value?.error || "主系統沒有回應（" + r.status + "）").slice(0, 300)), { status: r.status >= 500 || !r.status ? 502 : 400 });
+    return r.value;
+  }
   const autoRun = require("./auto-run.cjs").createAutoRun({
     dataDir,
     getState: () => state,
@@ -1665,6 +1688,11 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     templates: remotion.catalog,
     models: (ratio) => generationPolicy.videoModels(env).filter((m) => m.available !== false && (m.ratios || []).includes(ratio)),
     speech: () => speech.capability(env).models, // card E3b 配台詞: the rows and prices the shot card's button reads
+    // Card R35: 圖庫 fill and the drafts check, on the host as the run's owner.
+    stockSearch: async ({ keyword, kind, ratio, excludeUrls }, identity) => (await mainAsk((organizationId) => ["/api/internal/video/workbench/stock", { method: "POST", timeoutMs: 60000,
+      body: { organizationId, keyword, kind, ratio, ...(excludeUrls?.length ? { excludeUrls } : {}), ...(identity?.userId ? { userId: identity.userId } : {}) } }], "圖庫找不到素材：")).url,
+    stockImport: importStock,
+    runStatus: async (p) => (await mainAsk((organizationId) => ["/api/internal/video/workbench/run-status?organizationId=" + encodeURIComponent(organizationId) + "&sourceRef=" + encodeURIComponent(p.id)])).item,
     twdRate: generationPolicy.TWD_RATE,
     styleRow: styleRowOf,
     styleText: styleTextOf,
@@ -2290,17 +2318,8 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
         return true;
       }
       if (req.method === "POST" && route === "/stock/import") {
-        const input = await body(req);
-        const got = await urlImport.fetchMedia(input.url, { kinds: ["image", "video"], hosts: urlImport.stockHosts() });
-        // Card B25: checkFreeze = a clip with a frozen stretch is answered 200 { frozen, freeze, kind } and NOT stored (the page
-        // asks for the next candidate); one that passes keeps its record on the asset's origin. Images and old callers: as before.
-        let freeze;
-        if (input.checkFreeze === true && got.kind === "video") {
-          freeze = await stockFreeze.measure(got.bytes);
-          if (StockPick.isFrozen(freeze)) { json(res, 200, { frozen: true, freeze, kind: got.kind }); return true; }
-        }
-        json(res, 201, await storeUpload({ type: got.type, buffer: got.bytes, size: got.bytes.length, name: String(input.name || "圖庫素材").slice(0, 120),
-          origin: { kind: "pexels", sourceRef: String(input.url), ...(freeze ? { freeze } : {}) } }));
+        const got = await importStock(await body(req));
+        json(res, got.frozen ? 200 : 201, got);
         return true;
       }
       throw Object.assign(Error("找不到服務"), { status: 404 });

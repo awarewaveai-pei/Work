@@ -15,7 +15,7 @@ const models = [
   { id: "kling-v4-flash", firstFrame: true, maxImages: 10, available: true, usdPerSec: 0.094, durations: [5, 10], defaultDurationSec: 5, ratios: ["16:9"] },
 ];
 
-function world({ owner = true, budgetTwd = 500, motion = true, speech = [] } = {}) {
+function world({ owner = true, budgetTwd = 500, motion = true, speech = [], fill = "ai", until = "video", stock = {}, status = () => null } = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "vw-autorun-"));
   const shots = [
     { id: "s1", text: "小夜打開窗", line: "夜深了", seconds: 5 },
@@ -26,8 +26,8 @@ function world({ owner = true, budgetTwd = 500, motion = true, speech = [] } = {
     { id: "p1", title: "深夜的塔羅牌", ratio: "16:9", styleId: "art-d716f30d", customStyle: "", assets: { character: [], scene: [], prop: [] }, settings: {},
       episodes: [{ id: "e1", name: "EP1", shots, steps: [], outputs: [] }] },
   ] };
-  Spine.setAutoRun(state.projects, { projectId: "p1", episodeId: "e1", autoRun: { runId: "run-1", until: "video", budgetTwd, fill: "ai", ratios: ["16:9"], motion, prices: { perPictureTwd: 2, perRatioTwd: 10, byShotTwd: {} } } });
-  const jobs = [], sent = [], vendor = new Map(), polls = [];
+  Spine.setAutoRun(state.projects, { projectId: "p1", episodeId: "e1", autoRun: { runId: "run-1", until, budgetTwd, fill, ratios: ["16:9"], motion, prices: { perPictureTwd: 2, perRatioTwd: 10, byShotTwd: {} } } });
+  const jobs = [], sent = [], vendor = new Map(), polls = [], searches = [], imports = [], statuses = [];
   let writes = 0;
   const api = createAutoRun({
     dataDir,
@@ -61,6 +61,10 @@ function world({ owner = true, budgetTwd = 500, motion = true, speech = [] } = {
     templates: [],
     models: () => models,
     speech: () => speech,
+    // card R35: the main system's stock search and run-status routes, and the stock import, as api.cjs wires them
+    async stockSearch(q, identity) { assert.equal(identity.userId, "u1", "searched as the run's owner"); searches.push(q); return (stock.search || ((x) => "https://videos.pexels.com/" + x.keyword + "-" + searches.length + ".mp4"))(q); },
+    async stockImport(input) { imports.push(input); return /frozen/.test(input.url) ? { frozen: true, kind: "video" } : { id: "a-" + imports.length, kind: "video", url: "/media/stock-" + imports.length + ".mp4", name: input.name }; },
+    async runStatus(p) { statuses.push(p.id); return status(); },
     twdRate: 32,
     styleRow: () => ({ id: "art-d716f30d" }), // 剪紙 = drawn
     styleText: () => "paper cut",
@@ -73,7 +77,7 @@ function world({ owner = true, budgetTwd = 500, motion = true, speech = [] } = {
       j.result = { url: "/generated/" + j.id + (j.type === "video" ? ".mp4" : ".png"), kind: kind || j.type, origin: { costUsd: j.type === "video" ? 0.45 : 0.04 } };
     }
   };
-  return { api, jobs, sent, finish, vendor, polls, get state() { return state; }, get writes() { return writes; }, ep: () => state.projects[0].episodes[0] };
+  return { api, jobs, sent, finish, vendor, polls, searches, imports, statuses, get state() { return state; }, get writes() { return writes; }, ep: () => state.projects[0].episodes[0] };
 }
 
 (async () => {
@@ -113,6 +117,53 @@ function world({ owner = true, budgetTwd = 500, motion = true, speech = [] } = {
     const before = w.sent.length;
     await w.api.tick();
     assert.equal(w.sent.length, before);
+  }
+  // Card R35 素材補位在主機跑: a 圖庫 run to drafts finishes with the page closed -- each shot's clip searched and imported
+  // here as the run's owner (a frozen clip skipped for the next one), then the cut, then the drafts row read here; nothing
+  // is sent by the page any more.
+  {
+    let row = { lifecycleStage: "produce", lastError: null, autoBudget: { runId: "run-1", spentTwd: 30 } };
+    const w = world({ motion: false, fill: "stock-video", until: "drafts", status: () => row,
+      stock: { search: (q) => (q.excludeUrls.length ? "https://videos.pexels.com/ok-" + q.keyword + ".mp4" : "https://videos.pexels.com/frozen-" + q.keyword + ".mp4") } });
+    await w.api.tick();
+    assert.deepEqual(w.searches.map((q) => [q.keyword, q.kind, q.ratio, q.excludeUrls.length]),
+      [["小夜打開窗", "video", "16x9", 0], ["小夜打開窗", "video", "16x9", 1], ["小夜伸手接住星星", "video", "16x9", 0], ["小夜伸手接住星星", "video", "16x9", 1], ["塔羅牌在桌上發光", "video", "16x9", 0], ["塔羅牌在桌上發光", "video", "16x9", 1]],
+      "each shot: the frozen clip is skipped, the next one excluding it is taken");
+    assert.ok(w.imports.every((x) => x.checkFreeze === true), "clips are checked for frozen stretches");
+    assert.deepEqual(w.ep().shots.map((s) => s.video), ["/media/stock-2.mp4", "/media/stock-4.mp4", "/media/stock-6.mp4"], "the clips are on the shots");
+    assert.equal(w.ep().steps.filter((x) => x.tool === "stock").length, 3);
+    assert.equal(w.state.assets.length, 3, "each clip is in the library");
+    assert.equal(w.sent.filter((j) => j.operation === "project-shot").length, 0, "no paid picture for a 圖庫 run");
+    const render = w.sent.filter((j) => j.operation === "quick-render");
+    assert.equal(render.length, 1, "then the cut");
+    w.finish((j) => j.input.operation === "quick-render");
+    await w.api.tick();
+    assert.equal(w.ep().autoRun.status, "running", "drafts not ready yet: still running");
+    assert.equal(w.statuses.length, 1, "a drafts row not ready is read once a tick, not again at once");
+    row = { ...row, lifecycleStage: "measure", autoBudget: { runId: "run-1", spentTwd: 33 } };
+    await w.api.tick();
+    assert.deepEqual([w.ep().autoRun.status, w.ep().autoRun.spentTwd], ["done", 33], "drafts done: the run ends with the main system's spend");
+    // The main system's stop reason stops the run at 草稿.
+    const x = world({ motion: false, fill: "stock-photo", until: "drafts", status: () => ({ lifecycleStage: "produce", lastError: "審片沒過", autoBudget: { runId: "run-1" } }) });
+    await x.api.tick();
+    assert.deepEqual(x.searches.map((q) => q.kind), ["photo", "photo", "photo"], "a photo run asks pictures once each");
+    x.finish((j) => j.input.operation === "quick-render");
+    await x.api.tick();
+    assert.deepEqual([x.ep().autoRun.status, x.ep().autoRun.stop.step], ["stopped", "drafts"]);
+    assert.match(x.ep().autoRun.stop.detail, /審片沒過/, "the main system's words kept as the error text, as the page did");
+    // Critic R35: a long description is cut to what the search takes; a stop while a clip is searched lands nothing on the
+    // shot (the person's own picture would never be overwritten).
+    let y;
+    y = world({ motion: false, fill: "stock-photo", stock: { search: (q) => { y.api.stopRun({ projectId: "p1", episodeId: "e1", runId: "run-1" }); return "https://images.pexels.com/" + q.keyword.length + ".jpg"; } } });
+    y.ep().shots[0].text = "長".repeat(300);
+    await y.api.tick();
+    assert.equal(y.searches[0].keyword.length, 200, "keyword cut to 200 characters");
+    assert.deepEqual([y.ep().autoRun.status, y.ep().shots[0].image, y.state.assets.length], ["stopped", undefined, 0], "stopped during the search: nothing lands");
+    // One writer per step: the page sends no step of a run any more.
+    const page = fs.readFileSync(path.join(__dirname, "../scripts/projects-0.js"), "utf8"),
+      drive = page.match(/async function driveAutoRuns\(\) \{[\s\S]*?\n\}/)[0];
+    assert.doesNotMatch(drive, /autoRunNext|stockShot|\/api\/video\/projects/, "driveAutoRuns only wakes the host and reads state");
+    assert.doesNotMatch(page, /function autoRunStep|圖庫補畫面要開著頁面/);
   }
   // Card E3b 配台詞: two lines spoken by characters are voiced by the run in their voices, once each, before the cut (the
   // render plays them); a rerun voices none; a cap too low for them stops at 配台詞 with the reason.
