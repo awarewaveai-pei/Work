@@ -20,6 +20,8 @@
 #   site-job <job>                               {"state":"running|succeeded|failed","detail":...}
 #   site-vhost <slug>                            nginx vhost for the registered domain (host-nginx-new)
 #   site-wp <slug> <sub-verb> [args]             fixed WordPress actions, see WP_SUBVERBS below; no script, no stdin
+#                                                plugin-update also runs on an adopted site (render.sh "Adopted sites",
+#                                                registered host-only by register-existing-site.sh); nothing else does
 # Authority the site-* verbs add: create one client site (containers, .env, registry) and its vhost through
 # safe-infra-patch.sh, and run the fixed wp actions coded here in that site's container. Never: a caller-chosen
 # container, path, port or file; caller text as code; tear-down (deprovision-site.sh is host-only, SITE-FLOW I5).
@@ -76,7 +78,7 @@ PUBKEY_RE='^[A-Za-z0-9+/]{43}=$'               # base64 of a 32-byte Ed25519 pub
 # aware-wave-oracle "Engine URL (server)": scheme + lowercase host + optional port; no path, query, user or trailing /.
 ENGINE_URL_RE='^https?://[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{2,5})?$'
 ORACLE_PLUGIN=aware-wave-oracle                # its settings option: aworacle_settings (plugin Settings/Options.php)
-WP_SUBVERBS="install plugins open close set-mainwp-id put-bridge-pubkey reset-admin-password set-oracle-engine-url"
+WP_SUBVERBS="install plugins open close set-mainwp-id put-bridge-pubkey reset-admin-password set-oracle-engine-url plugin-update"
 MAX_SITE_CMD=4096
 WP_PATH=/var/www/html                          # inside <slug>-wp (official image)
 
@@ -104,6 +106,8 @@ wp_args_ok() {
         [[ "$a" =~ $PLUGIN_SLUG_RE || ( "$a" =~ $RELEASE_RE && "$a" != *..* && "$a" =~ $RELEASE_TAG_RE ) ]] || return 1
       done ;;
     open|close|reset-admin-password) [[ ${#rest[@]} -eq 0 ]] ;;
+    plugin-update)   # <plugin slug> [license-gated]: the caller's licence list (DB client_config, DESIGN D2) marks it
+      [[ (${#rest[@]} -eq 1 || ( ${#rest[@]} -eq 2 && "${rest[1]}" == license-gated )) && "${rest[0]}" =~ $PLUGIN_SLUG_RE ]] ;;
     set-mainwp-id) [[ ${#rest[@]} -eq 1 && "${rest[0]}" =~ $MAINWP_RE ]] ;;
     set-oracle-engine-url) [[ ${#rest[@]} -eq 1 && "${rest[0]}" =~ $ENGINE_URL_RE ]] ;;
     put-bridge-pubkey)
@@ -136,7 +140,7 @@ parse_site() {
 # The site-* verbs never take caller overrides of the paths render.sh derives (its CLIENT_WP_* knobs are for its own
 # throwaway tests); sshd passes no environment to a forced command, and this keeps it so if that ever changes.
 load_render() {
-  unset CLIENT_WP_SITES_ROOT CLIENT_WP_REGISTRY_DIR CLIENT_WP_NGINX_DIR CLIENT_WP_LOCK_DIR CLIENT_WP_TEST_PATHS
+  unset CLIENT_WP_SITES_ROOT CLIENT_WP_REGISTRY_DIR CLIENT_WP_ADOPTED_DIR CLIENT_WP_NGINX_DIR CLIENT_WP_LOCK_DIR CLIENT_WP_TEST_PATHS
   # shellcheck source=templates/client-wp/render.sh
   source "$HERE/templates/client-wp/render.sh" || die 3 "templates/client-wp/render.sh missing next to the gate"
   [[ "$CLIENT_WP_DOMAIN_RE" == "$DOMAIN_RE" && "$CLIENT_WP_SLUG_RE" == "$SLUG_RE" ]] \
@@ -337,10 +341,23 @@ read_registry() {  # sets R_DOMAIN R_INGRESS R_PORT R_VHOST R_CREATED; 1 + reaso
   R_PORT="$(sed -n 's/^port=//p' <<<"$f")"; R_VHOST="$(sed -n 's/^vhost_file=//p' <<<"$f")"
   R_CREATED="$(sed -n 's/^created_at=//p' <<<"$f")"
 }
-domain_taken_by() {  # another site's registry naming $DOMAIN -> that file
+# The site a site-wp verb acts on: created (sites.d, read_registry) or adopted (sites-adopted.d). Sets SITE_KIND, R_DOMAIN,
+# R_PORT, SITE_DIR (where the pre-change exports go) and DB_NAME (the database inside <slug>-db).
+read_site() {
   local f
-  for f in "$CLIENT_WP_REGISTRY_DIR"/*.json; do
-    [[ -f "$f" && "$f" != "$(client_wp_registry_file "$SLUG")" ]] || continue
+  if [[ -e "$(client_wp_registry_file "$SLUG")" ]]; then
+    read_registry || return 1
+    SITE_KIND=created; SITE_DIR="$(client_wp_site_dir "$SLUG")"; DB_NAME=wordpress   # = templates/client-wp compose
+  else
+    f="$(client_wp_read_adopted "$SLUG")" || return 1
+    SITE_KIND=adopted; R_DOMAIN="$(sed -n 's/^domain=//p' <<<"$f")"; R_PORT="$(sed -n 's/^port=//p' <<<"$f")"
+    SITE_DIR="$(sed -n 's/^compose_dir=//p' <<<"$f")"; DB_NAME="$(sed -n 's/^db_name=//p' <<<"$f")"
+  fi
+}
+domain_taken_by() {  # another site's registry or adopted record naming $DOMAIN -> that file
+  local f
+  for f in "$CLIENT_WP_REGISTRY_DIR"/*.json "$CLIENT_WP_ADOPTED_DIR"/*.json; do
+    [[ -f "$f" && "$f" != "$(client_wp_registry_file "$SLUG")" && "$f" != "$(client_wp_adopted_file "$SLUG")" ]] || continue
     grep -qE "^  \"domain\": \"${DOMAIN//./\\.}\",\$" "$f" && { echo "$f"; return 0; }
   done
   return 1
@@ -366,6 +383,9 @@ create_plan() {
     [[ "$R_DOMAIN" == "$DOMAIN" ]] || { PLAN_WHY="$SLUG is registered for $R_DOMAIN, not $DOMAIN"; return; }
     [[ "$R_INGRESS" == "$INGRESS" ]] || { PLAN_WHY="$SLUG is registered with ingress=$R_INGRESS"; return; }
     PLAN=reused; return
+  fi
+  if [[ -e "$(client_wp_adopted_file "$SLUG")" ]]; then
+    PLAN_WHY="$SLUG is an adopted hand-built site ($(client_wp_adopted_file "$SLUG")) -- site-create never touches it"; return
   fi
   if [[ -e "$marker" ]]; then
     PLAN_WHY="volumes kept by deprovision-site.sh ($marker). Either delete them: deprovision-site.sh --slug $SLUG --apply --confirm $SLUG --purge-volumes --confirm-purge $SLUG; or bring the old data back: delete $marker by hand, then site-create reuses them"
@@ -587,6 +607,34 @@ site_vhost() {
   obj state=created vhost_file="$vf" cert_dir="$cert"
 }
 
+# Database export / restore of $DB_NAME in <slug>-db (read_site). The site's own DB container dumps (the WordPress image
+# has no dump client); its root password comes from that container's env, never an argv. db_export <file>: complete
+# dump, 0600, replaces the previous one; 1 + DB_WHY when not. db_restore <file>: 0 only when both zcat and the import
+# succeeded (a zcat cut short would leave a half-restored DB behind an exit 0).
+db_export() {
+  local tmp
+  DB_WHY="cannot create a temp file next to $1"; tmp="$(mktemp "$1.XXXXXX")" || return 1
+  if ! docker exec "$(client_wp_db_container "$SLUG")" sh -c \
+       'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" exec mariadb-dump -uroot --single-transaction --add-drop-database --databases "$1"' _ "$DB_NAME" \
+       </dev/null 2>/dev/null | gzip >"$tmp" \
+     || ! gzip -t "$tmp" 2>/dev/null || ! zcat "$tmp" | tail -n 5 | grep -q 'Dump completed'; then
+    rm -f "$tmp"; DB_WHY="mariadb-dump of $DB_NAME failed or was incomplete"; return 1
+  fi
+  chmod 0600 "$tmp" && mv -f "$tmp" "$1" || { rm -f "$tmp"; DB_WHY="cannot write $1"; return 1; }
+}
+db_restore() {
+  zcat "$1" | docker exec -i "$(client_wp_db_container "$SLUG")" sh -c \
+    'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" exec mariadb -uroot' >/dev/null 2>&1
+  [[ "${PIPESTATUS[*]}" == "0 0" ]]
+}
+# HTTP code of <path> on the site's loopback port, as the vhost sends it (Host + X-Forwarded-Proto). Health check of
+# plugin-update: 200/301/302 = up; a plugin fatal error answers 500.
+site_http() {
+  curl -s -o /dev/null -w '%{http_code}' -m 20 -H "Host: $R_DOMAIN" -H 'X-Forwarded-Proto: https' \
+    "http://127.0.0.1:$((10#$R_PORT))$1" 2>/dev/null || true
+}
+http_up() { [[ "$1" =~ ^(200|301|302)$ ]]; }
+
 # ── site-wp: fixed actions. Container = the registry's (validated against render.sh's derivation), never an argument.
 UC_PLUGIN='<?php
 // aw-under-construction (aw-hosting-gate.sh site-wp): while option aw_under_construction = 1, visitors who are not
@@ -603,7 +651,9 @@ add_action("template_redirect", function () {
 site_wp() {
   SLUG="${argv[1]}"; local sub="${argv[2]}" rest=("${argv[@]:3}") C pw admin out a ok_list=() kept=()
   slug_lock || die 3 "$LOCK_WHY"
-  read_registry || die 3 "no valid registry for $SLUG"
+  read_site || die 3 "no valid registry for $SLUG"
+  [[ "$SITE_KIND" == created || "$sub" == plugin-update ]] \
+    || die 126 "$SLUG is an adopted hand-built site: only site-wp plugin-update runs on it"
   DOMAIN="$R_DOMAIN"; C="$(client_wp_container "$SLUG")"
   [[ "$(docker inspect -f '{{.State.Running}}' "$C" 2>/dev/null)" == true ]] || die 3 "$C is not running"
   wpc() { docker exec -u www-data "$C" php -d memory_limit=256M /usr/local/bin/wp --path="$WP_PATH" "$@" </dev/null; }
@@ -648,23 +698,14 @@ site_wp() {
     plugins)
       # SF-E2 #5 (SITE-FLOW §1-3): database export first; a failed plugin step restores it. Export = the site's own DB
       # container (the WordPress image has no dump client), root password from that container's env, never an argv.
-      local exp tmp ver cur pslug
+      local exp ver cur pslug
       exp="$(client_wp_db_export_file "$SLUG")"
-      tmp="$(mktemp "$exp.XXXXXX")" || die 3 "cannot create a temp file next to $exp (nothing installed)"
-      if ! docker exec "$(client_wp_db_container "$SLUG")" sh -c \
-           'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" exec mariadb-dump -uroot --single-transaction --add-drop-database --databases wordpress' \
-           </dev/null 2>/dev/null | gzip >"$tmp" \
-         || ! gzip -t "$tmp" 2>/dev/null || ! zcat "$tmp" | tail -n 5 | grep -q 'Dump completed'; then
-        rm -f "$tmp"; die 3 "database export before the plugin step failed -- nothing installed"
-      fi
-      chmod 0600 "$tmp" && mv -f "$tmp" "$exp" || { rm -f "$tmp"; die 3 "cannot write $exp (nothing installed)"; }
+      db_export "$exp" || die 3 "database export before the plugin step failed ($DB_WHY) -- nothing installed"
       local changed=0
       wpm() { changed=1; wpc "$@"; }   # a wp call that may change the database
       plugin_failed() {  # <plugin> <why>: restore the export if anything was attempted, then fail saying what happened
         (( changed )) || die 3 "plugin $1 failed ($2); nothing was changed, database not touched (installed: none)"
-        zcat "$exp" | docker exec -i "$(client_wp_db_container "$SLUG")" sh -c \
-          'MYSQL_PWD="$MARIADB_ROOT_PASSWORD" exec mariadb -uroot' >/dev/null 2>&1
-        if [[ "${PIPESTATUS[*]}" == "0 0" ]]; then   # both: a zcat cut short would leave a half-restored DB behind exit 0
+        if db_restore "$exp"; then
           die 3 "plugin $1 failed ($2); database restored from the export taken before this step (installed or upgraded before the failure: ${ok_list[*]:-none}; their files stay at the new version)"
         fi
         die 3 "plugin $1 failed ($2) AND the database restore failed -- export kept at $exp"
@@ -713,6 +754,73 @@ site_wp() {
       fi
       log info "site-wp $SLUG plugins ${#ok_list[@]} kept=${#kept[@]}"
       obj state=ok plugins="${ok_list[*]}" kept="${kept[*]}" db_export="$exp" ;;
+    plugin-update)
+      # DESIGN D1 (soulful content program): the one place a plugin on a live site is updated. One plugin per call:
+      # health before -> DB export -> plugin dir snapshot -> wp plugin update -> health after (/ and /wp-json/ on the
+      # site's loopback port, and still active if it was) -> on failure both restored and state rolled_back.
+      # Exit 0 with state updated|unchanged|refused|rolled_back; exit 3 = nothing changed (a pre-step failed, or the
+      # update failed without touching the plugin's files: DB not restored) or the
+      # restore itself failed (said so, export and snapshot kept). The caller must treat rolled_back as a failed update.
+      local p="${rest[0]}" from to upd home api pre_home was_active=0 why="" pdir="$WP_PATH/wp-content/plugins"
+      local exp="$SITE_DIR/pre-plugin-update.sql.gz" snap="$SITE_DIR/pre-plugin-update.tgz" stmp
+      wpc plugin is-installed "$p" >/dev/null 2>&1 || die 3 "plugin $p is not installed on $SLUG (nothing changed)"
+      from="$(wpc plugin get "$p" --field=version 2>/dev/null)"
+      pu_done() { log info "site-wp $SLUG plugin-update $p $1 ${from:-?} -> ${2:-?}"; obj state="$1" plugin="$p" from="$from" to="$2" detail="$(clean "$3")"; }
+      if [[ "${rest[1]-}" == license-gated ]]; then   # R4: wp-cli cannot fetch a licensed zip and may not say so
+        pu_done refused "$from" "license-gated plugin: update it in wp-admin with its licence; not attempted"; return
+      fi
+      upd="$(wpc plugin list --name="$p" --field=update_version 2>/dev/null)"
+      [[ -n "$upd" ]] || { pu_done unchanged "$from" "no update available"; return; }
+      wpc plugin is-active "$p" >/dev/null 2>&1 && was_active=1
+      pre_home="$(site_http /)"; api="$(site_http /wp-json/)"
+      # 503 on / = this flow's under-construction page (site-wp close); /wp-json/ is never behind it.
+      { http_up "$pre_home" || [[ "$pre_home" == 503 ]]; } && http_up "$api" \
+        || die 3 "$SLUG is not healthy before the update (/ ${pre_home:-000}, /wp-json/ ${api:-000}) -- nothing changed"
+      [[ -d "$SITE_DIR" && ! -L "$SITE_DIR" ]] || die 3 "site dir $SITE_DIR missing -- nothing changed"
+      db_export "$exp" || die 3 "database export failed ($DB_WHY) -- nothing changed"
+      stmp="$(mktemp "$snap.XXXXXX")" || die 3 "cannot create a temp file next to $snap -- nothing changed"
+      if ! docker exec -u www-data "$C" tar -C "$pdir" -czf - "$p" </dev/null >"$stmp" 2>/dev/null || ! gzip -t "$stmp" 2>/dev/null \
+         || ! chmod 0600 "$stmp" || ! mv -f "$stmp" "$snap"; then
+        rm -f "$stmp"; die 3 "snapshot of $pdir/$p failed -- nothing changed (database export kept at $exp)"
+      fi
+      # Fingerprint of the plugin's files, to tell "the update failed and touched nothing" (download refused, timeout)
+      # from a half-applied one: restoring the DB for the former would only lose the writes made since the export.
+      pfp() { docker exec -u www-data "$C" sh -c 'cd "$1" && find "$2" -type f -exec md5sum {} + | sort' _ "$pdir" "$p" </dev/null 2>/dev/null; }
+      # wp-cli writes <WP_PATH>/.maintenance while updating an active plugin; if it dies, every visitor gets a 503.
+      clear_maint() { docker exec -u www-data "$C" rm -f "$WP_PATH/.maintenance" </dev/null >/dev/null 2>&1; }
+      local fp0; fp0="$(pfp)"
+      if ! wpc plugin update "$p" >/dev/null 2>&1; then why="wp plugin update failed"; fi
+      to="$(wpc plugin get "$p" --field=version 2>/dev/null)"
+      if [[ -n "$why" && "$to" == "$from" && -n "$fp0" && "$(pfp)" == "$fp0" ]]; then
+        clear_maint
+        die 3 "wp plugin update $p failed and changed nothing (version $from, files identical) -- database not touched, export kept at $exp"
+      fi
+      if [[ -z "$why" ]]; then
+        home="$(site_http /)"; api="$(site_http /wp-json/)"
+        if ! { http_up "$home" || [[ "$home" == 503 && "$pre_home" == 503 ]]; } || ! http_up "$api"; then
+          why="health check failed after the update (/ ${home:-000}, /wp-json/ ${api:-000})"
+        elif (( was_active )) && ! wpc plugin is-active "$p" >/dev/null 2>&1; then
+          why="$p is no longer active after the update"
+        fi
+      fi
+      if [[ -z "$why" ]]; then
+        if [[ "$to" == "$from" ]]; then pu_done unchanged "$to" "wp-cli exited 0 but the version stayed $from (update $upd not installed)"
+        else pu_done updated "$to" "database export before the update: $exp"; fi
+        return
+      fi
+      # Roll back: plugin files first (the old code must be what runs against the restored DB), then the database, then
+      # the object cache (a Redis drop-in, as on soulful, would otherwise keep serving the new plugin's options and
+      # db_version to the old code, which then skips its own migration and writes the stale values back).
+      local rdir=0 rdb=0
+      docker exec -i -u www-data "$C" sh -c 'cd "$1" && rm -rf -- "$2" && tar -xzf - && rm -f -- "$3"' _ "$pdir" "$p" "$WP_PATH/.maintenance" \
+        <"$snap" >/dev/null 2>&1 && rdir=1
+      db_restore "$exp" && wpc cache flush >/dev/null 2>&1 && rdb=1
+      (( rdir && rdb )) || die 3 "plugin-update $p failed ($why) AND the restore failed (plugin dir restored: $rdir, database restored + cache flushed: $rdb) -- snapshot kept at $snap, export at $exp"
+      to="$(wpc plugin get "$p" --field=version 2>/dev/null)"
+      home="$(site_http /)"; api="$(site_http /wp-json/)"
+      { http_up "$home" || [[ "$home" == 503 && "$pre_home" == 503 ]]; } && http_up "$api" \
+        || die 3 "plugin-update $p failed ($why); plugin dir and database restored, but the site is still unhealthy (/ ${home:-000}, /wp-json/ ${api:-000}) -- snapshot $snap, export $exp"
+      pu_done rolled_back "$to" "$why; plugin dir and database restored to $from (writes made after the export are gone)" ;;
     open|close)
       local on=0 pub=1; [[ "$sub" == close ]] && { on=1; pub=0; }
       ensure_uc && wpc option update aw_under_construction "$on" >/dev/null && wpc option update blog_public "$pub" >/dev/null \
