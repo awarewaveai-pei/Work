@@ -127,19 +127,29 @@ function unitDefs(deep: ZiweiDeepFacts): { id: string; title: string; question: 
 
   const palaces = REPORT_PALACES.map(({ key, name }) => {
     const [question, focus] = PALACE_QUESTION[name];
+    const hasJia = deep.facts.some((f) => f.category === 'jia' && f.palaces[0] === name);
+    // 命盤上點一宮看到的四段「這一宮怎麼讀」(付費頁命盤區;操作者 2026-12-05「加進報告」):每段只讀一種盤面關係
+    const read = (r: string, length: [number, number], what: string) =>
+      u(`palace.${key}.read.${r}`, length, `${what}寫法:一句說這個關係在你身上怎麼運作(點名星與宮),再一句生活裡可以怎麼用;提到煞星或化忌時寫〔低階:…〕〔高階:…〕。`);
     return {
       id: `palace.${key}`, title: `【${pn(name)}】${question}`, question, kind: 'normal' as const,
       slots: [
         u(`palace.${key}.conclusion`, [150, 300], `先說結論:${pn(name)}代表的領域裡,你是什麼樣子(白話,先不講術語)。本組重點:${focus}`),
         u(`palace.${key}.why`, [500, 900], `為什麼這樣說:點名${pn(name)}的主星、四化、對宮與三方四正,以及相關的連動事實,寫出推演鏈。`),
         u(`palace.${key}.struggle`, [400, 800], `吃力的地方,和怎麼用:用〔劣勢〕與〔應對〕寫,〔應對〕點名可以補它的優勢(星與宮);本組提到的煞星、化忌在這一格寫〔低階:…〕〔高階:…〕。最後用條列(- 開頭)列 1–3 個具體做法。${pn(name)}沒有煞星與化忌時,寫這一格最容易用偏的地方。`),
+        read('sfsz', [80, 220], `三方四正:合看${pn(name)}本宮、對宮與兩個三合宮(以本宮為主),兩種步調怎麼並存。`),
+        read('liuhe', [40, 130], `六合:${pn(name)}與它地支六合(暗合)的那一宮,兩件事怎麼暗中互相牽動(照六合事實)。`),
+        ...(hasJia ? [read('jia', [40, 130], `夾宮:${pn(name)}左右兩個鄰宮的星怎麼一起影響本宮(只寫夾宮事實列出的組合)。`)] : []),
+        read('flying', [40, 150], `四化飛出:${pn(name)}的宮干讓哪顆星化祿權科忌、飛入哪一宮,這件事的力氣流向哪裡(照宮干四化事實)。`),
       ],
       rule: {
         palaces: [name],
         whole: name === '命宮' ? (['pattern'] as ZiweiFactCategory[]) : [],
         scopeMutagens: true,
         links: [`line:${LINE_OF(name)}`, `taiji:${name}:`, `ji_chong:${name}`, `zhuanji:${name}`, `luji_same:${name}`],
-        extra: (d: ZiweiDeepFacts) => d.facts.filter((f) => f.category === 'body' && (f.palaces[0] === name || name === '命宮')),
+        // 六合事實的 palaces 是一對,本宮可能在第二位;NATAL_BY_PALACE 只看第一位,所以這裡補
+        extra: (d: ZiweiDeepFacts) =>
+          d.facts.filter((f) => (f.category === 'body' && (f.palaces[0] === name || name === '命宮')) || (f.category === 'liuhe' && f.palaces.includes(name))),
       },
     };
   });

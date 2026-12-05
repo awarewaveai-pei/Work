@@ -50,15 +50,22 @@ describe('紫微深度報告 Z4:固定格子的分組與 facts 交叉挑選', ()
     expect(plan.report.units.map((u) => u.kind)).toEqual(['lead', ...Array(15).fill('normal'), 'summary']);
   });
 
-  it('格子清單上每一格都有一組負責寫、或由程式產生(沒有閏月的年份不寫 month.leap)', () => {
+  it('格子清單上每一格都有一組負責寫、或由程式產生(沒有閏月的年份不寫 month.leap;沒有夾宮事實的宮不寫 read.jia)', () => {
     const written = [...plan.report.units.flatMap((u) => u.slots.map((s) => s.key)), ...Object.keys(plan.report.codeSlots), 'glossary'];
-    expect(written.sort()).toEqual(SLOT_FILE.slots.map((s) => s.key).filter((k) => k !== 'month.leap').sort());
+    const deep = computeZiweiDeepFacts(computeChart({ ...A, locale: 'zh-TW' }).astrolabe, '2026-11-29');
+    const jiaPalaces = new Set(deep.facts.filter((f) => f.category === 'jia').map((f) => f.palaces[0]));
+    const jiaKeys = SLOT_FILE.palaces.filter((p) => jiaPalaces.has(p.name as never)).map((p) => `palace.${p.key}.read.jia`);
+    expect(jiaKeys.length).toBeGreaterThan(0);
+    expect(jiaKeys.length).toBeLessThan(12);
+    expect(written.sort()).toEqual(
+      SLOT_FILE.slots.map((s) => s.key).filter((k) => k !== 'month.leap' && (!k.endsWith('.read.jia') || jiaKeys.includes(k))).sort(),
+    );
     expect(plan.report.slots.map((s) => s.key)).toEqual(SLOT_FILE.slots.map((s) => s.key));
   });
 
-  it('夫妻宮組 = 夫妻宮的本命 fact + 主軸 + 連動(夫官、以夫妻宮立太極、忌沖、轉忌、祿忌同宮)(固定集合)', () => {
+  it('夫妻宮組 = 夫妻宮的本命 fact + 六合(寅亥,夫妻在第二位也要收) + 主軸 + 連動(夫官、以夫妻宮立太極、忌沖、轉忌、祿忌同宮)(固定集合)', () => {
     expect(ids('palace.fuqi')).toEqual([
-      'surround:夫妻', 'flying:夫妻', 'reading:夫妻',
+      'surround:夫妻', 'liuhe:寅亥', 'flying:夫妻', 'reading:夫妻',
       'axis:主戰場', 'axis:衝突來源', 'axis:化忌流向',
       'line:夫官', 'taiji:夫妻:命宮', 'taiji:夫妻:財帛', 'taiji:夫妻:官祿', 'taiji:夫妻:福德', 'ji_chong:夫妻', 'zhuanji:夫妻', 'luji_same:夫妻',
     ]);

@@ -223,7 +223,10 @@ describe('深度報告固定格子(卡 Z4)', () => {
     const llm = vi.fn(fakeSlotLlm());
     const r = await generateDeepReport(real, llm, 'gpt-6.2-sol', new Date('2026-12-05T00:00:00Z'));
     if (!r.ok) throw new Error(r.detail.join('\n'));
-    const expected = SLOT_FILE.slots.filter((s) => !('optional' in s)).map((s) => s.key);
+    // 必填全部 + 這張盤有寫的可選格(有夾宮事實的宮的 read.jia),依清單順序
+    const asked = new Set([...real.report.units.flatMap((u) => u.slots.map((s) => s.key)), ...Object.keys(real.report.codeSlots), 'glossary']);
+    const expected = SLOT_FILE.slots.filter((s) => !('optional' in s) || asked.has(s.key)).map((s) => s.key);
+    expect(expected.some((k) => k.endsWith('.read.jia'))).toBe(true);
     expect(Object.keys(r.report.slots)).toEqual(expected);
     for (const k of expected) expect(r.report.slots[k].trim()).not.toBe('');
     expect(r.report).toMatchObject({ schema: 'ziwei-deep/1', model: 'gpt-6.2-sol', generated_at: '2026-12-05T00:00:00.000Z', lunar_year: 2026, checks: { passed: true, failed: [] } });
@@ -239,6 +242,9 @@ describe('深度報告固定格子(卡 Z4)', () => {
     const noAppendix = { ...real, report: { ...real.report, codeSlots: { 'appendix.minor': '' } } };
     const r2 = await generateDeepReport(noAppendix, fakeSlotLlm());
     expect(r2.ok ? [] : r2.detail).toEqual(['appendix.minor:missing']);
+    // 可選格(舊報告可以沒有)只要這次計畫有寫,漏了一樣不交付
+    const r3 = await generateDeepReport(real, fakeSlotLlm((k, t) => (k === 'palace.ming.read.sfsz' ? null : t)));
+    expect(r3.ok ? [] : r3.detail).toEqual(['palace.ming.read.sfsz:沒有寫']);
   });
 
   it('一格不過只重產那一格一次(提示只含那一格與錯誤),重產過了就整份交付', async () => {

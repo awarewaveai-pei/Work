@@ -94,7 +94,7 @@ export interface ReadingPlan {
     /** 程式產生、不經模型的格(辭典另由 generate 依報告用到的術語產生) */
     codeSlots: Record<string, string>;
     /** 寫進報告 JSON 的其他欄位(紫微:lunar_year) */
-    meta: Record<string, string | number>;
+    meta: Record<string, unknown>;
   };
   /** 本盤的事實核對詞表(含宮星對照) */
   vocab: import('./factCheck').Vocabulary;

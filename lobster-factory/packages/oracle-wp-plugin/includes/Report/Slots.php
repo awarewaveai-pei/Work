@@ -21,6 +21,8 @@ final class Slots {
 
 	/** @var array<string,array{key:string,title:string,label:string,format:string,required:bool}>|null */
 	private static $byKey = null;
+	/** @var array<string,string> palace key → full palace name (命宮, 福德宮, …) */
+	private static $palaces = array();
 
 	public static function file(): string {
 		return dirname( __DIR__, 2 ) . '/data/ziwei-report-slots.json';
@@ -46,6 +48,9 @@ final class Slots {
 				$palaces[ $p['key'] ] = $p['name'];
 			}
 		}
+		foreach ( $palaces as $k => $n ) {
+			self::$palaces[ $k ] = substr( $n, -3 ) === '宮' ? $n : $n . '宮';
+		}
 		$out = array();
 		foreach ( $doc['slots'] as $slot ) {
 			$key = is_array( $slot ) ? ( $slot['key'] ?? null ) : null;
@@ -65,6 +70,12 @@ final class Slots {
 			);
 		}
 		return self::$byKey = $out;
+	}
+
+	/** @return array<string,string> palace key (ming, fude, …) → full palace name (命宮, 福德宮, …) */
+	public static function palaces(): array {
+		self::all();
+		return self::$palaces;
 	}
 
 	public static function has( string $key ): bool {

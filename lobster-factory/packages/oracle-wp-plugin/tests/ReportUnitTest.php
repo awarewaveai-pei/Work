@@ -44,7 +44,7 @@ final class ReportUnitTest extends TestCase {
 
 	public function testSlotListFollowsTheContract(): void {
 		$keys = Slots::keys();
-		$this->assertCount( 72, $keys );
+		$this->assertCount( 120, $keys ); // 72 + 12 palaces × 4 「這一宮怎麼讀」(三方四正／六合／夾宮／四化飛出)
 		$this->assertSame( array( 'overview.one_line', 'overview.why', 'overview.strengths', 'overview.struggles', 'overview.sha_ji' ), array_slice( $keys, 0, 5 ) );
 		$palaces = array();
 		foreach ( $keys as $k ) {
@@ -53,10 +53,18 @@ final class ReportUnitTest extends TestCase {
 			}
 		}
 		$this->assertSame( self::PALACES, $palaces );
-		$this->assertSame( array( 'palace.ming.conclusion', 'palace.ming.why', 'palace.ming.struggle' ), array_slice( $keys, 5, 3 ) );
+		$this->assertSame( array( 'palace.ming.conclusion', 'palace.ming.why', 'palace.ming.struggle', 'palace.ming.read.sfsz', 'palace.ming.read.liuhe', 'palace.ming.read.jia', 'palace.ming.read.flying' ), array_slice( $keys, 5, 7 ) );
 		$this->assertSame( array( 'lists.must', 'lists.adjust', 'lists.not_worth', 'lists.leverage', 'letter', 'appendix.minor', 'glossary' ), array_slice( $keys, -7 ) );
 		$optional = array_keys( array_filter( Slots::all(), function ( $s ) { return ! $s['required']; } ) );
-		$this->assertSame( array( 'month.leap' ), $optional );
+		// 「這一宮怎麼讀」: reports from before 0.5.9 have none (read.jia: only a flanked palace has one)
+		$reads = array();
+		foreach ( self::PALACES as $p ) {
+			foreach ( array( 'sfsz', 'liuhe', 'jia', 'flying' ) as $r ) {
+				$reads[] = 'palace.' . $p . '.read.' . $r;
+			}
+		}
+		$this->assertSame( array( 'month.leap' ), array_values( array_diff( $optional, $reads ) ) );
+		$this->assertCount( 48, array_intersect( $optional, $reads ) );
 	}
 
 	/**
@@ -98,6 +106,20 @@ final class ReportUnitTest extends TestCase {
 	public function testLeapMonthIsOptionalAndKeptWhenPresent(): void {
 		$out = DeepReport::clean( $this->report( array(), array( 'month.leap' => '閏月' ) ) );
 		$this->assertSame( '閏月', DeepReport::slotText( $out, 'month.leap' ) );
+	}
+
+	public function testReportFromBeforeTheReadSlotsAndChartStillOpens(): void {
+		$in = $this->report();
+		foreach ( array_keys( $in['slots'] ) as $k ) {
+			if ( strpos( $k, '.read.' ) !== false ) {
+				unset( $in['slots'][ $k ] );
+			}
+		}
+		$errors = array();
+		$out    = DeepReport::clean( $in, $errors );
+		$this->assertSame( array(), $errors );
+		$this->assertArrayNotHasKey( 'chart', $out );
+		$this->assertSame( '', DeepReport::slotText( $out, 'palace.ming.read.sfsz' ) );
 	}
 
 	public function testOneMissingSlotRefusesTheWholeReport(): void {

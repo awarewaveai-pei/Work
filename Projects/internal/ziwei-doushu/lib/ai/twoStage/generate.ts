@@ -469,8 +469,10 @@ export async function generateDeepReport(
   for (const o of done) for (const [k, v] of o.texts) slots[k] = v;
   Object.assign(slots, plan.report.codeSlots);
   slots.glossary = glossarySection(Object.values(slots).join('\n'), plan.glossary);
-  // 契約 §2:清單上每一個必填格都要有字,少一格就不出貨(不論是哪一步漏的)
-  const missing = plan.report.slots.filter((s) => !s.optional && !slots[s.key]?.trim()).map((s) => `${s.key}:missing`);
+  // 契約 §2:清單上每一個必填格、以及這次計畫要寫的每一格,都要有字,少一格就不出貨(不論是哪一步漏的)。
+  // optional 只表示「舊報告或某些盤可以沒有」(閏月、夾宮、0.5.9 前的報告沒有「這一宮怎麼讀」),不表示這次可以漏寫。
+  const planned = new Set(plan.report.units.flatMap((u) => u.slots.map((x) => x.key)));
+  const missing = plan.report.slots.filter((s) => (!s.optional || planned.has(s.key)) && !slots[s.key]?.trim()).map((s) => `${s.key}:missing`);
   const bad = verdict(missing, usage);
   if (bad) return bad;
   const ordered: Record<string, string> = {};

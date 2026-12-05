@@ -23,6 +23,18 @@ final class SlotBlock {
 	const SHORTCODE = 'aw_oracle_report_slot';
 	const EDITOR    = 'aworacle-report-slot-editor';
 	const FRONT     = 'aworacle-report-slot';
+	const FIELD     = 'aw_oracle_report_field';
+	/**
+	 * An empty piece: the page hides the element holding only this (CSS). A piece next to fixed text in the same
+	 * element (in=1: "走到[palace]", "命宮　[ganzhi]") gives '' instead — :only-child does not see text nodes, so the
+	 * marker there would hide the fixed text with it.
+	 */
+	const EMPTY     = '<span class="aw-rs-empty" hidden></span>';
+	const OWN       = 'aw_oracle_report_own';
+	/** Hides a Kadence block / report item whose shortcode piece is empty (this report does not have it). */
+	const CSS = '.aw-rs-empty{display:none}.wp-block-kadence-advancedheading:has(> .aw-rs-empty:only-child),p:has(> .aw-rs-empty:only-child),li:has(> .aw-rs-empty:only-child),.aw-report-item:has(:is(h3,h4).wp-block-kadence-advancedheading > .aw-rs-empty:only-child),:is(.kt-title-item,.kt-tabs-accordion-title):has(.kt-title-text > .aw-rs-empty:only-child){display:none}';
+	/** Marks the current decade's row (the page styles .awk-time-row.is-now / .awk-time-h.is-now-h). */
+	const JS = 'document.addEventListener("DOMContentLoaded",function(){document.querySelectorAll(".aw-rs-now").forEach(function(e){var r=e.closest(".awk-time-row"),h=e.closest(".awk-time-h");if(r)r.classList.add("is-now");if(h)h.classList.add("is-now-h");});});';
 
 	/** @var array{status:string,report:array<string,mixed>|null,id:int,reason:string}|null */
 	private static $current = null;
@@ -30,6 +42,9 @@ final class SlotBlock {
 	public function register(): void {
 		add_action( 'init', array( $this, 'registerBlock' ) );
 		add_shortcode( self::SHORTCODE, array( $this, 'shortcode' ) );
+		add_shortcode( self::FIELD, array( $this, 'fieldShortcode' ) );
+		add_shortcode( self::OWN, array( $this, 'ownShortcode' ) );
+		add_action( 'wp_head', array( $this, 'css' ) );
 		add_action( 'enqueue_block_editor_assets', array( $this, 'editorData' ) );
 		// A page showing a member's own report must never be stored by a page cache.
 		add_action( 'template_redirect', array( $this, 'noCacheForOwnReport' ) );
@@ -67,8 +82,133 @@ final class SlotBlock {
 
 	/** @param array<string,string>|string $atts */
 	public function shortcode( $atts ): string {
-		$atts = shortcode_atts( array( 'slot' => '' ), is_array( $atts ) ? $atts : array(), self::SHORTCODE );
-		return self::render( (string) $atts['slot'] );
+		$atts = shortcode_atts(
+			array(
+				'slot' => '',
+				'item' => '',
+				'part' => '',
+				'p'    => '',
+				'li'   => '',
+				'in'   => '',
+			),
+			is_array( $atts ) ? $atts : array(),
+			self::SHORTCODE
+		);
+		$sel = array();
+		if ( preg_match( '/^[1-9][0-9]?$/', (string) $atts['item'] ) ) {
+			$sel['item'] = (int) $atts['item'];
+		}
+		if ( in_array( $atts['part'], Pick::PARTS, true ) ) {
+			$sel['part'] = $atts['part'];
+		}
+		if ( preg_match( '/^[1-9][0-9]?\+?$/', (string) $atts['p'] ) ) {
+			$sel['p'] = (string) $atts['p'];
+		}
+		if ( preg_match( '/^[1-9][0-9]?$/', (string) $atts['li'] ) ) {
+			$sel['li'] = (int) $atts['li'];
+		}
+		if ( ! $sel ) {
+			return self::render( (string) $atts['slot'] );
+		}
+		$out = self::inline( (string) $atts['slot'], $sel );
+		return $out === self::EMPTY && $atts['in'] === '1' ? '' : $out;
+	}
+
+	/**
+	 * A piece of a slot as inline text, for a shortcode inside a Kadence block's own text (the block keeps its
+	 * element and classes). Empty piece → a marker span; the page hides a container holding one
+	 * (".aw-report-item:has(.aw-rs-empty)", SlotBlock::CSS). Server-rendered: no script needed.
+	 *
+	 * @param array{item?:int,part?:string,p?:string,li?:int} $sel
+	 */
+	public static function inline( string $slot, array $sel ): string {
+		$all = Slots::all();
+		if ( ! isset( $all[ $slot ] ) ) {
+			return '';
+		}
+		$view = self::current();
+		if ( $view['status'] === View::UNAVAILABLE ) {
+			$text = ( $sel['item'] ?? 0 ) > 1 || ( isset( $sel['p'] ) && $sel['p'] !== '1' && $sel['p'] !== '1+' ) || ( $sel['li'] ?? 1 ) > 1 || in_array( $sel['part'] ?? 'all', array( 'tag', 'body', 'age', 'years', 'palace' ), true )
+				? ''
+				: __( 'This report cannot be opened right now. Please contact us.', 'aware-wave-oracle' );
+		} else {
+			$text = Pick::text( DeepReport::slotText( (array) $view['report'], $slot ), $all[ $slot ]['format'], $sel );
+		}
+		if ( $text === '' ) {
+			return self::EMPTY;
+		}
+		return str_replace( '[', '&#91;', Pick::inlineHtml( $text ) );
+	}
+
+	/**
+	 * [aw_oracle_report_field field="hero.title" in=1]: one value of the report's chart (Report\Chart::field); a report
+	 * without one (older reports, the placeholder demo) → empty (self::EMPTY).
+	 *
+	 * @param array<string,string>|string $atts
+	 */
+	public function fieldShortcode( $atts, $content = '' ): string {
+		$field = is_array( $atts ) ? (string) ( $atts['field'] ?? '' ) : '';
+		$in    = is_array( $atts ) && ( $atts['in'] ?? '' ) === '1';
+		$value = self::fieldValue( $field );
+		if ( $value === '' ) {
+			return $in ? '' : self::EMPTY;
+		}
+		// the current decade's row gets the page's "is-now" look (script in css())
+		$now = substr( $field, -4 ) === '.now' ? '<span class="aw-rs-now" hidden></span>' : '';
+		return $value . $now;
+	}
+
+	/** Inline HTML of one field ('' = this report has no such value). */
+	private static function fieldValue( string $field ): string {
+		$view = self::current();
+		if ( ! preg_match( '/^[a-z_]+(?:\.[a-z0-9_]+){0,2}$/', $field ) || $view['status'] === View::UNAVAILABLE ) {
+			return '';
+		}
+		$chart = $view['report']['chart'] ?? null;
+		if ( ! is_array( $chart ) ) {
+			return ''; // older reports and the placeholder demo have no chart
+		}
+		if ( $field === 'now.what' ) {
+			// what the member's current decade is about = its item in the report's decade line
+			$n     = Chart::nowDecade( $chart );
+			$value = $n ? Pick::text( DeepReport::slotText( (array) $view['report'], 'decade.timeline' ), 'timeline', array( 'item' => $n, 'part' => 'body' ) ) : '';
+			return $value === '' ? '' : str_replace( '[', '&#91;', Pick::inlineHtml( $value ) );
+		}
+		$value = Chart::field( $chart, $field, Slots::palaces() );
+		return $value === '' ? '' : str_replace( '[', '&#91;', esc_html( $value ) );
+	}
+
+	/**
+	 * [aw_oracle_report_own part="chart|radar|dbar|sample"]…[/aw_oracle_report_own] (Report\Own). The demo keeps the
+	 * enclosed drawing; a member's own report gets it redrawn from their chart; an unavailable one shows nothing.
+	 *
+	 * @param array<string,string>|string $atts
+	 */
+	public function ownShortcode( $atts, $content = '' ): string {
+		$part = is_array( $atts ) ? (string) ( $atts['part'] ?? '' ) : '';
+		$in   = is_array( $atts ) && ( $atts['in'] ?? '' ) === '1';
+		$view = self::current();
+		if ( $view['status'] === View::DEMO ) {
+			return (string) $content;
+		}
+		if ( $view['status'] === View::OWN && in_array( $part, Own::PARTS, true ) ) {
+			$out = Own::render( $part, (string) $content, (array) $view['report'], array_flip( Slots::palaces() ) );
+			if ( $out !== '' ) {
+				return str_replace( '[', '&#91;', $out );
+			}
+		}
+		// own report without a chart, an unavailable report, part="sample" (text only the sample page has)
+		return $in ? '' : self::EMPTY;
+	}
+
+	public function css(): void {
+		if ( ! is_singular() ) {
+			return;
+		}
+		$post = get_post();
+		if ( $post && strpos( (string) $post->post_content, 'aw_oracle_report_' ) !== false ) {
+			echo '<style id="aworacle-report-empty">' . self::CSS . '</style><script>' . self::JS . '</script>' . PHP_EOL; // phpcs:ignore WordPress.Security.EscapeOutput -- constants
+		}
 	}
 
 	public static function render( string $slot ): string {

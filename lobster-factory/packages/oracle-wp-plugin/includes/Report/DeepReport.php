@@ -59,7 +59,7 @@ final class DeepReport {
 		if ( $errors ) {
 			return null;
 		}
-		return array(
+		$out = array(
 			'schema'       => self::SCHEMA,
 			'engine'       => $engine,
 			'model'        => $model,
@@ -71,6 +71,12 @@ final class DeepReport {
 				'failed' => array(),
 			),
 		);
+		// The engine's computed chart (Report\Chart); a report without one is still a report — its chart fields stay empty.
+		$chart = Chart::clean( $in['chart'] ?? null );
+		if ( $chart !== null ) {
+			$out['chart'] = $chart;
+		}
+		return $out;
 	}
 
 	/** The slot's text; '' = an optional slot this report does not have (a year without a leap month). */

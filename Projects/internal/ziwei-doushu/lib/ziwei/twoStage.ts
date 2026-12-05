@@ -10,6 +10,7 @@ import { STAR_PROFILES } from './stars';
 import { SIX_LUCKY, SIX_UNLUCKY } from './brightness';
 import { PATTERN_NAMES } from './patterns';
 import { SHADOW_NAMES } from './shadowStars';
+import { reportChart } from './reportChart';
 
 /**
  * 紫微兩段式解讀的確定性部分(卡 Z2;SPEC §8):簡批要給模型的 facts、免費附贈段、
@@ -141,7 +142,8 @@ export function planZiweiReading(birth: Omit<ChartRequest, 'locale'>, today: str
       slots: REPORT_SLOTS,
       units,
       codeSlots: { 'appendix.minor': minorStarsAppendix(astro) },
-      meta: { lunar_year: deep.lunarYear },
+      // chart:付費頁的命盤資料(程式算),外掛畫命盤、雷達、星曜列、大運軸用
+      meta: { lunar_year: deep.lunarYear, chart: reportChart(astro, deep) },
     },
     vocab: { ...ZIWEI_VOCAB, layout: palaceLayout(astro), claims: axisClaims(deep) },
     glossary: ZIWEI_GLOSSARY,
