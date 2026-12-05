@@ -23,29 +23,24 @@ export interface ClientConfig {
   site_url?: string;
   platform?: string;          // "wordpress" | "saas" | "static"
   tenant_folder?: string;     // agency-os/tenants folder name
-  wp_slug?: string;           // slug used in update-client-wp-plugins.ps1
+  wp_slug?: string;           // legacy label (the retired update-client-wp-plugins.ps1 used it); not read
   notes?: string;
 
-  // SSH-based remote update (web UI one-click path)
-  ssh_host?: string;          // server hostname/IP
-  ssh_port?: number;          // SSH port (default 22; Hostinger shared = 65002)
-  ssh_user?: string;          // SSH username
-  ssh_key_name?: string;      // lookup key: SSH_KEY_<NAME> env var holds base64 private key
-  wp_path?: string;           // absolute path to WP root on server (e.g. /home/user/public_html)
-  // WordPress running inside a Docker container on the SSH host (ks-aw-01 soulful-wp). wp_path is then the path
-  // INSIDE the container; wp runs as `sudo -n docker exec <docker_container> wp ...`. Default: host (bare wp).
-  wp_runtime?: "host" | "docker";
-  docker_container?: string;  // container name, e.g. "soulful-wp"
+  // Site on ks-aw-01 that the wp-update route updates through the host gate (aw-hosting-gate.sh site-wp <host_slug>
+  // plugin-update): its code in /etc/awarewave/sites.d or, for a hand-built site, sites-adopted.d. No SSH settings here:
+  // next-admin holds no host shell (I3, lib/site-flow/gate-client.ts).
+  host_slug?: string;
 
-  // Wave assignment — which plugins belong to each risk tier
-  // wave1: high-risk, updated one-by-one with health check after each; stops on first failure
-  // wave2: medium-risk, updated one-by-one
-  // wave3: low-risk, batch update
+  // Wave assignment — which plugins belong to each risk tier. The wp-update route runs a wave's plugins in this
+  // order, one gate call each; any failure or rollback stops the wave.
   waves?: {
     wave1?: string[];
     wave2?: string[];
     wave3?: string[];
   };
+  // Plugins whose updates need a licence in wp-admin: the gate refuses them without trying (status skipped_license).
+  // waves + license_gated here are the only lists (no repo copy).
+  license_gated?: string[];
 
   // M3: 20-department capability selection for this client. Set on the client page 部門選型 tab
   // (PATCH /api/ops/clients/[slug]/departments); ids the catalog no longer lists are kept as stored.
@@ -96,13 +91,15 @@ export interface WpUpdateLatest {
   skipped_license_count?: number;
   failed_count?: number;
   rollback?: boolean;
-  health_final?: string;
+  stopped?: boolean; // the wave stopped before its last plugin (failure or operator stop)
+  aborted?: boolean; // the operator's stop button
+  health_final?: string; // pre-U2 rows only (old SSH route)
   plugins_group?: string;
   results?: Array<{
     plugin: string;
     from: string;
     to: string;
-    status: "updated" | "skipped_license" | "failed";
+    status: "updated" | "unchanged" | "skipped_license" | "failed";
   }>;
 }
 

@@ -216,37 +216,18 @@ Claude Code subagent 位於 `.claude/agents/client-onboarding.md`。
 
 | 路徑 | 何時使用 | 主要步驟 |
 |---|---|---|
-| **§SSH** | Agency 管理 server（有 SSH credentials） | SQL `INSERT` → SSH key 以 `SSH_KEY_<LABEL>` env var 儲存在 SG → 透過 `wp plugin list` 做 wave classification |
+| **§Updates** | 網站在 ks-aw-01 | SQL `INSERT` → client_config 設 `host_slug`＋`waves`＋`license_gated` → Wave 按鈕（主機閘） |
 | **§MainWP** | Client 自行管理自己的 server | SQL `INSERT` → MainWP Dashboard plugin → Client's Child plugin → webhook 到 `/api/ops/clients/<slug>/wp-report` |
 
 SQL seed templates：`agency-os/reports/sql-seeds/`  
 本 subagent 的 owner doc：`.claude/agents/client-onboarding.md`（self-contained）
 
-### 10.4 WP Plugin Updates — SSH streaming
+### 10.4 WP Plugin Updates — 主機閘
 
-Endpoint：`POST /api/ops/clients/[slug]/wp-update?wave=wave1|wave2|wave3`  
-Transport：SSE（`text/event-stream`）——progress 會即時 stream 到 browser。
-
-Wave-based risk classification：
-
-| Wave | Risk | Plugins | Update behaviour |
-|---|---|---|---|
-| wave1 | High | WooCommerce、auth、payment、security | One-by-one；每次後做 HTTP health check；第一次 failure 就停止 |
-| wave2 | Medium | Forms、SEO、caching、URL structure | One-by-one |
-| wave3 | Low | Utilities、analytics、widgets | Batch（`--all`） |
-
-SSH key storage on SG：
-```bash
-# Key stored as base64 env var in docker-compose environment section:
-SSH_KEY_HOSTINGER_SOULFUL: ${SSH_KEY_HOSTINGER_SOULFUL:-}
-
-# Key loaded by the API route:
-const keyB64 = process.env[`SSH_KEY_${cfg.ssh_key_name.toUpperCase()}`]
-```
-
-`organizations.metadata.client_config` 中的 config fields：
-- `ssh_host`、`ssh_port`、`ssh_user`、`ssh_key_name`、`wp_path`
-- `waves.wave1`、`waves.wave2`、`waves.wave3`（WP plugin slugs arrays）
+Endpoint：`POST /api/ops/clients/[slug]/wp-update?wave=wave1|wave2|wave3`（SSE 即時進度）。
+每個 wave 依清單順序、每個外掛呼叫一次 `aw-hosting-gate.sh site-wp <host_slug> plugin-update <plugin> [license-gated]`
+（主機端備份、健康檢查、失敗自動還原）；`rolled_back` 或閘門失敗即停。next-admin 不持有客戶 SSH key（I3）。
+設定：`client_config.host_slug`、`waves.wave1|2|3`、`license_gated`。正本：`agency-os/docs/operations/WP_MANAGED_UPDATES.md`。
 
 Results 會在 run 完成時寫入 `organizations.metadata.wp_update_latest`。
 

@@ -10,6 +10,7 @@ import type { CommandHandler } from "../commandRouter";
 import type { ClientConfig, WpUpdateLatest } from "../../../app/api/ops/clients/route";
 import { orgNameFilter, orgSearchTerm } from "../../org-search";
 import { orgList } from "../../org-list";
+import { wpUpdateOutcome, WP_UPDATE_STATUS_ICON } from "../../wp-update-outcome";
 
 export const STATUS_PROBE_LIMIT = 30;
 export const STATUS_MATCH_LIMIT = 10;
@@ -106,12 +107,12 @@ export const clientStatusHandler: CommandHandler = async (request, { supabase })
       } else {
         lines.push(`最後執行：${relativeDay(wp.ran_at)} (${wp.ran_at?.slice(0, 10) ?? "?"})`);
         lines.push(`已更新：${wp.updated_count ?? 0}　失敗：${wp.failed_count ?? 0}　需授權：${wp.results?.filter((r) => r.status === "skipped_license").length ?? 0}`);
-        lines.push(`健康：${wp.health_final ?? "?"} · Wave：${wp.plugins_group ?? "?"}`);
+        lines.push(`結果：${wpUpdateOutcome(wp)} · Wave：${wp.plugins_group ?? "?"}`);
         if (wp.results && wp.results.length > 0) {
           lines.push("");
           lines.push("最後一批更新：");
           wp.results.slice(0, 8).forEach((r) => {
-            const icon = r.status === "updated" ? "✅" : r.status === "failed" ? "❌" : "🔑";
+            const icon = WP_UPDATE_STATUS_ICON[r.status] ?? "?";
             lines.push(`  ${icon} ${r.plugin} ${r.from} → ${r.to}`);
           });
           if (wp.results.length > 8) lines.push(`  …共 ${wp.results.length} 個`);

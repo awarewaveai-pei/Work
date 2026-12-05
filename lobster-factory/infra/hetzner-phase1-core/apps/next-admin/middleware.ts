@@ -63,7 +63,7 @@ function timingSafeEqualStr(a: string, b: string): boolean {
   return diff === 0;
 }
 
-// WP plugin automation (update-client-wp-plugins.ps1 → wp-update / wp-report) authenticates
+// WP plugin automation (wp-update / wp-report callers) authenticates
 // server-to-server with x-ops-sync-key == OPS_PROXY_SHARED_SECRET. Honour it here so the
 // automation isn't blocked by the session gate; the route enforces its own check too.
 function hasValidSyncKey(request: NextRequest): boolean {

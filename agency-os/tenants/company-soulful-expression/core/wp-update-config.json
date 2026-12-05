@@ -1,5 +1,5 @@
 {
-  "_comment": "Config for scripts/update-client-wp-plugins.ps1. No secrets here — DB creds read live from wp-config.php via WP-CLI.",
+  "_comment": "Reference notes only since 2026-12-05 (U2): scripts/update-client-wp-plugins.ps1 is retired; plugin updates run through the host gate from the client page. The wave and licence lists live ONLY in DB organizations.metadata.client_config (waves, license_gated, host_slug) -- see agency-os/docs/operations/WP_MANAGED_UPDATES.md. No secrets here.",
   "clientSlug": "soulful",
   "orgSlug": "soulful-expression",
   "clientName": "Soulful Expression Art Therapy",
@@ -24,40 +24,6 @@
     "retainCount": 5
   },
 
-  "waves": {
-    "_comment": "wave1=high-risk one-by-one, wave2=medium-risk one-by-one, wave3=low-risk batch",
-    "wave1": [
-      "advanced-custom-fields-pro",
-      "ultimate-member",
-      "woocommerce",
-      "woocommerce-points-and-rewards"
-    ],
-    "wave2": [
-      "fluentform",
-      "kadence-blocks-pro",
-      "litespeed-cache",
-      "permalink-manager-pro"
-    ],
-    "wave3": [
-      "akismet",
-      "astra-portfolio",
-      "cartflows",
-      "code-snippets",
-      "google-site-kit",
-      "kadence-blocks",
-      "seo-by-rank-math"
-    ]
-  },
-
-  "licenseGated": {
-    "_comment": "These plugins require a license key configured in WP admin to receive updates via the update server. WP-CLI cannot download them. Update via WP Dashboard > Plugins.",
-    "advanced-custom-fields-pro": "ACF Pro license (Ellipsis Marketing) — WP admin only",
-    "kadence-blocks-pro": "Kadence license (Kadence WP) — WP admin only",
-    "permalink-manager-pro": "Payment Required (Permalink Manager) — WP admin only",
-    "woocommerce-points-and-rewards": "WooCommerce.com extension subscription — WP admin only",
-    "astra-portfolio": "Astra Pro subscription (Brainstorm Force) — WP admin only"
-  },
-
   "notes": {
     "fluentsmtp": "NOT in any wave — handles transactional email; update only after staging smoke test confirms mail flow",
     "fluentcrm": "NOT in any wave — email core; hold for client-scheduled maintenance window",
@@ -65,6 +31,6 @@
     "ultimate-member": "wave1 — auth core with known CVE history; UPDATED 2.11.3→2.11.4 on 2026-05-08",
     "woocommerce-points-and-rewards": "wave1 — 10+ versions behind; license-gated (WooCommerce.com); update via WP admin",
     "akismet": "wave3 — already tested 5.6→5.7 on 2026-05-08; may show no pending update on next run",
-    "last_run": "2026-05-08: 11 plugins updated via SSH+WP-CLI; 5 license-gated remaining (see licenseGated above)"
+    "last_run": "2026-05-08: 11 plugins updated via SSH+WP-CLI; 5 license-gated remaining (list now in DB client_config.license_gated)"
   }
 }

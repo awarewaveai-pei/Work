@@ -96,7 +96,7 @@ AI 給規格 → 系統批量、可驗證、可回滾地把整站建好/改好�
 - **護欄 2 — PermalinkValidator（致命：改壞 = 全站深層頁 404）**：任何寫 `permalink_structure` / Permalink Manager Pro 的 option/CPT-rewrite 前，先 dry-run 算新規則對 ≥3 個深層頁的 URL 影響；apply 後強制走 §B 深層頁 verify；任一深層頁非 200 → 立即回滾。**permalink 結構寫入歸不可逆敏感類（見 §I 門控表）**。
 - **護欄 3 — Fluent 系寫入 = 側效類（會寄真信給訂閱者）**：`/forms/*` 讀取安全；但 **FluentCRM automation / campaign / contact-tag 觸發、FluentSMTP 寄送設定** 的寫入可能對真實訂閱者群發 → 歸**不可逆人工門控類，永不自動回滾**（§I 門控表）。FluentForms 的「送出測試」亦視為側效。
 - **護欄 4 — Astra-portfolio / CartFlows 無 L2 adapter → 落 L1 + 加倍保護**：這兩個外掛無友善型別端點，只能走 L1 通用原語 raw 寫入 → **強制 dry-run + 結構 schema 嗅探 + 深層頁 verify**，不得無 preview 直寫。CartFlows 的 flow/checkout 步驟改動歸側效類（影響結帳）。標記為「L1-only，validator backlog」。
-- **護欄 5 — L3 plugin 更新對 license-gated 外掛必 detect + refuse（禁 silent fail）**：soulful 有 5 個 license-gated 外掛（ACF Pro / Kadence Blocks Pro / Permalink Manager Pro / Astra Pro / Woo Points&Rewards），**WP-CLI 抓不到 license server → 更新會靜默失敗**。L3 `/plugins/update` 前先比對 **既有 SSOT `wp-update-config.json` 的 `licenseGated` 清單**（禁新建平行清單），命中 → 回 `409 license_required` + 「請 WP admin 手動更新」hint，**不得回報 completed**。對應既有 `wp-install-plugins.ts` 的 `mode=skipped_*` 範式。
+- **護欄 5 — L3 plugin 更新對 license-gated 外掛必 detect + refuse（禁 silent fail）**：soulful 有 5 個 license-gated 外掛（ACF Pro / Kadence Blocks Pro / Permalink Manager Pro / Astra Pro / Woo Points&Rewards），**WP-CLI 抓不到 license server → 更新會靜默失敗**。L3 `/plugins/update` 前先比對 **既有 SSOT DB `client_config.license_gated` 清單**（2026-12-05 U2 起；repo json 清單已刪）（禁新建平行清單），命中 → 回 `409 license_required` + 「請 WP admin 手動更新」hint，**不得回報 completed**。對應既有 `wp-install-plugins.ts` 的 `mode=skipped_*` 範式。
 
 ---
 

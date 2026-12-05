@@ -26,7 +26,7 @@ The script reads Supabase `organizations` directly (service-role key from `mcp/u
 
 Per client: health (HTTP code + latency), platform/hosting, and for WordPress the last `wp_update_latest` (updated / failed / licence-gated, group, health_final, last run). With `-Slug`: every result row, wave1/2/3 lists, dashboard link `https://app.aware-wave.com/ops/clients/<slug>`.
 
-`wp_update_latest` is written only by the dashboard one-click update (`update-client-wp-plugins.ps1`); updates done by WP-CLI on the host do not appear there, so an old "last run" does not mean the site was never maintained -- say so instead of calling it stale.
+`wp_update_latest` is written only by the dashboard Wave update (wp-update route → host gate) or a wp-report webhook; updates done by WP-CLI on the host do not appear there, so an old "last run" does not mean the site was never maintained -- say so instead of calling it stale.
 
 ## Data source
 

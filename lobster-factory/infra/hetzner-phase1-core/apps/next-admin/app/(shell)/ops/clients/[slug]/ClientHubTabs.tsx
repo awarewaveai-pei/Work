@@ -25,6 +25,7 @@ import type { DepartmentSummaryPayload } from "@/app/api/ops/clients/[slug]/depa
 import { FUNNEL_STAGES, PRICE_POSITIONS, type SiteContentDefaults } from "@/lib/content/brand-voice";
 import type { ImportSummary } from "@/lib/cognitive-os/import-sources";
 import { SITE_FLOW_CREDENTIAL_TEXT } from "@/lib/site-flow/managed-credential";
+import { wpUpdateOutcome } from "@/lib/wp-update-outcome";
 
 // ── Content-defaults dropdown options (mirror ContentStudio constants) ─────────
 
@@ -672,6 +673,7 @@ function ProvisioningTab({ deptSummary, runs, sites, onEditDepartments }: Pick<C
 function MaintenanceTab({ org, cfg, wp, runs, installRuns }: Pick<ClientHubTabsProps, "org" | "cfg" | "wp" | "runs" | "installRuns">) {
   type PluginResult = { plugin: string; from: string; to: string; status: string };
   const updated = (wp?.results?.filter((r) => r.status === "updated") ?? []) as PluginResult[];
+  const unchanged = (wp?.results?.filter((r) => r.status === "unchanged") ?? []) as PluginResult[];
   const skipped = (wp?.results?.filter((r) => r.status === "skipped_license") ?? []) as PluginResult[];
   const failed = (wp?.results?.filter((r) => r.status === "failed") ?? []) as PluginResult[];
 
@@ -687,7 +689,7 @@ function MaintenanceTab({ org, cfg, wp, runs, installRuns }: Pick<ClientHubTabsP
 
       <SiteWatchCard slug={org.slug} />
 
-      {cfg.platform === "wordpress" && cfg.ssh_host && (
+      {cfg.platform === "wordpress" && cfg.host_slug && (
         <WpUpdateButtons slug={org.slug} waves={cfg.waves ?? {}} />
       )}
 
@@ -697,14 +699,15 @@ function MaintenanceTab({ org, cfg, wp, runs, installRuns }: Pick<ClientHubTabsP
           badge={wp ? relativeTime(wp.ran_at) : "尚無記錄"}
         >
           {!wp ? (
-            <NoData>執行 update-client-wp-plugins.ps1 後自動同步</NoData>
+            <NoData>按上方 Wave 按鈕更新後自動記錄</NoData>
           ) : (
             <>
               <MetricGrid items={[
                 { label: "已更新", value: wp.updated_count ?? 0, color: "var(--green)" },
+                { label: "無需更新", value: unchanged.length, color: "var(--text-muted)" },
                 { label: "需授權", value: skipped.length, color: skipped.length > 0 ? "var(--severity-medium)" : "var(--text-muted)" },
                 { label: "失敗", value: failed.length, color: failed.length > 0 ? "var(--red)" : "var(--text-muted)" },
-                { label: "健康狀態", value: wp.health_final ?? "—", color: wp.ok ? "var(--green)" : "var(--red)" },
+                { label: "結果", value: wpUpdateOutcome(wp), color: wp.ok ? "var(--green)" : "var(--red)" },
               ]} />
               {skipped.length > 0 && (
                 <>
@@ -722,6 +725,12 @@ function MaintenanceTab({ org, cfg, wp, runs, installRuns }: Pick<ClientHubTabsP
                 <>
                   <SubLabel>✅ 已更新</SubLabel>
                   {updated.map((r) => <PluginRow key={r.plugin} name={r.plugin} from={r.from} to={r.to} statusColor="var(--green)" />)}
+                </>
+              )}
+              {unchanged.length > 0 && (
+                <>
+                  <SubLabel>➖ 無需更新</SubLabel>
+                  {unchanged.map((r) => <PluginRow key={r.plugin} name={r.plugin} from={r.from} to={r.to} statusColor="var(--text-muted)" />)}
                 </>
               )}
             </>
@@ -841,7 +850,7 @@ function SettingsTab({ org, cfg, wpSites }: Pick<ClientHubTabsProps, "org" | "cf
     ["site_url", cfg.site_url],
     ["platform", cfg.platform],
     ["wp_slug", cfg.wp_slug],
-    ["ssh_host", cfg.ssh_host],
+    ["host_slug", cfg.host_slug],
     ["hosting_type", cfg.hosting_type],
   ].filter(([, v]) => v) as Array<[string, string]>;
 
@@ -891,27 +900,6 @@ function SettingsTab({ org, cfg, wpSites }: Pick<ClientHubTabsProps, "org" | "cf
         )}
       </Card>
 
-      {cfg.platform === "wordpress" && cfg.wp_slug && (
-        <Card title="CLI 快速指令">
-          {[
-            { label: "列出待更新", args: `-ClientSlug ${cfg.wp_slug} -Plugins list` },
-            { label: "wave1 高風險", args: `-ClientSlug ${cfg.wp_slug} -Plugins wave1` },
-            { label: "wave2 中風險", args: `-ClientSlug ${cfg.wp_slug} -Plugins wave2` },
-            { label: "wave3 低風險", args: `-ClientSlug ${cfg.wp_slug} -Plugins wave3` },
-          ].map((cmd) => (
-            <div key={cmd.label} style={{ marginBottom: 8, fontSize: 11 }}>
-              <div style={{ color: "var(--text-muted)", marginBottom: 2 }}>{cmd.label}</div>
-              <code style={{
-                display: "block", padding: "4px 8px",
-                background: "#1e293b", color: "#94a3b8",
-                borderRadius: 6, fontSize: 10, wordBreak: "break-all",
-              }}>
-                .\scripts\update-client-wp-plugins.ps1 {cmd.args}
-              </code>
-            </div>
-          ))}
-        </Card>
-      )}
     </>
   );
 }

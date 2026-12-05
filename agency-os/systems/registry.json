@@ -3730,7 +3730,6 @@
         "lobster-factory/infra/hetzner-phase1-core/scripts/wp-cron-runner.sh",
         "lobster-factory/infra/hetzner-phase1-core/tests/host-scripts/wp-cron-runner.test.sh",
         "lobster-factory/infra/hetzner-phase1-core/tests/host-scripts/wp-login-audit.test.php",
-        "scripts/update-client-wp-plugins.ps1",
         "docs/wordpress_mainwp_plan.md",
         "includes/",
         "tests/Auth/",
