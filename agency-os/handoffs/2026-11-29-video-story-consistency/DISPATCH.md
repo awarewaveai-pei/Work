@@ -238,6 +238,15 @@
 | 合併 | 本機 73288538d（projects-0.js：rerunButton＋I1 草稿並存）；VW gate 全綠、NA tsc 0 |
 | 第二批 | L1 D3、L3 E3（裁定 A：VW 唸好→NA 收 voiceAssetId→VS voice_url）；A3 等付費實測 F1 |
 
+## 批 14（2026-12-05）免費、純程式：路線圖 P2 三項＋三條掛著的風險
+卡片 `briefs/P2.md`，規則同 `briefs/P1-COMMON.md`。三條線各兩張，照順序；每張監工驗收後才給下一張。整批交回 → RISKS → 合併 → 一次部署（VS → NA → VW）→ 線上實走。
+
+| 線 | session | 卡（順序） | 狀態 |
+|---|---|---|---|
+| L1 輸出 | vw-p1-render | B4 → D4 | B4 派出 12-05 |
+| L2 生成 | vw-p1-gen | E3b → R35 | E3b 派出 12-05 |
+| L3 審片 | vw-p1-qc | I3 → R30 | I3 派出 12-05 |
+
 ## RISKS 紀錄
 ### 批 13 第一波（2026-12-05）
 - R81 main CI 紅：0189 少 `scripts/*_down.sql`（389f46422，別線）→ 監工補檔 1a12f4cda，測試 2/2 綠。

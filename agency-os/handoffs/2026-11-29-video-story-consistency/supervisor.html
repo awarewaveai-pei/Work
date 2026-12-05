@@ -77,11 +77,11 @@ ul.opts li.pick{color:var(--ink)} ul.opts li.pick b{color:var(--done)}
 <aside><div class="in">
   <h1>影片工作台・故事片人物一致 監工台</h1>
   <p class="upd">更新於 <span data-computed>2026-12-05</span></p>
-  <div class="bar" data-computed><i class="d" style="width:92%"></i><i class="g" style="width:0%"></i></div>
-  <nav><a href="#now"><span>現況</span><small></small></a><a href="#steps"><span>批次與卡</span><small><span data-computed>23</span>／<span data-computed>25</span> 已上線</small></a><a href="#safe"><span>不會弄壞現有的東西</span><small></small></a><a href="#open"><span>要你做的事</span><small><span data-computed>2</span> 項</small></a><a href="#risks"><span>風險與處置</span><small><span data-computed>10</span></small></a><a href="#spend"><span>付費實測花費</span><small><span data-computed>NT$648.16</span></small></a><a href="#paths"><span>檔案</span><small></small></a></nav>
+  <div class="bar" data-computed><i class="d" style="width:74.19354838709677%"></i><i class="g" style="width:9.67741935483871%"></i></div>
+  <nav><a href="#now"><span>現況</span><small></small></a><a href="#steps"><span>批次與卡</span><small><span data-computed>23</span>／<span data-computed>31</span> 已上線</small></a><a href="#safe"><span>不會弄壞現有的東西</span><small></small></a><a href="#open"><span>要你做的事</span><small><span data-computed>2</span> 項</small></a><a href="#risks"><span>風險與處置</span><small><span data-computed>10</span></small></a><a href="#spend"><span>付費實測花費</span><small><span data-computed>NT$648.16</span></small></a><a href="#paths"><span>檔案</span><small></small></a></nav>
 </div></aside>
 <main>
-<p class="sub">目標：同一組角色在每個鏡頭都長得一樣，鏡頭接得順，一鍵就能出整支片；每顆花錢的按鈕都標價。測試專案是正式站的「實測｜深夜的塔羅牌」。共 <span data-computed>25</span> 張卡。</p>
+<p class="sub">目標：同一組角色在每個鏡頭都長得一樣，鏡頭接得順，一鍵就能出整支片；每顆花錢的按鈕都標價。測試專案是正式站的「實測｜深夜的塔羅牌」。共 <span data-computed>31</span> 張卡。</p>
 <section id="now"><h2>現況</h2><p class="lead">目前在正式站上真的能不能用。</p><ul class="yn"><li class="yes"><b>可以</b><span>專案帶入「我的角色」，角色圖真的送進生圖與生影片。<small>線上帶入小夜一次帶齊名稱、設定、圖；生圖模型每顆標「帶角色圖／不帶角色圖」，選錯跳紅框。</small></span></li><li class="yes"><b>可以</b><span>角色有三視圖和表情表（六種表情），近景帶表情表、遠景帶三視圖。<small>付費實測：臉、毛衣、鞋子都對得上。</small></span></li><li class="yes"><b>可以</b><span>影片模型只留三個：Gemini Omni、Seedance 2.0 Mini、Kling 4.0 Flash，按鈕都標價。<small>剪紙等插畫風自動用 Seedance，真人風自動用 Gemini。</small></span></li><li class="yes"><b>可以</b><span>一鍵成片在主機上跑，關掉頁面也會跑完；舊紀錄裡的成片也會自己去問供應商結果。<small>線上 job 9eff080c 跑完、成品進專案。</small></span></li><li class="yes"><b>可以</b><span>下一鏡可以從上一鏡最後一格開始；也可以指定尾幀（停在下一鏡的畫面）。<small>12-05 付費實測 Seedance 尾幀 NT$11.5：構圖到位，但兩鏡差很多時畫風會跑。鏡頭卡已寫「尾幀只適合同一場景的連續動作，差很多改用溶解」。</small></span></li><li class="yes"><b>可以</b><span>每個接點各自選硬切、溶解或黑場；剪接點對齊配樂拍子。<small>全是程式做的，不花錢。12-05 上線。</small></span></li><li class="yes"><b>可以</b><span>每個角色有固定聲線，台詞用那個聲音唸。<small>12-05 上線。一鍵成片還不會自動幫台詞配音（見風險）。</small></span></li><li class="yes"><b>可以</b><span>先出草稿（480p、最短秒數）看動作，滿意再出正式版。<small>12-05 付費實測 NT$5.12：剪紙畫風保留，沒蓋掉正式影片。</small></span></li><li class="yes"><b>可以</b><span>成片前自動審片（字幕出界、黑畫面、凍結、音量對到 -14 LUFS）；人物分數太低自動重生一次。<small>12-05 上線；重生有上限，卡片寫原因與價錢。</small></span></li><li class="yes"><b>可以</b><span>兩個分頁同時改同一個專案，不會默默丟掉修改。<small>12-05 正式站兩分頁同時設尾幀：兩個都留住，提示「兩邊的修改都已保存」。撞到同一處會說「沒存到，請重做」。</small></span></li><li class="yes"><b>可以</b><span>鏡頭接縫不跳回、不閃黑、不凍結；轉場長度可選 0.5、1、1.5、2 秒。<small>線上快速輸出：凍結 0、硬切 0。</small></span></li><li class="yes"><b>可以</b><span>推、拉、搖模型做不到時改用後製做；成品下方顯示提示詞全文。<small>後製最多放大 15%，畫面稍軟。</small></span></li><li class="yes"><b>可以</b><span>生圖、批次生成、一致性比對花錢前標價並在頁內確認。<small>線上看過：四張總價約 NT$2.55，按取消沒扣錢。</small></span></li><li class="yes"><b>可以</b><span>側欄「使用教學」兩支教學片，按章節直接跳。<small>線上兩支都能播、章節跳對時間。</small></span></li><li class="no"><b>還不行</b><span>同場景幾個鏡頭一次生成 30 秒。<small>還沒做：要先付費實測（見「要你做的事」）。</small></span></li><li class="no"><b>還不行</b><span>Replicate 沒錢時改走第二家供應商。<small>還沒做：要你先開帳號（見「要你做的事」）。</small></span></li><li class="no"><b>還不行</b><span>環繞、升降。<small>沒有模型實測做得到，按鈕標「需實測」；你 12-03 決定不花錢測。</small></span></li></ul></section>
 
 <section id="steps"><h2>批次與卡</h2><p class="lead">同一批的卡同時進行，各自改不同的檔案；整批交回後一起看風險，處理完才部署。</p><ol class="steps"><li class="step done" id="批0">
@@ -337,8 +337,68 @@ ul.opts li.pick{color:var(--ink)} ul.opts li.pick b{color:var(--done)}
         <p><b>卡片：</b><code>DISPATCH.md</code></p>
         <p><b>上線於：</b><code>57f1a915b</code></p>
       </details>
-    </div></li><li class="grp">可同時進行：<a href="#A3">A3</a>、<a href="#I2">I2</a></li><li class="step todo" id="A3">
+    </div></li><li class="grp">可同時進行：<a href="#B4">B4</a>、<a href="#D4">D4</a>、<a href="#E3b">E3b</a>、<a href="#R35">R35</a>、<a href="#I3">I3</a>、<a href="#R30">R30</a></li><li class="step doing" id="B4">
     <div class="n">24</div>
+    <div class="b">
+      <p class="plain">成片前每個鏡頭對一個參考鏡頭做色彩匹配，切鏡頭時顏色不跳。用程式做，不花錢。</p>
+      <p class="meta"><span class="pill st-doing">進行中</span><span class="pill risk-med">風險 Medium</span><span class="who">模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>兩段色調不同的測試片，第二段輸出顏色接近第一段；關掉時輸出和今天一樣。</p>
+      <details><summary>細節：B4 全片色調統一</summary>
+        <p><b>需先完成：</b>無</p>
+        <p><b>卡片：</b><code>briefs/P2.md</code></p>
+      </details>
+    </div></li><li class="step todo" id="D4">
+    <div class="n">25</div>
+    <div class="b">
+      <p class="plain">下一鏡的台詞可以比畫面早一點進來，或上一鏡的聲音延到下一鏡；每個接點各自設，預設 0.3 秒。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>測試量到聲音起點和畫面切點差在一格內；字幕跟聲音走；拍點對齊不受影響。</p>
+      <details><summary>細節：D4 聲音先進或延後（J-cut／L-cut）</summary>
+        <p><b>需先完成：</b><a href="#D2">D2</a></p>
+        <p><b>卡片：</b><code>briefs/P2.md</code></p>
+      </details>
+    </div></li><li class="step doing" id="E3b">
+    <div class="n">26</div>
+    <div class="b">
+      <p class="plain">一鍵成片自己幫角色台詞配音，算進報價和花費上限；台詞沒改就不會再收一次錢。</p>
+      <p class="meta"><span class="pill st-doing">進行中</span><span class="pill risk-med">風險 Medium</span><span class="who">模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>測試：兩句台詞各配一次；重跑不再配；上限不夠就停在這一步並寫原因。</p>
+      <details><summary>細節：E3b 一鍵成片自動配台詞</summary>
+        <p><b>需先完成：</b><a href="#E3">E3</a></p>
+        <p><b>卡片：</b><code>briefs/P2.md</code></p>
+      </details>
+    </div></li><li class="step todo" id="R35">
+    <div class="n">27</div>
+    <div class="b">
+      <p class="plain">一鍵成片的素材補位與草稿檢查改在主機跑，關掉頁面也會完成；做不到就寫明原因。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>測試：頁面關著，含素材補位的一鍵成片跑完；同一步只有一邊在送。</p>
+      <details><summary>細節：R35 素材補位改在主機跑</summary>
+        <p><b>需先完成：</b>無</p>
+        <p><b>卡片：</b><code>briefs/P2.md</code></p>
+      </details>
+    </div></li><li class="step doing" id="I3">
+    <div class="n">28</div>
+    <div class="b">
+      <p class="plain">每一集一張表：花了多少、花在哪一步、哪個鏡頭、哪個模型，對照花費上限。</p>
+      <p class="meta"><span class="pill st-doing">進行中</span><span class="pill risk-low">風險 Low</span><span class="who">模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>固定的任務資料算出的每列與合計正確；失敗或退款的寫 NT$0 和原因。</p>
+      <details><summary>細節：I3 每集成本表</summary>
+        <p><b>需先完成：</b>無</p>
+        <p><b>卡片：</b><code>briefs/P2.md</code></p>
+      </details>
+    </div></li><li class="step todo" id="R30">
+    <div class="n">29</div>
+    <div class="b">
+      <p class="plain">破框工具用 Seedance 時，模型改掉的頭像、愛心、導覽列都蓋回原樣；主角衝出來的部分照樣看得到。</p>
+      <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">模型：Opus 5.5</span></p>
+      <p class="donewhen"><b>完成的樣子：</b>用已存的影格離線測：介面區和原樣板一致，主角衝出仍在；不再付費重跑。</p>
+      <details><summary>細節：R30 破框 Seedance 介面蓋回</summary>
+        <p><b>需先完成：</b><a href="#批6">批6</a></p>
+        <p><b>卡片：</b><code>briefs/P2.md</code></p>
+      </details>
+    </div></li><li class="grp">可同時進行：<a href="#A3">A3</a>、<a href="#I2">I2</a></li><li class="step todo" id="A3">
+    <div class="n">30</div>
     <div class="b">
       <p class="plain">同場景三到六鏡打包成一段有時間點的描述，一次生 30 秒，再照時間切回各鏡；單鏡仍可重生。</p>
       <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-med">風險 Medium</span><span class="who">模型：Opus 5.5</span><span class="who wait">等你批准付費實測</span></p>
@@ -348,7 +408,7 @@ ul.opts li.pick{color:var(--ink)} ul.opts li.pick b{color:var(--done)}
         <p><b>卡片：</b><code>DISPATCH.md</code></p>
       </details>
     </div></li><li class="step todo" id="I2">
-    <div class="n">25</div>
+    <div class="n">31</div>
     <div class="b">
       <p class="plain">同一個模型接第二家供應商，Replicate 沒錢時自動走便宜又有餘額的。</p>
       <p class="meta"><span class="pill st-todo">未開始</span><span class="pill risk-high">風險 High</span><span class="who">模型：Opus 5.5</span><span class="who wait">等你開帳號</span></p>
