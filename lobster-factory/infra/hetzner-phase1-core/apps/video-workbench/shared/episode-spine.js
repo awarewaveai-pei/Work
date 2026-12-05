@@ -529,6 +529,45 @@
     episode.autoRun = run;
     return true;
   }
+  // Card I3: the run's spend as rows (step, shot, model, NT$, why) -- the ONE spend rule: backend/auto-run.cjs runSpent is
+  // its total (what the budget stop reads), the page draws its rows (每集成本表), so a row can never disagree with the total.
+  // Each job of this run counts what it really cost (origin.costUsd x rate), else the price quoted at start. A job that
+  // failed before anything billable ran counts zero, with the reason (api.cjs charges only a run that completed: job.finishing).
+  const LEDGER_FAILED = ["failed", "cancelled", "blocked"];
+  function runLedger(run, jobs, rate, models = [], episode = null) {
+    const seen = new Set(), rows = [], r2 = (n) => Math.round(n * 100) / 100,
+      shotNo = (id) => { const i = (episode?.shots || []).findIndex((s) => s.id === id); return i >= 0 ? i + 1 : null; },
+      why = (j) => String(j.error?.message || j.error || "").trim().slice(0, 120);
+    if (run?.baseSpentTwd > 0) rows.push({ step: "earlier", shot: null, model: "", twd: r2(run.baseSpentTwd), note: "之前幾次執行已花的", jobId: null });
+    for (const j of jobs || []) {
+      if (!run || j?.input?.runId !== run.runId || seen.has(j.id)) continue;
+      seen.add(j.id);
+      // finishing = the vendor run completed (charged) before the job failed; scene-image keeps its cost at the top level.
+      const actual = j.result?.origin?.costUsd ?? j.finishing?.origin?.costUsd ?? j.finishing?.costUsd,
+        real = Number.isFinite(actual) && rate > 0 ? actual * rate : null,
+        failed = LEDGER_FAILED.includes(j.status), unbilled = failed && real === null && !j.finishing, pending = !failed && j.status !== "succeeded",
+        priced = () => (real !== null ? "實際花費" : pending ? "進行中，依報價先算" : "依報價"),
+        reason = () => (why(j) ? "：" + why(j) : ""),
+        row = (step, shotId, model, twd, note) => rows.push({ step, shot: shotNo(shotId), model, twd: r2(twd), note, jobId: j.id });
+      if (j.input.operation === "project-shot") {
+        const model = j.result?.origin?.model || j.input.settings?.imageModel || "工作台畫面模型";
+        if (unbilled) row("fill", j.input.shotId, model, 0, "失敗，未計費" + reason());
+        else row("fill", j.input.shotId, model, real ?? run.prices?.byShotTwd?.[j.input.shotId] ?? run.prices?.perPictureTwd ?? 0, failed ? "失敗，但供應商已執行，照實計" : priced());
+      } else if (j.input.operation === "quick-render") {
+        const model = "輸出 " + (j.input.settings?.ratio || "") + "（配音＋渲染）";
+        if (j.retryOf) row("render", null, model, 0, "沿用前一次已完成的輸出，不再計費");
+        // Refused before the main system took it (no remote job id): no render ran, nothing was billed.
+        else if (failed && !j.quickRenderJobId && !j.quickRenderDone) row("render", null, model, 0, "主系統沒有受理，未計費" + reason());
+        else row("render", null, model, run.prices?.perRatioTwd ?? 0, failed ? "失敗，主系統已開始輸出，依報價計" : priced());
+      } else if (j.type === "video" && String(j.input.link?.target || "").startsWith("shot:")) {
+        const m = models.find((x) => x.id === j.input.settings?.model), model = m?.label || j.input.settings?.model || "影片模型";
+        if (unbilled) row("motion", j.input.link.target.slice(5), model, 0, "失敗，供應商沒有執行，未計費" + reason());
+        else row("motion", j.input.link.target.slice(5), model, real ?? (m ? Number(m.usdPerSec || 0) * Number(j.input.settings?.duration || 0) * rate : 0),
+          (j.input.regen ? "自動重生一次；" : "") + (failed ? "失敗，但供應商已執行，照實計" : priced()));
+      }
+    }
+    return { rows, totalTwd: r2(rows.reduce((n, x) => n + x.twd, 0)) };
+  }
   // The last frame a joined shot's picture must be: its newest step's from key = the video of the shot before.
   const tookFrame = (episode, shot, video) => (episode.steps || []).findLast((s) => s?.target === "shot:" + shot.id && s.output?.url === shot.image)?.from?.[0]?.key === video;
   // Card B3: a clip the person check (backend/person-check.cjs) calls low -- the person changed, or a picture in the
@@ -800,7 +839,7 @@
   }
 
   const api = { editId, editTitle, newProject, newShot, castOf, castShots, setShots, adopt, keepSpine, findByEdit, TOOL_STEP, settle, setShot, QUICK_RATIOS, quickScenes, quickRenderJobs,
-    TEMPLATE_RATIOS, normalizeBookend, setBookends, episodeTransition, bookendTransition, TRANSITION_SECONDS, bookendTransitionSeconds, ownCuts, cutOf, keepCuts, setCut, renderCuts, DIRECTOR_CUTS, directorCut, joinProblem, bookendJob, bookendKey, bookendState, AUTO_RUN_STEP, autoRunFailure, readStop, normalizeAutoRun, checkLow, checkWhy, setAutoRun, autoRunNext, current, isStale, shotsSwapped, cutOutdated, staleClip, outputStale, lineage, stepStates, nextAction };
+    TEMPLATE_RATIOS, normalizeBookend, setBookends, episodeTransition, bookendTransition, TRANSITION_SECONDS, bookendTransitionSeconds, ownCuts, cutOf, keepCuts, setCut, renderCuts, DIRECTOR_CUTS, directorCut, joinProblem, bookendJob, bookendKey, bookendState, AUTO_RUN_STEP, autoRunFailure, readStop, normalizeAutoRun, runLedger, checkLow, checkWhy, setAutoRun, autoRunNext, current, isStale, shotsSwapped, cutOutdated, staleClip, outputStale, lineage, stepStates, nextAction };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.EpisodeSpine = api;
 })(typeof globalThis === "object" ? globalThis : this);

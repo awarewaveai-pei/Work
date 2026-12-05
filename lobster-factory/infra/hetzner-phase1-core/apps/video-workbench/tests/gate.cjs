@@ -80,6 +80,7 @@ const tests = [
   "g1b-history-keeps-run",
   "e3-character-voice",
   "r42-camera",
+  "i3-cost-table",
 ];
 const checks = [
   "server.cjs",
