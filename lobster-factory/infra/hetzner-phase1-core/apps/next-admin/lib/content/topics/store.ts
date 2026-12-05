@@ -62,6 +62,7 @@ export interface Topic {
   created_by: string;
   created_at: string;
   updated_at: string;
+  campaign_id?: string | null;   // 0190: the content campaign that proposed it (campaigns.ts); null = outside any campaign
 }
 
 export interface NewTopic {
@@ -76,6 +77,7 @@ export interface NewTopic {
   scheduled_for?: string | null;
   formats?: TopicFormat[];
   created_by: string;
+  campaign_id?: string | null;
 }
 
 const fail = (what: string, e: { message: string }): never => { throw new Error(`content_topics:${what}:${e.message}`); };

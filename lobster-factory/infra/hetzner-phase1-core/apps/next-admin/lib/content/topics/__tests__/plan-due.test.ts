@@ -18,6 +18,7 @@ function deps(over: Partial<PlanDueDeps> = {}): { [K in keyof PlanDueDeps]: Retu
     sites: vi.fn(async () => [{ id: "s1", defaults: {} }]),
     hasProposal: vi.fn(async () => false),
     claimAttempt: vi.fn(async () => true),
+    campaignFor: vi.fn(async () => null),
     propose: vi.fn(async () => [topic("t1"), topic("t2")]),
     approve: vi.fn(async (t) => t),
     ...over,
@@ -52,7 +53,7 @@ describe("planIfDue", () => {
     const d = deps({ sites: vi.fn(async () => [{ id: "a", defaults: {} }, { id: "b", defaults: {} }]) });
     await planIfDue(d, NOW);
     expect(d.propose).toHaveBeenCalledTimes(1);
-    expect(d.propose).toHaveBeenCalledWith("a", "2026-11-01");
+    expect(d.propose).toHaveBeenCalledWith("a", "2026-11-01", null);
   });
 
   it("6. only topicMode=ai_pick approves; publishMode never does (B4)", async () => {
@@ -77,6 +78,31 @@ describe("planIfDue", () => {
     const done = deps({ hasProposal: vi.fn(async () => true) });
     await planIfDue(done, NOW);
     expect(done.canPlan).not.toHaveBeenCalled();
+  });
+});
+
+describe("planIfDue with a content campaign (B9)", () => {
+  it("a month inside the site's campaign is proposed with the campaign's count, theme and id", async () => {
+    const plan = { campaignId: "c1", count: 12, theme: "年底身心照顧" };
+    const d = deps({ campaignFor: vi.fn(async () => plan) });
+    expect(await planIfDue(d, NOW)).toBe("planned site=s1 month=2026-11-01 topics=2 approved=0 campaign=c1");
+    expect(d.campaignFor).toHaveBeenCalledWith("s1", "2026-11-01");
+    expect(d.propose).toHaveBeenCalledWith("s1", "2026-11-01", plan);
+  });
+
+  it("a month outside every campaign is proposed as before (no campaign)", async () => {
+    const d = deps();
+    expect(await planIfDue(d, NOW)).toBe("planned site=s1 month=2026-11-01 topics=2 approved=0");
+    expect(d.propose).toHaveBeenCalledWith("s1", "2026-11-01", null);
+  });
+
+  it("campaignFor: the site's active campaign covering the month, never a paused one", async () => {
+    const row = (over: object) => ({ id: "c1", organization_id: "o", site_id: "s1", start_month: "2026-10-01", period: "quarter", theme: "T",
+      topics_per_month: 9, status: "active", created_by: "x", created_at: "2026-10-01T00:00:00Z", updated_at: "", ...over });
+    const d = (rows: object[]) => planDueDeps(fakeSb({ data: rows }).sb, "o", "a");
+    expect(await d([row({})]).campaignFor("s1", "2026-11-01")).toEqual({ campaignId: "c1", count: 9, theme: "T" });
+    expect(await d([row({ status: "paused" })]).campaignFor("s1", "2026-11-01")).toBeNull();
+    expect(await d([row({})]).campaignFor("s1", "2027-01-01")).toBeNull();   // past the quarter
   });
 });
 
