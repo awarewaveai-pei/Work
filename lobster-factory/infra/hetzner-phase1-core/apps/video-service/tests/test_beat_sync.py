@@ -70,6 +70,9 @@ class Align(unittest.TestCase):
         self.assertEqual(pipeline.cut_joins({**b, "beat_s": 0.6, "transition_s": 0.5}, [4.0, 4.0]), [("fade", 0.6)])
         self.assertEqual(pipeline.cut_joins({**b, "beat_s": 0.6}, [2.0, 2.0]), [("fade", 0.6)])  # 2 beats > half a shot
         self.assertEqual(pipeline.cut_joins({**b, "beat_s": 0.6, "cuts": [{"transition": "none"}]}, [4.0, 4.0]), [(None, 0.0)])
+        # Codex 2026-12-05 r2: not even one beat fits half a 0.8 s shot -> the W18 length, as with beat sync off
+        short = {**b, "transition_s": 0.3}
+        self.assertEqual(pipeline.cut_joins({**short, "beat_s": 0.6}, [0.8, 0.8]), [("fade", 0.3)])
 
     def test_the_grid_loops_with_the_bed(self):
         self.assertEqual([round(t, 3) for t in pipeline.beat_times((1.0, 0.5, 2.2), 5.0)], [0.5, 1.5, 2.7, 3.7, 4.9])
@@ -122,6 +125,14 @@ class RenderTimeline(unittest.TestCase):
                                  _scene_seconds=mock.Mock(return_value=3.0), _picture_seconds=mock.Mock(return_value=60.0)):
             shot_s, _ = pipeline._beat_sync([15.0, 3.0], "/tmp/m.mp3", ["v0", "v1"], [["a.mp4"], ["b.png"]], None)
         self.assertLessEqual(shot_s[0], pipeline.SHOT_CLIP_MAX_S)
+
+    def test_shifts_that_add_up_still_find_their_beat(self):
+        # Codex 2026-12-05 r2: each cut moves 0.25 s later (1.75 s shots, a beat every 2 s), so the third cut sits at
+        # 5.75 s and its beat at 6.0 -- past the timeline's own 5.35 s plus one snap; the grid must reach that far
+        with mock.patch.multiple(pipeline, music_beat_grid=mock.Mock(return_value=(2.0, 0.0, 600.0)),
+                                 _scene_seconds=mock.Mock(return_value=1.0)), mock.patch.object(pipeline.config, "FPS", 24):
+            shot_s, _ = pipeline._beat_sync([1.75, 1.75, 1.75, 0.1], "/tmp/m.mp3", ["v"] * 4, [["a.png"]] * 4, None)
+        self.assertEqual(shot_s, [2.0, 2.0, 2.0, 0.1])
 
     def test_no_steady_beat_changes_nothing(self):
         seen, bookends = self.run_render(True, grid=None)

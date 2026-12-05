@@ -932,15 +932,17 @@ def cut_joins(bookends: "dict | None", scene_s: list) -> list:
     cut. Card D2: bookends["cuts"] gives each its own; without it every cut is the bookends' transition (as before D2).
     W18: a transition longer than half the shortest shot is shortened to that; a plain cut lasts 0.
     Card D3: with bookends["beat_s"] (the music's beat, set only when beat sync is on) a transition lasts 1 or 2 beats,
-    whichever is nearer its chosen length among those within the W18 limit, so it starts and ends on a beat.
+    whichever is nearer its chosen length among those within the W18 limit, so it starts and ends on a beat; when not
+    even one beat fits in half the shortest shot, the transition keeps its W18 length (as with beat sync off).
     The one source for _join_bookends / _xfade_scenes and for the shot spans the review reads (clean_shot_spans)."""
     b = bookends or {}
     raw = [_join(c) for c in b["cuts"]] if "cuts" in b else [_join(b)] * (len(scene_s) - 1)
     half = min(scene_s) / 2 if scene_s else 0.0
     beat = b.get("beat_s")
     if beat:
-        fits = [m * beat for m in (1, 2) if m * beat <= half + 1e-9] or [beat]
-        raw = [(k, min(fits, key=lambda s: abs(s - t)) if k else t) for k, t in raw]
+        fits = [m * beat for m in (1, 2) if m * beat <= half + 1e-9]
+        if fits:
+            raw = [(k, min(fits, key=lambda s: abs(s - t)) if k else t) for k, t in raw]
     return [(k, min(t, half) if k else 0.0) for k, t in raw]
 
 
@@ -1353,7 +1355,9 @@ def _beat_sync(shot_s: list, music: str, audio_files: list, visuals: list, booke
         clips = [_picture_seconds(v) for v in files if os.path.splitext(v)[1].lower() in _VIDEO_EXTS]
         # never past SHOT_CLIP_MAX_S either: a long clip is cut there (_shot_seconds), a beat may not stretch it on
         longest.append(max(d, min(min(clips) * _MAX_SLOW, SHOT_CLIP_MAX_S)) if clips else math.inf)
-    aligned = beat_align(shot_s, beat_times(grid, sum(shot_s) + BEAT_SNAP_S), shortest, longest, config.FPS)
+    # each cut may sit up to a snap (plus half a frame) past where it was, and the shifts add up shot after shot
+    reach = sum(shot_s) + (BEAT_SNAP_S + 1 / config.FPS) * len(shot_s)
+    aligned = beat_align(shot_s, beat_times(grid, reach), shortest, longest, config.FPS)
     print(f"   剪輯點對齊配樂節拍（{60 / grid[0]:.1f} BPM）")
     return aligned, ({**bookends, "beat_s": grid[0]} if bookends is not None else None)
 
