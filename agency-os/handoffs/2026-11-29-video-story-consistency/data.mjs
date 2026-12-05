@@ -80,9 +80,9 @@ export const STEPS = [
   { n: 24, code: 'B4', group: 'G16', title: '全片色調統一', plain: '成片前每個鏡頭對一個參考鏡頭做色彩匹配，切鏡頭時顏色不跳。用程式做，不花錢。', gate: '兩段色調不同的測試片，第二段輸出顏色接近第一段；關掉時輸出和今天一樣。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: [], card: 'briefs/P2.md', commit: '88f3fff65', verify: { cmd: `${VW}b4-color-match.cjs` } },
   { n: 25, code: 'D4', group: 'G16', title: '聲音先進或延後（J-cut／L-cut）', plain: '下一鏡的台詞可以比畫面早一點進來，或上一鏡的聲音延到下一鏡；每個接點各自設，預設 0.3 秒。', gate: '測試量到聲音起點和畫面切點差在一格內；字幕跟聲音走；拍點對齊不受影響。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['D2'], card: 'briefs/P2.md' },
   { n: 26, code: 'E3b', group: 'G16', title: '一鍵成片自動配台詞', plain: '一鍵成片自己幫角色台詞配音，算進報價和花費上限；台詞沒改就不會再收一次錢。', gate: '測試：兩句台詞各配一次；重跑不再配；上限不夠就停在這一步並寫原因；配音那一列出現在每集成本表。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: ['E3'], card: 'briefs/P2.md', commit: '375cfc6b0', verify: { cmd: `${VW}p0-auto-run.cjs` } },
-  { n: 27, code: 'R35', group: 'G16', title: '素材補位改在主機跑', plain: '一鍵成片的素材補位與草稿檢查改在主機跑，關掉頁面也會完成；做不到就寫明原因。', gate: '測試：頁面關著，含素材補位的一鍵成片跑完；同一步只有一邊在送。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: [], card: 'briefs/P2.md' },
+  { n: 27, code: 'R35', group: 'G16', title: '素材補位改在主機跑', plain: '一鍵成片的素材補位與草稿檢查改在主機跑，關掉頁面也會完成；做不到就寫明原因。', gate: '測試：頁面關著，含素材補位的一鍵成片跑完；同一步只有一邊在送。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: [], card: 'briefs/P2.md', commit: '73d260185', verify: { cmd: `${VW}p0-auto-run.cjs` } },
   { n: 28, code: 'I3', group: 'G16', title: '每集成本表', plain: '每一集一張表：花了多少、花在哪一步、哪個鏡頭、哪個模型，對照花費上限。', gate: '固定的任務資料算出的每列與合計正確；失敗或退款的寫 NT$0 和原因。', risk: 'Low', model: 'Opus 5.5', status: 'done', depends: [], card: 'briefs/P2.md', commit: 'bc5b374ed', verify: { cmd: `${VW}i3-cost-table.cjs` } },
-  { n: 29, code: 'R30', group: 'G16', title: '破框 Seedance 介面蓋回', plain: '破框工具用 Seedance 時，模型改掉的頭像、愛心、導覽列都蓋回原樣；主角衝出來的部分照樣看得到。', gate: '用已存的影格離線測：介面區和原樣板一致，主角衝出仍在；不再付費重跑。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['批6'], card: 'briefs/P2.md' },
+  { n: 29, code: 'R30', group: 'G16', title: '破框 Seedance 介面蓋回', plain: '破框工具用 Seedance 時，模型改掉的頭像、愛心、導覽列都蓋回原樣；主角衝出來的部分照樣看得到。', gate: '用已存的影格離線測：介面區和原樣板一致，主角衝出仍在；不再付費重跑。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: ['批6'], card: 'briefs/P2.md', commit: 'db7174eee', verify: { cmd: `${VW}breakout.cjs` } },
   // 下一批（12-05 你提的，排在批 14 之後；都不花錢，除了標明的實測）
   { n: 30, code: 'W1', group: 'G17', title: '換裝送進鏡頭', plain: '角色頁「服裝與配件」存的衣服送進專案：每套衣服各出一張三視圖，每個鏡頭可選這個角色穿哪一套，就把那套的圖送出去；裝備當道具鎖定外觀。', gate: '測試：選了第二套衣服的鏡頭，送出的參考圖是那套的三視圖；沒選的照主圖。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md' },
   { n: 31, code: 'S1', group: 'G17', title: '場景定裝圖（多角度）', plain: '每個場景出一張多角度圖（正、背、左、右加俯視配置），每一鏡依鏡頭方向送對應那一面，家具位置比較不會跑。', gate: '測試：不同景別與方向的鏡頭送出對應的那一面；舊場景沒有定裝圖時照舊。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'DISPATCH.md' },
@@ -107,16 +107,23 @@ export const SAFE = [
 
 export const RISKS = [
   { batch: '還開著', rows: [
-    { card: '批6', risk: '破框用 Seedance 時，工具沒把模型改掉的介面蓋回去（頭像、愛心、導覽列會變）。', act: '還沒開卡；要修時開一張卡。' },
     { card: 'B3', risk: '自動檢查人物有沒有走樣，沒用真片驗過準不準；低分重生靠它。', act: '你決定不花錢驗；重生有上限、只一次，卡片寫原因與價錢；看到誤報再調。' },
-    { card: 'E3', risk: '一鍵成片還不會自動幫角色台詞配音，要在鏡頭卡自己按。', act: '接受，列下一輪。' },
     { card: 'C2', risk: 'Gemini 尾幀沒付費實測；鏡頭卡沒有 Gemini 首尾幀，要到生成器頁。', act: '接受：兩鏡差很多時任何模型都補不出自然動作，改用溶解；同場景連續動作用 Seedance 尾幀即可。' },
     { card: '批7', risk: '環繞、升降沒有模型實測做得到。', act: '按鈕標「需實測」，不建議模型。' },
     { card: '批7', risk: '鏡頭文字裡自己寫的外觀（例：鏡頭 3「米白毛衣」）仍會送進影片。', act: '保留：可能是刻意換裝；下一輪再看要不要提示。' },
     { card: '批7', risk: '後製運鏡最多放大 15%，畫面略軟。', act: '接受；模型做得到的運鏡不走後製。' },
-    { card: '批7', risk: '一鍵成片的「素材補位」步驟，頁面還要開著。', act: '其他步驟都在主機跑；列下一輪。' },
     { card: '批8', risk: '生圖新價錢只對目前這個生圖模型實測過；沒參考圖那格是推算。', act: '換模型時自動退回官方價（偏高、安全）。' },
     { card: '批8', risk: '影片長於 15 秒的鏡頭，快速輸出只取前 15 秒。', act: '頁面已寫「最多 15 秒」。' },
+    { card: 'R30', risk: '模型畫的東西貼著主角（貼得很近）會被當成主角留下，例：袖口旁的紅愛心。', act: '接受：寧可多留一點也不切到主角；看到再調。' },
+    { card: 'R30', risk: 'Gemini、Seedance Fast 沒有存下的片可以離線驗。', act: '下次有人用這兩個模型做破框時順便看。' },
+    { card: 'R35', risk: '主機跑的圖庫補畫面沒接真的 Pexels 試過，只有測試。', act: '部署後實機跑一次一鍵成片（圖庫補位），免費。' },
+    { card: 'R35', risk: '主機做不出浮動通知，停下或完成只看得到狀態條和成本表。', act: '接受。' },
+    { card: 'E3b', risk: '配音報價用按分鐘計價的模型時偏高估。', act: '接受：只會提早停，不會超支；預設旁白是免費的 Edge。' },
+  ] },
+  { batch: '批 14（12-05 已處理）', rows: [
+    { card: 'R30', risk: '破框用 Seedance 時，模型改掉的頭像、愛心、導覽列沒蓋回。', act: '已修：主角經過以外的格子一律蓋回範本，實片第三十、六十、一一九格驗過。' },
+    { card: 'E3b', risk: '一鍵成片不會自動配角色台詞。', act: '已修：配台詞成為一鍵成片的一步，算進成本表與上限，同句不重收。' },
+    { card: 'R35', risk: '一鍵成片的素材補位與草稿檢查要頁面開著。', act: '已修：改在主機跑；部署時主系統與工作台要一起上。' },
   ] },
   { batch: '批 13（12-05 已處理）', rows: [
     { card: 'D2', risk: '新版主系統送接法給舊版影片服務會被拒。', act: '已處理：照順序部署影片服務 → 主系統 → 工作台，三個都健康。' },
