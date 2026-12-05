@@ -58,5 +58,10 @@
     "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/b4-color-match.cjs",
     "ranAt": "2026-12-05T11:05:07.757Z",
     "exit": 0
+  },
+  "E3b": {
+    "cmd": "node lobster-factory/infra/hetzner-phase1-core/apps/video-workbench/tests/p0-auto-run.cjs",
+    "ranAt": "2026-12-05T11:14:01.718Z",
+    "exit": 0
   }
 }

@@ -79,8 +79,8 @@ export const STEPS = [
   // 批 14：免費、純程式（路線圖 P2 三項＋三條掛著的風險）
   { n: 24, code: 'B4', group: 'G16', title: '全片色調統一', plain: '成片前每個鏡頭對一個參考鏡頭做色彩匹配，切鏡頭時顏色不跳。用程式做，不花錢。', gate: '兩段色調不同的測試片，第二段輸出顏色接近第一段；關掉時輸出和今天一樣。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: [], card: 'briefs/P2.md', commit: '88f3fff65', verify: { cmd: `${VW}b4-color-match.cjs` } },
   { n: 25, code: 'D4', group: 'G16', title: '聲音先進或延後（J-cut／L-cut）', plain: '下一鏡的台詞可以比畫面早一點進來，或上一鏡的聲音延到下一鏡；每個接點各自設，預設 0.3 秒。', gate: '測試量到聲音起點和畫面切點差在一格內；字幕跟聲音走；拍點對齊不受影響。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['D2'], card: 'briefs/P2.md' },
-  { n: 26, code: 'E3b', group: 'G16', title: '一鍵成片自動配台詞', plain: '一鍵成片自己幫角色台詞配音，算進報價和花費上限；台詞沒改就不會再收一次錢。', gate: '測試：兩句台詞各配一次；重跑不再配；上限不夠就停在這一步並寫原因；配音那一列出現在每集成本表。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['E3'], card: 'briefs/P2.md' },
-  { n: 27, code: 'R35', group: 'G16', title: '素材補位改在主機跑', plain: '一鍵成片的素材補位與草稿檢查改在主機跑，關掉頁面也會完成；做不到就寫明原因。', gate: '測試：頁面關著，含素材補位的一鍵成片跑完；同一步只有一邊在送。', risk: 'Medium', model: 'Opus 5.5', status: 'not_started', depends: [], card: 'briefs/P2.md' },
+  { n: 26, code: 'E3b', group: 'G16', title: '一鍵成片自動配台詞', plain: '一鍵成片自己幫角色台詞配音，算進報價和花費上限；台詞沒改就不會再收一次錢。', gate: '測試：兩句台詞各配一次；重跑不再配；上限不夠就停在這一步並寫原因；配音那一列出現在每集成本表。', risk: 'Medium', model: 'Opus 5.5', status: 'done', depends: ['E3'], card: 'briefs/P2.md', commit: '375cfc6b0', verify: { cmd: `${VW}p0-auto-run.cjs` } },
+  { n: 27, code: 'R35', group: 'G16', title: '素材補位改在主機跑', plain: '一鍵成片的素材補位與草稿檢查改在主機跑，關掉頁面也會完成；做不到就寫明原因。', gate: '測試：頁面關著，含素材補位的一鍵成片跑完；同一步只有一邊在送。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: [], card: 'briefs/P2.md' },
   { n: 28, code: 'I3', group: 'G16', title: '每集成本表', plain: '每一集一張表：花了多少、花在哪一步、哪個鏡頭、哪個模型，對照花費上限。', gate: '固定的任務資料算出的每列與合計正確；失敗或退款的寫 NT$0 和原因。', risk: 'Low', model: 'Opus 5.5', status: 'done', depends: [], card: 'briefs/P2.md', commit: 'bc5b374ed', verify: { cmd: `${VW}i3-cost-table.cjs` } },
   { n: 29, code: 'R30', group: 'G16', title: '破框 Seedance 介面蓋回', plain: '破框工具用 Seedance 時，模型改掉的頭像、愛心、導覽列都蓋回原樣；主角衝出來的部分照樣看得到。', gate: '用已存的影格離線測：介面區和原樣板一致，主角衝出仍在；不再付費重跑。', risk: 'Medium', model: 'Opus 5.5', status: 'in_progress', depends: ['批6'], card: 'briefs/P2.md' },
   // 下一批（12-05 你提的，排在批 14 之後；都不花錢，除了標明的實測）
@@ -139,5 +139,5 @@ export const SPEND = [
   { when: '12-05', what: 'Seedance 尾幀 720p', ntd: 11.5 },
   { when: '12-05', what: 'Seedance 草稿 480p', ntd: 5.12 },
   { when: '12-05', what: '筆電免費首尾幀', ntd: 0 },
-  { when: '12-05', what: 'fal.ai Seedance 2.0 Mini 480p 4 秒（估算，fal 帳上還沒扣）', ntd: 9 },
+  { when: '12-05', what: 'fal.ai Seedance 2.0 Mini 480p 4 秒：只驗證 fal 接得通，對人物一致沒有幫助（估算，fal 帳上還沒扣）', ntd: 9 },
 ];
