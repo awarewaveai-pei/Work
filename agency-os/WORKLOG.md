@@ -24,6 +24,14 @@
 - REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/2m/0n
 - BUGHUNT_DONE: scope=lobster-factory,agency-os,scripts | grep=content_campaigns | hits=7
 - ORACLE: agency-os/reports/oracle/2026-12-05-review-ecd0573d.md
+## 2026-12-05（續20）aware-wave.com Falang F2：write-pages 把各語言頁面寫進 Falang 欄位
+
+- [步驟] `public-pages/write-pages.php`：`translations.<locale>` 與中文頁同一階段組頁＋KadenceValidator 檢查（語言不在 Falang、頁面清單不同、帳號頁缺 `[woocommerce_my_account]` → 一律不寫）；存檔後 `aw_public_translate()` 寫 `_<locale>_post_title/_post_excerpt/_post_content/_published`，option `aw_brand_site_pages_translations_applied` 記上次寫入 md5，站上值不同 → 保留＋警告；rollback 還原備份值並刪該 option。Falang 未啟用 → 警告、不寫。
+- [發現] F1 rollback 原本 `update_post_meta($id,$mk,$mv)` 未 `wp_slash`，區塊 JSON 的 `\u0022` 會被吃掉（Codex partialreview-0ec68c63 M1；本機 probe：不 slash 不相等、slash 後相等）→ 已改。F2 帳號頁與首頁分頁標題仍中文 → 併入 F3（WooCommerce 頁標題由 apply-theme.php 管）。F3 Codex partialreview-1caaef83：rollback 會蓋掉後台改過的譯文 → 不改：rollback 合約＝回到第一次執行前（中文頁同），計畫註明先跑 pull。
+- [驗證] 本機 TranslatePress→Falang：`write-pages.php publish` 25 頁＋帳號頁；`/en/` 6 頁內文 0 中文段（剩選單／頁尾／表單）；改 `_en_US_post_title` 後重跑 → Warning＋值保留；rollback → 帳號頁 `_en_US_` 0 筆、新建頁 trash；TranslatePress 下重跑 → Warning、`_en_US_` 0 筆。本機已還原 TranslatePress。
+- REALTEST_EVIDENCE: tool=Bash | cmd=docker compose exec cli wp eval-file write-pages.php publish (Falang) + curl /en/* + rollback | exit=0 | ms=60000
+- REVIEW_DONE: critic=Deep | verdict=pass | findings=0c/3m/0n -- 1 修（rollback wp_slash）、1 併 F3、1 依合約不改
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory,.claude | grep=aw_brand_site_pages_backup | hits=1 -- 只在 write-pages.php；新 option 名無其他讀者
 ## 2026-12-05（續17）aware-wave.com Falang F1：產生器一次產出各語言頁面（字典套用）
 
 - [決策] 操作者定第 3 種語言＝日文（`FALANG-PLAN.md` 開頭）。

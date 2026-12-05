@@ -28,6 +28,47 @@ function aw_public_fail( string $message ): void {
 	WP_CLI::error( $message . ' Nothing written in this phase.' );
 }
 
+// Other languages (FALANG-PLAN.md F2): pages.json `translations.<locale>` is written into Falang's own fields, post meta
+// `_<locale>_<field>` + `_<locale>_published` (Falang Core/Post.php get_post_field_translation). What this script last
+// wrote is remembered (md5 per page and key); a stored value that differs from it was changed by a person in Falang's
+// screen and is kept, with a warning -- the same rule as translate-en.php.
+const AW_PUBLIC_PAGES_APPLIED = 'aw_brand_site_pages_translations_applied';
+const AW_TRANSLATED_FIELDS    = array( 'title' => 'post_title', 'excerpt' => 'post_excerpt', 'content' => 'post_content' );
+
+function aw_public_translate( int $id, array $by_locale, array &$backup, array &$applied ): void {
+	foreach ( $by_locale as $locale => $fields ) {
+		$values = array( '_' . $locale . '_published' => '1' );
+		foreach ( AW_TRANSLATED_FIELDS as $field => $post_field ) {
+			if ( isset( $fields[ $field ] ) ) {
+				$values[ '_' . $locale . '_' . $post_field ] = (string) $fields[ $field ];
+			}
+		}
+		foreach ( $values as $key => $value ) {
+			$exists  = metadata_exists( 'post', $id, $key );
+			$current = $exists ? (string) get_post_meta( $id, $key, true ) : null;
+			if ( $current === $value ) {
+				$applied[ $id ][ $key ] = md5( $value );
+				continue;
+			}
+			if ( $exists && ( $applied[ $id ][ $key ] ?? null ) !== md5( $current ) ) {
+				WP_CLI::warning( "Page $id $key: changed on the site, kept (copy it into the dictionary, or delete the field to take the built one)." );
+				continue;
+			}
+			// rollback restores the value from before this script first wrote the key (null = delete)
+			if ( isset( $backup['updated'][ $id ] ) && ! array_key_exists( $key, (array) ( $backup['updated'][ $id ]['meta'] ?? array() ) ) ) {
+				$backup['updated'][ $id ]['meta'][ $key ] = $current;
+				update_option( AW_PUBLIC_PAGES_BACKUP, $backup, false );
+			}
+			update_post_meta( $id, $key, wp_slash( $value ) );
+			if ( (string) get_post_meta( $id, $key, true ) !== $value ) {
+				WP_CLI::error( "Page $id $key: stored value differs from what was built. Run rollback." );
+			}
+			$applied[ $id ][ $key ] = md5( $value );
+		}
+	}
+	update_option( AW_PUBLIC_PAGES_APPLIED, $applied, false );
+}
+
 function aw_public_save( int $id, array $fields ): void {
 	$result = wp_update_post( array_merge( array( 'ID' => $id ), $fields ), true );
 	if ( is_wp_error( $result ) ) {
@@ -64,10 +105,11 @@ if ( in_array( 'rollback', $aw_args, true ) ) {
 		}
 		aw_public_save( (int) $id, $restore );
 		foreach ( (array) ( $old['meta'] ?? array() ) as $mk => $mv ) {
-			null === $mv ? delete_post_meta( (int) $id, $mk ) : update_post_meta( (int) $id, $mk, $mv );
+			null === $mv ? delete_post_meta( (int) $id, $mk ) : update_post_meta( (int) $id, $mk, wp_slash( $mv ) ); // update_post_meta unslashes: block JSON keeps its backslashes only this way
 		}
 	}
 	delete_option( AW_PUBLIC_PAGES_BACKUP );
+	delete_option( AW_PUBLIC_PAGES_APPLIED );
 	WP_CLI::success( 'Managed pages rolled back.' );
 	return;
 }
@@ -168,6 +210,50 @@ if ( isset( $data['account'] ) ) {
 	}
 	$aw_account = array( 'id' => $acc_id, 'content' => $built['content'] );
 }
+// Other languages: built and checked here with the Chinese pages, written after each page is saved. Without Falang
+// (TranslatePress still serving /en/) they are not written at all.
+$aw_falang = class_exists( '\Falang\Model\Falang_Model' );
+if ( ! empty( $data['translations'] ) && ! $aw_falang ) {
+	WP_CLI::warning( 'Falang is not active: pages.json translations are not written.' );
+}
+if ( ! empty( $data['translations'] ) && $aw_falang ) {
+	if ( ! is_array( $data['translations'] ) ) {
+		aw_public_fail( 'Invalid translations.' );
+	}
+	$falang_model = new \Falang\Model\Falang_Model();
+	$by_path      = array();
+	foreach ( $planned as $i => $page ) {
+		$by_path[ $page['path'] ] = $i;
+	}
+	foreach ( $data['translations'] as $locale => $tr ) {
+		if ( ! preg_match( '/^[a-z]{2,3}(?:_[A-Z]{2})?$/', (string) $locale ) || ! $falang_model->get_language_by_locale( $locale ) ) {
+			aw_public_fail( "Translation $locale: not a language in Falang (add it in Falang > Languages, or run apply-theme.php)." );
+		}
+		$paths = array_map( function ( $p ) { return is_array( $p ) ? ( $p['path'] ?? null ) : null; }, (array) ( $tr['pages'] ?? array() ) );
+		if ( $paths !== array_column( $data['pages'], 'path' ) ) {
+			aw_public_fail( "Translation $locale: its pages are not the Chinese pages (rebuild pages.json)." );
+		}
+		foreach ( $tr['pages'] as $page ) {
+			if ( ! is_string( $page['title'] ?? null ) || ! is_array( $page['blocks'] ?? null ) ) {
+				aw_public_fail( "Translation $locale {$page['path']}: invalid spec." );
+			}
+			$built = $library->composePage( $aw_resolve( $page['blocks'] ) );
+			$checked = empty( $built['unknown'] ) ? $validator->validate( parse_blocks( $built['content'] ) ) : null;
+			if ( ! $checked || ! $checked->isValid() ) {
+				aw_public_fail( "Translation $locale {$page['path']}: " . ( $checked ? wp_json_encode( $checked->toArray() ) : 'unknown brick ' . implode( ', ', $built['unknown'] ) ) );
+			}
+			$planned[ $by_path[ $page['path'] ] ]['tr'][ $locale ] = array( 'title' => $page['title'], 'excerpt' => (string) ( $page['description'] ?? '' ), 'content' => $built['content'] );
+		}
+		if ( $aw_account ) {
+			$built = $library->composePage( $aw_resolve( (array) ( $tr['account']['blocks'] ?? array() ) ) );
+			$checked = empty( $built['unknown'] ) ? $validator->validate( parse_blocks( $built['content'] ) ) : null;
+			if ( ! $checked || ! $checked->isValid() || substr_count( $built['content'], '[woocommerce_my_account]' ) !== 1 ) {
+				aw_public_fail( "Translation $locale account: invalid, or not carrying [woocommerce_my_account] exactly once." );
+			}
+			$aw_account['tr'][ $locale ] = array( 'content' => $built['content'] );
+		}
+	}
+}
 foreach ( $planned as $page ) {
 	$parent_path = dirname( rtrim( $page['path'], '/' ) );
 	if ( $page['path'] !== '/' && $parent_path !== '/' && $parent_path !== '\\' && ! isset( $seen[ $parent_path . '/' ] ) ) {
@@ -216,6 +302,7 @@ if ( ! is_array( $backup ) ) {
 update_option( AW_PUBLIC_PAGES_BACKUP, $backup, false );
 $publish = in_array( 'publish', $aw_args, true );
 $ids     = array();
+$applied = (array) get_option( AW_PUBLIC_PAGES_APPLIED, array() );
 foreach ( $planned as $page ) {
 	$path        = $page['path'];
 	$parent_path = $path === '/' ? '/' : str_replace( '\\', '/', dirname( rtrim( $path, '/' ) ) );
@@ -253,6 +340,7 @@ foreach ( $planned as $page ) {
 	foreach ( AW_PAGE_META as $mk => $mv ) {
 		update_post_meta( $id, $mk, $mv );
 	}
+	aw_public_translate( $id, $page['tr'] ?? array(), $backup, $applied );
 	if ( $publish && get_post_status( $id ) !== 'publish' ) {
 		aw_public_save( $id, array( 'post_status' => 'publish' ) );
 	}
@@ -280,6 +368,7 @@ if ( $aw_account ) {
 	foreach ( AW_PAGE_META as $mk => $mv ) {
 		update_post_meta( $id, $mk, $mv );
 	}
+	aw_public_translate( $id, $aw_account['tr'] ?? array(), $backup, $applied );
 	$ids['(account)'] = $id;
 	WP_CLI::log( get_page_uri( $id ) . ' -> ' . $id . ' (account page)' );
 }
