@@ -478,13 +478,13 @@
   // "done", stop: { step, reason, jobId, detail } | null, spentTwd, startedAt, jobIds }. A writer sends the first seven; the rest are the
   // runtime's. jobIds = the jobs this run sent (not a time window: a job's createdAt is the server's clock).
   const UNTIL = ["script", "video", "drafts"], FILL = ["ai", "stock-video", "stock-photo"];
-  const AUTO_RUN_STEP = { fill: "補畫面", motion: "動起來", intro: "片頭", outro: "片尾", render: "輸出", drafts: "草稿" };
+  const AUTO_RUN_STEP = { fill: "補畫面", motion: "動起來", voice: "配台詞", intro: "片頭", outro: "片尾", render: "輸出", drafts: "草稿" };
   // The one stop sentence for a step that failed: what stopped and what to do. Raw output (job.error such as an ffmpeg
   // tail, the server's last_error, a TypeError, a 5xx) is never the sentence: it stays with the job (檢視任務, jobId)
   // and in detail. An Error written for people (our own throw, a 4xx such as 點數不足) is the sentence's middle part.
   function autoRunFailure(step, { ratio, shot } = {}, error, jobId) {
     const label = AUTO_RUN_STEP[step] || "這一步", end = step === "intro" || step === "outro",
-      what = shot ? "第 " + shot + " 個鏡頭的" + (step === "motion" ? "影片" : "畫面") : (ratio ? ratio + " 的" : "") + label,
+      what = shot ? "第 " + shot + " 個鏡頭的" + (step === "motion" ? "影片" : step === "voice" ? "台詞配音" : "畫面") : (ratio ? ratio + " 的" : "") + label,
       retry = end ? "按「重試" + label + "」再做一次，或「不加" + label + "先出片」" : "按「從這裡繼續」再試一次",
       said = typeof error === "object" && error?.name === "Error" && !(error.status >= 500) && String(error.message || "").trim(); // not instanceof: an Error may come from another frame
     jobId = typeof jobId === "string" && jobId ? jobId : null;
@@ -554,7 +554,8 @@
   // Each job of this run counts what it really cost (origin.costUsd x rate), else the price quoted at start. A job that
   // failed before anything billable ran counts zero, with the reason (api.cjs charges only a run that completed: job.finishing).
   const LEDGER_FAILED = ["failed", "cancelled", "blocked"];
-  function runLedger(run, jobs, rate, models = [], episode = null) {
+  // speech = capabilities speech.models (card E3b): a 配台詞 job not priced yet counts its row's quote (StoryCast.lineVoiceUsd).
+  function runLedger(run, jobs, rate, models = [], episode = null, speech = []) {
     const seen = new Set(), rows = [], r2 = (n) => Math.round(n * 100) / 100,
       shotNo = (id) => { const i = (episode?.shots || []).findIndex((s) => s.id === id); return i >= 0 ? i + 1 : null; },
       why = (j) => String(j.error?.message || j.error || "").trim().slice(0, 120);
@@ -584,6 +585,12 @@
         if (unbilled) row("motion", j.input.link.target.slice(5), model, 0, "失敗，供應商沒有執行，未計費" + reason());
         else row("motion", j.input.link.target.slice(5), model, real ?? (m ? Number(m.usdPerSec || 0) * Number(j.input.settings?.duration || 0) * rate : 0),
           (j.input.regen ? "自動重生一次；" : "") + (failed ? "失敗，但供應商已執行，照實計" : priced()));
+      } else if (j.input.operation === "voice" && String(j.input.link?.target || "").startsWith("voice:")) {
+        // Card E3b 配台詞: api.cjs writes a voice job's price on job.costUsd once it is made (no origin); a failed one is not charged.
+        const sr = (speech || []).find((x) => x?.id === j.input.speechModel), model = sr?.label || j.input.speechModel || "配音模型",
+          paid = Number.isFinite(j.costUsd) && rate > 0 ? j.costUsd * rate : null, shotId = j.input.link.target.slice(6);
+        if (failed && paid === null) row("voice", shotId, model, 0, "失敗，未計費" + reason());
+        else row("voice", shotId, model, paid ?? (SC().lineVoiceUsd(sr, j.input.prompt) ?? 0) * rate, paid !== null ? "實際花費" : pending ? "進行中，依報價先算" : "依報價");
       }
     }
     return { rows, totalTwd: r2(rows.reduce((n, x) => n + x.twd, 0)) };
@@ -640,14 +647,48 @@
     return waiting ? { do: "wait" } : null;
   }
   const FAILED_JOB = ["failed", "cancelled", "blocked"];
+  // Card E3b: the run's 配台詞 step -- every line a character speaks (StoryCast.unvoicedLines) voiced once, in that voice.
+  // One job per voice key: a line spoken already (a settled step with today's key) or being spoken (this run, or the shot
+  // card's button) is never sent again, so an unchanged line is never charged twice. Only this attempt's failed job stops
+  // the run (a page job or an earlier attempt that failed is sent again). A line whose voice row cannot run stops the run:
+  // the narrator is not slipped in for a voice the person chose.
+  function voiceNext(project, episode, jobs, mine, ctx) {
+    const todo = [];
+    let waiting = false;
+    for (const { shot, index, job, usd } of SC().unvoicedLines(project, episode, ctx.speech)) {
+      if (!job || usd === null)
+        return { do: "stop", step: "voice", reason: "第 " + (index + 1) + " 個鏡頭的台詞要用「" + SC().speakerOf(project, shot).name + "」的聲線念，但這個配音服務目前無法使用。到角色卡換一個聲線，或把這句改回旁白，再按「從這裡繼續」。" };
+      const same = (jobs || []).filter((j) => j?.input?.link?.target === job.link.target && j.input.settings?.voiceKey === job.settings.voiceKey);
+      if (same.some((j) => !FAILED_JOB.includes(j.status))) { waiting = true; continue; }
+      const failed = mine.filter((j) => same.includes(j)).at(-1);
+      if (failed) return { do: "stop", ...autoRunFailure("voice", { shot: index + 1 }, failed.error || failed.status, failed.id) };
+      todo.push({ shotId: shot.id, job, costTwd: Math.round(usd * (ctx.twdRate || 0) * 100) / 100 });
+    }
+    if (todo.length) return { do: "voice", lines: todo, costTwd: Math.round(todo.reduce((n, t) => n + t.costTwd, 0) * 100) / 100 };
+    return waiting ? { do: "wait" } : null;
+  }
+  // A character line the cut plays goes to the render as an asset id (quick-render.cjs request refuses an unregistered
+  // one): true while the job that voiced it is still being registered on the main system (api.cjs P6.10: result.assetId,
+  // or ledger / ledgerError when it never will be) -- the cut waits, as bookendState waits for a template's.
+  function voiceRegistering(project, episode, jobs) {
+    return (episode.shots || []).some((shot) => {
+      const c = SC().speakerOf(project, shot), line = String(shot?.line ?? "").trim();
+      if (!c || !line) return false;
+      const step = (episode.steps || []).findLast((x) => x?.target === "voice:" + shot.id && x.settings?.voiceKey === SC().voiceKey(c, line) && x.output?.url),
+        made = step && (jobs || []).find((j) => j?.id === step.jobId);
+      return made?.status === "succeeded" && !made.result?.assetId && !made.result?.ledger && !made.ledgerError;
+    });
+  }
   // The runner's next move for a running episode (pure; the projects page does it, then asks again). One of:
   // null (nothing running) | { do: "wait" } | { do: "stop", step, reason } | { do: "done" } |
   // { do: "fill", shotIds, costTwd } | { do: "frame", shotId, fromShotId, video } | { do: "motion", shots, costTwd } |
-  // { do: "bookend", which, ratio, input } | { do: "render", ratios, costTwd, bookends }.
+  // { do: "voice", lines: [{ shotId, job, costTwd }], costTwd } | { do: "bookend", which, ratio, input } |
+  // { do: "render", ratios, costTwd, bookends }.
   // Never a publish: the furthest a run goes is a quick render whose until is "video" or "drafts" (§12: a pressed
   // button ends at drafts; outward publishing is only the topic queue).
   // ctx (card P0-B2) = { models: the video models this host runs at the project's ratio, kind: StoryCast.styleKind of
-  // the project, twdRate, style: the project's style text } -- only read when the run has motion on.
+  // the project, twdRate, style: the project's style text } -- only read when the run has motion on; ctx.speech (card E3b)
+  // = capabilities speech.models, read by the 配台詞 step (none given = that step is skipped, as before E3b).
   function autoRunNext(project, episode, jobs, templates, ctx = {}) {
     const run = episode?.autoRun;
     if (!run || run.status !== "running") return null;
@@ -683,6 +724,13 @@
       const moving = motionNext(project, episode, mine, run, ctx);
       if (moving) return moving.do === "motion" ? over(moving.costTwd, "motion") || moving : moving;
     }
+    // 1c. Card E3b 配台詞: before the cut, so the render plays each character line in its voice (quickScenes voiceUrl).
+    // 快速輸出 (kind "quick") keeps the narrator for lines not voiced yet, as its dialog says (unvoicedNote).
+    if (run.kind !== "quick" && Array.isArray(ctx.speech)) {
+      const voicing = voiceNext(project, episode, jobs, mine, ctx);
+      if (voicing) return voicing.do === "voice" ? over(voicing.costTwd, "voice") || voicing : voicing;
+    }
+    if (voiceRegistering(project, episode, jobs)) return { do: "wait" }; // 快速輸出 too: it plays lines voiced on the shot card
     // 2. Template bookends, one per ratio, each rendered once (reused when one with the same key exists).
     const bookends = {};
     for (const ratio of run.ratios) {

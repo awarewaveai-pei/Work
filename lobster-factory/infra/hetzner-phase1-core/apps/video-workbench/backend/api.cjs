@@ -377,6 +377,9 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
   // Without that file there is nothing to finish from. After this tick, once everything below is defined.
   setImmediate(() => {
     for (const job of jobs) retryOwed(job); // VD.2: owed release text / covers from before a restart
+    // P6.10: a job a restart cut between "succeeded" and its registration is registered now (a GET would do the same);
+    // with the page closed nothing else asks, and 一鍵成片 waits for it (EpisodeSpine voiceRegistering / bookendState).
+    for (const job of jobs) if (unsettled(job)) settle(job).catch((e) => console.error("[vw] settle after restart:", job.id, e.message));
     // A paid vendor run that completed before a restart cut its local finishing (VD.4 AI cover) is still charged once.
     for (const job of jobs)
       if (["failed", "cancelled"].includes(job.status) && job.finishing && job.paid && !job.usageReported && job.stage !== "finishing")
@@ -1661,6 +1664,7 @@ function createApi({ dataDir, env = process.env, fetchImpl = fetch, appDir, orgI
     lastFrame: lastFrameAsset,
     templates: remotion.catalog,
     models: (ratio) => generationPolicy.videoModels(env).filter((m) => m.available !== false && (m.ratios || []).includes(ratio)),
+    speech: () => speech.capability(env).models, // card E3b 配台詞: the rows and prices the shot card's button reads
     twdRate: generationPolicy.TWD_RATE,
     styleRow: styleRowOf,
     styleText: styleTextOf,

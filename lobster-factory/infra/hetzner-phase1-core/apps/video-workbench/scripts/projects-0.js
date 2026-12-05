@@ -66,7 +66,7 @@ function motionModels(p) {
 // Card P0-B2: the project's style kind ("photo" | "drawn") and what 一鍵成片's 動起來 reads -- the same ctx the server runner
 // builds (backend/api.cjs autoRun styleRow/styleText/models).
 const styleKindOf = (p) => StoryCast.styleKind(Styles.get(p.styleId ?? p.style) || null, styleText(p));
-const motionCtx = (p) => ({ models: motionModels(p), kind: styleKindOf(p), twdRate: Number(VideoWorkbench.capabilities?.twdRate) || 0 });
+const motionCtx = (p) => ({ models: motionModels(p), speech: VideoWorkbenchProviders.rows("speech"), kind: styleKindOf(p), twdRate: Number(VideoWorkbench.capabilities?.twdRate) || 0 });
 // 動起來's estimate: each shot without a video priced with the model autoMotion would pick (a shot whose picture is still to
 // be made is priced as if it had one).
 function motionEstimate(p, e) {
@@ -78,6 +78,14 @@ function motionEstimate(p, e) {
   });
   return { count, twd: Math.round(twd * 100) / 100 };
 }
+// Card E3b: 一鍵成片's 配台詞 estimate -- each line a character speaks not voiced yet, priced like the run prices it
+// (StoryCast.lineVoiceUsd); blocked = lines whose voice row cannot run (the run stops there).
+function voiceEstimate(p, e) {
+  const ctx = motionCtx(p), lines = StoryCast.unvoicedLines(p, e, ctx.speech);
+  return { count: lines.length, blocked: lines.filter((l) => !l.job || l.usd === null).length, twd: Math.round(lines.reduce((n, l) => n + (l.usd || 0) * ctx.twdRate, 0) * 100) / 100 };
+}
+// The default cap of 一鍵成片: the quote, 動起來 when on, and 配台詞.
+const oneClickBudget = (d, p, e) => Math.ceil((Number(d.quote?.totalTwd) || 0) + (d.motion ? motionEstimate(p, e).twd : 0) + voiceEstimate(p, e).twd);
 // Card W2: each shot's running or failed picture / video job, read from the jobs list the top page broadcasts (no polling
 // of its own); refreshed on every vw:changed, the card redraws only when a shot's state changes.
 let shotJobsNow = {},
@@ -788,6 +796,7 @@ function renderDialog() {
       n = d.ratios.length,
       missing = (ep()?.shots || []).filter((s) => !s.image && !s.video).length,
       motion = d.oneClick ? motionEstimate(project(), ep()) : { count: 0, twd: 0 },
+      voicing = d.oneClick ? voiceEstimate(project(), ep()) : { count: 0, blocked: 0, twd: 0 },
       money = (usd) => (usd === 0 ? "免費" : window.VideoWorkbenchMoney(usd) || "價格讀取失敗"),
       bad = [...(q?.problems || []), ...bookendProblems(d)],
       ready = q && !bad.length && n && !d.busy && (!d.oneClick || d.budgetTwd >= 0) && (!d.embed || d.siteId);
@@ -802,7 +811,7 @@ function renderDialog() {
         soundControls(d) +
         bookendControls(d) +
         `<label>做到哪裡停</label><div class="row" role="group" aria-label="做到哪裡停">${[["video", "成片"], ["drafts", "草稿"]].map(([k, label]) => chip("quickUntil", k, label, d.until === k)).join("")}</div><p class="tiny">${d.until === "drafts" ? "成片後由排程自動做品質檢查、核准、建立社群草稿；只到草稿，不會對外發布。" : "做到成片就停，審片與發布由你決定。"}</p>${d.until === "drafts" ? embedControls(d) : ""}` +
-        unvoicedNote(p, ep()) +
+        (d.oneClick ? (voicing.blocked ? `<p class="tiny" data-quick-unvoiced>有 ${voicing.blocked} 句角色台詞的配音服務目前無法使用，跑到配台詞會停下；到角色卡換一個聲線，或把這句改回旁白。</p>` : "") : unvoicedNote(p, ep())) +
         `<div class="settings-section" data-quick-cost><h3>成本明細</h3>${
           d.error
             ? `<p class="tiny">${esc(d.error)}</p>`
@@ -813,6 +822,8 @@ function renderDialog() {
                 // Card E3: lines already spoken in a character's voice were charged when that voice was made.
                 (q.voiced ? `<div class="split"><span>角色聲線 ${q.voiced} 句（配音時已計費，這裡不再算）</span><span>—</span></div>` : "") +
                 (d.intro.kind !== "none" || d.outro.kind !== "none" ? `<div class="split"><span>片頭／片尾（同樣內容只渲染一次）</span><span>免費</span></div>` : "") +
+                // Card E3b: 一鍵成片 voices each character line not voiced yet before the cut (EpisodeSpine.autoRunNext 配台詞).
+                (voicing.count ? `<div class="split"><span>角色台詞 ${voicing.count} 句（用角色聲線配，同一句只配一次，約）</span><span>${VideoWorkbenchTwd(voicing.twd)}</span></div>` : "") +
                 (d.motion && motion.count ? `<div class="split"><span>動起來 ${motion.count} 支（依畫風選模型，約）</span><span>${VideoWorkbenchTwd(motion.twd)}</span></div>` : "") +
                 (q.draftsUsd ? `<div class="split"><span>社群草稿文案（含一次修正的費用上界）</span><span>${money(q.draftsUsd)}</span></div>` : "") +
                 `<div class="split"><strong>輸出每個比例 ${money(q.perRatioUsd)} × ${n} 個比例</strong><strong>合計 ${money(q.totalUsd)}</strong></div>`
@@ -1275,7 +1286,7 @@ async function quickQuote() {
     if (dialog !== d || d.asked !== asked) return;
     d.quote = q;
     d.tts ||= { provider: q.voices[0].provider, voice: q.voices[0].voice };
-    if (d.oneClick && !d.budgetEdited) d.budgetTwd = Math.ceil((Number(q.totalTwd) || 0) + (d.motion ? motionEstimate(project(), ep()).twd : 0));
+    if (d.oneClick && !d.budgetEdited) d.budgetTwd = oneClickBudget(d, project(), ep());
   } catch (err) {
     if (dialog !== d || d.asked !== asked) return;
     d.error = err.message;
@@ -1389,17 +1400,17 @@ function autoRunBanner(e) {
 // (EpisodeSpine.runLedger). spentTwd above the rows = what the main system recorded itself (drafts copy) or rows whose jobs
 // history no longer holds: one row, so the total always equals 已用.
 let costOpen = false;
-const COST_STEP = { earlier: "之前的執行", fill: "補畫面", motion: "動起來", render: "輸出", other: "其他" };
+const COST_STEP = { earlier: "之前的執行", fill: "補畫面", motion: "動起來", voice: "配台詞", render: "輸出", other: "其他" };
 function costTable(e) {
   const r = e?.autoRun;
   if (!r) return "";
-  const ledger = EpisodeSpine.runLedger(r, runJobsNow, Number(VideoWorkbench.capabilities?.twdRate) || 0, VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities), e),
+  const ledger = EpisodeSpine.runLedger(r, runJobsNow, Number(VideoWorkbench.capabilities?.twdRate) || 0, VideoWorkbenchVideoModels.list(VideoWorkbench.capabilities), e, VideoWorkbenchProviders.rows("speech")),
     rest = Math.round((Number(r.spentTwd || 0) - ledger.totalTwd) * 100) / 100,
     rows = rest > 0 ? [...ledger.rows, { step: "other", shot: null, model: "", twd: rest, note: "主系統記下的其他花費（如社群草稿文案），或任務紀錄已清掉的部分" }] : ledger.rows,
     total = Math.round((ledger.totalTwd + Math.max(0, rest)) * 100) / 100;
   return `<details class="panel" style="padding:10px;margin-bottom:12px" data-cost-table${costOpen ? " open" : ""}><summary><strong>這集花費明細</strong> <span class="tiny">合計 ${VideoWorkbenchTwd(total)}／上限 ${VideoWorkbenchTwd(r.budgetTwd)}</span></summary>${rows.length
     ? `<table style="width:100%"><thead><tr><th>步驟</th><th>鏡頭</th><th>模型</th><th>花費</th><th>說明</th></tr></thead><tbody>${rows.map((x) => `<tr data-cost-row="${esc(x.step)}"><td>${COST_STEP[x.step] || esc(x.step)}</td><td>${x.shot ? String(x.shot).padStart(2, "0") : "—"}</td><td>${esc(x.model || "—")}</td><td>${VideoWorkbenchTwd(x.twd)}</td><td class="tiny">${esc(VideoWorkbenchMoneyText(x.note))}</td></tr>`).join("")}</tbody><tfoot><tr><th colspan="3">合計</th><th data-cost-total>${VideoWorkbenchTwd(total)}</th><th class="tiny">上限 ${VideoWorkbenchTwd(r.budgetTwd)}</th></tr></tfoot></table>`
-    : '<p class="tiny">這次執行還沒有花錢的步驟。</p>'}<p class="tiny">只算一鍵成片／快速輸出這次執行送出的任務；在鏡頭卡上自己按的生成、角色配音不在這裡。失敗而沒有計費的任務記 0，並寫出原因。</p></details>`;
+    : '<p class="tiny">這次執行還沒有花錢的步驟。</p>'}<p class="tiny">只算一鍵成片／快速輸出這次執行送出的任務；在鏡頭卡上自己按的生成或角色配音不在這裡（一鍵成片自己配的台詞在「配台詞」）。失敗而沒有計費的任務記 0，並寫出原因。</p></details>`;
 }
 // Card PJ.2: a tool opened for this episode; what it makes comes back here (shared/episode-spine.js settle).
 function openTool(tool, link, asset) {
@@ -1902,7 +1913,7 @@ async function action(a, button) {
       break;
     case "quickMotion":
       dialog.motion = button.dataset.value === "on";
-      if (!dialog.budgetEdited && dialog.quote) dialog.budgetTwd = Math.ceil((Number(dialog.quote.totalTwd) || 0) + (dialog.motion ? motionEstimate(p, ep()).twd : 0));
+      if (!dialog.budgetEdited && dialog.quote) dialog.budgetTwd = oneClickBudget(dialog, p, ep());
       renderDialog();
       break;
     case "quickSend": {

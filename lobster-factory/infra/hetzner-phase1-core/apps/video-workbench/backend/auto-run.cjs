@@ -1,7 +1,8 @@
 // Card P0-G1: 一鍵成片 runs on the server. Before, only the projects page moved a run (scripts/projects-0.js driveAutoRuns),
 // so closing the page paused it. Now this loop does every step the server can do alone, for every running episode in the
 // org's state.json: land finished jobs on their shots (EpisodeSpine.settle), count the spend, then the one next move
-// (EpisodeSpine.autoRunNext -- the same pure rule the page used): AI pictures, last frames, videos, bookends, renders.
+// (EpisodeSpine.autoRunNext -- the same pure rule the page used): AI pictures, last frames, videos, character lines (E3b),
+// bookends, renders.
 // Left to the page (it still does them while open): 圖庫 fill (needs the person's main-system session) and the drafts
 // check (the main system's projects row is read through the person's session). The page shows progress only otherwise.
 //
@@ -12,6 +13,7 @@
 //   recorded from the request that saved the running run (recordOwners, PUT /state); a run with no owner is not moved.
 // - State is changed only through commit(fn) on the newest state (a page PUT may have replaced it during an await); the
 //   write bumps the revision, so a page holding an older copy gets 409 instead of overwriting the run.
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const Spine = require("../shared/episode-spine.js");
@@ -22,13 +24,14 @@ const FAILED = ["failed", "cancelled", "blocked"];
 const OWNER_KEYS = ["userId", "orgId", "billingOrgId", "userKind", "role"];
 
 // The run's spend = the total of its ledger (shared/episode-spine.js runLedger, card I3): the one rule the budget stop reads
-// and the page's 每集成本表 draws row by row.
-const runSpent = (run, jobs, rate, models = []) => Spine.runLedger(run, jobs, rate, models).totalTwd;
+// and the page's 每集成本表 draws row by row. speech = capabilities speech.models (card E3b: a voice line's quoted price).
+const runSpent = (run, jobs, rate, models = [], speech = []) => Spine.runLedger(run, jobs, rate, models, null, speech).totalTwd;
 const submission = (r, step) => ({ runId: r.runId, runAttempt: r.attempt, idempotencyKey: r.runId + ":" + step + ":" + r.attempt });
 
 // deps = { dataDir, getState, commit(fn) -> bool, jobs() -> [], refresh(job) -> job (asks the vendor once, api.cjs refresh),
 // submit(input, identity) -> job, lastFrame(url, parentAssetId)
-// -> asset, templates, models(ratio), twdRate, styleRow(p), styleText(p), sceneModel(p, shot), log }
+// -> asset, templates, models(ratio), speech() -> capabilities speech.models (card E3b), twdRate, styleRow(p), styleText(p),
+// sceneModel(p, shot), log }
 function createAutoRun(deps) {
   const ownersFile = path.join(deps.dataDir, "auto-run-owners.json");
   let owners = {};
@@ -74,7 +77,7 @@ function createAutoRun(deps) {
       // A step adds its quote to spentTwd before it sends; a stopped run is no longer re-counted by tick, so the stop sets
       // spentTwd back to the ledger (what its jobs really cost): an unsent step's quote never stays as spend (card I3).
       stop = ({ step, reason, jobId, detail }) => patchRun(p, e, { status: "stopped", stop: { step, reason, jobId: jobId ?? null, detail: detail ?? "" },
-        spentTwd: runSpent(run, deps.jobs(), deps.twdRate, deps.models(p.ratio)) });
+        spentTwd: runSpent(run, deps.jobs(), deps.twdRate, deps.models(p.ratio), deps.speech?.() || []) });
     if (next.do === "stop") return stop(next);
     if (next.do === "done") return patchRun(p, e, { status: "done", stop: null });
     const style = deps.styleText(p);
@@ -107,6 +110,12 @@ function createAutoRun(deps) {
           await send(p, e, StoryCast.motionJob(p, e, shot, style, { model, route: t.route, refs: t.refs, seconds: t.seconds, resend: t.resend, regen: t.regen },
             submission(run, (t.regen ? "regen:" : "motion:") + t.shotId + ":" + t.model)), identity);
         }
+      } else if (next.do === "voice") {
+        // Card E3b 配台詞: the shot card's own job (StoryCast.lineVoiceJob); the key carries the voice key, so a line changed
+        // within one attempt is a new job, and the same line asked again returns the first one.
+        patchRun(p, e, { spentTwd: Math.round((run.spentTwd + next.costTwd) * 100) / 100 });
+        for (const t of next.lines)
+          await send(p, e, { ...t.job, ...submission(run, "voice:" + t.shotId + ":" + crypto.createHash("sha256").update(t.job.settings.voiceKey).digest("hex").slice(0, 16)) }, identity);
       } else if (next.do === "bookend") {
         await send(p, e, { ...next.input, ...submission(run, next.which + ":" + next.ratio) }, identity);
       } else if (next.do === "render") {
@@ -125,7 +134,7 @@ function createAutoRun(deps) {
       }
       // "drafts": the page reads the main system's row through the person's session and marks the run done.
     } catch (err) {
-      const which = next.do === "render" ? "render" : next.do === "bookend" ? next.which : next.do === "motion" || next.do === "frame" ? "motion" : "fill";
+      const which = next.do === "render" ? "render" : next.do === "bookend" ? next.which : next.do === "motion" || next.do === "frame" ? "motion" : next.do === "voice" ? "voice" : "fill";
       deps.log?.("[vw] auto-run step failed:", p.id, e.id, next.do, err?.message);
       stop(Spine.autoRunFailure(which, { ratio: next.ratio || (next.ratios?.length === 1 ? next.ratios[0] : "") }, err));
     }
@@ -154,14 +163,14 @@ function createAutoRun(deps) {
         for (const { p, e } of running(deps.getState())) {
           const run = e.autoRun, identity = owners[run.runId];
           if (!identity) continue; // started before this loop existed and never saved since: the page moves it (as before)
-          const models = deps.models(p.ratio),
-            spent = runSpent(run, jobs, deps.twdRate, models);
+          const models = deps.models(p.ratio), speech = deps.speech?.() || [],
+            spent = runSpent(run, jobs, deps.twdRate, models, speech);
           if (spent !== run.spentTwd) { patchRun(p, e, { spentTwd: spent }); run.spentTwd = spent; }
           // 從這裡繼續 (attempt + 1): this run's failed jobs of earlier attempts are not this attempt's stop (a failed bookend
           // job would stop it again: bookendState reads every job by its key).
           const fresh = jobs.filter((j) => !(FAILED.includes(j.status) && j.input?.runId === run.runId && Number.isInteger(j.input?.runAttempt) && j.input.runAttempt < (run.attempt || 0)));
           const row = deps.styleRow(p),
-            next = Spine.autoRunNext(p, e, fresh, deps.templates, { models, kind: StoryCast.styleKind(row, deps.styleText(p)), twdRate: deps.twdRate });
+            next = Spine.autoRunNext(p, e, fresh, deps.templates, { models, speech, kind: StoryCast.styleKind(row, deps.styleText(p)), twdRate: deps.twdRate });
           if (!next || next.do === "wait" || next.do === "drafts" || (next.do === "fill" && run.fill !== "ai")) continue;
           await step(p, e, next, fresh, identity);
           again = true; // one step done: look again at once (the next step may be ready)

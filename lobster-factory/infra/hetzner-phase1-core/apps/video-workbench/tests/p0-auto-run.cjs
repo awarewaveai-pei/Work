@@ -15,7 +15,7 @@ const models = [
   { id: "kling-v4-flash", firstFrame: true, maxImages: 10, available: true, usdPerSec: 0.094, durations: [5, 10], defaultDurationSec: 5, ratios: ["16:9"] },
 ];
 
-function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
+function world({ owner = true, budgetTwd = 500, motion = true, speech = [] } = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "vw-autorun-"));
   const shots = [
     { id: "s1", text: "小夜打開窗", line: "夜深了", seconds: 5 },
@@ -60,6 +60,7 @@ function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
     async lastFrame(url) { return { id: "a-frame-" + url, kind: "image", url: "/generated/frame-of-" + url.split("/").pop() + ".png", origin: { kind: "render", engine: "last-frame", costUsd: 0 } }; },
     templates: [],
     models: () => models,
+    speech: () => speech,
     twdRate: 32,
     styleRow: () => ({ id: "art-d716f30d" }), // 剪紙 = drawn
     styleText: () => "paper cut",
@@ -112,6 +113,64 @@ function world({ owner = true, budgetTwd = 500, motion = true } = {}) {
     const before = w.sent.length;
     await w.api.tick();
     assert.equal(w.sent.length, before);
+  }
+  // Card E3b 配台詞: two lines spoken by characters are voiced by the run in their voices, once each, before the cut (the
+  // render plays them); a rerun voices none; a cap too low for them stops at 配台詞 with the reason.
+  {
+    const speech = [
+      { id: "gemini-3.8-flash-lite-tts", available: true, styled: true, price: { usd: 0.3, unit: "分鐘", estimate: true } },
+      { id: "eleven_multilingual_v2", available: true, price: { usd: 0.1, unit: "千字" } },
+    ];
+    const cast = (w, budgetTwd) => {
+      const p = w.state.projects[0], e = p.episodes[0];
+      p.assets.character = [
+        { id: "c1", name: "小夜", voice: { model: "gemini-3.8-flash-lite-tts", voice: "Leda", emotion: "輕聲" } },
+        { id: "c2", name: "店長", voice: { model: "eleven_multilingual_v2", voice: "JBFqnCBsd6RMkjVDRZzb", emotion: "" } },
+      ];
+      Object.assign(e.shots[0], { image: "/s1.png", characterIds: ["c1"], speaker: "c1" });
+      Object.assign(e.shots[1], { image: "/s2.png", continuity: "" });
+      Object.assign(e.shots[2], { image: "/s3.png", characterIds: ["c2"], speaker: "c2" });
+      if (budgetTwd !== undefined) e.autoRun.budgetTwd = budgetTwd;
+    };
+    const voiced = (w) => w.sent.filter((j) => j.operation === "voice");
+    const w = world({ motion: false, speech });
+    cast(w);
+    await w.api.tick();
+    const lines = voiced(w);
+    assert.deepEqual(lines.map((j) => [j.link.target, j.speechModel, j.voice, j.prompt]), [["voice:s1", "gemini-3.8-flash-lite-tts", "Leda", "夜深了"], ["voice:s3", "eleven_multilingual_v2", "JBFqnCBsd6RMkjVDRZzb", "牌亮了"]],
+      "both character lines voiced in their own voice; the narrator's line (s2) is not");
+    assert.equal(lines[0].instructions, "輕聲", "the emotion goes to a row that speaks one");
+    assert.ok(lines.every((j) => j.runId === "run-1"), "charged to the run");
+    assert.equal(w.sent.filter((j) => j.operation === "quick-render").length, 0, "the cut waits for the voices");
+    const voiceTwd = Math.round(((0.3 * 3) / 180) * 32 * 100) / 100 + Math.round(((0.1 * 3) / 1000) * 32 * 100) / 100;
+    assert.equal(w.ep().autoRun.spentTwd, Math.round(voiceTwd * 100) / 100, "priced in the run's budget before they are made");
+    for (const j of w.jobs.filter((x) => x.input.operation === "voice")) Object.assign(j, { status: "succeeded", costUsd: 0.004, result: { url: "/generated/" + j.id + ".mp3", kind: "audio" } });
+    await w.api.tick();
+    // Codex E3b r2: the cut sends each voice as a main-system asset id; a clip still being registered (api.cjs P6.10) is waited for.
+    assert.equal(w.sent.filter((j) => j.operation === "quick-render").length, 0, "voices made but not registered yet: the cut waits");
+    for (const j of w.jobs.filter((x) => x.input.operation === "voice")) j.result.assetId = "asset-" + j.id;
+    await w.api.tick();
+    assert.equal(voiced(w).length, 2, "each line voiced once");
+    const render = w.sent.filter((j) => j.operation === "quick-render");
+    assert.equal(render.length, 1);
+    assert.deepEqual(render[0].settings.scenes.map((x) => x.voiceUrl ?? null), ["/generated/j1.mp3", null, "/generated/j2.mp3"], "the cut plays each line in its voice");
+    w.finish((j) => j.input.operation === "quick-render");
+    await w.api.tick();
+    assert.equal(w.ep().autoRun.status, "done");
+    assert.equal(runSpent(w.ep().autoRun, w.jobs, 32, models, speech), Math.round((2 * 0.004 * 32 + 10) * 100) / 100, "spend = what the voices really cost + the render");
+    // A rerun of the same episode: the lines and voices are unchanged, so nothing is voiced (or charged) again.
+    Spine.setAutoRun(w.state.projects, { projectId: "p1", episodeId: "e1", autoRun: { runId: "run-2", until: "video", budgetTwd: 500, fill: "ai", ratios: ["16:9"], prices: { perPictureTwd: 2, perRatioTwd: 10, byShotTwd: {} } } });
+    w.api.recordOwners(w.state, { userId: "u1" });
+    await w.api.tick();
+    assert.equal(voiced(w).length, 2, "rerun voices none");
+    assert.equal(w.sent.filter((j) => j.operation === "quick-render" && j.runId === "run-2").length, 1, "and goes straight to the cut");
+    // A cap below the voices: stops at 配台詞 with the reason, nothing sent.
+    const low = world({ motion: false, speech, budgetTwd: 0.1 });
+    cast(low);
+    await low.api.tick();
+    assert.equal(voiced(low).length, 0);
+    assert.deepEqual([low.ep().autoRun.status, low.ep().autoRun.stop.step, low.ep().autoRun.stop.reason], ["stopped", "voice", "已到上限 NT$0.1，下一步要 NT$0.17"]);
+    assert.equal(Spine.AUTO_RUN_STEP.voice, "配台詞", "the banner names the step");
   }
   // Card B3: a clip the host's person check calls low (person changed, or a picture in the picture) is made once more
   // the same way, under the cap, marked with why and its price; the joined shot waits for the new clip; low again stops
