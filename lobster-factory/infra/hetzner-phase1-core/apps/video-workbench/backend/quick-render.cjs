@@ -49,7 +49,7 @@ function problems(scenes, main, sizeOf, toBeMade = false) {
 
 // settings { ratio, title, scenes: [{ narration, url }], tts?: { provider, voice }, bookends?: { intro?, outro?,
 // transition, transitionSeconds, cuts?: [{ transition, transitionSeconds }] one per cut between scenes (card D2) }, until?: "video" | "drafts", embedSiteId?, music?: null | { libraryId },
-// nativeSound?: "keep" | "off" } (EpisodeSpine.quickRenderJobs) + input.link
+// nativeSound?: "keep" | "off", beatSync?: true (card D3, with music only) } (EpisodeSpine.quickRenderJobs) + input.link
 // (the episode it belongs to) -> the route's body. A shot's url and a template bookend's url must be files this workbench
 // registered (main.assetOf): the route takes asset ids only. Checked before the job is accepted; main = null refuses.
 function bookendPart(v, main, name) {
@@ -119,10 +119,12 @@ function request(input, main, sizeOf) {
   if (s.embedSiteId != null && (until !== "drafts" || !UUID.test(String(s.embedSiteId)))) throw fail("網站草稿文章只在「做到草稿」時能選", 400);
   const music = musicPart(s.music, sizeOf), nativeSound = s.nativeSound ?? "off";
   if (!NATIVE_SOUND.includes(nativeSound)) throw fail("鏡頭原生音只能保留或關閉", 400);
+  if (s.beatSync !== undefined && typeof s.beatSync !== "boolean") throw fail("對齊節拍只能開或關", 400);
+  if (s.beatSync && !music) throw fail("剪輯點對齊節拍要先選配樂", 400);
   const autoBudget = s.autoBudget;
   if (until === "drafts" && (!autoBudget || typeof autoBudget.runId !== "string" || !Number.isFinite(autoBudget.budgetTwd) || !Number.isFinite(autoBudget.spentTwd))) throw fail("一鍵到草稿缺少執行預算", 400);
   return { sourceRef, title, ratio, scenes, tts, ...ends, autonomy: AUTONOMY[until], ...(autoBudget ? { autoBudget } : {}), ...(s.embedSiteId != null ? { embedSiteId: String(s.embedSiteId) } : {}),
-    ...(music ? { music } : {}), ...(s.nativeSound !== undefined ? { nativeSound } : {}), shotLength: "longer" };
+    ...(music ? { music } : {}), ...(s.nativeSound !== undefined ? { nativeSound } : {}), ...(s.beatSync ? { beatSync: true } : {}), shotLength: "longer" };
 }
 
 // The dialog's numbers: { problems, voices, lines, perRatioUsd, perRatioTwd, fill, totalUsd, totalTwd, sites }, priced by
