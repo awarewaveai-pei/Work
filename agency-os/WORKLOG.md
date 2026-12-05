@@ -1,4 +1,13 @@
 # Worklog
+## 2026-12-05（續12）影片工作台 C2b：兩分頁同時存檔不再默默丟掉修改；尾幀列說明何時改用溶解
+
+- 根因（R90）：`shared/runtime.js` persist() 遇 409 丟掉本分頁 db 並重載，尾幀消失且訊息沒說。修法（L2 d991a0aa1，我審）：三方合併（base＝上次從伺服器拿到的狀態），撞同一處保留先存者並點名「沒存到，請重做」；persistRedo 刪除（整列重做會蓋掉別分頁）。
+- 上線：main `57f1a915b`，VW sg-deploy EXIT=0 08:06Z，smoke all OK；D3、E3 路線圖改已上線（artifact LX2zpbvUVWB7wDX5QFEkEe v1796458219）。
+- REALTEST_EVIDENCE: tool=Bash | cmd=node tests/gate.cjs (video-workbench, 含 c2b-two-tab-save) | exit=0 | ms=180000
+- REALTEST_EVIDENCE: tool=curl | cmd=Chrome 兩分頁 video.aware-wave.com 同時按鏡頭 02／03「用下一鏡的分鏡圖當尾幀」→ 409 重載後兩個尾幀都在、提示「兩邊的修改都已保存」；測完拿掉 | exit=0 | ms=10000
+- REVIEW_DONE: critic=Standard | verdict=pass | findings=0c/0m/0n
+- BUGHUNT_DONE: scope=agency-os,scripts,lobster-factory/infra/hetzner-phase1-core/apps/video-workbench | grep=persistRedo | hits=0
+- ORACLE_WAIVED: L2 已跑 Codex 兩輪（agency-os/reports/oracle/2026-12-05-partialreview-f8187aaa.md、-038b9682.md），3 個 finding 已修
 ## 2026-12-05（續10）host nginx limit_conn 50→256（HTTP/2 stream 計數擋真人）
 
 **觸發**：oracle Kadence 存檔時 WP 編輯器被 429；操作者「你決定」。
